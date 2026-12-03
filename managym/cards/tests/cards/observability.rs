@@ -74,10 +74,10 @@ use managym::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
             DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-            PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+            ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+            PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -845,7 +845,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::LoseGame => "Effect::LoseGame",
         Effect::EndTheTurn => "Effect::EndTheTurn",
         Effect::AdditionalCombatPhase { .. } => "Effect::AdditionalCombatPhase",
-        Effect::EachPlayerChoosesToExile { .. } => "Effect::EachPlayerChoosesToExile",
+        Effect::EachPlayerChooses { .. } => "Effect::EachPlayerChooses",
         Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
         Effect::ExileNamed { .. } => "Effect::ExileNamed",
         Effect::OptionalManaPaymentX { .. } => "Effect::OptionalManaPaymentX",
@@ -920,7 +920,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
-        Effect::SearchDistinctNames { .. } => "Effect::SearchDistinctNames",
         Effect::PlaceTargetInLibrary { .. } => "Effect::PlaceTargetInLibrary",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
@@ -932,8 +931,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateDelayedTrigger { .. } => "Effect::CreateDelayedTrigger",
         Effect::ForPlayer { .. } => "Effect::ForPlayer",
         Effect::RestoreController(_) => "Effect::RestoreController",
-        Effect::EachPlayerKeepsCreatures { .. } => "Effect::EachPlayerKeepsCreatures",
-        Effect::EachPlayerSacrifices { .. } => "Effect::EachPlayerSacrifices",
         Effect::GainControl { .. } => "Effect::GainControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
         Effect::CopyTriggeringSpellForEach { .. } => "Effect::CopyTriggeringSpellForEach",
@@ -948,7 +945,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 102;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1079,6 +1076,8 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OpponentChoosesRevealed {
             from: ObjectSelector::Selected,
+            count: 1,
+            effects: draw(),
         },
         Effect::LoseLife {
             player: PlayerSelector::TriggeringPlayer,
@@ -1235,11 +1234,6 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             },
         },
-        Effect::SearchDistinctNames {
-            predicate: CardPredicate::subtype("Aura"),
-            count: Box::new(EffectValue::Fixed(3)),
-            end: DistinctSearchEnd::Hand,
-        },
         Effect::PlaceTargetInLibrary {
             second_from_top: true,
         },
@@ -1277,10 +1271,18 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
-        Effect::EachPlayerKeepsCreatures { max_total_power: 4 },
-        Effect::EachPlayerSacrifices {
-            predicate: CardPredicate::creature(),
-            count: 13,
+        Effect::EachPlayerChooses {
+            from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+            own: true,
+            starting_with_you: true,
+            min: 0,
+            max: Some(1),
+            max_total_power: Some(4),
+            effects: vec![Effect::Sacrifice {
+                who: PlayerSelector::EachPlayer,
+                what: ObjectSelector::Unselected,
+                optional: false,
+            }],
         },
         Effect::ExileMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
@@ -1303,9 +1305,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::EndTheTurn,
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
-        },
-        Effect::EachPlayerChoosesToExile {
-            predicate: CardPredicate::creature(),
         },
         Effect::NameAndExileFromTargetPlayer { count: 4 },
         Effect::ExileNamed {

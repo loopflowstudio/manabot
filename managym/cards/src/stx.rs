@@ -363,12 +363,10 @@ fn deadly_brew() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
 
-            spell_effects: vec![
-                Effect::EachPlayerSacrifices {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                    count: 1,
-                },
-                Effect::if_you_do(vec![Effect::SelectCards {
+            spell_effects: vec![Effect::each_player_sacrifices(
+                CardPredicate::creature_or_planeswalker(),
+                1,
+                vec![Effect::if_you_do(vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
                     from: ObjectSelector::ZoneMatching {
@@ -383,8 +381,8 @@ fn deadly_brew() -> CardDefinition {
                     max: 1.into(),
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                     if_declined: vec![],
-                }]),
-            ],
+                }])],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -5431,7 +5431,6 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
 fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
     use crate::flow::decision::EffectFrame;
     use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
-    use crate::state::ability::DistinctSearchEnd;
     for owner in [PlayerId(0), PlayerId(1)] {
         let viewer = PlayerId(1 - owner.0);
         let (mut game, _, _) = fixture(owner);
@@ -5443,11 +5442,11 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             .insert(0, definition);
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::default(),
-                count: Box::new(EffectValue::Fixed(2)),
-                end: DistinctSearchEnd::Hand,
-            }],
+            vec![Effect::search_distinct_names(
+                CardPredicate::default(),
+                EffectValue::Fixed(2),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         for seed in 0..8 {
@@ -5477,27 +5476,13 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
                 object: selected,
             },
         );
-        let error = game.clone().determinize(viewer, 0).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("selected distinct names in a private search"),
-            "unexpected error: {error}"
-        );
-        assert!(matches!(
-            PossibleWorldSpace::for_viewer(&game, viewer).materialize_index(
-                &game,
-                0,
-                7,
-                MaterializeMode::RefreshOpponentCommitment,
-            ),
-            Err(crate::possible_worlds::MaterializeError::UnsupportedActingPrompt)
-        ));
-        for seed in 0..8 {
+        // A private selection in progress is an ordinary library search:
+        // sampling keeps the chosen card and the public top fact.
+        for (seed, perspective) in (0..8).flat_map(|seed| [(seed, viewer), (seed, owner)]) {
             let mut branch = game.clone();
-            branch.determinize(owner, seed).unwrap();
+            branch.determinize(perspective, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, owner).get(&0),
+                branch.library_facts(owner, perspective).get(&0),
                 Some(&definition)
             );
         }
@@ -5832,7 +5817,7 @@ fn snapshot_shuffle_keeps_inspections_and_random_bottom_placements_until_a_rules
 
 #[test]
 fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_new_deal() {
-    use crate::{flow::decision::EffectFrame, state::ability::DistinctSearchEnd};
+    use crate::flow::decision::EffectFrame;
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut game, _, _) = fixture(owner);
@@ -5845,11 +5830,11 @@ fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_n
     game.remember_library_objects(owner, &order(&game, owner));
     game.run_frame(EffectFrame::new(
         viewer,
-        vec![Effect::SearchDistinctNames {
-            predicate: CardPredicate::default(),
-            count: Box::new(EffectValue::Fixed(2)),
-            end: DistinctSearchEnd::Hand,
-        }],
+        vec![Effect::search_distinct_names(
+            CardPredicate::default(),
+            EffectValue::Fixed(2),
+            vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+        )],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let searched = order(&game, viewer);

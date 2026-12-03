@@ -137,14 +137,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
             true
         }
         // Pending choices read their own predicate when listing or submitting offers.
-        (
-            "EachPlayerChoosesToExile"
-            | "EachPlayerSacrifices"
-            | "MayCast"
-            | "RevealHandDiscardChosen"
-            | "SearchDistinctNames",
-            "predicate",
-        ) => true,
+        ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
         // These quantities and conditions are evaluated for the controller alone.
         ("CostsLess", "amount" | "condition")
@@ -236,14 +229,15 @@ fn authored_predicates_only_read_source_where_available() {
 #[test]
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
-        spell_effects: vec![Effect::EachPlayerChoosesToExile {
+        spell_effects: vec![Effect::RevealHandDiscardChosen {
+            target: managym::state::ability::TargetSpec::Opponent,
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
         }],
         ..Default::default()
     };
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation"]
+        ["/spell_effects/0/RevealHandDiscardChosen/predicate/none_of/0/source_relation"]
     );
     definition.spell_effects.clear();
     definition

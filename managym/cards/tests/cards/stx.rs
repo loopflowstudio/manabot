@@ -870,10 +870,10 @@ fn deadly_brew_both_players_choose_before_sacrificing_and_only_another_card_retu
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(offered_cards(&s), [ours, ours_kept]);
-    select_card(&mut s, ours_kept);
+    select_card(&mut s, ours);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Battlefield));
-    select_card(&mut s, theirs_kept);
+    select_card(&mut s, theirs);
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
     assert_eq!(offered_cards(&s), [land]);

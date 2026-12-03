@@ -276,8 +276,7 @@ impl Game {
     /// Only the decision owner receives announcement/private continuation
     /// details. Other viewers receive the public owner/kind and committed facts.
     pub fn decision_context(&self, viewer: PlayerId) -> Option<DecisionContextView> {
-        let mut frames = self.continuation_frames(viewer);
-        self.describe_effect_execution(viewer, &mut frames);
+        let frames = self.build_continuation_frames(viewer, true);
         let mut view = self.decision_context_from_frames(viewer, &frames)?;
         view.recent_facts = self
             .state
@@ -603,23 +602,19 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
+                Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),
                 Decision::LegendRule { .. } => ("legend_rule", "Choose which legendary permanent to keep."),
-                Decision::SearchDistinctNames { .. } => ("private_search", "Inspect the permitted library candidates. Choose a permitted card with a new name, or stop searching; chosen cards are revealed."),
                 Decision::DiscardFromRevealedHand { .. } => ("revealed_hand", "Choose a card from the revealed hand for its owner to discard."),
                 Decision::CastDuringResolution { offer, .. } if offer.free => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
                 Decision::CastDuringResolution { .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),
                 Decision::DistributeCounters { .. } => ("distribute_counters", "Place the next counter on a tapped creature an opponent controls; each placement is one choice."),
                 Decision::Retarget { .. } => ("retarget", "Choose a new target for the spell or ability on the stack, or keep its target when offered."),
-                Decision::ChooseToExile { .. } => ("choose_to_exile", "Choose up to one permanent from among those the resolving ability's controller's opponents control; every chosen permanent is then exiled."),
-                Decision::KeepPermanents { limit: crate::flow::decision::KeepLimit::AllBut { .. }, .. } => ("keep_permanents", "Choose a permanent to keep. Each player sacrifices the required number of eligible permanents they did not keep."),
-                Decision::KeepPermanents { .. } => ("keep_permanents", "Choose another creature you control to keep within the total power, or stop; every creature not kept is then sacrificed."),
                 Decision::ExileLinked { .. } => ("linked_exile", "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows."),
                 Decision::PartitionPiles { .. } => ("partition_piles", "Put the indicated card into the face-up or face-down pile. Your opponent sees the face-up cards once the piles are complete."),
                 Decision::ChoosePile { .. } => ("choose_pile", "Choose which pile its owner puts into their hand. The other pile goes to their graveyard."),
-                Decision::OpponentSplitsRevealed { to_hand: true, .. } => ("choose_revealed", "Choose a revealed card for its owner's hand."),
-                Decision::OpponentSplitsRevealed { .. } => ("split_revealed", "Choose revealed cards for their owner's graveyard; the rest enter the battlefield tapped."),
+                Decision::OpponentSplitsRevealed { .. } => ("choose_revealed", "Choose from the cards your opponent revealed; the resolving effect says where the chosen cards and the rest go."),
             };
             view.stage = stage.into();
             view.instruction = instruction.into();

@@ -11,8 +11,8 @@ use crate::{
     },
     state::{
         ability::{
-            CastFrom, CastWindow, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
-            Effect, EffectValue, ObjectSelector, PlayerControlDuration,
+            CastFrom, CastWindow, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, ObjectSelector, PlayerControlDuration,
         },
         binding::ZoneSelection,
         card::CardType,
@@ -204,6 +204,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         max: 1,
         effects: Vec::new(),
         if_declined: Vec::new(),
+        walk: None,
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
@@ -218,31 +219,28 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     let mut game = game(&[("Island", 15), ("Mountain", 15)], &[]);
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::SearchDistinctNames {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                ..Default::default()
-            },
-            count: Box::new(EffectValue::Fixed(2)),
-            end: DistinctSearchEnd::OpponentSplits { picks: 1 },
-        }],
+        vec![Effect::search_distinct_names(
+            CardPredicate::card_type(CardType::Land),
+            EffectValue::Fixed(2),
+            vec![Effect::OpponentChoosesRevealed {
+                from: ObjectSelector::Selected,
+                count: 1,
+                effects: vec![
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
+                    Effect::put_onto_battlefield(ObjectSelector::Unselected, true),
+                ],
+            }],
+        )],
     ));
     game.tick().unwrap();
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
 
-    let known = game.known_decklist(VIEWER).unwrap();
-    assert!(known.known_main.is_empty());
+    // The selection is private until the opponent's choice reveals it.
+    assert!(game.known_decklist(VIEWER).unwrap().known_main.is_empty());
     let deck = Deck::new(
         counts(&[("Island", 1), ("Mountain", 1), ("Swamp", 28)]),
         counts(&[]),
     );
-    let Err(HypothesisError::Agent(error)) = game.hypothesize_decklist(&known, &deck, 3) else {
-        panic!("a private search with a retained name must refuse sampling");
-    };
-    assert!(error.0.contains("selected distinct names"));
-    let mut open = game.clone();
-    open.state.disclosure = DecklistDisclosure::Open;
-    assert_eq!(open.determinize(VIEWER, 3).unwrap_err().0, error.0);
 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
@@ -568,6 +566,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 max: 1,
                 effects: Vec::new(),
                 if_declined: Vec::new(),
+                walk: None,
             }
         };
         game.suspend_rule_decision(decision);

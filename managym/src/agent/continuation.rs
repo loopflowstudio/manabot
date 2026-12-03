@@ -64,7 +64,8 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
+    /// A turn in an "each player chooses" walk (`SelectCards` with a walk).
+    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 26;
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub const BEHOLD: u8 = 40;
@@ -150,8 +151,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
     /// Every retained fact as `name: value` text. Filled only by
-    /// `Game::describe_effect_execution` (decision context and capture); a policy
-    /// observation leaves it absent.
+    /// decision context and capture. Policy observations leave it absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect_execution_description: Option<String>,
     /// Plain-language pending work for the same viewer-safe Academy decision,
@@ -528,6 +528,14 @@ impl Game {
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
+        self.build_continuation_frames(viewer, false)
+    }
+
+    pub(crate) fn build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Vec<ContinuationFrame> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
         if let Some(opening) = self.state.opening() {
@@ -620,6 +628,7 @@ impl Game {
                 });
             }
         }
+        self.project_effect_execution(viewer, &mut frames, text);
         frames
     }
 
@@ -695,6 +704,17 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn viewer_pending_triggers(
+        &self,
+        viewer: PlayerId,
+    ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
+        self.state
+            .trigger_placement
+            .iter()
+            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()))
+            .filter(move |trigger| self.decision_controller(trigger.controller) == viewer)
+    }
+
     /// The acting viewer's announcement, resolution and placement frames.
     fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
         let mut parent = None;
@@ -719,12 +739,7 @@ impl Game {
                 controller: placement.controller().0,
                 ..ContinuationFrame::default()
             });
-            for trigger in placement
-                .remaining
-                .iter()
-                .chain(placement.placing.iter())
-                .filter(|t| self.decision_controller(t.controller) == viewer)
-            {
+            for trigger in self.viewer_pending_triggers(viewer) {
                 let mut source = trigger
                     .source_ref()
                     .map(|r| self.visible_reference(r, viewer))
@@ -775,7 +790,6 @@ impl Game {
                     frame.program(&effects);
                 }
                 frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
-                super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
                 frames.push(frame);
             }
         }
@@ -845,9 +859,6 @@ impl Game {
                     ability.ability_index,
                     ability.triggering_amount,
                 );
-                if frame.trigger_damage > 0 {
-                    super::effect_execution::project_trigger_damage(self, viewer, &mut frame);
-                }
                 frame.inherited_from = ability
                     .source_lki
                     .as_ref()
@@ -876,7 +887,6 @@ impl Game {
             object.target_divisions(),
             viewer,
         );
-        super::effect_execution::project_stack_object(self, object, viewer, &mut frame, false);
         frame
     }
 
@@ -958,13 +968,6 @@ impl Game {
                     }
                     _ => {}
                 }
-                // What this payment still owes beyond its mana and has already
-                // committed: mana as it was produced, and the objects that
-                // paid, as references. The source's own printed cost is paid
-                // as the payment completes.
-                super::effect_execution::project_pending_payment(
-                    self, payment, viewer, &mut frame, false,
-                );
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
                 self.fill_spell_targeting(targeting, viewer, &mut frame);
@@ -1002,7 +1005,6 @@ impl Game {
                     &spell.target_divisions,
                     viewer,
                 );
-                super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
             }
             PendingChoice::SpellMode { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
@@ -1101,64 +1103,7 @@ impl Game {
             ..ContinuationFrame::default()
         };
         frame.program(&effect.program);
-        super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
-    }
-
-    /// Render the viewer's own suspended frames' effect execution as text:
-    /// the complete `name: value` description and plain-language summaries.
-    /// This is a presentation product of decision context and capture; the
-    /// policy observation leaves both fields empty and never builds strings.
-    pub(crate) fn describe_effect_execution(
-        &self,
-        viewer: PlayerId,
-        frames: &mut [ContinuationFrame],
-    ) {
-        // Stack frames lead, top to bottom; their receipts are public.
-        for (frame, object) in frames.iter_mut().zip(self.state.stack_objects.iter().rev()) {
-            debug_assert!(matches!(frame.kind, kind::SPELL..=kind::TRIGGERED_ABILITY));
-            super::effect_execution::project_stack_object(self, object, viewer, frame, true);
-        }
-        if self.action_space().and_then(|s| s.player) != Some(viewer) || self.is_game_over() {
-            return;
-        }
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("announcing division");
-            super::effect_execution::project_division(self, spell, viewer, frame, true);
-        }
-        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("the pending payment's announcement frame");
-            super::effect_execution::project_pending_payment(self, payment, viewer, frame, true);
-        }
-        let mut parts = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(SuspendedResolution::continuation);
-        for frame in frames
-            .iter_mut()
-            .filter(|f| matches!(f.kind, kind::RESOLUTION | kind::OBLIGATION))
-        {
-            match parts.next() {
-                Some(ResolutionRef::Frame(effect)) => {
-                    debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                    super::effect_execution::project_frame(self, effect, viewer, frame, true);
-                }
-                Some(ResolutionRef::Decision(decision)) => {
-                    debug_assert_eq!(frame.kind, kind::OBLIGATION);
-                    super::effect_execution::project_decision(self, decision, viewer, frame, true);
-                }
-                None => unreachable!("suspended frames outnumber the retained caller chain"),
-            }
-        }
     }
 
     fn resolution_decision_frame(
@@ -1267,7 +1212,6 @@ impl Game {
             }
             _ => {}
         };
-        super::effect_execution::project_decision(self, decision, viewer, &mut frame, false);
         frame
     }
 
@@ -1343,6 +1287,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
+        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
         Decision::LookAndSelect { .. } => 9,
@@ -1350,13 +1295,11 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
-        Decision::SearchDistinctNames { .. } => 14,
         Decision::OpponentSplitsRevealed { .. } => 15,
         Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
         Decision::CastDuringResolution { .. } => 17,
         Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
         Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
-        Decision::KeepPermanents { .. } => 20,
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
@@ -1368,7 +1311,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
             end: LibraryEnd::Top,
             ..
         } => obligation::ORDER_LIBRARY_TOP,
-        Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
     }
 }
 
@@ -1549,7 +1491,6 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
-    use crate::state::ability::DistinctSearchEnd;
     use std::collections::HashMap;
 
     #[test]
@@ -1775,6 +1716,32 @@ mod tests {
                 max: 1,
                 effects: vec![],
                 if_declined: vec![],
+                walk: None,
+            },
+            Decision::SelectCards {
+                origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
+                player,
+                from: None,
+                pool: vec![],
+                inspected: false,
+                candidates: vec![],
+                selected: vec![],
+                min: 0,
+                max: 1,
+                effects: vec![],
+                if_declined: vec![],
+                walk: Some(Box::new(crate::flow::decision::SelectionWalk {
+                    from: crate::state::ability::ObjectSelector::Selected,
+                    own: true,
+                    min: 0,
+                    max: None,
+                    max_total_power: None,
+                    waiting: vec![],
+                    chosen: vec![],
+                    unchosen: vec![],
+                })),
             },
             Decision::Scry {
                 player,
@@ -1815,13 +1782,6 @@ mod tests {
                 min_select: 0,
                 max_select: 1,
             },
-            Decision::SearchDistinctNames {
-                player,
-                predicate: predicate.clone(),
-                remaining: 1,
-                selected: vec![],
-                end: DistinctSearchEnd::OpponentSplits { picks: 1 },
-            },
             Decision::DiscardFromRevealedHand {
                 player,
                 owner: player,
@@ -1840,11 +1800,12 @@ mod tests {
                 face_up: vec![],
             },
             Decision::OpponentSplitsRevealed {
-                to_hand: false,
                 player,
                 owner: player,
                 revealed: vec![],
+                chosen: vec![],
                 remaining: 1,
+                effects: vec![],
             },
             Decision::CastDuringResolution {
                 player,
@@ -1873,17 +1834,6 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
-            },
-            Decision::KeepPermanents {
-                player,
-                limit: crate::flow::decision::KeepLimit::TotalCreaturePower(0),
-                kept: vec![],
-            },
-            Decision::ChooseToExile {
-                player,
-                controller: player,
-                predicate: CardPredicate::default(),
-                chosen: vec![],
             },
             Decision::Retarget {
                 player,

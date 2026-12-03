@@ -154,6 +154,10 @@ it.
 
 ### Experiments
 
+- Etude's launcher-backed smoke training can publish Git source refs. For a
+  local smoke that needs no GitHub publication, run `uv run etude train` with
+  the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
+  directory to `uv run etude smoke --step eval --step report --source`.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call
@@ -401,8 +405,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   (the last flag is always "above the size", never a real value), a count or
   number stored in tenths reads `steps:8`. Scaled player mana pools keep one
   scalar (`as_is`), and unscaled mana reads `log`. Every `rank` is rank / 128
-  independent of fact and effect capacity, references are gathered and ids
-  looked up. No category or index reaches a projection as a magnitude. A new
+  independent of fact and effect capacity. Gather references and look up ids
+  before projection. When compacting policy facts, keep the facts each frame
+  reads in that frame unless an explicit gather supplies them from elsewhere.
+  No category or index reaches a projection as a magnitude. A new
   column declares its kind (`scale` when the encoder divides it, `size` for a
   category); add no Python column table and no per-backend scaling. The one
   table is `PLACED_READINGS` (`manabot/policy/readings.py`): validity flags,
@@ -442,6 +448,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   library, face-down exile and manifests jointly from the remaining deck copies,
   respecting each slot's constraints. Unexposed pending moves keep their source
   zones and draw their printings from that deal.
+- Face-down exile can emit `CardMoved` before the caller attaches its
+  concealed play grant. Public board capture must honor the event's
+  `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at
@@ -1028,6 +1037,12 @@ Etude requires every declared clock on each row, table and checkpoint. A
 missing checkpoint clock warns and skips recording; verify the recorded
 checkpoint, including downstream recipe outputs, rather than file existence.
 
+Read a learner root's recorded config through
+`TrainingRunSummary.stored.file.config_json`. Etude can carry that JSON in the
+run declaration or in its launch specification. Compare decoded JSON to the
+declared config before counting roots. Report job names can acquire config
+digest suffixes when a source contains several configs under one launch name.
+
 ### Etude card evaluation
 
 Etude page builds reload repository neighbours, including imported helpers.
@@ -1066,7 +1081,21 @@ To pool fixed pairs in a report, reuse the per-deal names across benchmarks
 and select those names with `Matches(seating=...)`. When tournaments request
 the same pending matches, Etude assigns them to the first declaration and
 writes a tournament record only when there is work for it. Declare the primary
-comparison first. Each worker owns checkpoint loading and residency through
+comparison first. Etude reports credit the stored result to each declared
+schedule holding the match in the same environment, even without a tournament
+record for that schedule.
+When an offline fixture writes a tournament for another experiment's report
+to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
+0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
+It resolves included tournaments by name across experiments. A report that
+selects the same name from several sources should name the omitted sources.
+Etude 0.5.1 treats an empty `Include.jobs` as every training job in the
+experiment. List the evaluated jobs explicitly for an archive-only source
+so its checkpoints can place heuristic points without pulling in other jobs.
+In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
+to populate the same `job_name` field as the launcher.
+
+Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework
@@ -1091,9 +1120,20 @@ explicit step of its own.
 
 Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).
+Store loaded runtime fingerprints in `Result.execution`. Etude persists that
+field on completed matches outside the portable environment and match keys.
+Record inference backend and device from the selection that supplies the
+worker's policy cache. Standing TLA deal positions address the digest-verified
+held-out split. Resolve those positions before checking the selected pools for
+card support.
 Join results to `seats` on `(run, match, seat)` and to `players` on `player`;
 group native play/draw reports by `game_seat`. Etude's conversion owns the
 historical `player`/`seat` column rename; never rewrite retained tables for it.
+For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
+delivery in the matching `runs.environment`. Join plays and receipts on
+`(run, match)` and count a standing TLA deal only after all four legs score.
+An explicit `evaluating(environment, matches=...)` in a fresh run can replay
+a delivered partial deal under its original match key and environment.
 Every Etude result row names a participant `seat` or a declared `group`; use
 `group: all` for a receipt covering the whole match. `card_plays.game` is the
 native trace's game ID, not its leg index; join evaluator rows to retained card

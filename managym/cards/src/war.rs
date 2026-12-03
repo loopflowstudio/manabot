@@ -63,6 +63,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .into_iter()
         .map(|card_type| Effect::remember_chosen(CardPredicate::card_type(card_type)))
         .chain([Effect::Sacrifice {
+            who: PlayerSelector::You,
             what: ObjectSelector::Each {
                 of: Scope::YouControl,
                 predicate: CardPredicate::permanent(),
@@ -94,10 +95,11 @@ fn liliana_dreadhorde_general() -> CardDefinition {
                 loyalty(1, vec![Effect::create_tokens("token.zombie_2_2_b", 1)]),
                 loyalty(
                     -4,
-                    vec![Effect::EachPlayerSacrifices {
-                        predicate: CardPredicate::creature(),
-                        count: 2,
-                    }],
+                    vec![Effect::each_player_sacrifices(
+                        CardPredicate::creature(),
+                        2,
+                        Vec::new(),
+                    )],
                 ),
                 loyalty(
                     -9,

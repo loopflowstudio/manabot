@@ -690,6 +690,9 @@ impl Game {
         if let GameEvent::LoyaltyAbilityActivated { player, .. } = &event {
             self.state.turn.history[player.0].loyalty_abilities_activated += 1;
         }
+        if self.public_facts.is_some() {
+            self.record_public_event(&event);
+        }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
         self.state.observation_events_mut().push(event.clone());

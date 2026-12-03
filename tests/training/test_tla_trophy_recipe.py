@@ -1,10 +1,11 @@
-"""The standing tla-v2 recipe uses aligned-head bf16, wide minibatches, and epochs=2."""
+"""The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
 import pytest
 
 from experiments import (
     tla_aligned_bf16,
     tla_learning_utilization,
+    tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
 )
@@ -13,7 +14,7 @@ from manabot.infra.config import validate_training_model
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM, SMALL, Preset, cohort
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, SMALL, Preset
 import managym
 
 
@@ -34,23 +35,26 @@ def fixture_pools(split: PoolSplit) -> tuple[Pool, ...]:
     )
 
 
-def test_standing_settings_match_promoted_tla_v2_and_keep_v1_frozen(
+def test_standing_settings_use_stabilized_w384l8(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
-    monkeypatch.setattr(tla_trophies, "playable", fixture_pools)
 
+    assert tla_trophy.RECIPE_VERSION == "tla-v3"
     default = tla_trophy.Config()
     assert default == tla_trophy.preset_config(MEDIUM)
     medium = tla_trophy.settings(default)
     validate_training_model(medium.model)
-    assert medium.model.hidden_dim == 160
+    assert medium.model.hidden_dim == 384
     assert medium.model.attention_layers == 8
-    assert medium.model.num_attention_heads == 5
-    assert medium.model.attention_feedforward_dim == 1280
+    assert medium.model.num_attention_heads == 6
+    assert medium.model.attention_feedforward_dim == 1536
+    assert medium.model.attention_qk_norm
+    assert medium.model.attention_qk_norm_scale == 1.3
     assert medium.precision == "bf16"
     assert medium.learning.minibatch_rows == 256
-    assert medium.learning.epochs == 2
+    assert medium.learning.epochs == 1
+    assert medium.learning.logit_z_loss == 1e-4
     assert medium.observation.max_facts == 2048
     assert medium.observation.max_stack_objects == 32
     assert medium.observation.max_permanents_per_player == 96
@@ -64,15 +68,29 @@ def test_standing_settings_match_promoted_tla_v2_and_keep_v1_frozen(
     cpu_smoke = tla_trophy.settings(tla_trophy.smoke_config())
     assert cpu_smoke.precision == "float32"
 
+    candidate = tla_trial_template.settings(tla_trial_template.Config())
+    assert candidate.model == medium.model
+    assert candidate.learning == medium.learning.model_copy(update={"epochs": 2})
+
+
+def test_retained_control_experiments_keep_their_training_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tla_trophies, "playable", fixture_pools)
+
     screen_ep2 = next(
         job.config
         for job in tla_aligned_bf16.training_jobs()
         if job.name == "screen-ep2"
     )
     screen_settings = tla_aligned_bf16.settings(screen_ep2)
-    assert medium.model == screen_settings.model
-    assert medium.precision == screen_settings.precision
-    assert medium.learning == screen_settings.learning
+    assert screen_settings.model.hidden_dim == 160
+    assert screen_settings.model.attention_layers == 8
+    assert screen_settings.model.num_attention_heads == 5
+    assert screen_settings.model.attention_feedforward_dim == 1280
+    assert screen_settings.precision == "bf16"
+    assert screen_settings.learning.minibatch_rows == 256
+    assert screen_settings.learning.epochs == 2
 
     # Frozen tla-v1 experiment modules keep their original float32 w160l8 settings.
     v1_medium_config = next(
@@ -99,7 +117,7 @@ def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:
     assert schedule.fade_updates == 200
 
     binding = tla_trophy.teacher_input()
-    teacher = cohort().teacher.checkpoint.artifact
+    teacher = LARGE_40902.player(2000).checkpoint.artifact
     assert binding.name == "teacher"
     assert binding.uri == teacher.uri
     assert binding.sha256 == teacher.sha256

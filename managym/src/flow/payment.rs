@@ -1017,6 +1017,8 @@ impl Game {
 
     /// The cost of a resolution payment is paid: spend its once-each-turn
     /// option, then run the "if paid" branch before the rest of `frame`.
+    /// The branch still reads the receipt of the resolving spell or ability
+    /// from `frame.spent`.
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
@@ -1034,14 +1036,18 @@ impl Game {
             .map(|target| ProposedEvent::Sacrifice { target })
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
-        if !sacrifices.is_empty() {
+        if sacrifices.is_empty() {
+            if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+                self.record_public_resolution_payment(payment.player, &payment.receipt);
+            }
+            self.run_frame(frame);
+        } else {
             self.run_frame(EffectFrame {
                 batch: Some(self.event_batch(EventBinding::None, sacrifices)),
-                completion: FrameCompletion::Frame(Box::new(frame)),
+                spent: payment.receipt,
+                completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
                 ..EffectFrame::new(payment.player, Vec::new())
             });
-        } else {
-            self.run_frame(frame);
         }
     }
 }

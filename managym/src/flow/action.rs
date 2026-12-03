@@ -381,9 +381,7 @@ impl Game {
                         )),
 
                         Decision::SelectCards { .. } => Some(format!("Select {name}")),
-                        Decision::OpponentSplitsRevealed { to_hand: true, .. } => {
-                            Some(format!("Put {name} into its owner's hand"))
-                        }
+                        Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
                             self.state[*object_id].name,
@@ -1624,8 +1622,7 @@ impl Game {
                     return Err(AgentError("player does not have priority".to_string()));
                 }
                 self.presentation_passed(*player);
-                let next = self.next_player(*player);
-                self.state.priority_mut().on_pass(next);
+                self.pass_priority(*player);
                 Ok(())
             }
             Action::DeclareAttacker {

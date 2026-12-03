@@ -55,6 +55,13 @@
   MTG-543's Pass 12 notes. Its cast-window verification and MTG-589 integration
   direction are at `7420322e6:scratch/plan.md`.
 
+## Sync onto MTG-543 at `424cd5084`
+
+- Kept MTG-622's arithmetic and player-quantity imports alongside the
+  parent's distinct-name search and each-player choice changes. The parent's
+  remaining fixture work is recorded at `424cd5084:scratch/plan.md` and
+  `424cd5084:scratch/questions.md`.
+
 ## Pass 4 verification choice
 
 - Used `CARGO_PROFILE_TEST_OPT_LEVEL=0` for the local debug suite after the

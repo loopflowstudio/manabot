@@ -436,7 +436,7 @@ uv run --extra artifacts python -m manabot.data fetch                           
 command with `doppler run -p manabot -c prd --`), verifies every digest and
 refuses to overwrite a file whose bytes differ. Training and evaluation runs
 themselves are tracked by [Etude](https://github.com/loopflowstudio/etude):
-`uv run etude report experiments/ --source r2://manabot/jobs --serve` renders
+`uv run etude report experiments/ --source r2://manabot/jobs --open` renders
 every experiment's curves and matches from the job store, and
 `uv run etude eval experiments/elemental.py --source r2://manabot/jobs` plays
 whatever matchups a report still wants. How a question becomes a report, and

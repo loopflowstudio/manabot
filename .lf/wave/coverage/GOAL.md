@@ -59,4 +59,4 @@ evidence without inheriting every historical priority. The chapter baseline
 covered 56 KRs with incomplete historical lineage; unknown evidence does not
 mean a broken implementation.
 
-Protocol details and numeric budgets must be justified and fixed before scored measurement. Human-play evidence records stopped attempts as well as completed games. Product work begins in scoped Tasks; accepting this chapter alone does not launch costly experiments. Historical Wave context remains in [memory](MEMORY.md), with the dated charter copy retained in the chapter archive.
+Protocol details and numeric budgets must be justified and fixed before scored measurement. Human-play evidence records stopped attempts as well as completed games. Product work begins in scoped Tasks; accepting this chapter alone does not launch costly experiments. Historical Wave context remains in the Wave's memory (`lf memory list --wave coverage`), with the dated charter copy retained in the chapter archive.

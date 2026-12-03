@@ -180,6 +180,12 @@ impl Game {
             (Stage::Declare, Action::ChooseMode { mode, .. }) if *mode <= 1 => {
                 opening.kept[seat] = *mode == 0;
                 opening.mulligans[seat] += *mode as u8;
+                let choice = if opening.kept[seat] {
+                    crate::agent::public_facts::PublicChoice::Kept
+                } else {
+                    crate::agent::public_facts::PublicChoice::Mulliganed
+                };
+                self.record_public_choice(player, choice, u32::from(opening.mulligans[seat]), 0);
             }
             (Stage::Bottom, Action::SelectCard { object, .. }) => {
                 let object = self.move_object(*object, ZoneType::Library);

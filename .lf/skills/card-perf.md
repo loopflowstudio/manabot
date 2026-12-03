@@ -1,5 +1,5 @@
 ---
-requires: a reviewed card batch and the new-card stress shapes named in `scratch/plan.md`
+requires: a reviewed card batch and the new-card stress shapes under `## Stress shapes` in `scratch/plan.md`
 produces: new-card performance check numbers in `scratch/plan.md` and routing JSON selecting `clean` or `optimize`
 action_style: procedural
 ---
@@ -10,10 +10,11 @@ this step only decides whether optimization is needed and bounds its scope.
 
 1. **Check new-card stress states.** Run
    `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`
-   ([stress states](../../docs/development.md#stress-states)) on the
-   large-board shapes the new cards touch (adding a compact recipe from the new
-   cards when none fits). Check growth across sizes (e.g. `4,8,16`) for
-   superlinear `calls`, `states` or retired instructions (`/usr/bin/time -l`).
+   on each board under `## Stress shapes` in `scratch/plan.md`. Recover any
+   missing entry from its slice commit. Add a compact new-card recipe when
+   no existing state fits. Compare `calls`, `states` or retired instructions
+   (`/usr/bin/time -l`) across sizes such as `4,8,16` to detect superlinear
+   growth. [Stress states](../../docs/development.md#stress-states)
    Never induce artificial load or run a stress loop.
 2. **No-regression check vs. branch base.** Build uninstrumented release
    `bench_steps` and `bench_search` (without `--features benchmark`) for base

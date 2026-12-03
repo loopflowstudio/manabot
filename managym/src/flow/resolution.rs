@@ -1675,32 +1675,41 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
-            Effect::Sacrifice { what, optional } => {
+            Effect::Sacrifice {
+                who,
+                what,
+                optional,
+            } => {
                 debug_assert!(
                     !optional || what.is_chosen(),
                     "\"you may sacrifice\" chooses among permanents"
                 );
                 // A player sacrifices only what they control (CR 701.17a).
+                let players = self.selected_players(who, frame);
                 let events = self
                     .selected_permanents(what, frame)
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        (permanent.controller == frame.controller).then_some(
+                        players.contains(&permanent.controller).then_some(
                             ProposedEvent::Sacrifice {
                                 target: permanent.object,
                             },
                         )
-                    });
-                frame.batch = Some(self.event_batch(
+                    })
+                    .collect::<Vec<_>>();
+                // "If you do" reads only what the resolving player sacrificed.
+                let binding = if *who == PlayerSelector::You {
                     EventBinding::Moved {
                         linked: None,
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                    },
-                    events,
-                ));
+                    }
+                } else {
+                    EventBinding::OwnSacrifices
+                };
+                frame.batch = Some(self.event_batch(binding, events));
                 None
             }
             Effect::Move {
@@ -2126,6 +2135,7 @@ impl Game {
                         distinct_names: *distinct_names,
                         effects: effects.clone(),
                         if_declined: if_declined.clone(),
+                        walk: None,
                     })
                 }
             }
@@ -2494,27 +2504,6 @@ impl Game {
                     predicate: predicate.clone(),
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
-            }
-            Effect::SearchDistinctNames {
-                predicate,
-                count,
-                end,
-            } => {
-                let remaining = self.effect_value(count, frame).max(0) as usize;
-                self.emit(GameEvent::LibrarySearched {
-                    player: frame.controller,
-                });
-                if remaining == 0 {
-                    self.shuffle_library(frame.controller);
-                    return None;
-                }
-                Some(Decision::SearchDistinctNames {
-                    player: frame.controller,
-                    predicate: predicate.clone(),
-                    remaining,
-                    selected: Vec::new(),
-                    end: *end,
-                })
             }
             Effect::OwnerPutsIntoLibrary {
                 target,
@@ -3075,7 +3064,11 @@ impl Game {
                     .decision(frame.controller),
                 )
             }
-            Effect::OpponentChoosesRevealed { from } => {
+            Effect::OpponentChoosesRevealed {
+                from,
+                count,
+                effects,
+            } => {
                 let owner = frame.controller;
                 let revealed = self.select(from, frame);
                 if revealed.is_empty() {
@@ -3083,39 +3076,61 @@ impl Game {
                 }
                 for &object in &revealed {
                     let definition = self.state.entry_object(object).definition_id;
-                    self.remember_sideboard_card(owner, definition);
+                    if self.state.zones.zone_of(object).is_none() {
+                        self.remember_sideboard_card(owner, definition);
+                    } else {
+                        self.remember_decklist(owner, &[object]);
+                    }
                     self.emit(GameEvent::CardRevealed { owner, definition });
+                }
+                // Choosing every revealed card (or none) leaves nothing to decide.
+                if *count == 0 || *count >= revealed.len() {
+                    let (selected, unselected) = if *count == 0 {
+                        (Vec::new(), revealed)
+                    } else {
+                        (revealed, Vec::new())
+                    };
+                    frame.select_scope(selected, unselected, None, effects.clone());
+                    return None;
                 }
                 Some(Decision::OpponentSplitsRevealed {
                     player: self.next_player(owner),
                     owner,
                     revealed,
-                    remaining: 1,
-                    to_hand: true,
+                    chosen: Vec::new(),
+                    remaining: *count,
+                    effects: effects.clone(),
                 })
             }
-            Effect::EachPlayerChoosesToExile { predicate } => self.choose_to_exile(
-                frame.controller,
-                frame.controller,
-                predicate.clone(),
-                Vec::new(),
-                frame,
-            ),
-            Effect::EachPlayerKeepsCreatures { max_total_power } => self.keep_permanents(
-                self.active_player(),
-                crate::flow::decision::KeepLimit::TotalCreaturePower(*max_total_power),
-                Vec::new(),
-                frame,
-            ),
-            Effect::EachPlayerSacrifices { predicate, count } => self.keep_permanents(
-                self.active_player(),
-                crate::flow::decision::KeepLimit::AllBut {
-                    count: *count,
-                    predicate: Box::new(predicate.clone()),
-                },
-                Vec::new(),
-                frame,
-            ),
+            Effect::EachPlayerChooses {
+                from,
+                own,
+                starting_with_you,
+                min,
+                max,
+                max_total_power,
+                effects,
+            } => {
+                let first = if *starting_with_you {
+                    frame.controller
+                } else {
+                    self.active_player()
+                };
+                self.walk_selection(
+                    super::decision::SelectionWalk {
+                        from: from.clone(),
+                        own: *own,
+                        min: *min,
+                        max: *max,
+                        max_total_power: *max_total_power,
+                        waiting: vec![first, PlayerId(1 - first.0)],
+                        chosen: Vec::new(),
+                        unchosen: Vec::new(),
+                    },
+                    effects.clone(),
+                    frame,
+                )
+            }
             Effect::CreateDelayedTrigger {
                 event,
                 frequency,
@@ -3219,6 +3234,14 @@ impl Game {
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
+                    if *count > 0 {
+                        self.record_public_choice(
+                            frame.controller,
+                            crate::agent::public_facts::PublicChoice::Scried,
+                            0,
+                            0,
+                        );
+                    }
                     return None;
                 }
                 self.remember_library_objects(frame.controller, &remaining);

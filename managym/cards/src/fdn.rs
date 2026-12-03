@@ -866,10 +866,11 @@ fn blasphemous_edict() -> CardDefinition {
                     13,
                 ),
             }],
-            spell_effects: vec![Effect::EachPlayerSacrifices {
-                predicate: CardPredicate::creature(),
-                count: 13,
-            }],
+            spell_effects: vec![Effect::each_player_sacrifices(
+                CardPredicate::creature(),
+                13,
+                Vec::new(),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

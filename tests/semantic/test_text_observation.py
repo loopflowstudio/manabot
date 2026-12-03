@@ -2934,7 +2934,7 @@ def test_biogenic_shares_are_announced_in_text_and_visible_on_both_tables() -> N
         assert "1 assigned to Hill Giant" in spell["label"]
 
 
-def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
+def test_retarget_and_each_player_chooses_surface_in_text_and_academy() -> None:
     env = priority_root(
         ("Deadly Brew",),
         ("Swamp", "Forest", "Gray Ogre", "Hill Giant"),
@@ -2942,14 +2942,14 @@ def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
     )
     _choose(env, "Cast ")
     while (
-        decision_surface_view(env, 0)["decision_context"]["stage"] != "keep_permanents"
+        decision_surface_view(env, 0)["decision_context"]["stage"] != "each_player_chooses"
     ):
         _choose(env, "Pass")
     decision = capture_text_decision(env)
-    assert "Stage: keep permanents." in decision.text
+    assert "Stage: each player chooses." in decision.text
     _assert_policy_input_holds_the_decision(env, decision)
     assert (
-        decision_surface_view(env, 0)["decision_context"]["stage"] == "keep_permanents"
+        decision_surface_view(env, 0)["decision_context"]["stage"] == "each_player_chooses"
     )
 
     copy_env = priority_root(

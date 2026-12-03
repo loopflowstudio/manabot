@@ -168,7 +168,7 @@ impl<'a> TriggerRule<'a> {
     }
 
     pub fn reads(self, read: ContextRead) -> bool {
-        self.effects.iter().any(|effect| effect.reads(read))
+        read.in_effects(self.effects)
             || self
                 .intervening_if
                 .is_some_and(|condition| condition.reads(read))
@@ -651,6 +651,7 @@ impl CompareOp {
         }
     }
 }
+/// A fact a rules program reads from its resolving context.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ContextRead {
     SourcePower,
@@ -663,6 +664,12 @@ pub enum ContextRead {
     SourceLki,
     /// Batch objects bound onto the trigger's `remembered` set ("those creatures").
     Remembered,
+}
+
+impl ContextRead {
+    pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
+        effects.into_iter().any(|effect| effect.reads(self))
+    }
 }
 
 impl Condition {
@@ -1506,16 +1513,6 @@ impl PaymentCost {
     }
 }
 
-/// Where the revealed cards of a distinct-name search go.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum DistinctSearchEnd {
-    /// An opponent chooses `picks` of them for the graveyard; the rest enter
-    /// the battlefield tapped, then the searcher shuffles.
-    OpponentSplits { picks: usize },
-    /// Into the searcher's hand, then the searcher shuffles.
-    Hand,
-}
-
 /// Counters a zone move puts on the entering permanent. A single counter
 /// retains its original bare-kind representation in card learning programs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2007,12 +2004,15 @@ pub enum Effect {
         from: ObjectSelector,
         on: ObjectSelector,
     },
-    /// The resolving player sacrifices each permanent `what` names that
-    /// they control (CR 701.17a); a `Chosen` selector asks them to pick one,
-    /// and only then may `optional` let them decline ("you may sacrifice
-    /// a creature"). What was sacrificed is read by a following "if you do"
+    /// The players `who` names sacrifice each permanent `what` names that
+    /// they control (CR 701.17a), as one event; a `Chosen` selector asks
+    /// the resolving player to pick one, and only then may `optional` let
+    /// them decline ("you may sacrifice a creature"). What the resolving
+    /// player sacrificed is read by a following "if you do"
     /// ([`Condition::Moved`]).
     Sacrifice {
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         what: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
@@ -2194,14 +2194,37 @@ pub enum Effect {
         kind: crate::card::EntryChoiceKind,
         effects: Vec<Effect>,
     },
+    /// Reveal the `from` cards; an opponent chooses `count` of them (all of
+    /// them when fewer). `effects` run in a child scope where `Selected`
+    /// names the opponent's choice and `Unselected` the rest (Extrapolate the
+    /// Impossible, Elemental Teachings).
     OpponentChoosesRevealed {
         from: ObjectSelector,
+        count: usize,
+        effects: Vec<Effect>,
     },
-    /// "Starting with you, each player chooses up to one [predicate]
-    /// permanent from among permanents your opponents control. Exile those
-    /// permanents."
-    EachPlayerChoosesToExile {
-        predicate: CardPredicate,
+    /// "Each player chooses …" (CR 101.4): in turn order from the active
+    /// player, or from the resolving player when `starting_with_you`, each
+    /// player chooses `min` to `max` (any number when `None`) of the objects
+    /// `from` names for the resolving player, only those they control when
+    /// `own`, with total power at most `max_total_power`. A player with no
+    /// more than `min` eligible objects chooses them all. Then `effects` run
+    /// once, in a child scope where `Selected` names every player's choices
+    /// and `Unselected` the rest of what they chose from, so the instruction
+    /// over them is one event (Destined Confrontation, The Legend of
+    /// Yangchen, "each player sacrifices a creature").
+    EachPlayerChooses {
+        from: ObjectSelector,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        own: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        starting_with_you: bool,
+        min: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_total_power: Option<i32>,
+        effects: Vec<Effect>,
     },
     /// "Choose a card name. Search [the target player]'s graveyard, hand and
     /// library for up to `count` cards with that name and exile them. Then
@@ -2338,15 +2361,6 @@ pub enum Effect {
         target: TargetSpec,
         predicate: CardPredicate,
     },
-    /// Search your library for up to `count` [predicate] cards with
-    /// different names, revealing each, then `end` places them (Elemental
-    /// Teachings, Three Dreams).
-    SearchDistinctNames {
-        predicate: CardPredicate,
-        #[serde(serialize_with = "serialize_search_count")]
-        count: Box<EffectValue>,
-        end: DistinctSearchEnd,
-    },
     /// Put the primary target into its owner's library, second from the top
     /// or on the bottom.
     PlaceTargetInLibrary {
@@ -2470,20 +2484,6 @@ pub enum Effect {
     },
     /// Internal cursor emitted by `ForPlayer`: the resolving player again.
     RestoreController(PlayerId),
-    /// "Each player chooses any number of creatures they control with total
-    /// power `max_total_power` or less, then sacrifices all other creatures
-    /// they control": the active player chooses first (CR 101.4), and the
-    /// sacrifices are one event.
-    EachPlayerKeepsCreatures {
-        max_total_power: i32,
-    },
-    /// "Each player sacrifices `count` creatures of their choice": the active
-    /// player chooses first (CR 101.4), a player with no more than `count`
-    /// sacrifices them all, and the sacrifices are one event.
-    EachPlayerSacrifices {
-        predicate: CardPredicate,
-        count: usize,
-    },
     /// Create a delayed triggered ability (CR 603.7): when `event` occurs,
     /// `effects` trigger from this spell or ability's source. Their targets
     /// are chosen as the delayed ability is put on the stack.
@@ -3062,17 +3062,6 @@ impl Default for Effect {
     }
 }
 
-// Existing fixed searches keep their serialized integer and learning tokens.
-fn serialize_search_count<S: serde::Serializer>(
-    count: &EffectValue,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match count {
-        EffectValue::Fixed(count) => serializer.serialize_i32(*count),
-        count => serde::Serialize::serialize(count, serializer),
-    }
-}
-
 impl Effect {
     pub fn draw_cards(count: EffectValue) -> Self {
         Self::DrawCards {
@@ -3227,6 +3216,8 @@ impl Effect {
             }
             | Self::ForPlayer { effects, .. }
             | Self::EachPlayerMay { effects }
+            | Self::EachPlayerChooses { effects, .. }
+            | Self::OpponentChoosesRevealed { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
             Self::Modal { modes } | Self::TriggerModes { modes, .. } => {
@@ -3254,7 +3245,8 @@ impl Effect {
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::CopyTriggeringSpellForEach { each: selector }
-            | Effect::OpponentChoosesRevealed { from: selector }
+            | Effect::OpponentChoosesRevealed { from: selector, .. }
+            | Effect::EachPlayerChooses { from: selector, .. }
             | Effect::ApplyContinuous {
                 affected: selector, ..
             }
@@ -3412,6 +3404,8 @@ impl Effect {
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
+            | Effect::EachPlayerChooses { effects, .. }
+            | Effect::OpponentChoosesRevealed { effects, .. }
             | Effect::ChooseValue { effects, .. }
             | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
             Effect::BecomeCopy { .. }
@@ -3450,8 +3444,6 @@ impl Effect {
             | Effect::TriggerModes { .. }
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::PlaceTargetInLibrary { .. }
-            | Effect::SearchDistinctNames { .. }
-            | Effect::OpponentChoosesRevealed { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
             | Effect::ExileMeldPair { .. }
@@ -3463,7 +3455,6 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
-            | Effect::EachPlayerChoosesToExile { .. }
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }
@@ -3474,8 +3465,6 @@ impl Effect {
             | Effect::CopyTriggeringObject
             | Effect::CopyTriggeringSpellForEach { .. }
             | Effect::RestoreController(_)
-            | Effect::EachPlayerKeepsCreatures { .. }
-            | Effect::EachPlayerSacrifices { .. }
             | Effect::DistributeCountersToTappedOpponentCreatures { .. }
             | Effect::GainLife { .. }
             | Effect::Fight { .. }
@@ -3532,9 +3521,35 @@ impl Effect {
         }
     }
 
+    /// "Each player sacrifices `count` [predicate] permanents of their
+    /// choice", then `then`, whose "if you do" reads what the resolving
+    /// player sacrificed.
+    pub fn each_player_sacrifices(
+        predicate: CardPredicate,
+        count: usize,
+        then: Vec<Effect>,
+    ) -> Self {
+        let mut effects = vec![Effect::Sacrifice {
+            who: PlayerSelector::EachPlayer,
+            what: ObjectSelector::Selected,
+            optional: false,
+        }];
+        effects.extend(then);
+        Effect::EachPlayerChooses {
+            from: ObjectSelector::each(Scope::Battlefield, predicate),
+            own: true,
+            starting_with_you: false,
+            min: count,
+            max: Some(count),
+            max_total_power: None,
+            effects,
+        }
+    }
+
     /// "Sacrifice this."
     pub fn sacrifice_this() -> Self {
         Effect::Sacrifice {
+            who: PlayerSelector::You,
             what: ObjectSelector::This,
             optional: false,
         }
@@ -3543,6 +3558,7 @@ impl Effect {
     /// "Sacrifice a [predicate]."
     pub fn sacrifice(predicate: CardPredicate) -> Self {
         Effect::Sacrifice {
+            who: PlayerSelector::You,
             what: ObjectSelector::chosen(predicate),
             optional: false,
         }
@@ -3551,6 +3567,7 @@ impl Effect {
     /// "You may sacrifice [another] [predicate]."
     pub fn may_sacrifice(predicate: CardPredicate, another: bool) -> Self {
         Effect::Sacrifice {
+            who: PlayerSelector::You,
             what: ObjectSelector::Chosen {
                 predicate,
                 except: another.then_some(Except::This),
@@ -3625,6 +3642,20 @@ impl Effect {
         effects: Vec<Effect>,
     ) -> Self {
         Self::library_search(predicate, 0, max, effects)
+    }
+
+    /// "Search your library for up to `max` [predicate] cards with different
+    /// names": `search_library` whose selection admits one card per name.
+    pub fn search_distinct_names(
+        predicate: CardPredicate,
+        max: EffectValue,
+        effects: Vec<Effect>,
+    ) -> Self {
+        let mut search = Self::search_library(predicate, max, effects);
+        if let Effect::SelectCards { distinct_names, .. } = &mut search {
+            *distinct_names = true;
+        }
+        search
     }
 
     /// A search for an unrestricted card must find one in a nonempty library.
