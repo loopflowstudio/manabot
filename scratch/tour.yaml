@@ -1,13 +1,13 @@
-at: 12987f8c3a1e166af92378787c9dccb3b255d80e
+at: 80cfdeab30c2ea43d9f11c3232c7631186c60b48
 first:
   - path: docs/engine.md
-    why: Describes offered cards and when discard payment commits
+    why: Explains Countersculpt’s choices and reveal lifetime
   - path: managym/src/scene/nodes.rs
-    why: Names the discard prompt and paid card edge
+    why: Names the behold prompt, offers, and receipt edge
   - path: managym/src/scene/offers.rs
-    why: Projects the filter and published discard offers
+    why: Projects the native options and remaining price
   - path: managym/src/scene/mod.rs
-    why: Links receipt objects during payment and at priority
-  - path: tests/model/test_scene_activations.py
-    why: Scores native offers and checks payment before drawing
+    why: Links the paid object through payment and priority
+  - path: tests/model/test_scene_optional_payments.py
+    why: Scores all three paths and checks opposing visibility
 hide: []

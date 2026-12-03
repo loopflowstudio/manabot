@@ -105,3 +105,7 @@ edges, with Pacifism, Banishing Light and Ty Lee as directed examples. Every
 trunk block exchanges instruction-conditioned messages between endpoint
 nodes. See [Graph transformer research](graph-transformers.md) and the
 implementation and verification in [the plan](plan.md).
+
+## Coverage vs. self-play (2026-12-03, Task conversation)
+
+TLA seeds 609-616 reach game over through Scene. Steered the build to SMALL self-play smoke runs next; coverage outside TLA waits until after smoke and L4 optimization, and smoke failures pick the next coverage slices. (Operator decision, reversible.)

@@ -471,3 +471,10 @@ I gave the cost its own `DiscardCost` prompt and reused the native card
 offers with `SelectCard`. `DiscardedForCost` follows the payment receipt
 to the exact discarded object when it has a visible row. The same link
 works during mana payment and on the stack for both spells and abilities.
+
+## Announced behold costs
+
+Scene uses separate offer roles for choosing a permanent and revealing a
+hand card, keyed by the selected object's native zone. One `Behold` prompt
+holds the predicate and remaining mana. The native receipt and shared
+visible-card walk govern the exact-object link and how long it is public.
