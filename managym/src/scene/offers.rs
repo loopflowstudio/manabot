@@ -232,6 +232,9 @@ impl Projection<'_> {
                     self.resolving_mode(&suspended.frame, modes)?;
                     return self.modes(actions, modes);
                 }
+                Decision::AssignCombatDamage { pass, assigned, .. } => {
+                    return self.combat_damage(*pass, assigned, actions);
+                }
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }

@@ -141,3 +141,10 @@ new previous-turn history at the existing turn boundary, and keep main's
 damage source attribution and shared Morbid count on the affected cards. Bring
 the incoming FRA modes onto the shared declarations. Use main's pinned v11 deal
 and replay the Academy Commands to refresh their digests for the merged catalog.
+
+## Combat damage assignment
+
+I used the engine's damage assignment walk to recover the source and recipient
+of each amount at the pending split. The saved list counts discretionary
+choices across *all* attackers and skips forced amounts. Scene reads each
+arrow's amount as the same integer program used by the offers, including zero.

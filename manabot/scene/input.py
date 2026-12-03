@@ -236,12 +236,17 @@ def prepare_rows[A](
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
     for i, kind in enumerate(row_kinds):
         by_kind[kind].append(i)
-    arrow_text = [
-        0
-        if a.span is None
-        else ranges.reference(tuple(rows[a.source].programs[0]), a.span)
-        for a in arrows
-    ]
+    arrow_text = []
+    for arrow in arrows:
+        if arrow.span is not None:
+            text = tuple(rows[arrow.source].programs[0])
+            arrow_text.append(ranges.reference(text, arrow.span))
+        elif arrow.amount is not None:
+            arrow_text.append(
+                ranges.reference(((TOKEN_KINDS["integer"], arrow.amount),))
+            )
+        else:
+            arrow_text.append(0)
     offer_text: list[int] = []
     operand_role: list[int] = []
     operand_offer: list[int] = []

@@ -1,5 +1,6 @@
 //! Scalar policy view at the published chooser's decision. Row and action
 //! coordinates are gathers only. Every learned word describes public content.
+mod combat;
 mod delayed;
 mod execution;
 mod instructions;
@@ -47,6 +48,7 @@ struct Arrow {
     target: usize,
     span: Option<(usize, usize)>,
     operand: usize,
+    amount: Option<i32>,
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
@@ -185,6 +187,7 @@ impl Projection<'_> {
             self.targets.insert(Target::Permanent(id), row);
             self.cards.insert(perm.object, row);
         }
+        self.combat_relations();
         // Concealed cards have public multiplicity but no object or printing join.
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
@@ -330,14 +333,16 @@ impl Projection<'_> {
         )
     }
 
-    fn arrow(&mut self, source: usize, target: usize, role: ArrowRole) {
+    fn arrow(&mut self, source: usize, target: usize, role: ArrowRole) -> &mut Arrow {
         self.scene.arrows.push(Arrow {
             role: role.word(),
             source,
             target,
             span: None,
             operand: 0,
+            amount: None,
         });
+        self.scene.arrows.last_mut().unwrap()
     }
 
     fn instruction_arrow(
@@ -354,6 +359,7 @@ impl Projection<'_> {
             role: role.word(),
             span: Some(span),
             operand,
+            amount: None,
         });
     }
 

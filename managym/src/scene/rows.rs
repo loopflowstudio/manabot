@@ -38,7 +38,10 @@ words!(ArrowRole {
     RemainingTarget,
     ActsFor,
     CompletesFor,
-    Resolves
+    Resolves,
+    Blocks,
+    AssignedDamage,
+    RemainderTo
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -69,7 +72,8 @@ words!(PromptKind {
     CastDuringResolution,
     AnnounceX,
     PayMana,
-    OrderReplacement
+    OrderReplacement,
+    AssignCombatDamage
 });
 words!(OfferRole {
     Cast,
@@ -93,7 +97,8 @@ words!(OfferRole {
     X,
     Pay,
     ApplyReplacement,
-    CreatedBy
+    CreatedBy,
+    AssignDamage
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

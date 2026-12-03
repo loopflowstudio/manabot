@@ -94,12 +94,17 @@ def test_swapping_targets_exchanges_their_printed_instructions(
 def test_probe_labels_follow_the_first_mode_after_permutation(
     policy: ScenePolicy,
 ) -> None:
+    target_role = policy.vocabulary.words[word("ArrowRole", "Target")]
+
+    def spell_targets(scene: SceneInput[Tensor]) -> Tensor:
+        return scene.arrow_target[scene.arrow_role == target_role]
+
     for pair in examples(policy, EPIPHANY, ("Gray Ogre", "Hill Giant"), Random(2)):
         left, left_target, right, right_target = pair
         for a, b in ((left, right), (left_target, right_target)):
             assert a.action != b.action and a.scene.actions == b.scene.actions
             torch.testing.assert_close(
-                a.scene.arrow_target, b.scene.arrow_target.flip(0)
+                spell_targets(a.scene), spell_targets(b.scene).flip(0)
             )
             # Removing the instructions must erase the evidence for opposite labels.
             blanks = [
@@ -114,7 +119,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             focus = e.scene.focus_row[
                 e.scene.focus_offer == e.scene.actions.index(e.action)
             ]
-            torch.testing.assert_close(focus, e.scene.arrow_target[:1])
+            torch.testing.assert_close(focus, spell_targets(e.scene)[:1])
         for e in (left, right):
             kinds = list(policy.vocabulary.columns)
             kind = word("RowKind", "Permanent")
@@ -125,7 +130,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             assert len(attackers) == 1
             # Counterspell focuses its card. Pass has no focus.
             assert (e.scene.actions.index(e.action) in e.scene.focus_offer) == bool(
-                attackers[0] == e.scene.arrow_target[0]
+                attackers[0] == spell_targets(e.scene)[0]
             )
 
 
