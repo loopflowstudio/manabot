@@ -15,6 +15,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // A discard of several cards is one simultaneous batch bound `ThisWay`;
+    // the binding no longer counts the cards still to discard.
+    (Variant, "EventBinding::Discard", None),
+    (Structure, "/EventBinding::Discard", None),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),
@@ -91,6 +95,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "LayerValue::ManaValue", None),
     (Variant, "LayerValue::GraveyardCardTypes", None),
     (Structure, "/LayerValue::GraveyardCardTypes", None),
+    (Field, "offset", None),
     (Variant, "LayerValue::Count", None),
     (Structure, "/LayerValue::Count", None),
     (

@@ -86,6 +86,14 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     old = key(6, "hand choices remaining")
     tokens[old] = tokens.pop(key(6, "revealed choices remaining"))
     names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
+    # Keys TLA checkpoints from early December 2026 learned before their
+    # names retired without successors.
+    for kind, name in (
+        (3, "EventBinding::Discard"),
+        (1, "/EventBinding::Discard"),
+        (2, "offset"),
+    ):
+        tokens[key(kind, name)] = tokens[old]
     # Unnamed tokens were once named for their bare subtypes (CR 111.4).
     renamed_names = {
         key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
