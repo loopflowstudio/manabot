@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         SnapshotBank,
         SnapshotScorer,
     )
+    from manabot.training.state.learner_checkpoint import LearningFork
 
 
 class SnapshotRequirement(TypedDict):
@@ -141,7 +142,9 @@ def require_recovery(
     ):
         raise ValueError(f"{missing} Save folder {folder} survives")
     for path in (out / "policies").glob("*.safetensors"):
-        milestone = re.fullmatch(r"([0-9]+)-(?:raw|ema)\.safetensors", path.name)
+        milestone = re.fullmatch(
+            r"([0-9]+)-(?:raw|ema|learner)\.safetensors", path.name
+        )
         if path.is_file() and milestone is not None and int(milestone[1]) > 0:
             raise ValueError(
                 f"{missing} Policy milestone {path} shows training progress"
@@ -314,6 +317,7 @@ def write_run_record(
     restored_folder: Path | None = None,
     continuation: Continuation | None = None,
     snapshot: SnapshotRequirements | None = None,
+    learning_fork: LearningFork | None = None,
 ) -> None:
     """Commit an attempt after its inputs and game roots have been admitted."""
     if settings.deck_source is not None:
@@ -347,6 +351,8 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
+    if learning_fork is not None:
+        attempt["learning_fork"] = learning_fork
     if continuation is not None:
         assert restored_folder is not None
         manifest = json.loads((restored_folder / "manifest.json").read_bytes())
