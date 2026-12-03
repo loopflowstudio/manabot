@@ -3026,7 +3026,7 @@
           ]
         },
         {
-          "description": "Permanents a player sacrificed (CR 701.17a).",
+          "description": "Permanents a player sacrificed (CR 701.21a).",
           "type": "object",
           "properties": {
             "kind": {
