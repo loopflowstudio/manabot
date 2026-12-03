@@ -98,9 +98,7 @@ Verdict: review 6's fixes hold and the stated success is met; what remains is on
 
 *Passed over (Q1 (b)):* land now and hand 1–4 to the 30-game Task.
 
-### Pass 13 — Next: build CR7 findings 1–4 on the nine games
-
-Deliver: schema/`check_zone`/`identity.py` change for finding 1 with the Worlds 2017 migration and the docs paragraph on looks; the split report; card-state lines in `readable.py`; the nine `attacking: false` edits; re-admit all nine (refresh Markdown); compile all nine and run the pinned parser; focused `tests/pro_games/` tests (a listing keeps a recorded tap; report counts; Markdown prints a state line); Torch-free import and `scripts/public_api.py check`. Record in `broadcast-review.md`: per-game log byte deltas (expected only the nine post-combat steps and the four restored taps), the new report figures. Academy re-check of Worlds 2026 SF G4 (attack → post-combat step, taps at 2638 s) through MTG-666 if its checkout is runnable; otherwise defer to ship-review. Teaches: whether the final record needs no further concept change before the 30-game Task.
+### Pass 13 — Complete in `03859f353`: name-only zone listings preserve card state, Markdown shows card changes, the report counts unconfirmed moves and life, and nine post-combat plays clear attackers. [Verification](broadcast-review.md#pass-13)
 
 ## Scope (Q3 (a))
 

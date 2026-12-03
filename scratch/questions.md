@@ -118,3 +118,7 @@ Concept review 7 (`1dd361722`), answered headless with the recommended option:
 21. Build findings 1–4 here, then land (Q1 (a)). *Passed over:* land now and hand them to the 30-game Task.
 22. Zone listings name cards only; matched copies keep recorded state (Q2 (a)). *Passed over:* keep both spellings and document the reset.
 23. Leave `Play.kind`/`Play.seat` until something reads them (Q3 (a)). *Passed over:* delete both now.
+
+Pass 13 puts the nine attack clears on the first recorded play after
+combat. This keeps the attackers visible on the damage step, including plays
+that describe the attack and damage together.

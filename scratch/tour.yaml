@@ -1,21 +1,23 @@
-at: 06e3b5ecf7ceb1370b6349f2a74d622d8872923b
+at: 03859f353adf6c4460d84936d7fcd1ec22d098f1
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
     why: Nine reviewed games covering all ten roster players
   - path: scratch/broadcast-review.md
-    why: Parser, tap audit, erasure coverage and Academy results
+    why: Log byte comparison, erasure counts and Academy checks
   - path: manabot/pro_games/schema.py
-    why: Turns, plays, looks and name-addressed card state
-  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
-    why: Separate Army growth, Mission draws and attack declarations
+    why: Name-only zone listings and card state on plays
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
   - path: manabot/pro_games/positions.py
-    why: Apply moves, update card state and reset turns
+    why: Keep state on matched copies and reset turns
   - path: manabot/pro_games/validate.py
     why: Timeline checks and play erasure diagnostics
+  - path: manabot/pro_games/readable.py
+    why: Moves and card updates within each play
+  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
+    why: Turn nine shows attacks and taps
   - path: manabot/pro_games/admit.py
     why: Validate and preserve the reviewed file
   - path: manabot/pro_games/compile.py

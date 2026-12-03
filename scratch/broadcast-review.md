@@ -372,3 +372,44 @@ later looks can overwrite and does not measure placement accuracy.
 
 The 24 transcript checks and the framework-free package import check passed.
 The public API matched its snapshot.
+
+## Pass 13
+
+All nine transcripts were re-admitted and compiled through the CLI. The
+Worlds 2017 gap still opens with two tapped creatures. Their attributes now
+use the look's card state rows. Later zone listings carry forward state for
+matched printings, including duplicates in visible order. Every play's
+recorded attributes appear beside its moves in the readable transcription.
+
+All 879 GRE states passed the pinned parser. The only differences from Pass
+12 are 26 attack flags removed across 18 snapshots after nine combat turns,
+and 32 tap flags restored across the Worlds semifinal looks and later
+snapshots. The 2638s look keeps both Llanowar Elves and Mightform Harmonizer
+tapped. The 2891s look keeps the Harmonizer tapped until Drake's next turn.
+The rest of the GRE payload matched field for field.
+
+| Game | Pass 12 bytes | Pass 13 bytes | Delta | Unconfirmed moves or life | Card state only |
+|---|---:|---:|---:|---:|---:|
+| Kaldheim upper final G1 | 448,791 | 448,715 | −76 | 13/61 | 9 |
+| Neon Dynasty upper quarterfinal G1 | 1,100,023 | 1,099,719 | −304 | 29/113 | 17 |
+| Final Fantasy final G1 | 140,859 | 140,859 | 0 | 7/28 | 1 |
+| Karlov final G4 | 348,684 | 348,684 | 0 | 18/51 | 4 |
+| Karlov quarterfinal G4 | 456,592 | 456,592 | 0 | 23/60 | 7 |
+| Phyrexia quarterfinal G5 | 316,321 | 316,321 | 0 | 7/38 | 4 |
+| Worlds 2017 final G2 | 210,986 | 210,986 | 0 | 10/34 | 2 |
+| Worlds 2026 quarterfinal G1 | 436,098 | 436,098 | 0 | 8/54 | 3 |
+| Worlds 2026 semifinal G4 | 597,428 | 597,332 | −96 | 57/86 | 15 |
+| Total | 4,055,782 | 4,055,306 | −476 | 172/525 | 62 |
+
+Academy at `67db43774` opened the semifinal from History with the card table.
+Headless Chromium stepped through all 120 stops. The three attackers were
+visible at 2589s and 2616s and cleared on the 2619s cast. The three tap markers
+survived the listing at 2638s, and the Harmonizer's tap survived the 2891s
+listing. The final position showed Schütz winning. The browser recorded zero
+console or page errors. The server rejected imports of manabot, Torch, MLX
+and Etude, and any attempt to construct a rules-engine game.
+
+The transcript suite and the framework-free import check passed all 25
+focused tests. The public API matched its snapshot. The tactics tree matched
+the shared MTG-535 base. The compiled logs, report and screenshots are under
+`.runs/pro-games/pass13/`.
