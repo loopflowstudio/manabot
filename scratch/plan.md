@@ -65,19 +65,16 @@ Source: `scratch/concept-review.html` (commit 409c53b33). Its verdict: the exper
 
 1. **Rename `RolloutBatch.own_turn_rounds` → `clock_readings` (review Q1) — irreversible once shipped; needs a person.** PR #708 (MTG-572, open, unmerged as of 2026-12-03) publishes `own_turn_rounds`. Recommended: (a) rename in #708 before it merges. This headless run cannot change another Task's PR, so MTG-679 builds the rename on this branch (the code is the same under (a) and (b)) and records it with plain `public_api.py record` (the field is new on `main`, so the rename is non-breaking against `main`). **Before #708 merges, a person chooses:** (a) move the rename commit into #708, (b) hold #708 to merge together with this PR, or (c) let #708 merge as is and add a `DeprecationWarning` property `own_turn_rounds` on `RolloutBatch` tagged `# compatibility: remove in 0.4.0 (own-turn rounds field)`. If #708 has merged by the time Pass 1 lands, do (c). Passed over: (d) per-clock fields (the plan's private `_phase_segments`), which grows the surface once per clock and needs hand-copied paths.
 2. **Wave 3 and advantage scales are fixed in the file at the launching commit (review Q2, took (a)).** Wave 3 is `fork-segment-070` (phase-segment 0.70, decision-0.50 selection). Scales are module constants from the noise model now (0.35 / 0.45 / 0.55) and get replaced by the `filter-replay` std ratios in the commit that launches Waves 2–3. No `winner_*`/scale launch arguments. Alternative passed over: launch arguments as in `tla_turn_lambda`, because then run name, config and report disagree without the launch command.
-3. **All five clocks train (review Q3, took (a)).** One `Clock` literal and `clock_counter` serve training and the probe, so whichever clock Phase 0 favours can be an arm without another engine pass.
+3. **Advantage scale is measured on the kept rows and keyed by trace (second review finding 1, took (a)).** Scaled arms select by decision-0.50 and train on that quarter, so the scale is the mean-|A| ratio on those rows. Passed over: (b) keep the whole-batch std ratio (the Task's 2.9x figure described the unfiltered confound) and per-batch normalization in the learner (excluded by the objective's contract). Reversible until Waves 2–3 launch.
+4. **All five clocks train (review Q3, took (a)).** One `Clock` literal and `clock_counter` serve training and the probe, so whichever clock Phase 0 favours can be an arm without another engine pass.
 
 ## Review targets
 
-The next concept review passes when:
+The second concept review (`scratch/concept-review.html`, commit 8b885c1d8) found all seven earlier targets met. The next review passes when:
 
-1. **One clock representation per layer.** `grep -rn "own_turn_rounds\|_phase_segments\|_acting_player_rounds\|PROBE_CLOCKS\|_clock_counter" manabot managym tests scripts experiments` finds nothing outside a compatibility wrapper (if (c) above). The engine exposes one read `_acting_player_clocks(slots) -> [N, 3]` (own-turn, phase-segment, game-turn); each fake env implements that one method; `RolloutBatch.clock_readings` rides `OPTIONAL_DECISION_FIELDS` with no bespoke copy code; `Clock` and `clock_counter(clock, readings, action_types)` live in `manabot/policy/credit_clock.py` and `transition_gae`/`categorical_lambda_returns` take `counter=` in `returns.py`, both backends and the RL protocol.
-2. **Phase segments are exact.** Rust tests show the per-seat phase-segment and own-turn counters never decrease and advance as planned under extra turns, additional combats and end-the-turn; tests assert differences, not absolute offsets.
-3. **One cast-timing rule.** `cast_timing(is_active, phase, offers_cast, offers_pass) -> "main1" | "main2" | "opponent_turn" | None` lives in one Torch-free module; the eval reducer, training telemetry, branch-probe root sampler, filter-replay mask and timing-drift row generator all call it, and a test feeds the same position to the reducer path and the tensor path and gets the same bucket.
-4. **Selection trace is set whole.** `DampedPolicyLearning` rejects `selection_lambda` without `selection_lambda_clock` and vice versa; no per-field fallback to the policy trace.
-5. **Resume compares by content, untagged.** `resume_learning` validates the saved settings through the model before comparing, with no removal tag; a pre-MTG-679 save resumes and a changed setting is refused.
-6. **Probe and drift readout are separate.** `scripts/credit_assignment_probe.py` has exactly `branch-probe` and `filter-replay`; timing-KL lives in `manabot/eval/timing_drift.py` with an importable top-level callback used by the experiment.
-7. **Arms say what trains.** `experiments/credit_assignment_forks.py` declares `fork-segment-070` and fixed scale constants; no configurable placeholder arm.
+1. **The probe measures the scale the arm trains with.** `filter-replay` reports, per trace, `advantage_scale = mean|A_decision-0.50[kept]| / mean|A_trace[kept]|` over the decision-0.50 top-quarter rows (the `decoupled` mask in `manabot/eval/credit_assignment_probe.py`), under the learner field's name in the Markdown table and `summary.json`; whole-batch `advantage_std` stays as a description. A test builds a batch where the whole-batch std ratio and the kept-row ratio differ and asserts the reported scale is the kept-row one.
+2. **Scales are keyed by trace.** `experiments/credit_assignment_forks.py` holds one `ADVANTAGE_SCALES` dict keyed by the probe's trace names (`own-turn-0.50`, `own-turn-0.00`, `own-turn-0.10`, `phase-segment-0.70`); `scaled_trace(clock, lam)` looks up its own key, so an arm for an unmeasured trace fails at import. `ROUND_SCALE`/`LOW_ROUND_SCALE`/`SEGMENT_SCALE` are gone. `etude check` still accepts all nine arms.
+3. **Docs say the same.** `docs/learning.md`'s filter-replay table header and the "empirical `advantage_scale`" sentence describe the kept-row ratio.
 
 ## Source of truth & technical design
 
@@ -203,6 +200,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 2. **Done in `97557f799`.** Shared cast timing, per-update pass diagnostics and the Main-1 Etude panel. Filter replay can reuse `cast_timing_rows` on sampled pass indices. Native priority puts spell casts before pass, preserving all casts on these rows under first-legal truncation.
 3. **Done in `7adde23ac`.** Paired snapshot and filter probes, plus the fixed parent timing callback `manabot.eval.timing_drift.play`. Target 6.
 4. **Done in `e27782bf2`.** Nine warm-start arms, balanced training and held-out filter replay, matched-update evaluation and timing KL. The sampler came from `3c10b45b0` and Torch warm-start admission from `81987a823`.
+5. **Next: the scale hand-off (review targets 1–3).** In `manabot/eval/credit_assignment_probe.py` (`FilterTrace`, lines ~451 and ~540–574) replace `scale_vs_d050` with the kept-row `advantage_scale`; update the CLI table in `scripts/credit_assignment_probe.py:~326`, `tests/eval/test_credit_assignment_probe.py:~137`, `docs/learning.md:~297–305`, and `experiments/credit_assignment_forks.py:~70–121`. Check: the probe test file, `tests/eval/test_experiment_files.py`, `public_api.py check`, `etude check experiments/credit_assignment_forks.py`. Teaches nothing new about the design; it closes the last mismatch.
 
 ### Pass 1 verification
 
@@ -229,6 +227,11 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 - CPU filter replay on that parent used the balanced native sampler over 873 TLA and 1,655 FDN held-out pools. It measured 11 traces on 64 retained rows in 4.04 seconds. The scale constants remain provisional pending calibration on a full probe. MLX/bf16 execution on `mini-r2` is deferred to experiment execution. No cloud jobs were launched.
 
 ## Deferred findings
+
+- **Drift seating reads as a fork-vs-parent match** (second review note A) — Drop: Etude attaches rows to a seat; docstring and report explain it.
+- **Second vector game loop in eval** (`policy_games.py` vs `batch_play.play_deals`, note B) — Drop until a third reader of decision waves appears.
+- **Experiments importing experiments** (note C) — Drop: existing pattern; moving helpers is a separate outcome.
+- **MLX/bf16 on mini-r2 unverified** (note E) — deferred to experiment execution.
 
 - **Group engine counters in one struct** (review note) — Drop until a third counter is wanted.
 - **Per-stratum selection record** (`threshold=None` under stratification) — Drop until a stratified arm wins.

@@ -22,3 +22,6 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 10. Branch discovery reserves one uniformly sampled position per timing bucket per game and fills balanced quotas. A failed continuation drops its whole cast/pass pair. The two branches share both the library-shuffle seed and the policy-sampling seed.
 11. Filter replay uses complete games for checkpoints with policy event history because the collector cannot bootstrap both players' event history at exact quota. Other checkpoints use exact quota.
 12. Brought in the merged deck-group sampler from `664509d7c` alone to preserve the stack on #708 and avoid unrelated engine changes. The Stage 1 evaluation uses Etude's `mini-r2` placement flag and declares MLX in worker extras.
+13. Advantage scale is the mean-|A| ratio on the decision-0.50 kept rows, keyed by trace name (second review Q2 (a)). Passed over: whole-batch std ratio with trace keys (b). Reversible until Waves 2–3 launch.
+
+PR #708 was still open on 2026-12-03 at the second review; the rename question above stands for ship-review.
