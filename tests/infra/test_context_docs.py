@@ -1,5 +1,7 @@
-"""Keep agent instructions discoverable, bounded and intact."""
+"""Check agent guides and the experiment ledger."""
 
+import csv
+from datetime import date
 from pathlib import Path
 import re
 import subprocess
@@ -72,3 +74,40 @@ def test_guides_are_routed_bounded_and_linked() -> None:
 def test_linked_headings_are_preserved(path: Path, headings: set[str]) -> None:
     present = set(re.findall(r"^#{1,6} (.+)$", (ROOT / path).read_text(), re.MULTILINE))
     assert headings <= present
+
+
+def test_experiment_ledger_schema_and_reports() -> None:
+    path = Path("experiments/ledger.tsv")
+    columns = ("date", "id", "area", "verdict", "lever", "effect", "report")
+    areas = {"perf", "training", "arch", "eval", "belief", "engine", "platform"}
+    verdicts = {"promoted", "kept", "rejected", "inconclusive", "deferred"}
+    report_path = re.compile(
+        r"(?:(?P<revision>[0-9a-f]{7,40}):)?"
+        r"(?P<path>experiments/reports/(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.md)"
+    )
+    ids: set[str] = set()
+    with (ROOT / path).open(encoding="utf-8", newline="") as stream:
+        rows = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
+        assert tuple(next(rows, ())) == columns, path
+        for line_number, cells in enumerate(rows, start=2):
+            line = f"{path}:{line_number}"
+            assert len(cells) == len(columns), f"{line}: expected seven columns"
+            assert all(cell and cell == cell.strip() for cell in cells), (
+                f"{line}: empty or padded field"
+            )
+            recorded, lever_id, area, verdict, _, _, report = cells
+            assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", recorded), line
+            date.fromisoformat(recorded)
+            assert lever_id not in ids, f"{line}: duplicate id {lever_id}"
+            ids.add(lever_id)
+            assert area in areas, f"{line}: unknown area {area}"
+            assert verdict in verdicts, f"{line}: unknown verdict {verdict}"
+
+            if re.fullmatch(r"PR #[1-9][0-9]*", report):
+                continue
+            match = report_path.fullmatch(report)
+            assert match, f"{line}: invalid report reference {report}"
+            if match["revision"] is None:
+                assert (ROOT / match["path"]).is_file(), f"{line}: missing {report}"
+
+    assert ids, f"{path}: no tested levers"

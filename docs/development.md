@@ -422,8 +422,8 @@ root `AGENTS.md` and each scoped guide, verifies every `CLAUDE.md -> AGENTS.md`
 symlink, checks that root's routing table names every scoped guide and every
 named guide exists, guards linked heading anchors (`AGENTS.md#commands` and the
 five `manabot/RESEARCH.md` anchors), and validates `experiments/ledger.tsv`'s
-schema and report paths. Release archives exclude `AGENTS.md` and `CLAUDE.md`
-(`tests/infra/test_release.py`).
+schema and live report paths. Release archives exclude the ledger, `AGENTS.md`
+and `CLAUDE.md` (`tests/infra/test_release.py`).
 
 **New Python test modules.** Basenames must be unique across unpackaged test
 directories. Collect new modules with the existing tests of their CI invocation

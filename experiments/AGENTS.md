@@ -4,6 +4,11 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
 
 ### Experiments
 
+- Experiments produce knowledge for future trials and move the standing recipe
+  forward. Check the [experiment ledger](ledger.tsv) before designing a trial.
+  Put evidence in the report and update the ledger with each tested lever's
+  current standing. Integrate verified wins into the applicable default.
+  [Ledger fields and verdicts](../docs/experiments.md#experiment-ledger)
 - Etude's launcher-backed smoke training can publish Git source refs. For a
   local smoke that needs no GitHub publication, run `uv run etude train` with
   the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that

@@ -3,12 +3,10 @@
 An experiment here is a module, the runs it launched and one report that stays
 on the record whichever way it goes. Experiments serve two goals:
 
-1. **Produce knowledge** — captured in the
-   [experiment ledger](../experiments/ledger.tsv) and the report — that informs
-   future experiments.
-2. **Move the standing recipe forward** — completing an experiment with a
-   verified win means integrating it into the default rather than leaving it in
-   a follow-up section.
+1. **Produce knowledge.** Record what will inform future experiments in the
+   report and [experiment ledger](../experiments/ledger.tsv).
+2. **Move the standing recipe forward.** Integrate verified wins into the
+   applicable default as part of completing the experiment.
 
 Most runs are exploratory. One that will be cited as a finding also commits its
 question, method and cost cap to git before it runs, and decides what the result
@@ -183,17 +181,11 @@ hand. The report's job is to make that easy:
   change it. Adopt, keep as a switch, drop and measure more are all
   legitimate outcomes, and inconclusive is a result.
 
-- **Adopt wins at the deepest default.** Completing an experiment with a
-  verified positive result means integrating it into the default in the core
-  config types (`ModelConfig`, `DampedPolicyLearning`, `ObservationConfig`,
-  `SelfPlay`) so every recipe inherits it—for example,
-  `ModelConfig.attention_qk_norm=True` and `DampedPolicyLearning.logit_z_loss=1e-4`
-  following `l4_depth_stabilizers`. Do not park a verified win in a report's
-  follow-up section; there are no mandatory follow-up Task gates, so either
-  integrate the win or record it as `deferred` in the experiment ledger until it
-  is integrated. To reproduce an exact historical training recipe with older
-  defaults, check out the commit that ran it rather than keeping stale defaults
-  on `main`.
+- **Adopt wins in the default.** Change the shared configuration when every
+  recipe can inherit the improvement. For a gain specific to a workload or
+  backend, update the default for that regime. Use the experiment ledger's
+  `deferred` verdict for a measured win still outside the default. To
+  reproduce a historical recipe, check out the commit that ran it.
 
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
@@ -207,22 +199,20 @@ experiment so you do not re-test a lever already refuted in the same regime or
 overlook a measured win that has not yet been integrated:
 
 ```sh
-rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv
+rg '\t(rejected|deferred)\t' experiments/ledger.tsv | cut -f2,4,6
 ```
 
-```text
-14:2026-11-16	collection-tail-graphs	perf	rejected	CUDA graphs (reduce-overhead & hand capture)	1.32x w160l8, 1.19x w384l8 on <=8-row L4 tail (38 graph breaks, ~6m compile); below 1.5x bar	experiments/reports/collection_tail_graphs.md
-19:2026-12-01	torch-compile-forward	perf	deferred	torch.compile on post-guard forward_distribution	72.4 s/upd on 2-slot Colab L4 (3.0x faster collection inference, bf16 w160l8 mb64); not yet combined with mb256	experiments/reports/tla_aligned_bf16.md
-```
+For example, `collection-tail-graphs` records the small-batch L4 CUDA Graphs
+result, and `torch-compile-forward` records a speedup on aligned bf16 with
+64-row minibatches. The latter is deferred pending a wide-minibatch comparison.
 
 Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
 `lever`, `effect`, and `report`.
 
-- **One row per lever, current standing.** Multi-arm reports add one row per
-  tested lever, appended at the bottom. When a later experiment changes a
-  lever's standing (for example promoting a `deferred` win or overturning an
-  earlier `rejected` result in a new regime), edit that lever's row and point
-  `report` to the newer evidence; git history keeps earlier verdicts.
+- **One row per lever.** Append new levers at the bottom. When later evidence
+  changes a lever's current standing, keep its ID and update the row's date
+  (`YYYY-MM-DD`), verdict, effect, and report. Git history keeps earlier verdicts.
+  Give each distinct lever in a multi-arm report its own row.
 - **`area`:** `perf`, `training`, `arch`, `eval`, `belief`, `engine`, or
   `platform`.
 - **`verdict`:** `promoted` (integrated into the default), `kept` (retained as

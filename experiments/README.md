@@ -4,10 +4,9 @@ One experiment = one module and one report: `<name>.py` here, `reports/<name>.md
 for what it showed, and one row per tested lever in [`ledger.tsv`](ledger.tsv).
 Raw data lives in `data/`.
 
-Experiments serve two goals: (1) produce knowledge — captured in `ledger.tsv`
-and the report — that informs future experiments, and (2) move the standing
-recipe forward by integrating verified wins into the default rather than leaving
-them parked in follow-up sections.
+Experiments produce knowledge for future trials and move the standing recipe
+forward. Capture what each trial showed in its report and the ledger. Integrate
+verified wins into the applicable default.
 
 The [Haiku versus MTG-183 evaluation](reports/haiku-mtg183.md) reports a completed
 100-game hosted-model comparison, with full evidence in the experiment cache.
@@ -209,43 +208,18 @@ at the source each run pinned; ac601834d is the last revision carrying them.
    changes that break them are failing changes regardless of green tests.
 8. **Close the loop in the ledger and the default.** Every completed experiment
    records its tested levers in [`ledger.tsv`](ledger.tsv) so later work builds
-   on it rather than re-running refuted ideas. Verified wins are integrated into
-   the default rather than parked in follow-up sections (with no mandatory
-   follow-up Task gates); any measured win not yet integrated is marked
-   `deferred` in `ledger.tsv`.
+   on it. Integrate verified wins into the applicable default and mark any
+   measured win still outside the default as `deferred`.
 
 ## Experiment ledger
 
-[`ledger.tsv`](ledger.tsv) is the compact, scannable record of tested levers and
-their current standing, replacing the old prose report index. Check it before
-designing a trial or performance pass:
+Check [`ledger.tsv`](ledger.tsv) for earlier results before designing a trial
+or performance pass.
 
 ```sh
 rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv
 ```
 
-```text
-14:2026-11-16	collection-tail-graphs	perf	rejected	CUDA graphs (reduce-overhead & hand capture)	1.32x w160l8, 1.19x w384l8 on <=8-row L4 tail (38 graph breaks, ~6m compile); below 1.5x bar	experiments/reports/collection_tail_graphs.md
-19:2026-12-01	torch-compile-forward	perf	deferred	torch.compile on post-guard forward_distribution	72.4 s/upd on 2-slot Colab L4 (3.0x faster collection inference, bf16 w160l8 mb64); not yet combined with mb256	experiments/reports/tla_aligned_bf16.md
-```
-
-Columns: `date`, `id`, `area`, `verdict`, `lever`, `effect`, `report`
-(tab-separated, append new levers at the bottom).
-
-- **Current standing:** one row per tested lever (multi-arm reports get one row
-  per lever). When a later experiment changes a lever's verdict, edit that row
-  in place and move `report` to the new evidence; git keeps history.
-- **`area`:** `perf`, `training`, `arch`, `eval`, `belief`, `engine`, `platform`.
-- **`verdict`:** `promoted`, `kept` (opt-in switch), `rejected`, `inconclusive`,
-  or `deferred` (measured win not yet in the default). Never use `exploratory`
-  or `unrun`.
-- **Regime on negative/inconclusive rows:** `effect` names the regime (width,
-  precision, hardware, stage) on every `rejected` or `inconclusive` row, and
-  folds in cost where it matters.
-- **`report`:** `experiments/reports/...`, `PR #<n>`, or
-  `<sha>:experiments/reports/...` (view with `git show <sha>:<path>`).
-
-Schema and report-path checks run in `tests/infra/test_context_docs.py`
-([experiment ledger rules](../docs/experiments.md#experiment-ledger)). For the
-versioned standing TLA recipe and frozen cohorts, see the
-[recipe promotion history](../manabot/recipes/tla_trophy.md).
+Append new levers and update existing rows in place when their standing
+changes. See the [ledger schema and verdicts](../docs/experiments.md#experiment-ledger)
+and the [TLA recipe promotion history](../manabot/recipes/tla_trophy.md).
