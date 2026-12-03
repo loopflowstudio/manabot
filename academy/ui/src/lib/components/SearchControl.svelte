@@ -112,7 +112,7 @@
     {#if selectedPreset === 'custom'}
       <div class="flex flex-wrap gap-3">
         <label class="type-caption">Worlds
-          <input class="ml-1 w-20 rounded border border-line bg-panel px-2 py-1" aria-label={`${label} worlds`} type="number" min="1" max="64" step="1" required {disabled} value={value.worlds} onchange={(event) => setBudget('worlds', event)} />
+          <input class="ml-1 w-20 rounded border border-line bg-panel px-2 py-1" aria-label={`${label} worlds`} type="number" min="1" max="1024" step="1" required {disabled} value={value.worlds} onchange={(event) => setBudget('worlds', event)} />
         </label>
         <label class="type-caption">Depth
           <input class="ml-1 w-20 rounded border border-line bg-panel px-2 py-1" aria-label={`${label} depth`} type="number" min="1" max="40" step="1" required {disabled} value={value.depth} onchange={(event) => setBudget('depth', event)} />

@@ -36,12 +36,12 @@ from manabot.sim.search.local_update_receipt import (
     LocalSearchConfig,
     LocalUpdateReceipt,
     SamplerArtifact,
-    regularized_update,
 )
 import managym
 from managym._managym import AgentError
 from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
+from managym.search import regularized_update
 
 
 def small_match() -> MatchConfig:
@@ -94,6 +94,7 @@ def make_teacher(
 @pytest.mark.parametrize(
     "owner",
     [
+        "managym/search.py",
         "manabot/backends/torch/facts.py",
         "manabot/sim/search/rollout.py",
         "manabot/sim/search/rollout_receipt.py",
@@ -178,7 +179,7 @@ def test_real_root_replay_and_hidden_swap(tmp_path: Path) -> None:
     assert receipt.replay_identity() == replay.replay_identity()
     teacher.verify_replay(env._engine, tracker.posterior, receipt)
     assert before == env._engine.search_witness_json()
-    assert receipt.rollouts and all(row.branch_audit_json for row in receipt.rollouts)
+    assert receipt.rollouts and all(row.canonical_commands for row in receipt.rollouts)
     assert len(receipt.offer_ids) == len(receipt.target)
     assert sum(receipt.target) == pytest.approx(1)
     for index in (0, tracker.space.support_size - 1):
@@ -444,7 +445,7 @@ def test_compact_rollouts_match_full_evidence(
             assert row.terminal == expected.terminal
             assert row.rollout_seed == expected.rollout_seed
             assert row.actor_observation_hashes == ()
-            assert '"audit": false' in row.branch_audit_json
+            assert row.branch_audit_json == ""
         assert (
             LocalUpdateReceipt.from_json(receipt.to_json()).replay_identity()
             == receipt.replay_identity()

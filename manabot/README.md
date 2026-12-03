@@ -392,11 +392,11 @@ aligned CUDA models, or `CPU float32`; `MANABOT_EVAL_DEVICE` overrides) and
 records that backend and precision in its runner identity. Qwen v1 remains
 search-disabled.
 
-At each decision, compact-evidence search evaluates the base policy once,
-prunes legal actions below `prior_floor` (playing immediately with no rollouts
-when only one action clears the floor), and rolls out every searched root
-action across the sampled worlds for up to `depth` policy choices including the
-root action. Native trivial-decision skipping remains enabled. All live
+Search evaluates the base policy once and rolls out each searched action
+across the sampled worlds for up to `depth` policy choices including the root
+action. Academy applies its prior floor and plays immediately when it leaves
+one action. The teacher searches every action on the base support. Native
+trivial-decision skipping remains enabled. All live
 branches step in parallel inside `managym.VectorEnv` and share one batched
 policy-and-value forward per ply (chunked to bound memory). Finished games
 leave the batch. Each branch retains its own random stream and uses only its
@@ -451,12 +451,10 @@ input layout and capacities. Search still requires every legal action, including
 for checkpoints that allow action truncation during training.
 
 After a successful choice, `player.last_receipt` holds the target distribution,
-root-action values and per-rollout seeds, signed values, terminal flags,
-actor-observation hashes and branch audits. These are private replay evidence.
-Per-ply hashes remain SHA-256 of the semantic observation's fixed-viewer JSON.
-Search reads them without constructing the unused composite decision envelope.
-Each read rebuilds the projection; presentation events and witness hashes keep
-their separate meanings.
+root-action values and per-rollout seeds, signed values, terminal flags and
+Command counts. Full evidence adds actor-observation hashes and branch audits.
+These are private replay evidence. Per-ply hashes in full evidence remain
+SHA-256 of the semantic observation's fixed-viewer JSON.
 Replay requires the original root and viewer history, checkpoint, native
 runtime and teacher source; keep their identities with the receipt. Batched float32
 inference and padding removal can round slightly differently from
@@ -490,22 +488,15 @@ player, observation_space = make_player(
 
 Omit `"rollout_evidence"` (or set it to `"compact"`) and
 `player.last_receipt.schema` is `regularized-local-update/v4`. Every rollout
-keeps its seed, signed value, terminal flag and Command count. Its
-`actor_observation_hashes` list is empty, and its branch audit records
-`audit: false` with empty tapes. During rollouts, search records no native
-witness for each Command and computes no viewer hash for each actor. Each
-Command it applies still increments a count, and the receipt checks that count
-against the native session's counters. Search still checks the root viewer,
-validates every sampled world, checks Command preconditions and keeps the same
-policy inputs and rollout budgets. Compact receipts cannot show that each
-rollout step matches the witness that full evidence would have recorded.
-`verify_replay` checks only the evidence a receipt retains.
+keeps its seed, signed value, terminal flag and successful vector step count.
+Its `actor_observation_hashes` and `branch_audit_json` fields are empty.
+Search checks the viewer and legal offers once per sampled world.
+`verify_replay` re-executes the search and compares the retained evidence.
 
 `rollout_evidence="full"` writes `regularized-local-update/v3` receipts, with
-the same `config_json` bytes that receipts had before the field existed. For
-the same checkpoint, root, history and seed, compact and full evidence choose
-the same Commands and produce the same tensors and values; they differ only in
-what the receipt retains.
+the same `config_json` bytes that receipts had before the field existed.
+Full evidence steps the same policy indices through the audited native
+Command interface and retains a witness and actor hash per rollout step.
 
 The evidence mode is part of the implementation and receipt identity. Readers
 accept historical v1–v4 receipts, and a v1–v3 receipt is always read as full

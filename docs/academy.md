@@ -2045,9 +2045,9 @@ identity `managym.determinize/physical-deal/v2` names native determinization,
 including foretold slots and rejection against retained selection commitments;
 it is distinct from the historical `physical-compatible-hand/v1` sampler.
 
-At the root, search evaluates the base policy once and prunes actions whose base
-prior falls below the prior floor. If only one legal action clears the floor,
-search plays it immediately with no rollouts. Otherwise, every sampled world is
+At the root, search evaluates the base policy once. It keeps the highest-prior
+action and prunes other actions below the prior floor. If one action remains,
+search plays it immediately with zero rollouts. Otherwise, every sampled world is
 tried under each searched root action in parallel through `managym.VectorEnv`,
 with one batched policy-and-value forward per ply. Both rollout seats use that
 base evaluator from their own views. Finished branches use the actual result;
@@ -2083,7 +2083,8 @@ backend and precision in its runner identity.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
-hexadecimal seed and receipt digest. Retained receipts record the searched
+hexadecimal seed and receipt digest. Retained search evidence records the
+loaded evaluator identity and the searched
 action set, so Watch labels pruned actions as **not searched** rather than
 leaving them indistinguishable from zero-prior choices. The full receipt is not
 retained and no verifier ships; recomputing its digest requires the same

@@ -21,7 +21,7 @@ export function parseSearchConfigs(value: unknown): [SearchConfig | null, Search
     if (typeof spec !== 'object' || spec === null) return false;
     const fields = spec as Record<string, unknown>;
     return fields.algorithm === 'local_update' && fields.belief === 'physical_deal'
-      && typeof fields.worlds === 'number' && Number.isInteger(fields.worlds) && fields.worlds >= 1 && fields.worlds <= 64
+      && typeof fields.worlds === 'number' && Number.isInteger(fields.worlds) && fields.worlds >= 1 && fields.worlds <= 1024
       && typeof fields.depth === 'number' && Number.isInteger(fields.depth) && fields.depth >= 1 && fields.depth <= 40
       && typeof fields.decision_seconds === 'number' && fields.decision_seconds > 0 && fields.decision_seconds <= 30
       && typeof fields.alpha === 'number' && Number.isFinite(fields.alpha) && fields.alpha >= 0

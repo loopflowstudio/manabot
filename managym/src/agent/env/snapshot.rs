@@ -287,6 +287,18 @@ impl GameSnapshot {
         self.reset_seed
     }
 
+    pub fn skip_trivial(&self) -> bool {
+        self.skip_trivial
+    }
+
+    pub fn decision_memory_enabled(&self) -> bool {
+        self.memory_enabled
+    }
+
+    pub fn decision_memory_include_own(&self) -> bool {
+        self.include_own
+    }
+
     pub fn state_digest(&self) -> &str {
         self.digest.get_or_init(|| {
             state_digest(
@@ -307,10 +319,8 @@ impl GameSnapshot {
         include_own: bool,
     ) -> bool {
         self.skip_trivial == skip_trivial
-            && options
-                .enable_decision_memory
-                .unwrap_or(self.memory_enabled)
-                == (memory || include_own)
+            && (options.enable_decision_memory.is_some()
+                || self.memory_enabled == (memory || include_own))
             && self.include_own == include_own
     }
 }

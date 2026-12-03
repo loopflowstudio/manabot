@@ -512,7 +512,8 @@ observation JSON or opens hidden zones. `snapshot.state_digest` returns the
 cached state digest, `snapshot.seed` returns the originating reset seed, and
 `snapshot.skip_trivial`, `snapshot.decision_memory_enabled` and
 `snapshot.decision_memory_include_own` expose the boolean compatibility flags
-checked when loading the snapshot into a `VectorEnv`.
+checked when loading the snapshot into a `VectorEnv`. An explicit
+`RestoreOptions.enable_decision_memory` selects capture for that loaded slot.
 Use `snapshot.acting_player` to read the chooser alone. It returns `None`
 at a terminal and skips the board summary.
 

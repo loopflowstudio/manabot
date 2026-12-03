@@ -1,10 +1,8 @@
 """Execution state for one independently seeded policy rollout.
 
 `Rollout` owns a forked branch, its Commands, policy RNG and final receipt.
-Full evidence records the actor's viewer hash before each Command and an
-audited native session's witnesses; compact evidence records neither and
-keeps only the Command count, which the receipt reconciles with the session's
-native counters.
+Audited rollouts record the actor's viewer hash before each Command
+and the native session's witnesses.
 The caller schedules plies and supplies actor-view predictions between advances;
 this module does not own inference, world sampling or the local update rule.
 """
@@ -33,7 +31,6 @@ class Rollout:
     rollout_seed: int
     sampled_hand: HandSample | None
     probabilities: NDArray[np.float64]
-    record_hashes: bool = True
     policy_rng: np.random.Generator = field(init=False)
     hashes: list[str] = field(default_factory=list)
     canonical_commands: int = 0
@@ -50,9 +47,8 @@ class Rollout:
         Command. Truncation fails the search rather than manufacturing a
         terminal result.
         """
-        if self.record_hashes:
-            actor = int(self.branch.current_agent_index())
-            self.hashes.append(self.branch.semantic_viewer_state_hash(actor))
+        actor = int(self.branch.current_agent_index())
+        self.hashes.append(self.branch.semantic_viewer_state_hash(actor))
         choice = (
             self.action_index
             if ply == 0

@@ -228,13 +228,13 @@ def offer_estimates(
     """The policy's score from `seat` after each offer of `env`'s decision.
 
     Reads the next chooser's value through the session's history-free
-    `evaluate` (the search contract); a policy without it has no estimates.
+    `read`; a policy without it has no estimates.
     `env` is not changed.
     """
-    evaluate = getattr(runner.session, "evaluate", None)
+    read = getattr(runner.session, "read", None)
     if (
         score(0.0, semantic) is None
-        or not callable(evaluate)
+        or not callable(read)
         or runner.base_descriptor.recurrent
     ):
         return [None] * count
@@ -263,7 +263,7 @@ def offer_estimates(
             seat=chooser,
             capture_json=world.capture_decision(chooser, 0).to_json(),
         )
-        result = evaluate(view)
+        result = read(view)
         value = result.value
         reading = (
             score(value.value, value.semantic)

@@ -672,6 +672,10 @@ impl PyVectorEnv {
         self.inner.current_agent_indices()
     }
 
+    fn winner_indices(&self) -> Vec<i64> {
+        self.inner.winner_indices()
+    }
+
     fn set_uniform_roster(&mut self, roster: Vec<PyPlayerConfig>) -> PyResult<()> {
         self.inner
             .set_uniform_roster(roster.into_iter().map(PlayerConfig::from).collect())

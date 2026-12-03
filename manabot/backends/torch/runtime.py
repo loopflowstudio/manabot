@@ -11,8 +11,9 @@ from contextlib import contextmanager
 
 import torch
 
-from manabot.backends.torch.learner import Learner, apply_matmul_precision
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.precision import apply_matmul_precision
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch

@@ -234,8 +234,13 @@ impl VectorEnv {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
-        self.validate_ready_for_step()
-            .map_err(|error| SlotLoadError::Write(error.into()))?;
+        if requests
+            .iter()
+            .any(|request| matches!(request, SlotLoad::Fresh(..)))
+        {
+            self.validate_ready_for_step()
+                .map_err(|error| SlotLoadError::Write(error.into()))?;
+        }
         let mut seen = HashSet::with_capacity(requests.len());
         for request in requests {
             let slot = request.slot();

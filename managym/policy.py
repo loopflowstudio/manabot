@@ -25,6 +25,9 @@ import sys
 from typing import Protocol, TypeAlias
 import uuid
 
+import numpy as np
+from numpy.typing import NDArray
+
 import managym
 from managym.bots import BotDecision
 from managym.search import (
@@ -174,8 +177,10 @@ class PolicySession(Protocol):
 
 
 class SearchPolicySession(PolicySession, Protocol):
-    def evaluate(self, view: PolicyView) -> PolicyEvaluation: ...
-    def fork(self, *, seed: int) -> SearchPolicySession: ...
+    def observation_layout(self) -> managym.ObservationLayout: ...
+    def evaluate(
+        self, batch: managym.ObservationBatch
+    ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
 
 
 class Policy(Protocol):

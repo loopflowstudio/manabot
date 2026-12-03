@@ -21,8 +21,8 @@ from manabot.backends.torch.arrays import device_of, on_device
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.learner import forward_precision
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace

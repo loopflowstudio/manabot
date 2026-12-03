@@ -27,7 +27,10 @@ describe('search setup and thinking', () => {
     const customSpec: SearchConfig = { ...spec, worlds: 1, depth: 1 };
     const customBody = render(SearchControl, { props: { value: customSpec, supported: true, onChange: () => {} } }).body;
     expect(customBody).toContain('value="1"');
-    expect(parseSearchConfigs([spec, null])).toEqual([spec, null]);
+    expect(customBody).toContain('max="1024"');
+    const largest = { ...spec, worlds: 1024 };
+    expect(parseSearchConfigs([largest, null])).toEqual([largest, null]);
+    expect(() => parseSearchConfigs([{ ...spec, worlds: 1025 }, null])).toThrow('Invalid');
     expect(() => parseSearchConfigs([{ ...spec, worlds: 0 }, null])).toThrow('Invalid');
   });
 

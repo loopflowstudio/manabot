@@ -2477,6 +2477,12 @@
           "acting_player": {
             "kind": "property"
           },
+          "decision_memory_enabled": {
+            "kind": "property"
+          },
+          "decision_memory_include_own": {
+            "kind": "property"
+          },
           "from_replay_json": {
             "kind": "staticmethod",
             "signature": "(raw)"
@@ -2490,6 +2496,9 @@
             "signature": "(self, options=...)"
           },
           "seed": {
+            "kind": "property"
+          },
+          "skip_trivial": {
             "kind": "property"
           },
           "state_digest": {
@@ -4295,6 +4304,10 @@
             "signature": "(self)"
           },
           "take_statistics": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "winner_indices": {
             "kind": "method",
             "signature": "(self)"
           }

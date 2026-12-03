@@ -51,7 +51,7 @@ class ReadingSession:
     def observe(self, view: PolicyView) -> None:
         pass
 
-    def evaluate(self, view: PolicyView) -> PolicyEvaluation:
+    def read(self, view: PolicyView) -> PolicyEvaluation:
         count = len(view.choices)
         weights = [i + 1 for i in range(count)]
         agent, opponent = view.observation.agent, view.observation.opponent
@@ -65,7 +65,7 @@ class ReadingSession:
         self.calls += 1
         if self.fail_after is not None and self.calls > self.fail_after:
             raise ValueError("fixture failure")
-        result = self.evaluate(view)
+        result = self.read(view)
         return PolicyDecision(
             view.choices[0], view.binding, result.probabilities, result.value
         )

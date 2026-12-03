@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import numpy as np
-from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from manabot.belief.sampling_types import SamplerInput, sampling_digest
@@ -25,8 +24,7 @@ from manabot.sim.search.sampling_receipt import (
     validate_hand,
 )
 from managym.decision import Command, Observation
-
-FloatArray = NDArray[np.float64]
+from managym.search import regularized_update
 
 
 class LocalSearchConfig(BaseModel):
@@ -80,58 +78,6 @@ class LearnedBeliefReceipt:
     constraints_json: str
     sampling_seed: int
     hands: tuple[HandSample, ...]
-
-
-def regularized_update(
-    base: FloatArray,
-    values: FloatArray,
-    reference: FloatArray,
-    *,
-    alpha: float,
-    beta: float,
-) -> FloatArray:
-    """Maximize p·Q - alpha KL(p||reference) - beta KL(p||base).
-
-    All vectors have shape [legal_actions]. Base zeros restrict the feasible
-    simplex; values outside its support may be NaN and are never consulted.
-    The reference remains strictly positive. Values are signed expected outcomes;
-    beta is the inverse step scale. This is one detached local simplex update,
-    not a gradient through a determinized game or an argmax improvement claim.
-    """
-    if not np.isfinite([alpha, beta]).all() or alpha < 0 or beta <= 0:
-        raise ValueError("local update requires finite alpha >= 0 and beta > 0")
-    arrays = [np.asarray(item, dtype=np.float64) for item in (base, values, reference)]
-    base, values, reference = arrays
-    if base.ndim != 1 or not base.size or any(a.shape != base.shape for a in arrays):
-        raise ValueError("local update vectors must align with legal offers")
-    support = base > 0
-    if not np.isfinite(values[support]).all() or any(
-        not np.isfinite(a).all() for a in (base, reference)
-    ):
-        raise ValueError("local update vectors must be finite")
-    for probabilities in (base, reference):
-        if np.any(probabilities < 0) or not np.isclose(probabilities.sum(), 1):
-            raise ValueError(
-                "base and reference require normalized nonnegative support"
-            )
-    if np.any(reference <= 0):
-        raise ValueError("reference requires positive support")
-    # beta > 0 restricts the feasible simplex to the base support. Missing Q
-    # outside it is deliberately unused, never treated as a zero-valued rollout.
-    logits = (
-        values[support]
-        + alpha * np.log(reference[support])
-        + beta * np.log(base[support])
-    ) / (alpha + beta)
-    if not np.isfinite(logits).all():
-        raise ValueError("local update logits are nonfinite")
-    target = np.exp(logits - logits.max())
-    target /= target.sum()
-    if np.any(target == 0):
-        raise ValueError("local update numerically lost mixed support")
-    aligned = np.zeros_like(base)
-    aligned[support] = target
-    return aligned
 
 
 @dataclass(frozen=True)
@@ -249,6 +195,7 @@ class LocalUpdateReceipt:
                 and row.canonical_commands != len(row.actor_observation_hashes)
             )
             or not 1 <= row.canonical_commands <= config.depth
+            or (compact and not row.terminal and row.canonical_commands != config.depth)
             for row in receipt.rollouts
         ):
             raise ValueError("local receipt canonical Command count differs")
@@ -258,9 +205,11 @@ class LocalUpdateReceipt:
                     raise ValueError(
                         "compact rollout must omit actor observation hashes"
                     )
-                validate_rollout_audit(
-                    row.branch_audit_json, row.canonical_commands, full=False
-                )
+                # Older compact receipts recorded an unaudited scalar session.
+                if row.branch_audit_json:
+                    validate_rollout_audit(
+                        row.branch_audit_json, row.canonical_commands, full=False
+                    )
         prefix = receipt.compound_prefix
         if any(row.decoder_factors < 0 for row in receipt.rollouts):
             raise ValueError("negative compound decoder-factor count")

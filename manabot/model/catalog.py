@@ -58,6 +58,7 @@ class CheckpointSummary:
     supports_search: bool = False
     policy_input_version: int | None = None
     search_reason: str | None = None
+    model_config: ModelConfig | None = None
 
     @property
     def compatible(self) -> bool:
@@ -122,6 +123,7 @@ def _inspect_cached(
     config = checkpoint["hypers"]
     step = checkpoint.get("global_step")
     search_reason = checkpoint_search_incompatibility(checkpoint)
+    incompatibility = refusal(lambda: backend.read_policy(path))
     return CheckpointSummary(
         path=Path(path),
         sha256=file_sha256(path),
@@ -138,7 +140,12 @@ def _inspect_cached(
         stage=_text(checkpoint.get("bc"), "stage_id"),
         weights=_text(checkpoint.get("bc"), "weights"),
         setups=_setups(checkpoint.get("world_binding")),
-        incompatibility=refusal(lambda: backend.read_policy(path)),
+        incompatibility=incompatibility,
+        model_config=(
+            ModelConfig.from_checkpoint(config["agent_hypers"])
+            if incompatibility is None
+            else None
+        ),
         policy_input_version=config.get("observation_hypers", {}).get(
             "policy_input_version", 1
         ),

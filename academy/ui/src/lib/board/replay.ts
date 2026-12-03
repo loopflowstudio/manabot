@@ -170,6 +170,7 @@ export interface SearchRow {
   label: string;
   prior: number | null;
   score: number | null;
+  pruned: boolean;
   updated: number | null;
 }
 
@@ -205,6 +206,7 @@ export function offerEvidence(frame: ExperienceFrame, outputs: BotDecision | nul
     label: offer.label,
     prior: outputs!.mirror?.prior[i] ?? null,
     score: outputs!.search_scores[i] ?? null,
+    pruned: outputs!.mirror?.searched_actions?.includes(i) === false && outputs!.mirror.prior[i] > 0,
     updated: outputs!.probabilities[i] ?? null,
   })) : null;
   const provenance: string[] = [];

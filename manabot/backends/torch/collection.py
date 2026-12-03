@@ -19,13 +19,13 @@ from manabot.backends.torch.arrays import (
     readback,
     to_numpy,
 )
-from manabot.backends.torch.learner import forward_precision
 from manabot.backends.torch.policy import (
     ActorCritic,
     PolicyInference,
     collection_memory,
     prepare_inference,
 )
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,

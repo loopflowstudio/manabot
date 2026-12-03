@@ -683,11 +683,11 @@ reconstructed choices, each from the seat that made it.
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
 reads `checkpoint.path` in `"float32"`, `"bf16"`, or `"tf32"` and returns a
 deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
-of float32 masked logits on the host, masking illegal actions once). Search
-seats and Academy's baseline provider use a companion precision-aware
-`(logits, values)` evaluator under the same `select_device()` and
-`recommended_eval_precision()` rules, returning both float32 masked logits and
-signed outcome values from the same forward.
+of float32 masked logits on the host, masking illegal actions once).
+`load_evaluator_with_precision(checkpoint, precision, device=...)` returns a
+loaded policy for host preparation and a forward that returns both masked
+logits and critic values. Academy's baseline provider uses the same loader
+with `select_device()` and `resolve_eval_precision()`.
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
 and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values

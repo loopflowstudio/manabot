@@ -370,7 +370,7 @@ def test_backends_never_import_each_other() -> None:
 def test_only_the_mlx_backend_imports_mlx() -> None:
     # MLX is an optional Apple Silicon extra: the PyTorch path, training and
     # every other module import neither it nor its backend, eagerly or lazily.
-    # Outside `manabot/backends/`, only the torch backend is imported.
+    # Composition roots can import shared placement and the Torch backend.
     mlx = _BACKENDS / "mlx"
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{line}: {module}"
@@ -378,7 +378,7 @@ def test_only_the_mlx_backend_imports_mlx() -> None:
         if (module.split(".")[0] == "mlx" and mlx not in path.parents)
         or (
             module.startswith("manabot.backends.")
-            and module.split(".")[2] != "torch"
+            and module.split(".")[2] not in {"torch", "inference"}
             and _BACKENDS not in path.parents
         )
     ]
@@ -397,7 +397,6 @@ _TORCH_NOT_YET_MOVED = frozenset(
         "manabot/backends/parity.py",
         "manabot/belief/population.py",
         "manabot/eval/evaluate.py",
-        "manabot/eval/agent_loader.py",
         "manabot/experiment/numerics.py",
         "manabot/infra/torch.py",
         "manabot/llm/transformers_runtime.py",
@@ -424,11 +423,13 @@ def test_only_listed_modules_import_torch_outside_its_backend() -> None:
 # unchanged, so they never reach the game, its observations, the player model,
 # collection or the engine.
 _GENERIC = (
+    "manabot/backends/torch/precision.py",
     "manabot/backends/torch/rl.py",
     "manabot/backends/torch/learner.py",
     "manabot/backends/torch/arrays.py",
 )
 _GENERIC_ALLOWED = (
+    "manabot.backends.torch.precision",
     "manabot.backends.torch.rl",
     "manabot.backends.torch.arrays",
     "manabot.infra.profiler",
