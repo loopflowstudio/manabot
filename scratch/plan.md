@@ -383,61 +383,52 @@ item without private operands.
 10. `scripts/public_api.py check`, package boundaries, release and report
     helper tests pass; the deletion list for each family is written down.
 
-## Review targets (R12d must make these true)
+## Review targets (R14 must make these true)
 
-Review at `f9d449632` (page `scratch/concept-review.html`): targets 2–5 of R12
-are met (card identity from public content, v11-style heads/projections,
-effective board facts, family/checkpoint boundary; R12a–R12b evidence). Targets
-1 (rollout parity) and 6 (paired result) fail on one cause: Scene's encoded
-printings live on the model keyed by PyTorch version counters, which fused Adam
-does not advance, so the next collection reuses pre-step card vectors (CPU
-value error 0.027, L4 BF16 0.031; emptying both dictionaries restores 2.4e-7).
+Review at `e4fb564e3` (page `scratch/concept-review.html`): all five R12d
+targets met (frozen inference owns printings, one reduction, fused-Adam
+regression, shared counter-payment authority, repaired smoke and paired result
+recounted from delivered rows). Reopened u400 checkpoints agree train-mode vs
+inference within 9.5e-7 / 1.0e-7 at CPU fp32. The frozen joint prediction
+failed on time only (1.981×, 1.575× v11 active seconds; scores 30/64, 39/64).
+Remaining findings, all `Fix here` in R14:
 
-1. **Encoded printings belong to the frozen inference owner (Q1a taken,
-   headless; for review).** Each `CollectionSession.scope`, the evaluator's
-   fixed-policy closure, scalar play and Academy's loaded session own an
-   initially empty table of detached pooled printing vectors on their device
-   and precision, released on exit. No model-level dictionaries, no
-   version-counter checks, nothing in checkpoint or optimizer state, no shared
-   table between independently loaded policies. Unscoped forwards use a
-   temporary table and stay correct when weights change
-   (`test_scene_programs.py:185`; its warm-cache call-count assertion moves into
-   an explicit scope). Alternative 1b (keep the model cache, invalidate at
-   weight writers / optimizer post-step hook) passed over: it makes every
-   weight writer responsible for inference state. Disabling fused Adam passed
-   over: it changes the timed treatment.
-2. **One pooling path.** `scene_policy.py:346–418` pools twice (learner
-   `CardBatch` vs collection's split token states with manual sum/mean). Cache
-   misses and differentiated rows both go through `prepare_card_batch` and the
-   same learned reduction; only final pooled vectors are cached (no 164 retained
-   token vectors). Live instruction-span states stay in their own forward.
-3. **Fused-Adam regression through real collection and learning.**
-   `tests/training/test_scene_self_play.py:77–115` moves the optimizer step
-   between scopes (production closes collection before `learn`,
-   `self_play.py:909–941`), forces fused Adam on CPU through `Learner.step`,
-   warms one printing before the mixed batch, checks every legal
-   log-probability and value at the existing fp32/BF16 tolerances, and proves
-   reuse inside one scope and fresh encodings in the next. Must fail on
-   `f9d449632`.
-4. **Synced engine payment authority.** After sync with `main` (`7b6a7834c`
-   merged `CostComponent::Remove` into `RemoveCounters { from, kind, remaining,
-   choosing_from }` and `Game::removable_kinds`), Scene's `choices.rs`
-   (~501, 525, 1863) uses the merged authority for resolution and announcement,
-   exposing remaining amount, selected object and eligible kind; Hopeful
-   Initiate's +1/+1 payment across two creatures and Quilled Greatwurm's mixed
-   kinds stay distinct offers (main's `vow.rs::trainee_counters_move_on_death_and_trigger_laid_to_rest`
-   and the FDN Greatwurm payment test through Scene).
-5. **Paired result (Q2a taken).** At the repaired revision: L4 BF16 gate passes
-   after a fused-Adam step, ten-update smoke writes a raw checkpoint that
-   replays, with per-row prep/forward/backward timing; only then train Scene
-   seeds 50903/50904 to u400 and score against the retained v11 u400 controls
-   (replayed on the synced engine first), fixed anchors and own u50, both seats
-   and decks, whole-deal intervals. Prediction, crossings and the USD 12 cap
-   stay as frozen at `83be8c72f`; the failed setup (attempt `cbb3313c8ff6`) and
-   repaired revision are recorded together in
-   `experiments/reports/tla_scene_parity.md`. Alternative 2b (end the paid
-   comparison at the failed smoke) passed over: the cap is unspent and the
-   cause is understood.
+1. **Synced attachment endpoints.** After `lf sync main` (origin/main
+   `6e4efc10a` includes `613950d14`: `AttachmentTarget` is a permanent or a
+   player), `scene/mod.rs:731–736` and `replacements.rs:213–215` resolve the
+   existing `attached` edge once to the viewer's permanent reference or the
+   existing Player node, for a pending entry and a standing Aura (same two
+   cases as main's `effect_execution.rs::attachment_reference`). A Scene test
+   drives `vow.rs::radiant_restraints_returned_without_an_attachment_chooses_a_player`'s
+   position: choosing the player, the resolved Player link, its disappearance on
+   departure, beside an ordinary permanent Aura. Keep main's isolated
+   vector-step recovery and learner fork milestones compatible with the Scene
+   failed-slot receipt and fresh-weight admission. Frozen evaluation revision
+   stays `0ebc997d0`.
+2. **One batched head pass per execution chunk (Q1a taken, headless; for
+   review).** Host preparation flattens each requested chunk (including shuffled
+   learner rows from different native batches) into one coordinate space with
+   node boundaries, offer→game slots and viewer/Turn indices; `SceneRow` stays
+   the immutable replay/selection reference. Each kind projection, the actor and
+   the critic run once per chunk (critic reduces by game with the count-weighted
+   fp32 mean); scores scatter into native slots as v11's actor does. Checks:
+   module-call hook shows one call each on the 16-row Opt fixture (was 16);
+   scalar vs mixed-size batches agree in forward and backward; offer
+   permutation; empty per-kind slices; stacked counts; frozen-owner parity
+   repeated; both retained u400 checkpoints reopen and score identically
+   (checkpoint and rule representation unchanged). Measure prep, forward and
+   backward on identical retained rows before/after (local CPU at test-fixture
+   size; L4 timing only if a rental is otherwise needed). Alternative 1b (keep
+   the measured implementation) passed over: per-game calls are an accidental
+   execution difference against the wall-time goal.
+3. **Fixed-time readout (Q2a taken, headless; for review).** Score the latest
+   stored Scene checkpoint inside each matched v11 u400 active-time budget —
+   u150 (3,234 s ≤ 3,938 s) for 50903, u200 (4,233 s ≤ 5,204 s) for 50904 —
+   against the same v11 u400 controls on the same 16 deals, both seats,
+   whole-deal intervals, unused time stated. No training rental. Reported in
+   `experiments/reports/tla_scene_parity.md` as an exploratory section, separate
+   from the frozen prediction. Alternative 2b (equal-update result only) passed
+   over: the goal is strength per wall time and the evaluation is cheap.
 
 ## Next passes
 
@@ -455,6 +446,11 @@ value error 0.027, L4 BF16 0.031; emptying both dictionaries restores 2.4e-7).
   and 1.575×. All 320 crossed games passed replay. Next is ML review of the
   [parity report](../experiments/reports/tla_scene_parity.md). The broader
   Rust debug suite and Engine Budget remain with CI.
+- **R13 ML review** (`e4fb564e3`): R12d targets met; findings above.
+- **R14 (next, one pass).** Sync main and fix attachment endpoints (target 1),
+  batch heads and projections per chunk with before/after timing (target 2),
+  fixed-time local readout (target 3). Teaches whether Scene's time gap is
+  mostly per-game execution and whether Scene leads at equal wall time.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -520,6 +516,9 @@ library migration and accounting for these v11 consumers.
   now uses `ProjectionLayer` and `layer_init` from v11's `policy.py`; the v11
   deletion inventory must keep them with the GRU and attention helpers.
   Recorded in the inventory note above when v11 retirement is planned.
+- **Equal-time training comparison beyond the readout** (a new paired run
+  timed by budget rather than updates): File Task if R14's readout and batching
+  change the picture; not needed for this Task's Done when.
 - **Viewer-only belief input** (strip offered edges, offer-created nodes and
   spans before message passing; compare states with different private legal
   sets): belongs to MTG-659.

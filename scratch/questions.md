@@ -1191,3 +1191,9 @@ and 320 games completed and replayed. Raw replay receipts and the readout
 are in `.runs/mtg-609-r12d/output` and
 `.runs/mtg-609-r12d/final-readout.json`. The score and timing claims are
 in the parity report at `33a21a0f1`.
+
+## R13 ML review dispositions (realign, 2026-12-03, headless)
+
+- Q1a taken: batch actor, critic and kind projections once per execution chunk; measure on identical retained rows. 1b (keep per-game calls) passed over. For review.
+- Q2a taken: score the last Scene checkpoint inside each matched v11 u400 active-time budget (u150/50903, u200/50904) locally, exploratory, separate from the frozen prediction. For review.
+- Attachment-to-player sync (`613950d14`) scheduled in R14 with a Radiant Restraints Scene test.
