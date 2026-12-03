@@ -10,16 +10,17 @@ use crate::{
         tokens::{public_activation, ProgramKind, TokenKind},
     },
     flow::{
+        cast_permission::{PlayGrant, PlayRoute},
         combat::AttackTarget,
         decision::{Decision, ResolutionCastOffer, SpendCompletion},
-        game::{CastChoices, PendingChoice},
+        game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::Operation,
     },
     state::{
         ability::Effect,
         card::SpellProfile,
-        game_object::{ObjectId, ObjectKind, PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
         zone::ZoneType,
     },
@@ -51,15 +52,40 @@ impl Projection<'_> {
         player: PlayerId,
         definition: Option<crate::state::card::CardDefId>,
         program: Program,
+        x: i32,
     ) -> usize {
         self.row(
             RowData::Ability(Ability {
                 viewer_controls: (player == self.viewer).into(),
                 stack_depth: 0,
+                x,
             }),
             definition,
             program,
         )
+    }
+
+    fn announce_activation(
+        &mut self,
+        player: PlayerId,
+        source: ActivationSource,
+        effects: &[Effect],
+        x: i32,
+    ) -> Result<usize, AgentError> {
+        let object = self.game.activation_object(source);
+        let definition =
+            object.and_then(|id| self.game.object_reference(id, self.viewer).definition);
+        let row = self.announced_ability(
+            player,
+            definition.map(crate::state::card::CardDefId),
+            program(&effects)?,
+            x,
+        );
+        if let Some(object) = object {
+            self.object_arrow(row, object, ArrowRole::Source);
+        }
+        self.scene.about = Some(row);
+        Ok(row)
     }
 
     fn announce(
@@ -94,6 +120,7 @@ impl Projection<'_> {
         object: ObjectId,
         profile: SpellProfile,
         role: OfferRole,
+        permission: Option<(&PlayGrant, PlayerId)>,
     ) -> Result<(Vec<Operand>, Vec<usize>), AgentError> {
         let (definition, face) = default_content_pack()
             .spell_printing(&self.game.state[object], profile)
@@ -109,7 +136,16 @@ impl Projection<'_> {
         if let Some(word) = face_word {
             operands.push(OfferRole::Face.text(vec![word]));
         }
-        Ok((operands, vec![self.card(object)?]))
+        let mut focus = vec![self.card(object)?];
+        if let Some((grant, caster)) = permission {
+            let cost = self.game.grant_cast_cost(grant, face);
+            operands
+                .push(OfferRole::Permission.text(self.permission_program(grant, caster, cost)?));
+            if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {
+                focus.push(source);
+            }
+        }
+        Ok((operands, focus))
     }
 
     fn payment_subject(
@@ -130,12 +166,13 @@ impl Projection<'_> {
             }
             Operation::Activation {
                 ability,
+                source,
+                x,
                 targets,
                 target_req_indices,
                 ..
             } => {
-                let row = self.announced_ability(player, None, program(&ability.effects)?);
-                self.scene.about = Some(row);
+                let row = self.announce_activation(player, *source, &ability.effects, *x)?;
                 self.bind(
                     row,
                     &Instructions::whole(&ability.effects),
@@ -235,6 +272,24 @@ impl Projection<'_> {
         })
     }
 
+    fn select_cards(
+        &mut self,
+        actions: &[Action],
+        take: Operand,
+        finish: Option<Operand>,
+    ) -> Result<(), AgentError> {
+        self.offers(actions, |view, action| match action {
+            Action::SelectCard { object, .. } => {
+                Ok((vec![take.clone()], vec![view.card(*object)?]))
+            }
+            Action::Decline { .. } => Ok((
+                vec![finish.clone().ok_or_else(|| unsupported(action))?],
+                vec![],
+            )),
+            _ => Err(unsupported(action)),
+        })
+    }
+
     pub(super) fn decision(
         &mut self,
         kind: ActionSpaceKind,
@@ -301,14 +356,49 @@ impl Projection<'_> {
                     } else {
                         OfferRole::Finish.text(take.clone())
                     };
-                    return self.offers(actions, |view, action| match action {
-                        Action::SelectCard { object, .. } => Ok((
-                            vec![OfferRole::SelectCard.text(take.clone())],
-                            vec![view.card(*object)?],
-                        )),
-                        Action::Decline { .. } => Ok((vec![finish.clone()], vec![])),
-                        _ => Err(unsupported(action)),
-                    });
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(take),
+                        Some(finish),
+                    );
+                }
+                Decision::Discard {
+                    remaining,
+                    selected,
+                    ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::Discard.word();
+                    self.prompt_program = program(remaining)?;
+                    for &object in selected {
+                        let card = self.card(object)?;
+                        self.prompt_arrows.push((ArrowRole::Selected, card));
+                    }
+                    return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
+                }
+                Decision::ExileLinked {
+                    owner,
+                    zone,
+                    predicate,
+                    up_to,
+                    grant,
+                    grantee,
+                    ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::ExileLinked.word();
+                    self.prompt_program = program(&(zone, predicate, up_to, grant))?;
+                    for (role, player) in
+                        [(ArrowRole::ExileFrom, owner), (ArrowRole::MayCast, grantee)]
+                    {
+                        let row = self.target(Target::Player(*player));
+                        self.prompt_arrows.push((role, row));
+                    }
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.bare(),
+                        up_to.then(|| OfferRole::Decline.bare()),
+                    );
                 }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
@@ -358,7 +448,12 @@ impl Projection<'_> {
                     self.prompt_program = program(&(Effect::Cascade, below))?;
                     return self.offers(actions, |view, action| match action {
                         Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
-                            view.play_offer(*object, action.spell_profile(), OfferRole::CastFree)
+                            view.play_offer(
+                                *object,
+                                action.spell_profile(),
+                                OfferRole::CastFree,
+                                None,
+                            )
                         }
                         Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
                         _ => Err(unsupported(action)),
@@ -479,6 +574,13 @@ impl Projection<'_> {
                 self.bind(source, &text, &t.chosen, &t.chosen_req_indices)?;
                 self.choose_target(actions, &text, t.requirement_index)
             }
+            (Some(PendingChoice::ActivatedTarget(t)), _) => {
+                let source =
+                    self.announce_activation(t.player, t.source, &t.ability.effects, t.x)?;
+                let text = Instructions::whole(&t.ability.effects);
+                self.bind(source, &text, &t.chosen, &t.target_req_indices)?;
+                self.choose_target(actions, &text, t.requirement)
+            }
             (None, Some(t)) => {
                 let rule = game
                     .pending_trigger_rule(t)
@@ -487,6 +589,7 @@ impl Projection<'_> {
                     t.controller,
                     Some(game.pending_trigger_definition(t)),
                     program(&rule.shown(t.final_modes()))?,
+                    0,
                 );
                 self.scene.about = Some(source);
                 if kind == ActionSpaceKind::Modal {
@@ -562,21 +665,29 @@ impl Projection<'_> {
                         route,
                         player,
                     } => {
-                        let card = &game.state[*object];
-                        let role = match a {
-                            Action::CastSpell { .. }
-                                if card.kind() == ObjectKind::SpellCopy
-                                    && game
-                                        .selected_priority_cast(*player, *object, *profile, *route)?
-                                        .from_prepared =>
+                        let grant = match game.resolved_play_route(a) {
+                            Some(PlayRoute::Grant(key))
+                                if game.state.zones.zone_of(*object) == Some(ZoneType::Exile) =>
                             {
-                                OfferRole::CastPrepared
+                                Some(
+                                    game.grant_by_key(*object, key)
+                                        .ok_or_else(|| unsupported(a))?,
+                                )
                             }
-                            Action::CastSpell { route: None, .. } => OfferRole::Cast,
-                            Action::PlayLand { route: None, .. } => OfferRole::Land,
-                            _ => return Err(unsupported(a)),
+                            _ => None,
                         };
-                        view.play_offer(*object, *profile, role)
+                        if route.is_some() && grant.is_none() {
+                            return Err(unsupported(a));
+                        }
+                        let role = if matches!(a, Action::PlayLand { .. }) {
+                            OfferRole::Land
+                        } else if grant.is_some_and(|g| g.prepared) {
+                            OfferRole::CastPrepared
+                        } else {
+                            OfferRole::Cast
+                        };
+                        let permission = grant.filter(|g| !g.prepared).map(|g| (g, *player));
+                        view.play_offer(*object, *profile, role, permission)
                     }
                     _ => view.permanent_ability_offer(a),
                 })

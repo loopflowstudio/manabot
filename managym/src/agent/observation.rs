@@ -2046,32 +2046,13 @@ impl Observation {
             face_down: game.is_face_down_in_exile(object_id),
             cast_permissions: game
                 .play_grants_on(object_id)
-                .map(|(grant, caster)| CastPermissionData {
-                    player_id: game.state.players[caster.0].id.0 as i32,
-                    cost: game.grant_card_cast_cost(grant),
-                    this_turn: grant.this_turn,
-                    through_next_turn: grant.through_next_turn.is_some(),
-                    own_turn_only: grant.own_turn_only,
-                    after_turn: grant.after_turn,
-                    source_permanent_id: grant.source.and_then(|source| {
-                        game.lookup_current_permanent(source)
-                            .ok()
-                            .and_then(|id| game.permanent_event_ref(id))
-                            .map(|object| object.entity.0 as i32)
-                    }),
-                    flash: grant.flash,
-                    any_mana: grant.any_mana,
-                    waterbend: grant.waterbend,
-                    foretold: grant.foretold,
-                    follows_source_controller: grant.follows_source_controller,
-                    flashback: grant.flashback,
-                    on_adventure: grant.on_adventure,
-                    prepared: grant.prepared,
-                    face_down: grant.face_down,
-                    play_lands: grant.play_lands,
-                    condition: grant.condition.as_ref().map(|condition| {
-                        crate::agent::ability_description::condition_text("permanent", condition)
-                    }),
+                .map(|(grant, caster)| {
+                    CastPermissionData::from_grant(
+                        game,
+                        grant,
+                        caster,
+                        game.grant_card_cast_cost(grant),
+                    )
                 })
                 .collect(),
             x: None,

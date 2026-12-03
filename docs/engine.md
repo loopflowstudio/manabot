@@ -1420,6 +1420,14 @@ draw ability stays on the stack until both players pass. If an ability also
 taps or exiles the permanent that granted it, the offer points to that
 permanent too.
 
+When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
+is activating and offers each eligible creature plus the choice to finish
+without a target. The stacked ability points to the chosen creature. On
+resolution that creature gains “can't be blocked” until end of turn. With
+either choice, Kaito's controller draws and then chooses a card from their
+hand to discard. For a discard of several cards, Scene marks earlier picks
+and shows how many remain. The cards leave the hand together.
+
 ### Loyalty abilities
 
 The Theorist, Jace Beleren enters with three loyalty counters. Doubling Season
@@ -2157,6 +2165,14 @@ Declining also shuffles the library. In a search for several cards, such as
 Springbloom Druid’s, the prompt marks the cards
 already chosen and gives the remaining minimum and maximum. Finishing with
 one card runs the selected branch.
+
+When Azula, Cunning Usurper enters, the targeted opponent chooses a nontoken
+creature they control to exile and then a nonland card from their graveyard.
+Each prompt identifies the zone, its player and the player who may cast the
+card. In exile, the card shows its casting terms and points to the Azula that
+grants them. On the caster’s turn the offer carries those terms, including
+flash timing and permission to spend mana of any type. If Azula leaves, the
+cards stay in exile and her permission ends.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or

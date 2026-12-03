@@ -1,6 +1,6 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    instructions::effect_program, program, rows::Resolution, AgentError, ArrowRole, Program,
+    instructions::effect_program, program, rows::Controlled, AgentError, ArrowRole, Program,
     Projection, RowData,
 };
 use crate::{
@@ -27,7 +27,7 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// Arrows address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
-    fn instruction_span(&mut self, row: usize, text: Program) -> (usize, usize) {
+    pub(super) fn instruction_span(&mut self, row: usize, text: Program) -> (usize, usize) {
         let programs = &mut self.scene.rows[row].programs;
         if programs.is_empty() {
             programs.push(text);
@@ -48,7 +48,7 @@ impl Projection<'_> {
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
         let row = self.row(
-            RowData::Resolving(Resolution {
+            RowData::Resolving(Controlled {
                 viewer_controls: (frame.controller == self.viewer).into(),
             }),
             definition.map(crate::state::card::CardDefId),

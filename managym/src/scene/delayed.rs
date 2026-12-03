@@ -1,6 +1,6 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
 //! Its object operands join exact rows already projected for the acting viewer.
-use super::{program, rows::Watcher, ArrowRole, EventWord, Program, Projection, RowData};
+use super::{program, rows::Controlled, ArrowRole, EventWord, Program, Projection, RowData};
 use crate::{
     agent::action::AgentError, flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent,
 };
@@ -39,7 +39,7 @@ impl Projection<'_> {
                 game.observed_source_definition(object)
             };
             let row = self.row(
-                RowData::DelayedTrigger(Watcher {
+                RowData::DelayedTrigger(Controlled {
                     viewer_controls: (trigger.controller == self.viewer).into(),
                 }),
                 definition,

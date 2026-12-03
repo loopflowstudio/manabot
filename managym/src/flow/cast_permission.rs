@@ -435,7 +435,7 @@ impl Game {
             })
     }
 
-    pub(super) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
+    pub(crate) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
         self.grants_naming(object).find(|grant| grant.key == key)
     }
 
@@ -454,7 +454,7 @@ impl Game {
 
     /// Resolve the caster independently of timing and payment. Preparation follows
     /// its source, while a fixed-player grant may require continued control.
-    fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
+    pub(crate) fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
         let Some(source) = grant.source else {
             return (!grant.follows_source_controller).then_some(grant.player);
         };

@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, resolve, word
+from tests.fixtures.scene_rows import columns, printing, resolve, word
 
 
 def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
@@ -76,3 +76,40 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
         assert branch.current_agent_index() == caster
         ends.add(end)
     assert ends == {"Top", "Bottom"}
+
+
+def test_discard_marks_the_first_card_until_the_whole_choice_commits() -> None:
+    env = priority_root(
+        ("Ozai's Cruelty", "Plains", "Forest", "Island"), ("Swamp",) * 3
+    )
+    choose(env, "Ozai's Cruelty")
+    choose(env, "Target You")
+    resolve(env)
+    first = observe(env)
+    assert first.prompt_kind == word("PromptKind", "Discard")
+    names = definition_names(env)
+    selected = next(
+        o for o in first.offers if printing(names, first, o.focus[0]) == "Plains"
+    )
+    env.step(selected.action)
+    second = observe(env)
+    assert second.prompt_kind == first.prompt_kind
+    assert first.rows[-1].programs != second.rows[-1].programs
+    (marked,) = [
+        a.target for a in second.arrows if a.role == word("ArrowRole", "Selected")
+    ]
+    assert printing(names, second, marked) == "Plains"
+    assert all(marked not in o.focus for o in second.offers)
+    before = env.decision_observation()
+    assert before.agent.zone_counts[managym.ZoneEnum.HAND] == 3
+    finish = next(
+        o for o in second.offers if printing(names, second, o.focus[0]) == "Forest"
+    )
+    env.step(finish.action)
+    after = env.observation_for_player(before.agent.player_index)
+    assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 1
+    assert {
+        c.characteristics.name
+        for c in after.agent_cards
+        if c.zone == managym.ZoneEnum.GRAVEYARD
+    } == {"Forest", "Plains", "Ozai's Cruelty"}

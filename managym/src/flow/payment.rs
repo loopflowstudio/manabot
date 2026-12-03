@@ -1695,16 +1695,7 @@ impl Game {
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
         match operation {
             Operation::Spell(AnnouncedSpell { object, .. }) => Some(*object),
-            Operation::Activation {
-                source: ActivationSource::Card(card),
-                ..
-            } => Some(self.state.object_of(*card)),
-            Operation::Activation {
-                source: ActivationSource::Permanent(permanent),
-                ..
-            } => self.state.permanents[*permanent]
-                .as_ref()
-                .map(|permanent| permanent.object),
+            Operation::Activation { source, .. } => self.activation_object(*source),
         }
     }
 

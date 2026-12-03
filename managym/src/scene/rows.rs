@@ -42,7 +42,11 @@ words!(ArrowRole {
     Blocks,
     AssignedDamage,
     RemainderTo,
-    Searches
+    Searches,
+    MayCast,
+    GrantedBy,
+    ExileFrom,
+    Affects
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -79,7 +83,9 @@ words!(PromptKind {
     OpeningHand,
     OpeningBottom,
     OpeningEntry,
-    SearchLibrary
+    SearchLibrary,
+    Discard,
+    ExileLinked
 });
 words!(OfferRole {
     Cast,
@@ -109,7 +115,8 @@ words!(OfferRole {
     Mulligan,
     BottomCard,
     BeginOnBattlefield,
-    SelectCard
+    SelectCard,
+    Permission
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
@@ -193,12 +200,10 @@ columns!(Spell {
 });
 columns!(Ability {
     viewer_controls: FLAG,
-    stack_depth: RANK
+    stack_depth: RANK,
+    x: COUNT
 });
-columns!(Watcher {
-    viewer_controls: FLAG
-});
-columns!(Resolution {
+columns!(Controlled {
     viewer_controls: FLAG
 });
 columns!(Prompt {
@@ -229,8 +234,9 @@ row_types!(
     Card(Card),
     Spell(Spell),
     Ability(Ability),
-    DelayedTrigger(Watcher),
-    Resolving(Resolution),
+    DelayedTrigger(Controlled),
+    Resolving(Controlled),
+    Effect(Controlled),
     Prompt(Prompt)
 );
 

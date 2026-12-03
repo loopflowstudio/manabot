@@ -3,6 +3,7 @@
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -78,3 +79,91 @@ def test_granted_activation_focuses_both_permanents_it_taps() -> None:
     assert all(p.tapped for p in permanents)
     (pole,) = (p for p in permanents if p.characteristics.name == "Fishing Pole")
     assert pole.counters["bait"] == 1
+
+
+@torch.no_grad()
+def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
+    kaito = "Kaito, Cunning Infiltrator"
+    creatures = ("Strix Lookout", "Elementalist Adept")
+    env = priority_root(("Mountain", "Forest"), (kaito, *creatures))
+    choose(env, "[+1]")
+    scene = observe(env)
+    names = definition_names(env)
+    assert scene.prompt_kind == word("PromptKind", "Target")
+    assert scene.about is not None and printing(names, scene, scene.about) == kaito
+    (source,) = [
+        edge.target
+        for edge in scene.arrows
+        if edge.source == scene.about and edge.role == word("ArrowRole", "Source")
+    ]
+    assert scene.rows[source].kind == word("RowKind", "Permanent")
+    assert printing(names, scene, source) == kaito
+    body = scene.rows[scene.about].programs[0]
+    assert scene.rows[-1].programs == [body]
+    policy = ScenePolicy(32, 4).eval()
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
+    targets = []
+    for offer in scene.offers:
+        if offer.focus:
+            assert offer.operands[0].role == word("OfferRole", "Target")
+            target = printing(names, scene, offer.focus[0])
+        else:
+            assert offer.operands[0].role == word("OfferRole", "Finish")
+            target = None
+        targets.append(target)
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        stacked = observe(branch)
+        assert stacked.about is not None
+        bound = [
+            edge
+            for edge in stacked.arrows
+            if edge.source == stacked.about and edge.role == word("ArrowRole", "Target")
+        ]
+        assert [printing(names, stacked, e.target) for e in bound] == (
+            [target] if target else []
+        )
+        for edge in bound:
+            assert edge.span == (0, len(body)) and edge.operand == 0
+        resolve(branch)
+        discard = observe(branch)
+        assert discard.prompt_kind == word("PromptKind", "Discard")
+        raw = branch.decision_observation()
+        assert raw.agent.zone_counts[managym.ZoneEnum.HAND] == 3
+        assert [
+            p.characteristics.name
+            for p in raw.agent_permanents
+            if p.cant_be_blocked_this_turn
+        ] == ([target] if target else [])
+        affected = [
+            edge for edge in discard.arrows if edge.role == word("ArrowRole", "Affects")
+        ]
+        assert [printing(names, discard, edge.target) for edge in affected] == (
+            [target] if target else []
+        )
+        for edge in affected:
+            assert discard.rows[edge.source].kind == word("RowKind", "Effect")
+            assert printing(names, discard, edge.source) == kaito
+            (effect,) = discard.rows[edge.source].programs
+            for token in ("Modification::CantBeBlocked", "EffectDuration::EndOfTurn"):
+                assert (
+                    TOKEN_KINDS["variant"],
+                    managym.catalog_token_value(token),
+                ) in effect
+        selected = next(
+            o
+            for o in discard.offers
+            if printing(names, discard, o.focus[0]) == "Mountain"
+        )
+        assert selected.operands[0].role == word("OfferRole", "SelectCard")
+        branch.step(policy.prepare(discard).actions[selected.action])
+        after = branch.observation_for_player(raw.agent.player_index)
+        assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 2
+        assert [
+            c.characteristics.name
+            for c in after.agent_cards
+            if c.zone == managym.ZoneEnum.GRAVEYARD
+        ] == ["Mountain"]
+    assert set(targets) == {*creatures, None}

@@ -2337,11 +2337,15 @@ impl Game {
     /// The exact object an activation of `source` comes from, as its stacked
     /// ability will record it; `None` once a permanent source has left.
     fn activation_ability_source(&self, source: ActivationSource) -> Option<AbilitySource> {
-        let object = match source {
-            ActivationSource::Permanent(permanent) => self.permanent_object(permanent)?,
-            ActivationSource::Card(card) => self.state.object_of(card),
-        };
-        Some(AbilitySource::new(object, Some(object)))
+        self.activation_object(source)
+            .map(|object| AbilitySource::new(object, Some(object)))
+    }
+
+    pub(crate) fn activation_object(&self, source: ActivationSource) -> Option<ObjectId> {
+        match source {
+            ActivationSource::Permanent(permanent) => self.permanent_object(permanent),
+            ActivationSource::Card(card) => Some(self.state.object_of(card)),
+        }
     }
 
     /// Targets clause `requirement` of `player`'s activation can choose

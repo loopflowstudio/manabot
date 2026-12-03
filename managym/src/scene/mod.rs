@@ -17,16 +17,22 @@ use rows::{
 
 use self::instructions::Instructions;
 use crate::{
-    agent::{action::AgentError, observation::visit_visible_cards},
+    agent::{
+        action::AgentError,
+        observation::{visit_visible_cards, CastPermissionData},
+        play_grant::PlayGrantTerms,
+    },
     cards::{
         content_pack::default_content_pack,
         tokens::{name_value, rules_tokens, TokenKind},
     },
-    flow::{decision::Decision, resolution::stacked_trigger_rule},
+    flow::{cast_permission::PlayGrant, decision::Decision, resolution::stacked_trigger_rule},
     state::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
+        effect::{Affected, Modification},
         game_object::{ObjectId, PlayerId, Target},
+        mana::ManaCost,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -138,6 +144,43 @@ impl Projection<'_> {
         Ok(row)
     }
 
+    fn permission_program(
+        &self,
+        grant: &PlayGrant,
+        caster: PlayerId,
+        cost: Option<ManaCost>,
+    ) -> Result<Program, AgentError> {
+        let terms = CastPermissionData::from_grant(self.game, grant, caster, cost);
+        program(&PlayGrantTerms::of(
+            &terms,
+            self.game.state.players[self.viewer.0].id.0 as i32,
+        ))
+    }
+
+    fn exile_permissions(&mut self) -> Result<(), AgentError> {
+        let game = self.game;
+        for grant in &game.state.cast_permissions.grants {
+            if grant.prepared || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile) {
+                continue;
+            }
+            let (Some(&card), Some(caster)) =
+                (self.cards.get(&grant.object), game.grant_player(grant))
+            else {
+                continue;
+            };
+            let span = self.instruction_span(
+                card,
+                self.permission_program(grant, caster, game.grant_card_cast_cost(grant))?,
+            );
+            let grantee = self.target(Target::Player(caster));
+            self.instruction_arrow(card, span, ArrowRole::MayCast, grantee, 0);
+            if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {
+                self.instruction_arrow(card, span, ArrowRole::GrantedBy, source, 0);
+            }
+        }
+        Ok(())
+    }
+
     fn board(&mut self) -> Result<(), AgentError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
@@ -207,6 +250,27 @@ impl Projection<'_> {
             self.targets.insert(Target::Permanent(id), row);
             self.cards.insert(perm.object, row);
         }
+        for effect in game.state.effects.iter() {
+            let Affected::Object(object) = effect.affected else {
+                continue;
+            };
+            if effect.modification != Modification::CantBeBlocked {
+                continue;
+            }
+            if let Some(&creature) = self.cards.get(&object) {
+                let row = self.row(
+                    RowData::Effect(rows::Controlled {
+                        viewer_controls: (effect.controller == self.viewer).into(),
+                    }),
+                    effect.source,
+                    program(&(&effect.modification, effect.duration))?,
+                );
+                self.arrow(row, creature, ArrowRole::Affects);
+                if let Some(source) = effect.source_object {
+                    self.object_arrow(row, source, ArrowRole::Source);
+                }
+            }
+        }
         self.combat_relations();
         // Concealed cards have public multiplicity but no object or printing join.
         let mut concealed = seats.map(|seat| {
@@ -248,6 +312,7 @@ impl Projection<'_> {
             let pending = Ability {
                 viewer_controls: (item.controller() == self.viewer).into(),
                 stack_depth: (depth + 1) as i32,
+                x: 0,
             };
             let row = match item {
                 StackObject::Spell(s) => {
@@ -273,7 +338,7 @@ impl Projection<'_> {
                     program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
                 ),
                 StackObject::ActivatedAbility(a) => self.row(
-                    RowData::Ability(pending),
+                    RowData::Ability(Ability { x: a.x, ..pending }),
                     Some(a.source_definition_id),
                     program(&a.effects)?,
                 ),
@@ -292,12 +357,15 @@ impl Projection<'_> {
                     let text = Instructions::new(rule.effects, &t.chosen_modes);
                     self.bind(source, &text, &t.targets, &t.target_req_indices)?;
                 }
-                StackObject::ActivatedAbility(a) => self.bind(
-                    source,
-                    &Instructions::whole(&a.effects),
-                    &a.targets,
-                    &a.target_req_indices,
-                )?,
+                StackObject::ActivatedAbility(a) => {
+                    self.object_arrow(source, a.source_object, ArrowRole::Source);
+                    self.bind(
+                        source,
+                        &Instructions::whole(&a.effects),
+                        &a.targets,
+                        &a.target_req_indices,
+                    )?;
+                }
             }
         }
         Ok(())
@@ -437,6 +505,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         },
     };
     view.board()?;
+    view.exile_permissions()?;
     view.delayed_triggers()?;
     view.decision(space.kind, &space.actions)?;
     let turn = &game.state.turn;
