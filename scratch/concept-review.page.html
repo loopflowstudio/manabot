@@ -1,119 +1,81 @@
-<h1>Concept review 9 — pro-game corpus after moves name the departing copy (MTG-539)</h1>
+<h1>Concept review 10 — pro-game corpus after the report says what rejected a play (MTG-539)</h1>
 
-<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>f6c89553f</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 14 added a second way for the record to reject itself (a move among differing copies with no ordinal), so I reviewed every place a rejection is read as evidence, not Pass 14's diff.</p>
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>671f22306</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 15 changed what the report claims and how a copy is chosen, so I reread every place a rejection or a copy choice is made, not Pass 15's diff.</p>
 
-<p><strong>Verdict:</strong> review 8's fix was built as recommended and holds. A move names the copy that leaves when the copies differ, Kaldheim 314 s lost its repaint, and the Task's stated success is met. One mismatch remains, in the report: it says a play is confirmed when erasing it makes validation fail, but 153 of the 354 "confirmed" plays fail only because a later <em>play</em> needs the card, never because a look disagrees. Pass 14's own verification shows it: the count went from 172 to 171 with no new look. About 20 lines, no data edits, no change to the log format the sibling Tasks read.</p>
+<p><strong>Verdict: nothing to change.</strong> Review 9's two findings were built as recommended and hold. Every concept a reviewer works with now has one counterpart in the code, apart from the two left on purpose in reviews 7 and 8. The Task's stated success (games as Arena logs, watched in Academy) is met for nine games covering all ten players; the compiled logs are byte-identical to Pass 14, so nothing the sibling Tasks read moved.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>A reviewer has finished Kaldheim upper final G1 and runs <code>report</code> to find where another look would be worth taking.</p>
+<p>A reviewer has finished a game and runs <code>report</code> to find where another look would be worth taking.</p>
 
 <ol>
-  <li><strong>Normal path.</strong> "Unconfirmed moves or life: N/M plays", then the unconfirmed plays by VOD second. The reviewer reads the rest as "the picture agreed". For 201 of 525 plays across the nine games that is true: erasing the play makes a later <em>look</em> reject the position (a count, a listing or a life total disagrees).</li>
-  <li><strong>The failure.</strong> At 55 s "Domínguez draws Ketria Triome". Erase it and validation fails at 57 s, on the play that puts Ketria Triome onto the battlefield from a hand that no longer holds it. No frame was consulted. The draw and the land drop are two sentences by the same reviewer; they agree with each other. The report files the draw under confirmed.</li>
-  <li><strong>The same thing after Pass 14.</strong> The trade at 314 s, the play Pass 14 corrected, is "confirmed" because with it erased the 335 s move finds two Enforcers that differ and asks for an ordinal. Neon Dynasty 494 s ("Power Word Kill removes the 2/2 Goblin") left the unconfirmed list in Pass 14 for the same reason, 436 seconds later at 930 s. Seventeen plays are confirmed this way, by an addressing question; 136 by "card absent" on a later play.</li>
-  <li><strong>The recovery today.</strong> None; the reviewer cannot tell the two kinds apart, so the plays most worth a second look (narrated twice, seen never) are hidden among the ones a frame settled.</li>
-  <li><strong>What must survive.</strong> The list of plays nothing depends on (171) stays as it is. A play that a later play needs is still worth less suspicion than one nothing needs; it should be counted, not listed.</li>
+  <li><strong>Normal path.</strong> Kaldheim upper final G1 prints "Moves or life: 41 seen by a look · 7 needed by a later play · 13 unconfirmed (of 61 plays)", then the 13 by VOD second. The three groups sum to the plays with moves or life, in every game.</li>
+  <li><strong>The case review 9 found.</strong> The 55 s draw of Ketria Triome, needed only by the 57 s land drop, is now counted under "needed by a later play", not as confirmed. The docs say a look is the only confirmation and that "seen by a look" is a floor.</li>
+  <li><strong>A failure.</strong> A new admission rule can no longer inflate "seen": a rejection is attributed to the entry that raised (<code>TimelineError.entry</code>), and only a <code>Look</code> counts as the picture. Pass 15 itself is the test: unifying the copy rule moved one play (Worlds 2017, 97 s) from seen to unconfirmed, because the 103 s look no longer rejects two identical Khenras for want of an ordinal. That is the honest reading; the look said nothing about how many there were.</li>
+  <li><strong>Recovery.</strong> The reviewer takes a look at an unconfirmed second, admits it, and the play moves to "seen". Nothing else is edited.</li>
+  <li><strong>Counterexample tried.</strong> Could erasure now miss a rejection that <code>validate</code> used to supply outside <code>positions</code>? No: the erased play stays in the timeline with its second and text, so order, range, turn and gap checks cannot change; only <code>positions</code> can disagree.</li>
 </ol>
 
 <table>
-  <thead><tr><th>Erasing the play…</th><th>Plays</th><th>What it means</th><th>Report today</th></tr></thead>
+  <thead><tr><th>Erasing the play…</th><th>Plays (nine games)</th><th>Report</th></tr></thead>
   <tbody>
-    <tr><td>is rejected at a look</td><td>201</td><td>The picture confirms it.</td><td rowspan="2">confirmed (354)</td></tr>
-    <tr><td>is rejected at a later play (136 card absent, 17 copy ordinal)</td><td>153</td><td>The narration needs it. No frame checked it.</td></tr>
-    <tr><td>is accepted</td><td>171</td><td>Nothing depends on it.</td><td>unconfirmed (171)</td></tr>
+    <tr><td>is rejected at a look</td><td>200</td><td>seen by a look</td></tr>
+    <tr><td>is rejected at a later play</td><td>153</td><td>needed by a later play</td></tr>
+    <tr><td>is accepted</td><td>172</td><td>unconfirmed, listed by VOD second</td></tr>
   </tbody>
 </table>
 
-<p>Measured at <code>f6c89553f</code> by running the report's erasure over all nine games and reading which timeline entry raised.</p>
+<p>Read from <code>uv run python -m manabot.pro_games report</code> at <code>671f22306</code>; 525 plays with moves or life, 62 state-only plays counted apart.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+  <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
   <tbody>
     <tr><td>A game someone played on camera, where to watch it, what they registered</td><td><code>Catalog</code>, <code>GameSource</code>, <code>decks.json</code>, game id from event/round/players</td><td>yes</td><td></td></tr>
     <tr><td>A card, by the name on it</td><td><code>cards.json</code> keyed by the id in the log; <code>CardReference</code></td><td>yes</td><td></td></tr>
     <tr><td>A turn begins</td><td><code>Turn</code> entry; <code>start_turn</code> forgets taps and attacks</td><td>yes</td><td></td></tr>
-    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards</code>; matched copies keep their state and their relative order</td><td>yes</td><td></td></tr>
+    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards</code>; matched copies keep their state and order</td><td>yes</td><td></td></tr>
     <tr><td>"This card looks like this now"</td><td><code>CardState</code> on <code>Play.cards</code> and <code>Look.cards</code></td><td>yes</td><td></td></tr>
-    <tr><td>"<em>That</em> one" among copies of a card</td><td><code>CardState.nth</code> and <code>CardMove.nth</code>, the same one-based ordinal</td><td>yes, two rules</td><td>Fixed in Pass 14. A state must give <code>nth</code> among any duplicates; a move only when the copies differ. 21 of 55 states among duplicates name a copy when all copies were alike. Finding 2.</td></tr>
+    <tr><td>"<em>That</em> one" among copies of a card</td><td><code>nth</code> on states and moves, resolved by one <code>select_copy</code></td><td>yes</td><td>Was two rules; one since Pass 15. Ordinal needed only when the copies differ.</td></tr>
     <tr><td>A player does something: a card moves, life changes</td><td><code>Play.moves</code>, <code>Play.life_change</code></td><td>yes</td><td></td></tr>
-    <tr><td>"The picture confirmed this"</td><td><code>unchecked_plays</code>: erase the play, catch any <code>ValueError</code> from <code>validate</code></td><td><strong>no</strong></td><td>One name for two ideas. A rejection at a look is the picture; a rejection at a later play is the narration agreeing with itself. 153 plays are the second kind and are reported as the first.</td></tr>
+    <tr><td>"The picture confirmed this" / "the story needs this" / "nothing checks this"</td><td><code>PlayErasure.rejected_by</code>: <code>Look</code>, <code>Play</code> or <code>None</code></td><td>yes</td><td>Was one name for two ideas; three groups since Pass 15.</td></tr>
     <tr><td>Combat is over</td><td>A turn entry, or <code>"attacking": false</code> on the next play</td><td>yes, by hand</td><td>No rule, by choice (review 7 finding 4).</td></tr>
-    <tr><td>What kind of play this was, and whose</td><td><code>Play.kind</code>, <code>Play.seat</code>; no reader</td><td>no</td><td>Left on purpose (review 7 Q3 (a)).</td></tr>
+    <tr><td>What kind of play this was, and whose</td><td><code>Play.kind</code>, <code>Play.seat</code>; no reader</td><td>no</td><td>Left on purpose (review 7 Q3 (a)); the 17Lands and Academy siblings are the likely readers.</td></tr>
     <tr><td>Watch it</td><td><code>compile</code> → <code>managym.arena_log</code> → Academy (MTG-666)</td><td>yes</td><td></td></tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: "confirmed" does not mean a look agreed</h2>
+<h2>The former biggest mismatch, as built</h2>
 
-<lf-file path="manabot/pro_games/validate.py" lines="125-151"></lf-file>
-<lf-file path="manabot/pro_games/positions.py" lines="196-231"></lf-file>
+<lf-file path="manabot/pro_games/validate.py" lines="124-156"></lf-file>
+<lf-file path="manabot/pro_games/positions.py" lines="63-88"></lf-file>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>As built.</strong></p>
+    <p><strong>At review 9.</strong></p>
     <ul>
-      <li><code>positions</code> wraps every failure as <code>ValueError("play at 57s: …")</code> or <code>("look at 61s: …")</code>; the entry that raised survives only in the message.</li>
-      <li><code>unchecked_plays</code> treats any <code>ValueError</code> as confirmation.</li>
-      <li>The report prints one number: "Unconfirmed moves or life: 171/525 plays".</li>
-      <li>Every new admission rule (Pass 12's state ordinal, Pass 14's move ordinal) quietly moves plays into "confirmed".</li>
+      <li>Any <code>ValueError</code> after erasing a play counted as "confirmed": 354 plays, 153 of them never checked by a frame.</li>
+      <li>A card state needed <code>nth</code> among any duplicates; a move only when the copies differed.</li>
     </ul>
   </slot>
   <slot name="after">
-    <p><strong>Proposed (not built).</strong></p>
+    <p><strong>At <code>671f22306</code>.</strong></p>
     <ul>
-      <li><code>positions</code> raises a <code>TimelineError(ValueError)</code> that carries the entry; the message is unchanged.</li>
-      <li>The erasure trial returns, per play, what rejected it: a look, a later play, or nothing.</li>
-      <li>The report prints "Seen by a look: 201 · needed by a later play: 153 · nothing depends on it: 171 (of 525 plays)" and lists the last group by VOD second as now.</li>
-      <li>The docs paragraph says a look is the only confirmation and what the middle group is.</li>
+      <li>The erasure trial records the entry that rejected it; the report prints seen · needed · unconfirmed.</li>
+      <li>One selector for states and moves; no transcript changed and all nine logs compile to the same bytes.</li>
     </ul>
   </slot>
 </lf-component>
 
-<pre>as built
-    Unconfirmed moves or life: 13/61 plays · card state only (never checked): 9 plays
-
-proposed (the three change counts sum to the plays with moves or life)
-    Moves or life: 41 seen by a look · 7 needed by a later play · 13 unconfirmed (of 61 plays)
-    Card state only (never checked): 9 plays</pre>
-
-<p>(Kaldheim upper final G1, measured.)</p>
-
-<p><em>Tested.</em> Normal path: a play a look rejects is counted as seen, unchanged in meaning. Failure: a draw only a later land drop depends on is counted apart, and a future admission rule cannot inflate "seen". Recovery: the reviewer who wants more picture coverage reads the middle count per game and adds a look. <em>Counterexample kept:</em> an erased play can be rejected first at a later play and, had that play been absent, also at a look further on; it is counted as "needed by a later play" although the picture would have caught it. So "seen by a look" is a floor, and the page should say so. Finding the true figure would mean erasing the dependent plays too, which is a search, not a report. <em>Not changed:</em> validation itself, the transcripts, the logs.</p>
-
-<p><em>Passed over:</em> leave one number and reword it to "plays nothing depends on" (honest, but drops the one figure that says how much the frames carry); list all 153 by second (three times the list for plays that are at least used again); a required look after every play (rejects true off-camera play, review 7's passed-over option again).</p>
-
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. The report says what rejected an erased play" recommendation="Fix here">
-  <p>The before/after above. This is review 7 finding 2, "report counts only what a look can check", left unapplied on 153 plays, and Pass 14 made it visible by moving a play across the line without a look. A typed error carrying the entry (about 6 lines in <code>positions.py</code>), the trial returning the rejecting entry's kind (<code>validate.py</code>), the report line (<code>__main__.py</code>), one docs paragraph, and one test: a draw followed by a land drop with no look between is "needed by a later play", and the same pair followed by a hand listing is still that, while a life change followed by a life look is "seen". Reversible at any time; nothing downstream reads the report.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. One rule for 'which copy'" recommendation="Fix here, with 1">
-  <p><code>apply_card_state</code> and <code>departing_copy</code> each find the copies, check the ordinal's range and decide whether an ordinal is required, with different answers: a state always needs <code>nth</code> among duplicates, a move only when their recorded state differs. One selector used by both, with the move's rule (an ordinal is required only when the copies differ), removes about ten lines and one sentence of the docs ("a named move uses <code>nth</code> in the same way" becomes true). Tapping one of four identical Islands then needs no ordinal; tapping a second one does, because the copies now differ. All 55 existing ordinals stay valid and no transcript changes. <em>Passed over:</em> the stricter rule on both (review 8 rejected numbering every Island on a move); leave two rules (a reviewer of the 30-game queue learns both for no benefit).</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Play.kind and Play.seat still have no reader; combat ends by hand" recommendation="Leave">
-  <p>Unchanged from reviews 7 and 8 and their answers. Named so ship-review can choose.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set" recommendation="File Task">
-  <p>All five are in the plan's Deferred findings with what each takes. Finding 1 bears on the last: the accuracy Task should start from the 153 + 171 plays no look settled, not from all 525. <code>managym/arena_log.py</code> still has no counterpart on <code>origin/main</code>, so there is no parallel API to sync.</p>
-</lf-component>
+<ol>
+  <li><strong>No finding for this work.</strong> The record, the copy rule and the report agree with what a reviewer does and sees.</li>
+  <li><strong>What the report now shows (separate outcome, already deferred).</strong> Coverage by looks is uneven: Neon Dynasty upper QF G1 has 17 of 113 plays seen by a look and 68 held up only by later plays; Worlds 2026 SF G4 has 57 of 86 unconfirmed. This is the input the deferred "transcription accuracy across broadcast styles" Task asked for, and a reason for the 30-game Task to take more looks per game than these two did. It would take reviewer time on those VODs, not a design change.</li>
+  <li><strong>Carried, unchanged.</strong> <code>Play.kind</code>/<code>Play.seat</code> without a reader and hand-cleared combat (reviews 7–8); Academy narration and one-choice opening, the exhaustive appearance index, and the remaining 30 games (deferred findings in the plan).</li>
+</ol>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. What the erasure report counts">
-  <p>1. Finding 1.</p>
-  <button data-value="a">(a) Three counts: seen by a look, needed by a later play, unconfirmed; build it here (recommended)</button>
-  <button data-value="b">(b) Keep one number and reword it to "plays nothing depends on"</button>
-  <button data-value="c">(c) Land now; the 30-game Task adds it as its first step</button>
-</div>
-
-<div data-choice="q2" data-label="2. One rule for which copy">
-  <p>2. Finding 2.</p>
-  <button data-value="a">(a) One selector, ordinal required only when copies differ, for states and moves (recommended)</button>
-  <button data-value="b">(b) Leave the two rules as built and documented</button>
-</div>
+<p>None new. The choices open for ship-review are the ones already listed in <code>scratch/plan.md</code>.</p>
