@@ -5153,9 +5153,11 @@ fn back_aura(
     abilities: Vec<Ability>,
     rules: &str,
 ) -> PrintedCharacteristics {
-    let (curse, enchant_line) = match enchant {
-        TargetSpec::Player => (true, "Enchant player"),
-        _ => (false, "Enchant creature"),
+    let curse = enchant.accepts_players();
+    let enchant_line = if curse {
+        "Enchant player"
+    } else {
+        "Enchant creature"
     };
     let mut face = aura(name, enchant, &format!("{enchant_line}\n{rules}"));
     if curse {
@@ -5200,9 +5202,9 @@ fn attacks_tap_defender() -> Ability {
         condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         intervening_if: None,
         effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+            requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             effects: vec![Effect::tap(ObjectSelector::Target(
-                TargetSpec::CreatureOpponentControls,
+                TargetSpec::creature_opponent_controls(),
             ))],
         }],
     }
@@ -5223,7 +5225,7 @@ fn distracting_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Clever Distraction",
             &[Color::White],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::GrantTriggered(Box::new(
                 attacks_tap_defender(),
             ))]),
@@ -5252,7 +5254,7 @@ fn drogskol_infantry() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Drogskol Armaments",
             &[Color::White],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::pump(2, 2)]),
             vec![],
             "Enchanted creature gets +2/+2.",
@@ -5275,7 +5277,7 @@ fn kindly_ancestor() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Ancestor's Embrace",
             &[Color::White],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Lifelink,
             ]))]),
@@ -5307,7 +5309,7 @@ fn twinblade_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Twinblade Invocation",
             &[Color::White],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::DoubleStrike,
             ]))]),
@@ -5320,7 +5322,7 @@ fn twinblade_geist() -> CardDefinition {
 
 fn binding_geist() -> CardDefinition {
     let text_box = "Whenever this creature attacks, target creature an opponent controls gets -2/-0 until end of turn.";
-    let target = || ObjectSelector::Target(TargetSpec::CreatureOpponentControls);
+    let target = || ObjectSelector::Target(TargetSpec::creature_opponent_controls());
     CardDefinition {
         key: "vow.binding_geist",
         scryfall_id: "730e4629-dc54-415d-9493-88885788ca19",
@@ -5331,7 +5333,9 @@ fn binding_geist() -> CardDefinition {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
                     effects: vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
                         effects: vec![Effect::until_end_of_turn(
                             target(),
                             Modification::pump(-2, 0),
@@ -5344,7 +5348,7 @@ fn binding_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Spectral Binding",
             &[Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::pump(-2, 0)]),
             vec![],
             "Enchanted creature gets -2/-0.",
@@ -5367,7 +5371,7 @@ fn lantern_bearer() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Lanterns' Lift",
             &[Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![
                 Modification::pump(1, 1),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -5398,7 +5402,7 @@ fn mirrorhall_mimic() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Ghastly Mimicry",
             &[Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             vec![],
             vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -5451,7 +5455,7 @@ fn mischievous_catgeist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Catlike Curiosity",
             &[Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::GrantTriggered(Box::new(
                 combat_damage_draws(),
             ))]),
@@ -5530,7 +5534,7 @@ fn dorothea_vengeful_victim() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Dorothea's Retribution",
             &[Color::White, Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::GrantTriggered(Box::new(retribution))]),
             vec![],
             "Enchanted creature has \"Whenever this creature attacks, create a 4/4 white Spirit creature token with flying that's tapped and attacking. Sacrifice that token at end of combat.\"",
@@ -5588,7 +5592,7 @@ fn katilda_dawnhart_martyr() -> CardDefinition {
             ..disturbed_aura(
                 "Katilda's Rising Dawn",
                 &[Color::White],
-                TargetSpec::Creature,
+                TargetSpec::creature(),
                 enchanted(vec![
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying, Keyword::Lifelink])),
                     Modification::GrantStatic(Box::new(protection())),
@@ -5640,7 +5644,7 @@ fn brine_comber() -> CardDefinition {
             ..disturbed_aura(
                 "Brinebound Gift",
                 &[Color::White, Color::Blue],
-                TargetSpec::Creature,
+                TargetSpec::creature(),
                 vec![],
                 vec![spirit_on_enter_or_aura_target(TriggerSubject::Attached)],
                 "Whenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.",
@@ -5691,7 +5695,7 @@ fn faithbound_judge() -> CardDefinition {
     let sinners_judgment = disturbed_aura(
             "Sinner's Judgment",
             &[Color::White],
-            TargetSpec::Player,
+            TargetSpec::player(),
         vec![],
         vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -5775,15 +5779,15 @@ fn radiant_grace() -> CardDefinition {
                     with_counter: None,
                     add_type: None,
                     linked: None,
-                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::Opponent))),
+                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::opponent()))),
                 }],
             }],
-            ..aura("Radiant Grace", TargetSpec::Creature, text_box)
+            ..aura("Radiant Grace", TargetSpec::creature(), text_box)
         },
         back_face: Some(Box::new(back_aura(
             "Radiant Restraints",
             &[Color::White],
-            TargetSpec::Player,
+            TargetSpec::player(),
             vec![StaticAbility::EntersTapped {
                 under: EntersUnder::EnchantedPlayer,
                 predicate: CardPredicate::creature(),
@@ -5906,7 +5910,7 @@ fn gutter_skulker() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Gutter Shortcut",
             &[Color::Blue],
-            TargetSpec::Creature,
+            TargetSpec::creature(),
             enchanted(vec![Modification::GrantStatic(Box::new(
                 unblockable_attacking_alone(),
             ))]),
@@ -5933,8 +5937,10 @@ fn militia_rallier() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Creature),
-                    effects: vec![Effect::untap(ObjectSelector::Target(TargetSpec::Creature))],
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::untap(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                    )],
                 }],
             }],
             ..creature(
@@ -5965,9 +5971,9 @@ fn dreamshackle_geist() -> CardDefinition {
                     up_to: Some(1.into()),
                     unchosen: false,
                     modes: vec![
-                        vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                        vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
                         vec![Effect::ApplyContinuous {
-                            affected: ObjectSelector::Target(TargetSpec::Creature),
+                            affected: ObjectSelector::Target(TargetSpec::creature()),
                             modification: Modification::DoesntUntap,
                             duration: EffectDuration::ControllersNextUntapStep,
                         }],
@@ -6127,7 +6133,7 @@ fn nebelgast_beguiler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{W}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
                 ..Default::default()
             }],
             ..creature(
@@ -6162,7 +6168,7 @@ fn nurturing_presence() -> CardDefinition {
                 "token.flying_spirit",
                 1,
             )])],
-            ..aura("Nurturing Presence", TargetSpec::Creature, text_box)
+            ..aura("Nurturing Presence", TargetSpec::creature(), text_box)
         },
         ..Default::default()
     }
@@ -6188,7 +6194,7 @@ fn sigardas_imprisonment() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            ..aura("Sigarda's Imprisonment", TargetSpec::Creature, text_box)
+            ..aura("Sigarda's Imprisonment", TargetSpec::creature(), text_box)
         },
         ..Default::default()
     }
@@ -6215,15 +6221,18 @@ fn supernatural_rescue() -> CardDefinition {
                 condition: TriggerCondition::YouCastThis,
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(2, TargetSpec::CreatureOpponentControls),
+                    requirement: TargetRequirement::up_to(
+                        2,
+                        TargetSpec::creature_opponent_controls(),
+                    ),
                     effects: vec![Effect::tap(ObjectSelector::Targets(
-                        TargetSpec::CreatureOpponentControls,
+                        TargetSpec::creature_opponent_controls(),
                     ))],
                 }],
             }],
             ..aura(
                 "Supernatural Rescue",
-                TargetSpec::CreatureYouControl,
+                TargetSpec::creature_you_control(),
                 text_box,
             )
         },
@@ -6285,7 +6294,11 @@ fn cradle_of_safety() -> CardDefinition {
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             )])],
             statics: enchanted(vec![Modification::pump(1, 1)]),
-            ..aura("Cradle of Safety", TargetSpec::CreatureYouControl, text_box)
+            ..aura(
+                "Cradle of Safety",
+                TargetSpec::creature_you_control(),
+                text_box,
+            )
         },
         ..Default::default()
     }
@@ -6314,7 +6327,7 @@ fn fear_of_death() -> CardDefinition {
                 },
                 toughness: 0.into(),
             }]),
-            ..aura("Fear of Death", TargetSpec::Creature, text_box)
+            ..aura("Fear of Death", TargetSpec::creature(), text_box)
         },
         ..Default::default()
     }
@@ -6337,7 +6350,7 @@ fn geistlight_snare() -> CardDefinition {
                 costs_one_less(CardPredicate::subtype("Spirit")),
                 costs_one_less(enchantment()),
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::Spell)],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
             }],
@@ -6444,9 +6457,9 @@ fn rending_flame() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(
                     5,
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                    }),
+                    ObjectSelector::Target(TargetSpec::permanent(
+                        CardPredicate::creature_or_planeswalker(),
+                    )),
                 ),
                 Effect::If {
                     condition: Condition::TargetMatches(CardPredicate::subtype("Spirit")),
@@ -6501,12 +6514,10 @@ fn natures_embrace() -> CardDefinition {
             ],
             ..aura(
                 "Nature's Embrace",
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Land],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Land],
+                    ..Default::default()
+                }),
                 text_box,
             )
         },
@@ -6524,7 +6535,7 @@ fn sheltering_boughs() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             statics: enchanted(vec![Modification::pump(1, 3)]),
-            ..aura("Sheltering Boughs", TargetSpec::Creature, text_box)
+            ..aura("Sheltering Boughs", TargetSpec::creature(), text_box)
         },
         ..Default::default()
     }
@@ -6589,7 +6600,7 @@ fn traveling_minister() -> CardDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                         Modification::pump(1, 0),
                     ),
                     Effect::gain_life(1),

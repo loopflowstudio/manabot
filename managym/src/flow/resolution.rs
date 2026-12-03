@@ -4417,12 +4417,7 @@ impl Game {
             {
                 false
             }
-            Target::Player(player) => spec.branches().any(|branch| {
-                !branch.single_target
-                    && branch
-                        .players
-                        .is_some_and(|actor| actor.includes(controller, player))
-            }),
+            Target::Player(player) => spec.matches_player(controller, player),
             Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
                 spec.branches().any(|branch| {
                     branch.zones.contains(ZoneType::Stack)

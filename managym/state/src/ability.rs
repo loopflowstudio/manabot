@@ -3291,6 +3291,15 @@ impl TargetSpec {
             .any(|branch| branch.players.is_some() && !branch.single_target)
     }
 
+    pub fn matches_player(&self, controller: PlayerId, player: PlayerId) -> bool {
+        self.branches().any(|branch| {
+            !branch.single_target
+                && branch
+                    .players
+                    .is_some_and(|actor| actor.includes(controller, player))
+        })
+    }
+
     pub fn accepts_zone(&self, zone: ZoneType) -> bool {
         self.branches().any(|branch| {
             branch.zones.contains(zone) && (!branch.single_target || zone == ZoneType::Stack)
