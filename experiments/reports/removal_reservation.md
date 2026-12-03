@@ -53,3 +53,31 @@ doppler run -p manabot -c prd -- uv run --no-sync etude eval experiments/removal
 ```
 
 The game rows retain the checkpoint seed, canonical replay digest and compressed replay blob for each leg. The tactics table links the announced spend to observed taps and to the later restored offer. Match the reserve arm's first refused spend to the hold arm by deal, leg and identical action-prefix hash. Follow the copy in the two replay blobs through the next own untap. The decisions table indexes the competing offers. The cost and latency tables retain elapsed arena time and the selector latency distribution in microseconds. Compute the paired scores with `paired_outcomes(Path(os.environ["ETUDE_TRACK_DIR"]))` from the experiment module.
+
+## Confirmation run
+
+Etude run `removal_reservation/removal-reservation-d74799d311ac` used commit `d3c5d576fe9c3dfe38b275e655161457a372f6a8`. It ran on the local Mac with one Metal worker. Rental cost was USD 0. Local `etude eval` uses no launcher or rented machine.
+
+2026-12-03 — The first invocation stopped before a run was created because the local environment lacked the R2 client. Installing the repository-locked `boto3` let the same invocation read the declared checkpoint.
+
+All 480 matches finished. Each arm completed the four seat/deck crossings on all 160 closed-deck deals, seeds 41060–41219. The native receipts and Etude rows agreed on checkpoint sampling seed, score and replay for all 1,920 games. There were zero failed, missing, truncated or replay-mismatched games. The sampler checked finite legal logits on all 200,769 checkpoint decisions. The arena recorded 239,498 heuristic decisions and zero dropped actions.
+
+| Selector | Wins | Draws | Losses | Game score | Arena games/s | Mean selector µs | p99 selector µs¹ | Max selector CPU ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Immediate | 216 | 0 | 424 | 33.75% | 0.762 | 9.74 | 39 | 0.203 |
+| Plain hold | 204 | 0 | 436 | 31.88% | 0.736 | 9.72 | 39 | 0.230 |
+| Reservation | 218 | 0 | 422 | 34.06% | 0.739 | 33.39 | 149 | 10.273 |
+
+¹ Wall-time percentiles use the pooled selector calls, binned down to whole microseconds. Arena throughput includes play and replay verification. The separate tactical audit runs after that timer.
+
+Reservation gained 2.19 percentage points over plain hold (paired 95% interval 0.00 to +4.38). It also scored 0.31 points above immediate (−2.34 to +2.97), refuting the predicted ordering on the point estimate. Plain hold scored 1.88 points below immediate (−4.53 to +0.78). Reservation achieved 100.5% of plain hold's game throughput. The frozen decision rule retains immediate for this matchup.
+
+One restored cast occurred on deal 41066, leg 3. At their first divergence, replay boundary 105, plain hold activated Fire Sages in the first main phase of turn 5, tapping Mountains 116, 120 and 126. On the opposing turn-6 end step, Lightning Strike (copy 9) had a worthy target. Restoring the tapped sources brought back its cast offer at boundary 157. Reservation declined the activation and cast the same copy at that end step, at boundary 150, using Mountains 116 and 120. Both arms lost the game.
+
+The published archive contains the Etude store in `confirmation/` and native game and replay receipts in `evidence/`. These commands restore both directories in a fresh checkout.
+
+```sh
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg674/confirmation.tar.gz
+mkdir -p .runs/mtg674
+tar -xzf experiments/data/mtg674/confirmation.tar.gz -C .runs/mtg674
+```

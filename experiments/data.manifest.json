@@ -48966,6 +48966,10 @@
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
   },
+  "experiments/data/mtg674/confirmation.tar.gz": {
+   "sha256": "18bf42d61c46ae2aa3dfd636b8411693036f8bd74de722ac09f4d9978387b94d",
+   "bytes": 618122122
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553
