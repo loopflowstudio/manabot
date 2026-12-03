@@ -5,7 +5,7 @@ use crate::{
     flow::{
         decision::EffectFrame,
         game::{Game, Revisions},
-        layers::{evaluate_board, matches_view, SourceSeed, StateReads},
+        layers::{evaluate_board, matches_view, EntryAbilityChange, SourceSeed, StateReads},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         triggers::TriggerIndex,
@@ -498,7 +498,7 @@ pub(super) struct LayerBoard {
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
     pub(super) static_kinds: StaticKinds,
-    pub(super) land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
+    pub(super) entry_ability_changes: Vec<EntryAbilityChange>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -848,7 +848,7 @@ impl Game {
                 restrictions,
                 static_sources,
                 static_kinds,
-                land_type_overwrites: evaluated.land_type_overwrites,
+                entry_ability_changes: evaluated.entry_ability_changes,
                 objects,
                 play_rules,
                 day_night_bound,
@@ -1698,6 +1698,22 @@ impl Game {
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, kind, source)
+        })
+    }
+
+    /// Whether a board-wide ability change would cover the face entering
+    /// under its prospective controller (CR 614.12).
+    pub(super) fn entry_covered_by(
+        &self,
+        object: ObjectId,
+        entry: &ZoneEntry,
+        change: &EntryAbilityChange,
+    ) -> bool {
+        let controller = entry
+            .controller
+            .unwrap_or(self.state.entry_object(object).owner);
+        change.predicate_for(controller).is_some_and(|predicate| {
+            self.entry_matches_predicate(object, entry, predicate, Asker::Source(change.source))
         })
     }
 

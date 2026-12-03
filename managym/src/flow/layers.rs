@@ -281,15 +281,72 @@ impl NodeSource {
     }
 }
 
+/// What a board-wide static does to the abilities of an object it covers.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum AbilityChange {
+    /// Losing all (or all nonmana) abilities, or becoming a basic land type,
+    /// which removes the land's other abilities (CR 305.7).
+    LoseAbilities,
+    AddKeywords(Keywords),
+    LoseKeywords(Keywords),
+}
+
+/// One static's ability change over a predicate scope, kept so an object
+/// about to enter can ask whether it would be covered (CR 614.12).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EntryAbilityChange {
+    pub source: ObjectId,
+    pub controller: PlayerId,
+    pub scope: StaticScope,
+    pub change: AbilityChange,
+}
+
+impl EntryAbilityChange {
+    /// The predicate an object entering under `controller` must match to be
+    /// covered; `None` when the scope cannot reach it. An entrant is never
+    /// the source, so "other" scopes read as their plain forms.
+    pub fn predicate_for(&self, controller: PlayerId) -> Option<&CardPredicate> {
+        match &self.scope {
+            StaticScope::All(p) | StaticScope::Other(p) => Some(p),
+            StaticScope::YouControl(p) | StaticScope::OtherYouControl(p)
+                if self.controller == controller =>
+            {
+                Some(p)
+            }
+            StaticScope::OpponentsControl(p) if self.controller != controller => Some(p),
+            _ => None,
+        }
+    }
+}
+
+impl AbilityChange {
+    fn of(operation: &Operation) -> Option<Self> {
+        match operation {
+            Operation::LandType(_)
+            | Operation::Modify(
+                Modification::LoseAllAbilities | Modification::LoseNonManaAbilities,
+            ) => Some(Self::LoseAbilities),
+            Operation::Modify(Modification::AddKeywords(keywords)) => {
+                Some(Self::AddKeywords(keywords.clone()))
+            }
+            Operation::Modify(Modification::LoseKeywords(keywords)) => {
+                Some(Self::LoseKeywords(keywords.clone()))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Borrowed result of one CR 613 pass handed to [`Game::compute_board`] before
 /// the thread-local scratch buffers are cleared.
 pub(super) struct EvaluatedBoard<'a> {
     objects: &'a mut [Option<LayerObject>],
     owned_views: &'a mut [Option<Characteristics>],
     seeds: &'a [Option<Arc<SourceSeed>>],
-    /// Land-type overwrites active in layer 4, including when the battlefield
-    /// has no matching land yet. Entry consults them before a land exists.
-    pub land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
+    /// Board-wide statics that change abilities, in layer and timestamp
+    /// order, including when the battlefield has no matching permanent yet.
+    /// Entry consults them before the permanent exists (CR 614.12).
+    pub entry_ability_changes: Vec<EntryAbilityChange>,
     pub command_static_sources: [Vec<ObjectId>; 2],
     pub reads: StateReads,
 }
@@ -1144,7 +1201,7 @@ pub(super) fn evaluate_board(
     owned_views.clear();
     live.clear();
     nodes.clear();
-    let mut land_type_overwrites = Vec::new();
+    let mut entry_ability_changes = Vec::new();
     let mut reads = StateReads::default();
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
@@ -1325,23 +1382,14 @@ pub(super) fn evaluate_board(
                     let mut discovered_this_layer = false;
                     for &slot in &pass.selected {
                         let index = pass.pending[slot];
-                        if layer == Layer::Type {
-                            if let Some(plan) = nodes[index].plan(seeds_slice) {
-                                // A layer-6 ability loss can remove the printed static
-                                // after its type effect has already applied (CR 613.6).
-                                let source = nodes[index].source(seeds_slice);
-                                if matches!(plan.parts.as_slice(), [(_, Operation::LandType(_))])
-                                    && plan
-                                        .condition
-                                        .as_ref()
-                                        .is_none_or(|c| eval.condition(c, source))
-                                {
-                                    if let StaticScope::All(predicate) = &plan.scope {
-                                        land_type_overwrites
-                                            .push((source.object, predicate.clone()));
-                                    }
-                                }
-                            }
+                        if matches!(layer, Layer::Type | Layer::Ability) {
+                            record_entry_ability_changes(
+                                &eval,
+                                &nodes[index],
+                                seeds_slice,
+                                layer,
+                                &mut entry_ability_changes,
+                            );
                         }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
@@ -1449,10 +1497,53 @@ pub(super) fn evaluate_board(
         objects: objects.as_mut_slice(),
         owned_views: owned_views.as_mut_slice(),
         seeds: seeds_slice,
-        land_type_overwrites,
+        entry_ability_changes,
         command_static_sources,
         reads,
     })
+}
+
+/// Record a board-wide static's ability changes in `layer` as it applies.
+/// A layer-6 ability loss can remove the printed static after its type
+/// effect has already applied (CR 613.6), so each layer records its own.
+fn record_entry_ability_changes(
+    eval: &Eval<'_, '_, '_>,
+    node: &EvalNode,
+    seeds: &[Option<Arc<SourceSeed>>],
+    layer: Layer,
+    changes: &mut Vec<EntryAbilityChange>,
+) {
+    let Some(plan) = node.plan(seeds) else {
+        return;
+    };
+    if matches!(
+        plan.scope,
+        StaticScope::This | StaticScope::Attached | StaticScope::SpellsYouControl(_)
+    ) {
+        return;
+    }
+    let source = node.source(seeds);
+    let mut kinds = plan
+        .parts
+        .iter()
+        .filter(|(part_layer, _)| *part_layer == layer)
+        .filter_map(|(_, operation)| AbilityChange::of(operation))
+        .peekable();
+    if kinds.peek().is_none()
+        || plan
+            .condition
+            .as_ref()
+            .is_some_and(|c| !eval.condition(c, source))
+    {
+        return;
+    }
+    let controller = eval.controller_of(source);
+    changes.extend(kinds.map(|change| EntryAbilityChange {
+        source: source.object,
+        controller,
+        scope: plan.scope.clone(),
+        change,
+    }));
 }
 
 /// The copiable object, bound static plans, and board summaries of one live incarnation.

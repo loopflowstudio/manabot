@@ -11,13 +11,20 @@
 //! changed: after each event batch, before each instruction of a
 //! resolution and before it suspends on a choice, at every stabilization,
 //! and in the untap step after phasing.
-//! A daybound card entering at night is proposed with its back face
-//! (CR 702.145), so entry replacements see the face that enters.
+//! A daybound card entering at night enters transformed once any copy
+//! replacement has applied (CR 616.1c-d), so later entry replacements see
+//! the face that enters.
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, game::Game, proposed_event::EntryFace, zones::TransformCause},
+    flow::{
+        event::GameEvent,
+        game::Game,
+        layers::AbilityChange,
+        proposed_event::{EntryFace, ZoneEntry},
+        zones::TransformCause,
+    },
     state::{ability::DayNight, card::Keyword, game_object::ObjectId},
 };
 
@@ -110,23 +117,41 @@ impl Game {
         }
     }
 
-    /// The face a battlefield entrant shows: at night a transforming
-    /// double-faced card proposed front face up with daybound enters
-    /// transformed (CR 702.145b, 712.11a), so replacements see that face.
-    /// A token copy is no card, so it enters front face up and then
-    /// transforms like any other permanent; a face-down entry shows no face
-    /// to choose.
-    pub(crate) fn night_entry_face(&self, object: ObjectId, face: EntryFace) -> EntryFace {
-        let card = self.state.entry_object(object);
-        if face == EntryFace::Front
-            && self.state.turn.day_night == Some(DayNight::Night)
-            && card.is_card()
-            && card.keywords.has(Keyword::Daybound)
-            && default_content_pack().transforming_faces(card).is_some()
-        {
-            EntryFace::Transformed
-        } else {
-            face
+    /// CR 702.145b, 712.11a: at night a transforming double-faced card that
+    /// would enter front face up with daybound enters transformed. Daybound
+    /// is read from the face as it would enter, under the board-wide statics
+    /// that would change its abilities (CR 614.12). A token copy is no card,
+    /// so it enters front face up and then transforms like any other
+    /// permanent; a face-down entry shows no face to choose.
+    pub(crate) fn enters_transformed_at_night(&self, object: ObjectId, entry: &ZoneEntry) -> bool {
+        if entry.face != EntryFace::Front || self.state.turn.day_night != Some(DayNight::Night) {
+            return false;
         }
+        let card = self.state.entry_object(object);
+        card.is_card()
+            && default_content_pack().transforming_faces(card).is_some()
+            && self.entry_has_keyword(object, entry, Keyword::Daybound)
+    }
+
+    /// Whether the face that would enter has `keyword` once the board's
+    /// ability-changing statics apply, in layer and timestamp order
+    /// (CR 613, 614.12). With none on the board this reads the printed face.
+    fn entry_has_keyword(&self, object: ObjectId, entry: &ZoneEntry, keyword: Keyword) -> bool {
+        let Some(face) = self.battlefield_entry_face(object, entry) else {
+            return false;
+        };
+        let mut has = face.keywords.has(keyword);
+        for change in &self.layer_board().entry_ability_changes {
+            let next = match &change.change {
+                AbilityChange::LoseAbilities => false,
+                AbilityChange::AddKeywords(keywords) if keywords.has(keyword) => true,
+                AbilityChange::LoseKeywords(keywords) if keywords.has(keyword) => false,
+                _ => continue,
+            };
+            if next != has && self.entry_covered_by(object, entry, change) {
+                has = next;
+            }
+        }
+        has
     }
 }

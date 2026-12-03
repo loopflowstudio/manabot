@@ -23,10 +23,13 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-            TriggerCondition,
+            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, Scope,
+            TargetRequirement, TargetSpec, TriggerCondition,
         },
-        card::{BlockRestriction, Keyword, Keywords, StaticAbility},
+        card::{
+            BlockRestriction, EntryCopyScope, Keyword, Keywords, ReplacementEffect, StaticAbility,
+            StaticScope,
+        },
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
         game_object::{ObjectId, PermanentId, Target},
@@ -1260,6 +1263,152 @@ fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
             .transforms,
         1
     );
+}
+
+fn transforms(s: &Scenario, id: PermanentId) -> u32 {
+    s.game().state.permanents[id].as_ref().unwrap().transforms as u32
+}
+
+/// A board-wide static over creatures, as if printed on a Forest that
+/// player 1 controls.
+fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let card = card_of(s, forest);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate::creature()),
+            None,
+            vec![modification],
+        ));
+}
+
+/// Fearful Villager given Clone's copy replacement, resolving at night with
+/// a Gray Ogre to copy: suspended at the copy choice.
+fn villager_copying_at_night() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    let villager = cast(&mut s, "Fearful Villager");
+    s.game_mut().state[villager]
+        .replacement_effects
+        .push(ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This {
+                scope: Scope::Battlefield,
+                predicate: CardPredicate::creature(),
+            },
+            exceptions: vec![],
+            additional_counters: None,
+        });
+    while s.action_space().kind == ActionSpaceKind::Modal {
+        s.step_action(0); // spend the pool's mana for the generic part
+    }
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    (s, ogre)
+}
+
+fn decline(s: &mut Scenario) {
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("decline the copy");
+    s.step_action(i);
+}
+
+/// The copy replacement applies before the entering face is chosen
+/// (CR 616.1c-d): the front face's copy ability is offered at night, and a
+/// copy of a creature without daybound enters as that creature.
+#[test]
+fn a_daybound_copy_entrant_chooses_ogre_at_night_and_enters_front_face_up() {
+    let (mut s, ogre) = villager_copying_at_night();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copy = only(&s, 0, "Gray Ogre");
+    assert_eq!(transforms(&s, copy), 0);
+    assert!(s
+        .battlefield_permanents_named(0, "Fearsome Werewolf")
+        .is_empty());
+}
+
+/// Declining the copy leaves a daybound card, which then enters
+/// transformed at night without having transformed (CR 616.1d, 712.11a).
+#[test]
+fn a_daybound_copy_entrant_declining_enters_fearsome_werewolf_untransformed() {
+    let (mut s, _) = villager_copying_at_night();
+    decline(&mut s);
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
+}
+
+/// A native restore at the copy choice plays out both answers alike.
+#[test]
+fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
+    let (s, ogre) = villager_copying_at_night();
+    let snapshot = s.snapshot();
+    let outcome = |s: &Scenario| {
+        let names = |player| -> Vec<String> {
+            s.game()
+                .state
+                .permanents
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .collect()
+        };
+        (names(0), names(1), s.game().state.turn.day_night)
+    };
+    for choose_ogre in [true, false] {
+        let mut live = s.clone();
+        let mut restored = s.clone();
+        restored.restore(&snapshot);
+        assert_eq!(live.action_space(), restored.action_space());
+        for game in [&mut live, &mut restored] {
+            if choose_ogre {
+                assert!(game.choose_target(Target::Permanent(ogre)));
+            } else {
+                decline(game);
+            }
+            settle(game);
+        }
+        assert_eq!(outcome(&live), outcome(&restored));
+    }
+}
+
+/// Whether a card enters with daybound is read with the abilities it would
+/// have on the battlefield (CR 614.12): under a static removing creatures'
+/// abilities, Fearful Villager enters front face up at night.
+#[test]
+fn an_ability_removal_static_makes_fearful_villager_enter_front_face_up_at_night() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let villager = only(&s, 0, "Fearful Villager");
+    assert_eq!(transforms(&s, villager), 0);
+}
+
+/// Ability changes apply in timestamp order (CR 613.7): daybound granted
+/// after the loss of all abilities survives it, so the Villager still
+/// enters transformed at night.
+#[test]
+fn daybound_granted_after_an_ability_loss_still_enters_transformed() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    creature_static(
+        &mut s,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Daybound])),
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
 }
 
 /// A copy of a spell is not cast (CR 707.10), so a night turn with one cast

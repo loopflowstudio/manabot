@@ -956,20 +956,16 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> ProposedEvent {
-        let mut entry = entry.for_zone(to_zone);
-        if to_zone == ZoneType::Battlefield {
-            entry.face = self.night_entry_face(object_id, entry.face);
-        }
         ProposedEvent::ZoneMove {
             object_id,
             from: self.state.zones.zone_of(object_id),
             to: to_zone,
-            entry,
+            entry: entry.for_zone(to_zone),
         }
     }
 
-    /// The face that would enter. A missing face or an instant
-    /// or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
+    /// The face that would enter (CR 712.11a, 712.14). A missing face or an
+    /// instant or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
     pub(super) fn battlefield_entry_face(
         &self,
         object: ObjectId,

@@ -21,7 +21,7 @@ use crate::state::{
 };
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, game::Game},
+    flow::{event::GameEvent, game::Game, layers::AbilityChange},
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
@@ -1107,6 +1107,22 @@ impl Game {
                     entry.counters.change(kind, count);
                     continue;
                 }
+                // CR 616.1d: after any copy, a daybound card entering at night
+                // enters transformed, so later replacements see that face. Each
+                // applied replacement loops back here, so one that grants
+                // daybound is seen too.
+                if let ProposedEvent::ZoneMove {
+                    object_id,
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } = &mut pending.event
+                {
+                    if self.enters_transformed_at_night(*object_id, entry) {
+                        entry.face = EntryFace::Transformed;
+                        continue;
+                    }
+                }
                 if let Some(question) = self.entry_question(member, pending) {
                     return Some(question);
                 }
@@ -1900,7 +1916,6 @@ impl Game {
         if !matches!(entry.face, EntryFace::Manifested | EntryFace::Melded { .. }) {
             entry.face = EntryFace::Front;
         }
-        entry.face = self.night_entry_face(*object, entry.face);
         entry.entry_copy = true;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
         pending.copy_counters = additional_counters.and_then(|(kind, value)| {
@@ -1916,8 +1931,9 @@ impl Game {
         });
     }
 
-    /// Own replacements of the face that would enter (CR 614.12). Setting a
-    /// land to a basic land type removes its printed abilities (CR 305.7).
+    /// Own replacements of the face that would enter (CR 614.12). A static
+    /// that removes the entrant's abilities, including setting a land to a
+    /// basic land type (CR 305.7), removes them before they can apply.
     /// Other permanents can still replace the same entry.
     fn printed_entry_replacements(
         &self,
@@ -1927,17 +1943,17 @@ impl Game {
         let Some(face) = self.battlefield_entry_face(object, entry) else {
             return &[];
         };
-        if !face.replacement_effects.is_empty() && face.types.is_land() {
-            if self
+        if !face.replacement_effects.is_empty()
+            && self
                 .layer_board()
-                .land_type_overwrites
+                .entry_ability_changes
                 .iter()
-                .any(|(source, predicate)| {
-                    self.entry_matches_predicate(object, entry, predicate, Asker::Source(*source))
+                .any(|change| {
+                    matches!(change.change, AbilityChange::LoseAbilities)
+                        && self.entry_covered_by(object, entry, change)
                 })
-            {
-                return &[];
-            }
+        {
+            return &[];
         }
         &face.replacement_effects
     }
