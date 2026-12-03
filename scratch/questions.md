@@ -137,3 +137,12 @@ Realign after concept review 4 (decision pass 4):
   each overwrite's predicate (alternative: one predicate list per way of losing
   abilities; passed over because the view already orders them by layer and
   timestamp).
+
+Pass 11 choices, each reversible:
+
+- The entry-copy decision (`choose_entry_copy`) looks its bound replacement up
+  by index on the entering face rather than rebuilding a view: the offer
+  already established the replacement exists, so no clone is needed there.
+- `removes_abilities` counts any Type/Ability-layer plan with an ability loss
+  or land-type overwrite over a predicate scope (not `This`, `Attached`,
+  `SpellsYouControl`), whose condition holds; overestimating only costs a clone.
