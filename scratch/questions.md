@@ -943,9 +943,16 @@ doppler run -p manabot -c prd -- uv run etude queue experiments/tla_frontier.py 
 
 The first queue request, `dbf118147263`, stalled during source
 preparation. I interrupted the client and confirmed the lease expired
-before retrying. The four jobs
-share one repository and commit, so I prepared one source position and
+before retrying. The four jobs share one repository and commit, so I
+prepared one source position and
 submitted the four original declarations through the Etude SDK. Etude
 admitted `a8bc211f6c42` at the frozen revision under the same USD 20 limit.
 Local scoring uses the frozen recipe with the scoped R2 listing and keeps
 its Command replay receipts under `.runs/mtg-609-r11/output/arena/`.
+
+During the launcher SSH outage, an isolated `ETUDE_HOME` let the evaluation
+pass read R2 without a scheduler connection. The shared launcher still owns
+the experiment ledger. I used Etude's RunPod client to end v11 seed 40903's
+exact rental after its terminal store record, u400 checkpoint and training
+diagnostics arrived, and confirmed the pod was absent. The evidence is in
+`.runs/mtg-609-r11/provider-20261203T1818Z.txt`.

@@ -65,3 +65,8 @@ while fresh v11 scored 16/32 and 11/32 on seeds 40903 and 40904. Against
 `256cd61df1c6ab4571a8629df4fe3f392ad61fa8` for four single-run RunPod L4
 placements. An earlier submission, `dbf118147263`, expired during source
 preparation. Etude released its reservation before the retry.
+
+2026-12-03. The launcher became unreachable over SSH during training. Local
+evaluation continued from R2. After v11 seed 40903 delivered its update-400
+checkpoint, terminal outcome and diagnostics, RunPod confirmed deletion of
+its rental `mtg344-l4-bf29cfe8844e` at 18:18 UTC.
