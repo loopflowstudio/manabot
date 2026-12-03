@@ -491,11 +491,20 @@ The 13 mana-classification and 10 zone-predicate debug checks passed in their re
 
 Eleven focused debug checks passed together on the reviewed head, including both Hall copy tests, loyalty mana on the stack, graveyard CDA predicates, direct-payment parity and the three benchmark self-tests.
 
-**Next trial.** In `managym/src/flow/layers.rs`, `live_predicate_view` asks for the copiable printing of every permanent it matches. Only a predicate asking for a supertype other than legendary, such as basic, reads that field. The earlier full-stack search profile had 47 samples in `copiable_printed` below this caller out of 23,463 main-thread samples. The gate base read the object directly. A fresh CPU profile of `900b85496` located 14 of 20,968 sampled program counters in `copiable_printed`, eight with a return address in `live_predicate_view`. All three profiled seeds reproduced their full receipts. These samples identify avoidable work. Its instruction cost still needs a paired measurement.
+The stack profile found 47 of 23,463 main-thread samples in `copiable_printed` below `live_predicate_view`. A CPU profile of `900b85496` found 14 of 20,968 program counters in `copiable_printed`, eight with a return address in that caller. All three seeds reproduced their receipts. CPU samples and the debug log are in `/private/tmp/mtg543-review2.VErsmKhg/`.
 
-Read copiable supertypes when the predicate requests them through the existing `DerivedStatus` live/departed context. Preserve the layered legendary flag and the saved supertype list on a departure. Check a copied basic supertype, nested or negated predicates, Hall's copy expiry and both curated digests. If search still exceeds the gate, measure reuse of the caller's layer board in `nonmana_priority_locked` in `managym/src/flow/play.rs`. The preceding stack profile had 25 samples in `layer_board` under that check. Both `compute_player_actions` and `payment_followups` already obtain the board for the same scan. Exercise granted split second and Yuriko's lock before judging that result. The trigger index and payment model remain separate `engine-performance` follow-ups.
+### Copiable supertype lookup complete in `411e6272c`
 
-The fresh CPU profile and debug log are in `/private/tmp/mtg543-review2.VErsmKhg/` (`current.pc`, `read-pcs.py`, `current-cpu.jsonl`, `debug.log`). The external sampler did not attach on this run. A separate invocation of the same search executable recorded program counters with a process CPU timer. All instruction figures above come from the uninstrumented runs.
+Battlefield predicates now consult the copiable face only when they ask for a supertype other than legendary. Legendary still reads the layer result. A departed object's predicate reads the stored battlefield facts. Nine focused debug checks passed, including a temporary Mountain copy tested live and after departure, Hall's copy expiry and fork, the direct-payment oracle, and the three benchmark self-tests.
+
+| Default workload | Paired gate base `c3205c05c` | Parent `900b85496` | Candidate `411e6272c` | vs. parent | vs. gate base |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench_steps` | 35,744,516,643 | 36,232,516,115 | 36,099,963,031 | −0.37% | +0.99% |
+| `bench_search` | 615,679,749,336 | 628,202,305,306 | 625,539,802,838 | −0.42% | +1.60% |
+
+Both uninstrumented release workloads are inside the 2% retired-instruction budget. All three builds played 117,146 steps across 512 games with digest `14376018159429316568`. All 120 search decisions matched on offer counts, per-seed simulations and score digests, with zero cap hits. Host contention differed across runs. The conditional priority-lock optimization is unnecessary for this gate. The trigger index and payment model remain with `engine-performance`.
+
+All 195 FRA checkpoint rows and the combined digest matched the gate at sizes 4, 8 and 16. Hall of Echoes matched every work counter and witness at each size. Its whole-process retired instructions changed by −22.35%, +0.53% and +0.26%, respectively. These startup-inclusive results show no consistent improvement for Hall. Raw receipts are in `/private/tmp/mtg543-supertypes.eZCHGFpp/`.
 
 ## Deferred findings
 

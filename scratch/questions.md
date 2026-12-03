@@ -195,3 +195,5 @@
 - For the zone scan, Fiend Artisan supplies the scaling check because its power and toughness both count creature cards in its controller's graveyard. Compared the parent and candidate at sizes 4, 8 and 16. The default-workload comparison uses the package build (`-p managym`), matching the retained base and parent binaries. Excluded the initial workspace run after its Cargo fingerprint showed the additional `fixtures` feature.
 
 - Decision pass 2 keeps the original card-gate base `c3205c05c` for continuity across the six measured changes. The current merge base `664509d7c` adds training-deck grouping and focus-scoring changes outside the curated scalar workloads. The next trial uses the existing live/departed predicate context for supertype reads.
+
+- For the supertype trial, reused the release binaries for `900b85496`. Only scratch files changed between that build and `31e5d599b`. Reran the gate base `c3205c05c` immediately after the candidate for each default workload. Hall of Echoes supplies the temporary-copy scaling check.
