@@ -216,6 +216,60 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 - **Stress shape 4 (`BecomesTargeted` & Aura/token trigger fan-out):** 3 *Brine Comber* + 2 *Brinebound Gift* + 2 *Stormchaser Drake* + 2 *Hallowed Haunting* + 2 *Nurturing Presence* + *Ghastly Mimicry* copying *Brine Comber* -> casting an Aura targeting *Brine Comber* -> grows `PermanentTargeted` / `SpellCast` / ETB trigger occurrences and Spirit Cleric CDA layer updates.
 - **Stress shape 5 (Multi-card graveyard exile cost):** *Fleeting Spirit* + 24 distinct cards in graveyard -> activating `{W}, Exile three cards from your graveyard` -> grows sequential `CostComponent::Exile` selection branching (3 sequential picks over distinct graveyard cards).
 
+### Card performance check (2026-12-03)
+
+**Route `optimize`.** Scope for `engine-measure` is the cold characteristics
+rebuild on `comber-aura` at priority. The harness rebuilt one board at each
+size. From 4 to 8 Hallowed Hauntings, each additional copy cost about 16,690
+instructions. From 8 to 16, each cost about 21,139. The number of triggers
+when Radiant Grace targeted the enchanted Comber grew by exactly one per copy
+(7, 11, 19). Both curated benchmarks stayed within the 2% budget. Broader
+shared-engine performance work belongs in an `engine-performance` Task.
+
+**Curated games.** Compared the synced branch base `1a9edbc7e` with
+`6d58fb661` on the same arm64 Mac, Rust 1.98.1. Both used
+`cargo build --locked --release --example bench_steps --example bench_search`
+with separate target directories and the default features. Counts are from
+`/usr/bin/time -l` on each binary with its default arguments.
+
+| Benchmark | Base instructions | Candidate instructions | Change | Matching behavior digest |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,768,380,139 | 35,976,130,550 | +0.58% | `14376018159429316568` |
+| `bench_search` | 633,677,746,372 | 638,880,914,910 | +0.82% | Seeds 1–3 respectively: `10922039126271956452`, `8584956419611041454`, `2451713630975542384` |
+
+Both step runs completed 117,146 steps in 512 uncapped games. Search produced
+40 decisions per seed. Full BLAKE3 score digests, action counts, simulation
+counts (8,640 / 7,360 / 6,784) and zero cap hits also matched.
+
+**Constructed boards.** Recipes are in `4a7d49b6b`. All five completed every
+harness layer at sizes 4, 8 and 16 (357 rows, combined behavior digest
+`2f39bd5b79f64fa5793095ffc19a40a71edff66d2277f8409ab56c400ca0e177`).
+The table compares individual operations at the planned decisions. A temporary
+macOS harness probe read `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions`
+immediately before and after each layer operation. Counts are medians of the
+harness's three samples, including counter-read overhead. The ordinary and
+probed `--layers actions,step,characteristics` runs produced the same digest
+`beae37456e569f259a00ed98a68101d904b9751a2fe163b8399de767f15217dd`.
+
+| Recipe and measured operation | Size 4 | Size 8 | Size 16 |
+|---|---:|---:|---:|
+| `disturb-offers` — priority offers with eight creatures and N graveyard cards | 69,280 | 121,715 | 226,751 |
+| `rallier-attack` — declare an attacker among N Ralliers, N Ogres and two forced attackers | 67,246 | 96,060 | 154,521 |
+| `katilda-protection` — activate Olivia and open target selection | 111,252 | 158,842 | 249,369 |
+| `katilda-protection` — enumerate legal blocks | 15,547 | 21,145 | 32,384 |
+| `comber-aura` — rebuild characteristics at priority | 80,584 | 147,344 | 316,459 |
+| `comber-aura` — target Brine Comber with Radiant Grace | 383,191 | 546,429 | 903,303 |
+| `comber-aura` — resolve a Spirit Cleric creation trigger | 538,751 | 745,135 | 1,229,797 |
+| `fleeting-exile` — first exile pick | 70,190 | 91,905 | 123,779 |
+| `fleeting-exile` — second exile pick | 76,764 | 94,221 | 130,339 |
+| `fleeting-exile` — third exile pick and payment | 161,396 | 194,776 | 228,522 |
+
+The exact boards from the plan also ran. Six Ralliers plus six Ogres took
+80,934 instructions for the declaration. Two Hauntings took 53,031 for cold
+characteristics and produced five cast/target triggers. At 24 distinct graveyard
+cards, Fleeting Spirit offered 24, 23 and 22 choices on successive picks, which
+took 162,023, 168,297 and 278,923 instructions.
+
 ---
 
 ## Implementation Slices (Build Order, Riskiest Primitive First)
