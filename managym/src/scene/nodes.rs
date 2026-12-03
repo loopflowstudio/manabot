@@ -129,7 +129,8 @@ words!(PromptKind {
     NameCard,
     SearchNamed,
     SearchDistinctNames,
-    OpponentSplitsRevealed
+    OpponentSplitsRevealed,
+    ManifestDread
 });
 words!(OfferRole {
     Cast,
@@ -253,7 +254,8 @@ columns!(Permanent {
     blocking: FLAG,
     blocked: FLAG,
     viewer_owns: FLAG,
-    viewer_controls: FLAG
+    viewer_controls: FLAG,
+    face_down: FLAG
 });
 columns!(Card {
     zone: ZONE,

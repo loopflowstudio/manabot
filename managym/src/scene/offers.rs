@@ -1049,6 +1049,15 @@ impl<'game> Projection<'game> {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.scry(node, actions, looked, top, bottom);
                 }
+                Decision::ManifestDread { looked, .. } => {
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::ManifestDread.word();
+                    self.inspected_cards(node, looked)?;
+                    // The offer manifests its focus and mills the other inspected card.
+                    let mut outcome = vec![EventWord::EntersFaceDown.word()];
+                    outcome.extend(program(&ZoneType::Graveyard)?);
+                    return self.select_cards(actions, OfferRole::SelectCard.text(outcome), None);
+                }
                 Decision::Surveil {
                     looked, graveyard, ..
                 } => {

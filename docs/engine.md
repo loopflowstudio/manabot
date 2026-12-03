@@ -1603,6 +1603,12 @@ keeps its counters and public object reference. Spells already targeting it
 still target the same permanent. A subsequent token copy sees the revealed
 creature, including its back face when it can transform.
 
+In the experimental Scene input, the resolving spell links to the inspected
+cards in library order. Each offer points to the card that will enter face down
+and records that the other card goes to the graveyard. The battlefield node
+records the face-down status and effective power and toughness. Only a viewer
+entitled to see the concealed printing gets its definition.
+
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
 cost and it also exiles itself, then enters as Summon: Esper Maduin with finality

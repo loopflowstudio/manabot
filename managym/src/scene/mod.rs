@@ -322,6 +322,7 @@ impl Projection<'_> {
                     blocked: blocked.contains(&id).into(),
                     viewer_owns: (game.state[perm.object].owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),
+                    face_down: game.state[perm.object].is_face_down().into(),
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
                 vec![],

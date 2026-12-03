@@ -3,8 +3,8 @@
 Search builds such roots: it forks the live game and determinizes it from the
 opponent's perspective, which redraws the controller's hidden cards, the
 manifest's printing included. Every consumer of the opponent's view (native and
-Python observations, v11 buffers, LLM text and capture, the semantic frame and
-Academy's decision surface) must be byte-equal across the two, while the
+Python observations, v11 buffers, Scene, LLM text and capture, the semantic frame
+and Academy's decision surface) must agree across the two, while the
 controller's own view names the printing that differs. Each root replays from
 its seed, actions and determinization. Python has no library control, so these
 roots come from search's own determinization; closed disclosure refuses it.
@@ -22,6 +22,7 @@ from manabot.env.observation import (
 )
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 import managym
+from managym._managym import _scene as observe_scene
 from managym.disclosure import DecklistDisclosure
 from managym.experience_projection import decision_surface_view
 from tests.fixtures.observation_rows import observation_arrays
@@ -79,12 +80,25 @@ def manifest_printing(env: managym.Env, viewer: int) -> int:
 def opponent_views(env: managym.Env) -> dict[str, object]:
     observation = env.observation_for_player(OPPONENT)
     text = capture_text_decision(env)
+    scene = observe_scene(env)
     return {
         "observation": observation.toJSON(),
         "buffers": {
             key: np.asarray(value).tobytes()
             for key, value in observation_arrays(SPACE, observation).items()
         },
+        "scene": (
+            scene.prompt_kind,
+            [(n.kind, n.definition, n.values, n.programs) for n in scene.nodes],
+            [
+                (e.source, e.target, e.role, e.span, e.operand, e.amount)
+                for e in scene.edges
+            ],
+            [
+                (o.action, o.focus, [(p.role, p.program) for p in o.operands])
+                for o in scene.offers
+            ],
+        ),
         "text": text.text,
         "capture": text.capture_json,
         "frame": env.semantic_decision_frame_json(),
