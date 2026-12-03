@@ -1,5 +1,139 @@
 # MTG-677: High-Throughput Batched Neural Search & Ataraxos Parameter Sweep
 
+## Performance pass (2026-12-03)
+
+The active comparison measures latency for one completed search decision on
+the developer M4 Max. It uses the existing search sweep and the hosted TLA
+Trophies w64l2 checkpoint at update 1000 (`e99899b91d7a20a86…`), with its saved
+v11 layout, catalog and readings. The training update-time receipts cover
+different recipes and hosts. They supply comparison guidance but cannot
+attribute this search's phases. This workload has no learner or collection
+idle-stream clock. The old `manabot.eval.serving_benchmark` was removed in
+`e1f5bb94e`. The maintained search-sweep entry points exercise the actual
+Academy evaluator and native rollout for this measurement.
+
+`317efd796`, release engine built from that checkout (`2cdf2ce53a8b…`),
+host `777ef3ad3790` (Mac16,5, 16 CPU cores, 128 GiB, macOS 26.7.4),
+MLX 0.32.4 float32, NumPy 2.4.2, eight native threads, 1,024 rows per
+forward. Fixed open-deck UR Lessons versus GW Allies deal 42, first decision
+with 2–8 offers on turns 3, 6 and 9 (4, 2 and 3 offers respectively), all
+legal offers, depth 12. One excluded 2-world, 2-ply warmup per position,
+then budget orders 16/128/512, 512/128/16 and 128/16/512, yielding nine
+timings at each budget. One-minute host load was 10.81 → 9.13 without
+induced load. The small reading peaked at 0.57 GiB RSS. The largest
+historical local reading (512 worlds, depth 40) peaked at 6.29 GiB and the
+host had about 47 GiB free before running this depth-12 panel. This panel
+peaked at 3.11 GiB RSS.
+
+| Worlds | Root rollouts | Wall median (range), ms | Buffered step / load | Encoding | Preparation and checks | Synchronized forward | Other rollout | Forwards × mean rows (median) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 32–64 | 68 (58–84) | 6.5 | 1.2 | 7.7 | 48.9 | 5.0 | 12 × 48 |
+| 128 | 256–512 | 329 (218–425) | 26.7 | 8.9 | 46.1 | 211.7 | 34.5 | 12 × 384 |
+| 512 | 1,024–2,048 | 1,253 (827–1,624) | 63.2 | 33.7 | 173.6 | 820.4 | 155.0 | 24 × 1,024 |
+
+Each phase column has its own median. The
+buffered encoding timer estimates parallel wall time from per-writer time.
+The step/load column includes native observation construction, publication and
+packing outside that estimate. Preparation subtracts the nested synchronous
+forward from evaluator time. Forward includes MLX graph construction,
+synchronization, result readback and masking. Other includes branch setup,
+Python scheduling, packed gathers, normalization, sampling and tape writes.
+World materialization is outside rollout wall (median 1.9, 13.8 and 54.0 ms),
+as is the root policy read. The forward accounts for 66–70% of median matched
+rollout time, and preparation plus checks for 11–14%. Repeated float32 leaf
+tapes differed by at most `5.1e-7`; each run verified the live root was
+unchanged. This measures one deal and three positions and supplies no CUDA
+latency, training-throughput or strength estimate.
+
+The separate turn-6, 128-world Python profile assigns 113 ms of 272 ms to
+`MLXActorCritic.evaluate` self time, 32 ms to native `_PolicyInput.prepare`,
+24 ms to MLX feature conversions and 11 ms cumulative to legal softmax.
+The synchronized forward is the largest measured phase. Its GPU kernel
+breakdown remains unknown. In an ABBA probe, precomputing the normalized
+definition table and base name cumulative sums left all nine sampled Command
+traces identical. The forward timing changed direction across positions; the
+large turn-9 difference was isolated. Reject this cache as a speed slice. A
+second probe hit `Cannot import a CPU array without a copy` on the real
+prepared fact mask when replacing MLX feature conversion with DLPack
+`copy=False`. It stopped during warmup and yielded no comparable timing.
+
+Receipts in this checkout are `.runs/search-profile/performance.json`,
+`performance.prof`, `small.json` and `cache-probe.json` in the same directory.
+The first keeps the release extension and vocabulary digests, forward row
+counts and per-position value digests. The retained incumbent sweep is
+`experiments/data/search_sweep/laptop-throughput.jsonl`. It uses an earlier
+engine build and only times the whole evaluator, so use it for context.
+
+### One software slice
+
+Batch the legal softmax in `managym.search.policy_probabilities` by native
+legal-offer count. Compute the same float64 operations within each row and
+scatter back in frontier order, keeping the existing per-branch RNG draws.
+On identical captured MLX logits, the probe matched every probability bit
+and took less time in all 36 paired normalization readings. Median totals
+over the depth-12 frontiers were 4.38 → 1.08 ms at 16 worlds,
+49.73 → 3.39 ms at 128 and 300.16 → 14.41 ms at 512. The isolated replay
+ran under elevated host load. Its absolute values cannot be subtracted
+from the earlier rollout wall times. See `softmax-replay.json`.
+
+With the same checkpoint, worlds, plies and forward composition, the
+end-to-end prototype matched all nine sampled Command traces. The maximum
+leaf-tape difference was `5.1e-7`, within the repeated baseline's observed
+variation. Across six matched pairs per budget, median time savings were
+9.8%, 4.6% and 8.9%, respectively, with pairs favoring both arms at each
+budget on the shared host. The 128- and 512-world pairs consistently saved
+time outside the timed native and evaluator phases. See `softmax-probe.json`.
+The paired elapsed times support a candidate slice and need a fresh
+whole-rollout comparison before adoption. Recheck at least three interleaved
+repeats per budget and position on the same laptop, aiming for a repeatable
+rollout median improvement of at least 3% at 128 and 512 worlds with no more
+than 3% regression at 16. Revert the slice if a clean comparison misses that
+bar. Leave GPU layer changes unplanned pending a narrower forward profile.
+
+**Delete — do not maintain**
+
+- Replace the per-row normalization loop in `policy_probabilities` with one
+  normalization path for scalar roots and batched frontiers.
+
+**Focused checks**
+
+- Compare probability arrays bitwise with the original for mixed legal counts,
+  one legal action, legal `-inf`, masked suffixes and smaller but otherwise
+  identical frontiers. Reject rows without support, invalid legal counts, NaN and
+  positive infinity with the existing errors. Preserve exact CPU rollouts and
+  native action order. For matched MLX frontiers require identical Command
+  traces and maximum signed-leaf absolute difference at most `1e-6`.
+- Hold the checkpoint, v11 capacities, precision, sampler, legal action sets,
+  forward shapes and branch RNG fixed. When rerunning after sync, build and
+  remeasure the post-sync reference before the candidate if engine or policy
+  source changed. Retain separate receipts and compare paired samples.
+
+```sh
+checkpoint="$HOME/.cache/manabot/sha256/e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd.safetensors"
+VIRTUAL_ENV="$PWD/.venv" UV_NO_SYNC=1 uv run maturin develop --release \
+  --manifest-path managym/Cargo.toml --features python
+MANABOT_EVAL_DEVICE=mlx .venv/bin/python .runs/search-profile/measure.py \
+  "$checkpoint" .runs/search-profile/performance.json --profile
+MANABOT_EVAL_DEVICE=mlx .venv/bin/python .runs/search-profile/probe.py \
+  "$checkpoint" .runs/search-profile/softmax-probe.json --probe softmax
+MANABOT_EVAL_DEVICE=mlx .venv/bin/python .runs/search-profile/softmax_replay.py \
+  "$checkpoint" .runs/search-profile/softmax-replay.json
+.venv/bin/python -m pytest -q tests/sim/test_rollout_values.py \
+  tests/semantic/test_policy_search.py tests/eval/test_search_sweep.py \
+  tests/eval/test_vector_eval.py::test_local_update_pools_waiting_paired_legs \
+  tests/academy/test_search_baseline.py
+```
+
+The local drivers compose `experiments.search_sweep` and keep the captured data
+in `.runs/`. The maintained command below reproduces the phase timings if the
+local drivers are unavailable. The drivers add trace and host metadata.
+
+```sh
+MANABOT_EVAL_DEVICE=mlx .venv/bin/python -m experiments.search_sweep throughput \
+  --checkpoint "$checkpoint" --seeds 42 --turns 3 6 9 --depth 12 --threads 8 \
+  --worlds 16 128 512 512 128 16 128 16 512
+```
+
 ## User-visible outcome
 
 Neural local search scales from 4–16 single-threaded CPU worlds (0.9–3.5 s/decision in [`experiments/reports/search-mirror.md`](../experiments/reports/search-mirror.md)) to 64–1,000+ worlds through **one** framework-free rollout loop: parallel Rust branch stepping (`VectorEnv`) plus one batched MLX bf16 / CUDA bf16 forward per ply. Academy and the arena search call the same loop. People see:
@@ -110,11 +244,11 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 ## Review targets
 
-Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 targets tests passed in 3.46 s) and the pass-4 targets still holding, with no new findings for this work. No further implementation pass is planned; what remains is Pass 6 measurement (below), gated on MTG-681. For ship-review: keep `sampling: "physical_deal"` before it becomes frozen evidence in the GPU run (questions 20, 24), and publish with strength pending (questions 16, 25).
+Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 tests passed in 3.46 s) and the pass-4 targets still holding. Ship review sent the Task back for a phase profile and remeasurement, an Ataraxos-budget comparison, and paired strength on the hosted w64 checkpoint. The software performance comparison is at the top of this plan. Keep `sampling: "physical_deal"` as recorded (questions 20, 24).
 
 ## Deferred findings
 
-- **Pass 6, deferred strength.** MTG-681 (`2fb07f`, unstarted at 2026-12-03) blocks CUDA throughput, paired strength and a GPU preset for Done-when 6. Recently trained checkpoints fail on orphaned record-token key `5219941014` or ambiguous row `1480`→`563`. Once its admission fix lands, sync it, run the 24 matches declared in `experiments/search_sweep.py` under `--max-usd 5`, and record the measurements in `experiments/reports/search_sweep.md`. The report is ready for review with those measurements pending.
+- **Pass 6, Ataraxos-budget comparison and paired strength.** The laptop software comparison above keeps the original depth-12 workload. Separately, measure approximately 1,000 total rollouts per decision at depth 40 on the M4 Max and rented CUDA, report native offer counts and the actual rollout budget, and benchmark the authorized w64 checkpoint at its admitted precision. Use the same held-out deals for paired strength, include beta 0.02 beside beta 1, and retain the USD 5 inclusive cap. The current sweep's CUDA entry point requires bf16, so it needs an explicit float32 arm for the hosted w64 policy. MTG-681 covers admission of the aligned wide checkpoints (record-token key `5219941014` or ambiguous row `1480`→`563`). Wide checkpoints are optional for this sweep. Report the strength and rollout-budget comparisons in `experiments/reports/search_sweep.md` after they run.
 - **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.
 - **Drop — teacher refuses `prior_floor`:** honouring it means teaching v3/v4 receipt validators a restricted support nobody uses.
 - **Watch on rental — arena wall-clock deadline:** a timeout drops that deal's four legs; check here first if the rental reports dropped deals. Also `local_world_count` and branch seeds share `seed ^ 0x98BCDA` (unused at `full_probability=1`).

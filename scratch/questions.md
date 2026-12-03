@@ -48,3 +48,7 @@ From QA (2026-12-03):
 27. **Closed decklists disable Search in setup and clear a chosen search**, rather than choosing Open automatically when a preset is picked. The server already refuses Search on closed lists. Alternative: switch decklists to Open when Search is chosen. Passed over because that is a hidden side effect on another control.
 
 28. **Size Academy's rollout action axis to fit the root's complete offers.** The rollout keeps this layout across plies. A later position that exceeds the widened layout raises the native capacity error.
+
+From the performance pass (2026-12-03):
+
+29. **Use the incumbent full-support depth-12 laptop positions for software comparisons.** Require a repeatable 3% larger-budget rollout gain before replacing legal softmax. The depth-40 budget and strength comparisons are separate measurements.
