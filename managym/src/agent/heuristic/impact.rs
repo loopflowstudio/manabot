@@ -585,7 +585,7 @@ impl EffectContext<'_, '_> {
         if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discard_source || a.discard_card || a.sacrifice.is_some() {
+        if a.discard_source || a.discard_card.is_some() || a.sacrifice.is_some() {
             impact -= 1.25;
         }
         if a.life_cost > 0 {
@@ -1089,6 +1089,7 @@ fn observed_predicate_atoms(
         with_counter,
         attacking,
         tapped,
+        entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         subtypes_any,
@@ -1100,6 +1101,7 @@ fn observed_predicate_atoms(
         none_of: _,
         min_power,
         min_toughness,
+        max_toughness,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1126,12 +1128,14 @@ fn observed_predicate_atoms(
             && !token
             && !attacking
             && !tapped
+            && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
             && supertype.is_none()
             && min_power.is_none()
             && max_power.is_none()
             && min_toughness.is_none()
+            && max_toughness.is_none()
             && min_mana_value.is_none()
             && max_mana_value.is_none()
             && !even_mana_value;
@@ -1154,6 +1158,8 @@ fn observed_predicate_atoms(
         || !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
+        || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*in_combat && !p.attacking && p.blocking.is_none())

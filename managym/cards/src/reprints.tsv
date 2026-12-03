@@ -80,6 +80,7 @@ dom.muldrotha_the_gravetide	2x2 cmr ecc fca fdn pdom pfdn plst prm
 dom.run_amok	khm plst tle trc
 dom.tatyova_benthic_druid	cmm dmr dsc fdn lcc m3c pdom plst sds
 dom.tempest_djinn	fdn pdom plst
+dom.yargle_glutton_of_urborg	fra
 drk.ball_lightning	4bb 4ed 5ed a25 btd fdn g01 jmp m10 mb2 me1 p30a pd2 prm ren wc98
 dst.darksteel_colossus	fdn m10 pw24 sld
 dtk.clone_legion	c17 ncc tle
@@ -445,6 +446,7 @@ ogw.make_a_stand	cmr fdn j22 j25 m19 plst
 ogw.sphinx_of_the_final_word	fdn pogw
 ogw.tajuru_pathwarden	fdn j21 j25 plst
 ogw.untamed_hunger	fdn plst w17
+one.blazing_crescendo	fra
 one.offer_immortality	fdn
 one.ovika_enigma_goliath	fdn pone
 ons.arcanis_the_omnipotent	10e c17 ddn dmr ema fdn plst prm sld wc03
@@ -478,6 +480,7 @@ ptk.diaochan_artful_beauty	cm1 prm pz1 tle
 ptk.empty_city_ruse	tle
 ptk.taunting_challenge	tle
 rav.doubling_season	2xm bbd cmm fdn g11 mma pfdn prm pza wot
+rav.last_gasp	fra
 rix.brasss_bounty	c21 fdn moc pfdn plst prix prm
 rix.etali_primal_storm	afc blc c20 c21 clb dmc fdn jmp lcc mkc ncc pfdn plst prix sld tsr
 rix.fanatical_firebrand	fdn j22 j25 jmp

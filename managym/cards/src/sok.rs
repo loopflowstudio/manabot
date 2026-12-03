@@ -26,6 +26,7 @@ fn hidetsugus_second_rite() -> CardDefinition {
             spell_effects: vec![Effect::If {
                 condition: Condition::compare(EffectValue::LifeTotal(player()), CompareOp::Eq, 10),
                 then: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: player(),
                     amount: EffectValue::Fixed(10),
                 }],

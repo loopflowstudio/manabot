@@ -507,6 +507,7 @@ impl Game {
                 controller,
                 discarded: _,
                 face_down: false,
+                visible: _,
             } => {
                 if from.is_none() && *to == ZoneType::Battlefield {
                     if self.state[*object_id].kind() != ObjectKind::Token {
