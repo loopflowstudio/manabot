@@ -87,11 +87,15 @@ def load_torch_policy(
     return model
 
 
-def torch_logits(
-    path: Path,
+def load_forward(
+    path: Path | PolicyCheckpoint,
     precision: EvalPrecision,
-    device_name: Literal["cuda", "mps", "cpu"],
-) -> Callable[[Prepared[np.ndarray]], np.ndarray]:
+    device_name: Literal["cpu", "cuda", "mps"],
+) -> tuple[
+    ActorCritic,
+    Callable[[Prepared[np.ndarray]], np.ndarray],
+    Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]],
+]:
     from manabot.backends.torch.arrays import on_device
 
     device = torch.device(device_name)
@@ -102,21 +106,8 @@ def torch_logits(
             scores, _ = model(on_device(batch, device))
         return scores.float().cpu().numpy()
 
-    return logits
-
-
-def load_forward(
-    path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
-    device_name: Literal["cpu", "cuda", "mps"],
-) -> tuple[
-    ActorCritic, Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]]
-]:
-    device = torch.device(device_name)
-    model = load_torch_policy(path, precision, device)
-
     def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         with torch_forward_context(precision, device):
             return model.evaluate(batch)
 
-    return model, evaluate
+    return model, logits, evaluate

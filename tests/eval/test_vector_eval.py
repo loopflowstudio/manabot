@@ -31,7 +31,7 @@ from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import agents as agent_module, vector as vector_runner
+from manabot.eval import agents as agent_module, search_seat, vector as vector_runner
 from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import Logits, load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat
@@ -49,6 +49,7 @@ from manabot.sim.replay import read_trace, replay_failure, replay_game
 import managym
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
+from managym.search import Evaluate, RolloutValues, Root
 
 
 @pytest.fixture
@@ -68,6 +69,7 @@ def _fixture_checkpoint(
     *,
     memory: Literal["none", "gru"] = "none",
     setup: managym.GameSetup | None = None,
+    signed_values: bool = False,
 ) -> CheckpointRef:
     torch.manual_seed(seed)
     model = ActorCritic(
@@ -84,7 +86,13 @@ def _fixture_checkpoint(
         ),
     )
     path = directory / f"ckpt-{seed}-{memory}.safetensors"
-    save_checkpoint(model, space, path, player_configs=setup)
+    save_checkpoint(
+        model,
+        space,
+        path,
+        player_configs=setup,
+        extra={"value_semantic": "signed_outcome"} if signed_values else None,
+    )
     return CheckpointRef(
         experiment="fixture",
         job="vector",
@@ -210,6 +218,105 @@ def _allies_lessons_matchup() -> DeckMatchup:
     )
 
 
+def test_local_update_pools_waiting_paired_legs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+) -> None:
+    # Small decks keep a complete paired game cheap while exercising real
+    # private draws, casting choices and both native seats.
+    matchup = DeckMatchup(
+        population_sha256="a" * 64,
+        entries=("red", "green"),
+        lists=(
+            managym.Deck({"Mountain": 6, "Lightning Bolt": 4}),
+            managym.Deck({"Forest": 6, "Llanowar Elves": 4}),
+        ),
+        decklists="open",
+    )
+    space = ObservationSpace(ObservationConfig(mana_payment="auto"))
+    ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
+    pilot = checkpoint_player(ref)
+    searcher = pilot.model_copy(
+        update={
+            "config": {
+                "local_update": {"worlds": 2, "depth": 2, "decision_seconds": 30}
+            }
+        }
+    )
+    heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
+    matches = [
+        Match(players=(searcher, opponent), games=4, config={"deal": deal})
+        for deal, opponent in enumerate((heuristic, pilot), start=123)
+    ]
+    calls: list[int] = []
+    pooled_frontiers: list[int] = []
+    rollout = search_seat.rollout_values
+
+    def count_roots(
+        roots: Sequence[Root],
+        evaluate: Evaluate,
+        layout: managym.ObservationLayout,
+        **settings: Any,
+    ) -> list[RolloutValues]:
+        calls.append(len(roots))
+        forwards: list[int] = []
+
+        def count_forward(
+            batch: managym.ObservationBatch,
+        ) -> tuple[np.ndarray, np.ndarray]:
+            forwards.append(batch.batch_size)
+            return evaluate(batch)
+
+        results = rollout(roots, count_forward, layout, **settings)
+        assert len(forwards) <= settings["depth"]
+        if len(roots) > 1:
+            pooled_frontiers.extend(forwards)
+        return results
+
+    monkeypatch.setattr(search_seat, "rollout_values", count_roots)
+
+    def spec_for(match: Match) -> PairingSpec:
+        return PairingSpec(matchup, int(match.config["deal"]), "cross", 90, "search")
+
+    policies = agent_module.policy_cache("cpu")
+    evidence: dict[int, dict[str, list[dict[str, Any]]]] = {}
+    for slots in (1, 8):
+        calls.clear()
+        root = tmp_path / str(slots)
+        games_by_match = {}
+        for match, result in play_local(
+            matches,
+            spec_for,
+            slots=slots,
+            output_dir=root,
+            policies=policies,
+        ):
+            assert isinstance(result, Result), result
+            assert len(result.blobs) == 4
+            retained = root / "arena" / match.key
+            assert json.loads((retained / "replay.json").read_bytes())["passed"]
+            games = read_trace(retained / "games" / "candidate__opponent.jsonl")
+            assert len(games) == 4
+            assert all(game["terminated"] and game["failure"] is None for game in games)
+            for game in games:
+                candidate = next(
+                    reg
+                    for reg in game["registrations"]
+                    if reg["player_id"] == "candidate"
+                )
+                assert candidate["player_spec"]["kind"] == "local_update"
+                receipt, _ = replay_game(game)
+                assert receipt.passed
+            games_by_match[match.key] = [
+                _canonical_game_summary(game) for game in games
+            ]
+        assert len(games_by_match) == len(matches)
+        assert calls and (max(calls) == 1 if slots == 1 else max(calls) > 1)
+        evidence[slots] = games_by_match
+    assert evidence[1] == evidence[8]
+    assert pooled_frontiers and max(pooled_frontiers) > 2
+    assert policies.loads == 1
+
+
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
     matchup = _allies_lessons_matchup()
     setup_a = EnvMatch(matchup.match(0)).to_rust()
@@ -243,6 +350,10 @@ def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
         )
         assert restored.acting_player == 1
         assert vector.game_inputs(0).player_policies == policies[1]
+        vector.load_slots_into_buffers(
+            [managym.SlotLoad.snapshot(0, swapped, managym.RestoreOptions._rollout())]
+        )
+        assert vector.current_player_policies() == [("agent", "agent"), policies[1]]
 
         explicit_seed = 777_123
         loaded = vector.load_slots_into_buffers(

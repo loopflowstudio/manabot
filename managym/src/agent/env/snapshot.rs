@@ -64,6 +64,7 @@ pub struct RestoreOptions {
     pub enable_decision_memory: Option<bool>,
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
+    pub external_choosers: bool,
 }
 
 impl RestoreOptions {
@@ -73,6 +74,7 @@ impl RestoreOptions {
             enable_decision_memory: None,
             forced_first_action: None,
             game_state_edits: None,
+            external_choosers: false,
         }
     }
 }
@@ -181,6 +183,9 @@ impl GameSnapshot {
             None
         };
         let mut env = self.live_env();
+        if options.external_choosers {
+            env = env.with_player_policies([PlayerPolicy::Agent; 2]);
+        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }

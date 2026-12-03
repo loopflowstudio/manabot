@@ -168,6 +168,10 @@ def _build_policy_player(
                 raise ValueError("agent PUCT checkpoint byte identity drift")
             spec["checkpoint"] = checkpoint_path
         if spec["kind"] == "local_update":
+            if "prior_floor" in spec:
+                raise ValueError(
+                    "pooled local-update registrations require play_pairings"
+                )
             if (
                 local_update.local_search_source_sha256()
                 != spec["implementation_source_sha256"]

@@ -174,7 +174,11 @@ class PolicyEvaluator:
     """An admitted policy and its precision-specific host forward."""
 
     policy: BackendPolicy
+    logits: Logits
     forward: Evaluation
+
+    def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
+        return np.where(batch.legal, self.logits(batch), -np.inf)
 
 
 def load_evaluator(
@@ -183,15 +187,16 @@ def load_evaluator(
     """Return masked host logits and critic values in one precision-aware forward."""
     if device == "mlx":
         model = load_mlx_policy(path, precision)
+        logits = model.evaluate_logits
         forward = model.evaluate
     else:
         from manabot.backends.torch import placement
 
         validate_eval_precision(device, precision)
-        model, forward = placement.load_forward(path, precision, device)
+        model, logits, forward = placement.load_forward(path, precision, device)
 
     def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        logits, values = forward(batch)
-        return np.where(batch.legal, logits, -np.inf), values
+        scores, values = forward(batch)
+        return np.where(batch.legal, scores, -np.inf), values
 
-    return PolicyEvaluator(model, evaluate)
+    return PolicyEvaluator(model, logits, evaluate)

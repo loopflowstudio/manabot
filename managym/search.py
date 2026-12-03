@@ -247,6 +247,17 @@ def policy_probabilities(
     return probabilities
 
 
+def restrict_prior(base: FloatArray, floor: float) -> tuple[FloatArray, list[int]]:
+    """Keep the supported offers above the floor, or the highest prior."""
+    actions = np.flatnonzero((base > 0) & (base >= floor)).tolist()
+    if not actions:
+        actions = [int(base.argmax())]
+    restricted = np.zeros_like(base)
+    restricted[actions] = base[actions]
+    restricted /= restricted.sum()
+    return restricted, actions
+
+
 @dataclass
 class RolloutSlots:
     indices: list[int]
@@ -262,6 +273,7 @@ def rollout_values(
     *,
     depth: int,
     threads: int = 8,
+    action_overflow: str = "error",
     check: Callable[[], None],
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
@@ -278,6 +290,9 @@ def rollout_values(
     choices: list[int] = []
     viewers: list[int] = []
     rngs: list[np.random.Generator] = []
+    # The evaluator controls both branch seats even when the live game uses a
+    # built-in opponent. Retain visible history without appending to memory.
+    options = managym.RestoreOptions._rollout()
     for root in roots:
         weights = np.asarray(root.weights, dtype=np.float64)
         shape = (len(root.worlds), len(root.actions))
@@ -303,13 +318,9 @@ def rollout_values(
             world = source.snapshot() if isinstance(source, managym.Env) else source
             if world.acting_player != root.viewer:
                 raise ValueError("world does not have the root chooser")
-            # Retain the snapshot's history but do not append hypothetical
-            # records. Its trivial skipping and include-own settings still bind
-            # the vector slot's compatibility.
             group = grouped.setdefault(
                 (world.skip_trivial, world.decision_memory_include_own), []
             )
-            options = managym.RestoreOptions.exact(enable_decision_memory=False)
             for col, action in enumerate(root.actions):
                 group.append(
                     (
@@ -341,7 +352,7 @@ def rollout_values(
             decision_events=layout.policy_history,
             threads=min(threads, count),
         )
-        vector.set_observation_layout(outcomes, layout)
+        vector.set_observation_layout(outcomes, layout, action_overflow)
         vector.load_slots_into_buffers(loads)
         pools.append(RolloutSlots(list(indices), vector, outcomes, [True] * count))
         check()
@@ -520,14 +531,8 @@ def search_decision_stages(
         raise SearchError(
             "mirror_invalid_evaluation", "Policy rows differ from native offers."
         )
-    actions = np.flatnonzero((base > 0) & (base >= prior_floor)).tolist()
-    if not actions:
-        actions = [int(base.argmax())]
-
+    restricted, actions = restrict_prior(base, prior_floor)
     reference = np.full(len(base), 1 / len(base))
-    restricted = np.zeros_like(base)
-    restricted[actions] = base[actions]
-    restricted /= restricted.sum()
     world_rng = np.random.default_rng(seed ^ 0x345ABC)
     rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
     # Use the same final action draw across stages so stages differ by evidence.

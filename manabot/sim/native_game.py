@@ -124,7 +124,13 @@ def resolve_game_match(
     trained = {
         registration.player_id: space.config
         for registration in registrations
-        if registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
+        if (
+            registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
+            or (
+                registration.player_spec["kind"] == "local_update"
+                and "prior_floor" in registration.player_spec
+            )
+        )
         and (space := spaces[registration.player_id]) is not None
     }
     seats = [trained.get(player_id, defaults) for player_id in game["seat_players"]]

@@ -8,7 +8,6 @@ relative log odds enter MLX, where gradients flow through the learned logits.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from typing import cast
 
 import mlx.core as mx
@@ -17,68 +16,14 @@ import numpy as np
 
 from manabot.backends.mlx.arrays import flat_numpy
 from manabot.backends.mlx.gru import PackedGRU
+from manabot.belief.physical import PhysicalDeals
 from manabot.belief.sampling_types import SamplerInput, SamplerSchema
+from manabot.sim.search.sampling import PhysicalDistribution as PhysicalDistribution
 from manabot.sim.search.sampling_receipt import (
     HandBatch,
     PreparedHands,
     draw_hand_batch,
 )
-
-
-@dataclass(frozen=True)
-class PhysicalDeals:
-    """Per-row unknown pool, guaranteed cards, and slots left to fill."""
-
-    residual: np.ndarray
-    minima: np.ndarray
-    slots: np.ndarray
-    log_factorials: np.ndarray
-
-    @classmethod
-    def from_inputs(cls, inputs: Sequence[SamplerInput]) -> PhysicalDeals:
-        if not inputs or len({len(row.pool_counts) for row in inputs}) != 1:
-            raise ValueError("a nonempty batch with one vocabulary width is required")
-        if len({row.vocabulary_identity for row in inputs}) != 1:
-            raise ValueError("batch mixes vocabulary identities")
-        minima = np.array([row.known_minima for row in inputs], np.int32)
-        residual = np.array([row.pool_counts for row in inputs], np.int32) - minima
-        slots = np.array([row.hand_size for row in inputs]) - minima.sum(1)
-        limit = residual.sum(1).max()
-        factorials = np.r_[0.0, np.log(np.arange(1, limit + 1)).cumsum()]
-        return cls(residual, minima, slots, factorials)
-
-    def unknown(self, targets: np.ndarray) -> np.ndarray:
-        if targets.shape != self.minima.shape or targets.dtype.kind not in "iu":
-            raise ValueError("hand labels must be integer [batch, vocabulary] counts")
-        unknown = targets.astype(np.int64) - self.minima
-        if (
-            np.any(unknown < 0)
-            or np.any(unknown > self.residual)
-            or not np.array_equal(unknown.sum(1), self.slots)
-        ):
-            raise ValueError(
-                "hand label violates the public compatible-deal constraints"
-            )
-        return unknown
-
-    def log_choose(self, n: np.ndarray, k: np.ndarray) -> np.ndarray:
-        safe = np.clip(k, 0, n)
-        f = self.log_factorials
-        return np.where(k == safe, f[n] - f[safe] - f[n - safe], -np.inf)
-
-    def log_prob(self, counts: np.ndarray) -> np.ndarray:
-        return self.log_choose(self.residual, self.unknown(counts)).sum(
-            1
-        ) - self.log_choose(self.residual.sum(1), self.slots)
-
-    def sample(self, rng: np.random.Generator) -> np.ndarray:
-        counts = self.minima.copy()
-        for i, slots in enumerate(self.slots):
-            if slots:
-                counts[i] += rng.multivariate_hypergeometric(
-                    self.residual[i], slots, method="marginals"
-                )
-        return counts
 
 
 class AutoregressiveBeliefSampler(nn.Module):
@@ -185,25 +130,6 @@ class AutoregressiveBeliefSampler(nn.Module):
         def draw() -> tuple[list[int], float]:
             counts, logs = self.draw([prepared.inputs], rng)
             return counts[0].tolist(), float(logs[0])
-
-        return draw_hand_batch(prepared, count, seed, check, draw)
-
-
-class PhysicalDistribution:
-    def sample_hands(
-        self,
-        prepared: PreparedHands,
-        *,
-        count: int,
-        seed: int,
-        check: Callable[[], None],
-    ) -> HandBatch:
-        rng = np.random.default_rng(seed)
-        deals = PhysicalDeals.from_inputs([prepared.inputs])
-
-        def draw() -> tuple[list[int], float]:
-            counts = deals.sample(rng)
-            return counts[0].tolist(), float(deals.log_prob(counts)[0])
 
         return draw_hand_batch(prepared, count, seed, check, draw)
 

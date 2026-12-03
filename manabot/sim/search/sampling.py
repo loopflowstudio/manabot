@@ -9,16 +9,47 @@ possible worlds. The physical baseline ignores behavioral history deliberately.
 import json
 from typing import Callable, Literal, Protocol
 
+import numpy as np
+
+from manabot.belief.physical import PhysicalDeals
 from manabot.belief.sampling_data import hand_sampling_pool, public_sampler_input
 from manabot.belief.sampling_types import SamplerInput, SamplerSchema, sampling_digest
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.sampling_receipt import (
     PHYSICAL_SAMPLER_IDENTITY,
     HandBatch,
+    HandSample,
     PreparedHands,
+    draw_hand_batch,
 )
 import managym
-from managym.decision import Observation
+from managym.decision import DecisionFrame, Observation
+
+
+def validate_sampled_world(world: managym.Env, observation: Observation) -> None:
+    """A sampled world must preserve what the root chooser sees and can do."""
+    if (
+        world.semantic_viewer_state_hash(observation.viewer)
+        != observation.viewer_state_hash
+    ):
+        raise ValueError("materialization changed acting viewer information")
+    frame = DecisionFrame.from_json(world.semantic_decision_frame_json())
+    if observation.decision is None or frame.offers != observation.decision.offers:
+        raise ValueError("materialization changed semantic root offers")
+
+
+def materialize_hand_world(
+    engine: managym.Env,
+    observation: Observation,
+    constraints_json: str,
+    hand: HandSample,
+    seed: int,
+) -> managym.Env:
+    world = engine.materialize_sampled_hand(
+        observation.viewer, constraints_json, dict(hand.counts), seed
+    )
+    validate_sampled_world(world, observation)
+    return world
 
 
 class SearchHandSampler(Protocol):
@@ -70,6 +101,25 @@ def _batch(
     if prepared.distribution_identity != sampler.identity or count < 1:
         raise ValueError("sampler preparation identity or count differs")
     return distribution.sample_hands(prepared, count=count, seed=seed, check=check)
+
+
+class PhysicalDistribution:
+    def sample_hands(
+        self,
+        prepared: PreparedHands,
+        *,
+        count: int,
+        seed: int,
+        check: Callable[[], None],
+    ) -> HandBatch:
+        rng = np.random.default_rng(seed)
+        deals = PhysicalDeals.from_inputs([prepared.inputs])
+
+        def draw() -> tuple[list[int], float]:
+            counts = deals.sample(rng)
+            return counts[0].tolist(), float(deals.log_prob(counts)[0])
+
+        return draw_hand_batch(prepared, count, seed, check, draw)
 
 
 class PhysicalHandSampler:

@@ -88,6 +88,14 @@ impl PyRestoreOptions {
         Self(RestoreOptions::default())
     }
     #[staticmethod]
+    fn _rollout() -> Self {
+        Self(RestoreOptions {
+            enable_decision_memory: Some(false),
+            external_choosers: true,
+            ..RestoreOptions::default()
+        })
+    }
+    #[staticmethod]
     #[pyo3(signature = (*, reseed=None, enable_decision_memory=None, forced_first_action=None, game_state_edits=None))]
     fn exact(
         reseed: Option<u64>,
@@ -100,6 +108,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         })
     }
     #[staticmethod]
@@ -115,6 +124,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         })
     }
     #[staticmethod]
@@ -139,6 +149,7 @@ impl PyRestoreOptions {
             enable_decision_memory,
             forced_first_action,
             game_state_edits: game_state_edits.map(PyGameStateEdit::batch),
+            ..RestoreOptions::default()
         }))
     }
 }

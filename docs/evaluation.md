@@ -652,18 +652,45 @@ resident policies, reserves them until their deal settles, and evicts the least
 recently used idle policy when space is needed. An invalid receipt or a deal
 requiring more policies than capacity emits a match-local error. Small batches open only the slots their legs need. Checkpoint opponents and
 heuristic opponents share one vector. When active paired-deal legs include a
-`local_update` search seat, `play_pairings` pools every waiting search root
-into one `managym.search.rollout_values` call per ply so concurrent games share
-a single batched forward while keeping paired legs, Command replay verification
-and uncertainty intervals unchanged.
+`local_update` search seat, `play_pairings` gathers the root priors in the
+ordinary checkpoint batch and pools the waiting worlds by policy, precision
+and depth. One `managym.search.rollout_values` call advances each group.
+Each ply has one policy and critic forward, split at the rollout row limit.
+Paired legs and their Command replays use the same recording and verification
+as ordinary checkpoint seats.
+
+Give an Etude checkpoint player a `local_update` config to seat it with
+search in this arena.
+
+```python
+from etude.eval.records import checkpoint_player
+
+searcher = checkpoint_player(ref).model_copy(
+    update={
+        "config": {
+            "local_update": {"worlds": 16, "depth": 12, "decision_seconds": 5},
+            "prior_floor": 0.01,
+        }
+    }
+)
+```
+
+The paired arena uses compact compatible-prior search over open decklists.
+The checkpoint must have a signed-outcome critic and take observation-only
+inputs. A prior floor leaving one offer commits it without materializing
+worlds. Otherwise each decision uses its configured world allocation. The
+arena records the search settings in the player registration and keeps the
+committed action and its state digest in the game record.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
 fresh cache. `policy_cache(device, capacity)` constructs a cache wired to
 `load_with_precision` and the backend allocator's eviction hook. To supply your
 own loader, construct `PolicyCache(load, capacity, on_evict)` where
-`load(ref, precision)` returns a synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray`).
+`load(ref, precision)` returns a callable `PolicyEvaluator` for search or a
+synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`) for
+checkpoint choices. A resident `PolicyEvaluator` serves both seat types with
+one copy of the weights.
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
