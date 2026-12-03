@@ -176,20 +176,24 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 
 `Effect::Counter { what, exile }` is the one countering verb (`CounterSpell` → `Counter` in `token_renames.rs`; `CounterAbility` retires with no successor because the binder rejects two stored rows sharing one successor — finding: a rename can't merge two learned tokens). `select_one_or_lki` serves `CreateTokenCopy`, `BecomeCopy` and `damage_source`. Hiveheart's predicate is captured once in `SelectCards` (candidates + stored `ZoneSelection`); `PredicateSource.you_control_land_type` is gone and the `SourceRelation::matches` arm returns `false` (never reached). Magma Pummeler's trigger controller is read as counters come off (`magma_pummeler_reflexive_trigger_belongs_to_its_controller`).
 
+### Slice 7 — loud guard for the selection-only land-type relation — next
+
+Concept review after Slice 6 (`f74be693f`) met all five prior targets; its one Fix-here finding: `SourceRelation::SharesNoLandTypeWithYourLands` is a field of the shared `CardPredicate`, and `SourceRelation::matches` (`managym/state/src/predicate.rs:49-56`) answers a silent `false` for every reader except `SelectCards`, so a card using it in a static, trigger subject, `Each`, count or target compiles and never matches. Replace the arm with `debug_assert!(false, ...)` + `false`, and make the variant's doc comment (`predicate.rs:21-23`) name `Game::captured_selection_predicate` as the only valid reader. `layers.rs:669`'s `ReadSet` entry stays. Checks: `--test vow` hiveheart tests in debug, engine lib `predicate`, then a fresh `verify_plan.py` receipt.
+
+Choice marked for ship-review: a debug assertion over (a) restoring the controller's land types on `PredicateSource` (undoes the single evaluator for a card that doesn't exist) or (b) capturing in `select` for every predicate selector. Hiveheart Shaman is the only Oracle user; revisit (b) when a second card arrives.
+
 ## Review targets
 
 The next concept-review passes when:
 
-- One `Effect` variant counters spells and abilities; no card definition names `CounterSpell` or `CounterStackObject`; old names load through `token_renames.rs`, and `test_pinned_pilot.py` passes with no declared break.
-- `CreateTokenCopy` and `BecomeCopy` share one Triggering→live-or-LKI lookup; Necroduality's departed-trigger test still passes.
-- "Shares no land type with your lands" has one evaluator: `PredicateSource` has no `you_control_land_type` field, and Hiveheart's candidates and stored selection come from the same captured predicate (Forest + Mountain–Plains dual offers Island and Swamp only).
-- No reflexive trigger is controlled by a hard-coded `PlayerId(0)`.
-- A `verify_plan.py` receipt is recorded at the final commit.
+- Matching `SharesNoLandTypeWithYourLands` outside a resolving selection fails a debug build (assertion naming the selection-only reader); Hiveheart Shaman's debug tests still pass (Forest + Mountain–Plains dual offers Island and Swamp only), proving capture runs before any `matches` call.
+- The prior five targets stay met (one `Effect::Counter`, shared `select_one_or_lki`, no `you_control_land_type`, no `PlayerId(0)` reflexive controller) and a `verify_plan.py` receipt is recorded at the final code commit.
 
 ## Deferred findings
 
 - **TargetSpec reshape (review finding 4) — File Task.** `TargetSpec` fuses zone, owner and kind in ~28 variants; this branch adds `PermanentOrGraveyardCard` and `SpellOrAbility`, each correct. The simpler form is one target clause over a zone set with a `CardPredicate` for owner/controller, but it changes every targeted ability's program tokens and needs a declared `pinned_pilot.py record` break, which a person decides. Touches every set file, `legal_targets_for_spec`, `ability_description.rs`.
 - **N2 — Drop.** `exploiter`/`trained` event provenance is not serialized, so Academy history doesn't say "exploited"/"trained"; nothing is hidden. Revisit only if Academy copy asks.
+- **N1 (multi-target countering) — Drop.** `Effect::Counter` counters an ability only as the primary target (`resolution.rs:2740`); no catalog card counters an ability in a later `TargetClause`. Generalize when one arrives.
 - **N3 — Drop.** Keep exploit as a flag on `Effect::Sacrifice`; moving it onto the ability origin is larger and copies no better.
 
 ## Author's synergies & cross-card interaction checks
