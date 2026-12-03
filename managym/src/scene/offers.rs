@@ -618,6 +618,25 @@ impl Projection<'_> {
                         ),
                     );
                 }
+                Decision::Surveil {
+                    looked, graveyard, ..
+                } => {
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::Surveil.word();
+                    for (rank, &object) in looked.iter().enumerate() {
+                        let card = self.card(object)?;
+                        self.edge(node, card, EdgeRole::Inspected).operand = rank;
+                    }
+                    for &object in graveyard {
+                        let card = self.card(object)?;
+                        self.edge(node, card, EdgeRole::Selected);
+                    }
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(program(&ZoneType::Graveyard)?),
+                        Some(OfferRole::Finish.text(program(&LibraryEnd::Top)?)),
+                    );
+                }
                 Decision::OrderLibrary {
                     object_ids,
                     next,

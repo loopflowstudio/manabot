@@ -103,7 +103,8 @@ words!(PromptKind {
     OrderTriggers,
     SelectCards,
     ChooseTapPayment,
-    SacrificeCost
+    SacrificeCost,
+    Surveil
 });
 words!(OfferRole {
     Cast,

@@ -247,6 +247,13 @@ includes the additional pips in that same balance. While mana is being paid,
 the exact reserved permanent reaches the announcement through
 `ReservedSacrifice`, read from the engine's payment receipt.
 
+## Surveil
+
+I used the inspected library order and existing selection edges for cards
+marked for the graveyard. The native finish offer keeps the unmarked cards
+as a group. The library-ordering decision supplies their individual offers
+when more than one remains.
+
 ## Scene graph implementation
 
 Scene currently emits one node per occurrence. Preparation supplies a count

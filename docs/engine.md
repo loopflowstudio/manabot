@@ -2242,6 +2242,13 @@ requires a card to be taken, Scene offers the remaining cards for bottom
 placement and marks the order chosen so far. The other player sees none
 of those private library choices.
 
+When Wary Thespian triggers, Scene shows the inspected top card to its
+controller and offers to put it into the graveyard or keep it on top.
+When several cards are inspected, Scene marks the cards already chosen
+for the graveyard while they are still in the library. Finishing commits
+those moves and opens a library ordering choice if several cards remain.
+The resolving node shows who completes the surveil after any ordering.
+
 When several triggers from the same placement group are waiting, Scene gives
 each occurrence its own node with its instructions and a link to its visible
 source. Each order offer places one occurrence next. If that trigger asks for
