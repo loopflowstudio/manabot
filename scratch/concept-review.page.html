@@ -1,0 +1,85 @@
+<h1>MTG-675 concept review: casting order, cost payment, entering face</h1>
+
+<p><strong>Area reviewed:</strong> the entire casting path, from CR 601.2a announcement through 601.2g mana abilities, 601.2h cost payment and 601.2i becoming cast. That path covers <code>begin_cast</code>, the announcement <code>PendingChoice</code>s, <code>Payment</code>, affordability (<code>can_pay_priced_spell</code>, <code>PaymentModel</code>, <code>CoupledSearch</code>) and <code>commit_spell_payment</code>. The review also covers the battlefield-entry replacement loop where CR 614.12 and 616.1 choose an entering permanent's face and abilities. <strong>Use served:</strong> a person in Academy, the policy, or search casting a spell with interacting costs (delve with discard, forage, sacrifice, flashback), and night entries of daybound cards. The work is a re-plan: build pass 1 stopped on M1, and no code has changed on the branch yet. This page therefore reviews the plan against the code at <code>HEAD</code> (main at FRA Part 2). MTG-577, which supplies the VOW day/night cards, is landing now and is not yet synced.</p>
+
+<h2>Do the people's concepts and the code's concepts line up?</h2>
+
+<table>
+<tr><th>What a person knows / does</th><th>Code concept today</th><th>Lines up?</th><th>After the plan</th></tr>
+<tr><td>"I announce a spell; it is on the stack while I choose X, modes, targets" (CR 601.2a)</td><td>The card stays in hand/graveyard/exile until <code>commit_spell_payment</code>; the choices live in <code>CastChoices</code> + <code>AnnouncedSpell</code> copied through every <code>PendingChoice</code></td><td><b>No.</b> The spell is in the wrong zone for the whole announcement. Flashback cards can feed their own delve, and graveyard reads see the card being cast.</td><td>The replanned M1 pushes the <code>StackObject::Spell</code> at 601.2a. <b>Still split:</b> the stack entry and <code>AnnouncedSpell</code> both hold x/kicked/mode/targets (F1)</td></tr>
+<tr><td>"Where I cast it from" (flashback, exile permissions)</td><td><code>casting_zone</code> infers the origin from the card's <em>current</em> zone</td><td><b>No.</b> The origin is inferred, not recorded.</td><td><b>Yes:</b> <code>CastOrigin</code> on <code>CastChoices</code>, read once</td></tr>
+<tr><td>"First I activate mana abilities, then I pay costs" (601.2g → 601.2h)</td><td><code>Payment.owed</code> order only; mana abilities stay open after a discard or sacrifice</td><td><b>No.</b> There is no step boundary.</td><td>The <code>mana_window_open</code> flag. <b>Yes</b>, but this may be derivable rather than stored (F3)</td></tr>
+<tr><td>"Can I pay this at all?"</td><td>Three answers: <code>can_pay_priced_spell</code>'s early-return chain, <code>PaymentModel</code> arithmetic and <code>CoupledSearch</code> forks</td><td><b>No.</b> Each extra-cost kind returns early, so combinations fail (Feed the Cycle = forage + delve)</td><td>M2 shares transitions with live play. <b>Partly:</b> it deletes <code>can_forage</code> only, not the chain (F2)</td></tr>
+<tr><td>"What I have paid so far"</td><td><code>PaymentReceipt</code> (committed) plus <code>TapPower.selected</code>, <code>Forage.exiled</code> and MTG-577's <code>reserved_graveyard_exiles</code></td><td><b>No.</b> In-flight picks have three shapes.</td><td><b>Yes:</b> F6 puts one <code>selected</code> list on the component and keeps the receipt committed-only</td></tr>
+<tr><td>"What am I paying for right now?" (nested mana ability, CR 605.3a)</td><td><code>decision_context_from_frames</code> reports the enclosing spell</td><td><b>No.</b></td><td><b>Yes</b> (M3)</td></tr>
+<tr><td>"Which face enters at night" (CR 616.1d after a copy choice)</td><td>MTG-577's <code>night_entry_face</code> picks the face eagerly in <code>zone_move_proposal</code>, before copy replacements apply</td><td><b>No.</b></td><td><b>Yes:</b> the face is chosen in <code>member_question</code> after 616.1c</td></tr>
+<tr><td>"Abilities the permanent will have as it enters" (CR 614.12)</td><td><code>land_type_overwrites</code> list consulted by <code>printed_entry_replacements</code></td><td>Partial. Only land-type overwrites count.</td><td><b>No.</b> M4 adds a second probe, the <code>alters_daybound</code> bool: one concept, two mechanisms (F4)</td></tr>
+</table>
+
+<h2>Review targets</h2>
+<p>The plan has no <code>## Review targets</code> section. Its own "Plan contradiction" section asks for M1 to be replanned; this review answers that request in F1.</p>
+
+<h2>Biggest mismatch: the announcing spell has two owners once it is on the stack</h2>
+
+<p>The proposed M1 replacement is right: push the <code>StackObject::Spell</code> at 601.2a. That keeps <code>assert_stack_consistent</code> and the v11 focus/row contract, and it is what paper and Arena show. It then defers <code>targets</code>, <code>mode</code>, <code>x</code>, <code>kicked</code> and the rest to 601.2i, so during the announcement the entry on the stack holds defaults while the real choices travel in <code>AnnouncedSpell</code>. <code>push_spell_to_stack</code> writes <code>x</code> and <code>kicked</code> from <code>cast</code>, but at 601.2a neither has been chosen. Observation stack rows, Academy's stack and LLM text would therefore read X = 0 and unkicked after the player announced X = 5. That is a wrong fact in the shared decision surface, not merely a missing one.</p>
+
+<lf-diff path="scratch/plan.md" lines="66-81"></lf-diff>
+
+<lf-file path="managym/src/flow/payment.rs" lines="38-50"></lf-file>
+<lf-file path="managym/src/flow/zones.rs" lines="737-781"></lf-file>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><b>Plan as written:</b> push an empty <code>SpellOnStack</code> at 601.2a. Every announcement <code>PendingChoice</code> keeps carrying <code>CastChoices</code> + <code>AnnouncedSpell</code>. At 601.2i the engine copies targets, mode, x, kicked, divisions and shares onto the entry. Until then the stack shows defaults.</p>
+</div>
+<div slot="after">
+<p><b>Recommended:</b> the stack entry is the announced spell. Each announcement step writes its answer onto the <code>SpellOnStack</code> as it is made: <code>x</code> at AnnounceX, <code>kicked</code> at KickerChoice, <code>mode</code> at SpellMode, targets/divisions at ChooseTargets. 601.2i then only records <code>spent</code> and emits <code>SpellCast</code>/<code>PermanentTargeted</code>. Every reader (observation, Academy, LLM, search) sees one truthful spell throughout.</p>
+<p><b>Minimum in this Task:</b> write each choice onto the entry when it is made, so no surface shows a stale value. <b>Full collapse</b> (<code>Operation::Spell</code> names the stack object and <code>AnnouncedSpell</code> is deleted) changes the serialized <code>PendingChoice</code>/snapshot shape. It is listed as Question 1 because it cannot be undone once snapshots ship.</p>
+</div>
+</lf-component>
+
+<p><b>Counterexample the replan must handle:</b> <code>announce</code> aborts when its closure returns <code>Err</code>. If the push happens inside the closure and a later announcement step fails, a stack entry is left behind.</p>
+<lf-file path="managym/src/flow/knowledge.rs" lines="202-222"></lf-file>
+<p>Make every check that can fail run before the push. Alternatively, have <code>abort_announcement(Announcement::Spell)</code> pop the entry and move the card back to <code>CastOrigin</code>. The first is smaller and matches "only payable casts are admitted."</p>
+
+<p><b>Already there:</b> the plan's "one new rule" for CR 115.5 already exists. <code>legal_spell_targets</code> filters <code>Target::StackSpell(object)</code>; it only needs the live stack id, which the <code>PendingChoice</code>s will hold after the move.</p>
+<lf-file path="managym/src/flow/play.rs" lines="3146-3162"></lf-file>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1 — Announcement choices live on the stack entry from 601.2a" recommendation="Fix here">
+<p>Realign M1 to the push at 601.2a with each choice written onto <code>SpellOnStack</code> when it is made. Run every fallible check before the push. Drop the "new CR 115.5 rule", since <code>legal_spell_targets</code> already excludes the spell. <b>Narrow reproduction:</b> cast an X spell with a target (for example Fireball-shaped) and pause at ChooseTargets after announcing X = 3. The acting viewer's observation stack row and Academy frame must read X = 3. Files: <code>flow/play.rs</code> (<code>begin_cast</code>, <code>commit_spell_payment</code>), <code>flow/zones.rs::push_spell_to_stack</code>, <code>flow/knowledge.rs::announce</code>. Whether to delete <code>AnnouncedSpell</code> is Question 1.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2 — Replace can_pay_priced_spell's early-return chain, not just can_forage" recommendation="Fix here">
+<p>The chain returns early for each of sacrifice, bargain, forage and help. That shape is the cause of the Feed the Cycle defect (forage returns before delve help is considered) and of the sacrifice + help gaps. M2 builds the shared CR 601.2g/h solver, so affordability should become one walk over the branch's <code>CostComponent</code>s through that solver, with the pure-arithmetic <code>PaymentModel</code> fast path when no components interact. The plan deletes only <code>can_forage</code>, which would leave the other early returns as parallel authorities. <b>Exception:</b> the bargain arm is being changed by open Task <b>MTG-676</b> (at card-implement in <code>manabot.bda61d-bargain-checks-the</code>, editing this function). Leave that arm to MTG-676 and sync before Slice 3. The test for success is that Feed the Cycle + Teval + Swamp + nontoken Food is offered at priority.</p>
+<lf-file path="managym/src/flow/play.rs" lines="1133-1180"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3 — Derive the 601.2g→601.2h boundary instead of storing mana_window_open" recommendation="Fix here">
+<p>The boundary is a fact about what has been paid: once any 601.2h component has committed, mana abilities are closed. If every 601.2h payment (discard, sacrifice, exile, help tap, counter removal) is recorded on <code>PaymentReceipt</code> contributions or advances <code>owed</code>, make the boundary a method on <code>Payment</code>. It then needs no new serialized field and no new <code>CoupledMemoKey</code> member. If some 601.2h payment leaves no record, store it as a named step (<code>PaymentStep::ManaAbilities | Costs</code>) after the CR's own words rather than a "window" bool. The commutative fixed-tap exception must be one predicate that live offers and <code>CoupledSearch</code> both call. Not checked here: whether discard currently appears in the receipt.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="F4 — One CR 614.12 'abilities as it enters' reader, not a daybound bool beside land_type_overwrites" recommendation="Fix here">
+<p>The engine already answers "which of the entering face's abilities survive prospective continuous effects" in one place: layer evaluation collects <code>land_type_overwrites</code>, and <code>printed_entry_replacements</code> reads them. M4 adds a second, daybound-specific answer: <code>StaticKinds::alters_daybound</code> plus a prospective layer probe. Generalize the collected list into entry ability changes, each a (source, predicate, change) for land-type overwrite, <code>LoseAllAbilities</code> and keyword grant/loss. One reader then serves both printed entry replacements and the CR 616.1d daybound check. The fast path survives: an empty list means the printed face is the answer, with zero clones.</p>
+<p>This also fixes a likely missed interaction. Under a "permanents lose all abilities" static, a land's printed "enters tapped" should not apply (CR 614.12), but today only land-type overwrites suppress it. <b>Directed test for realign:</b> a tapped-land card (any authored "enters tapped" land) entering under a board-wide <code>Modification::LoseAllAbilities</code> static enters untapped. Check this against CR 614.12's example before adopting it.</p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="1917-1940"></lf-file>
+<lf-file path="managym/src/flow/statics.rs" lines="449-458"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="F5 — Slice order after the replan" recommendation="Fix here">
+<p>Slices 2 (M3 + F6) and 4 (M4) do not depend on M1. MTG-577 is at <code>deliver · land --wait-and-fix</code>, so Slice 4 can start as soon as it syncs. Suggested order: realigned M1 (with F1), then Slice 2, then Slice 3 (after syncing MTG-676 for F2's bargain arm), then Slice 4 with F4. M1 stays first because Slice 3's flashback and graveyard reproductions need it.</p>
+</lf-component>
+
+<h3>Notes (speculative, no fix asked)</h3>
+<ul>
+<li>When the spell's stack entry gets its id at 601.2a instead of 601.2i, <code>id_gen</code> order changes and recorded state digests move. Slice 5 already plans to re-record mutable evidence with the stated cause. Frozen evidence is unaffected.</li>
+<li>Mana abilities that count "spells on the stack" will now count the announcing spell, which is correct under CR 601.2a. No authored card was found to depend on the old behaviour.</li>
+<li>Hidden-world resampling no longer sees the cast card in hand, which is the intended effect.</li>
+</ul>
+
+<h2>Questions</h2>
+<ol>
+<li><b>Collapse <code>AnnouncedSpell</code> into the stack entry?</b> (a) Yes, in this Task: <code>Operation::Spell</code> names the stack object, and the serialized <code>PendingChoice</code>/snapshot shape changes once. (b) No: keep <code>AnnouncedSpell</code> as the carrier and only mirror choices onto the entry as they are made (F1's minimum). Recommendation: (a) if snapshots of mid-announcement games are not yet relied on by retained evidence; otherwise (b) now and (a) as a follow-up Task.</li>
+<li><b>F3:</b> does every 601.2h payment leave a receipt contribution? If yes, derive the boundary. If no, use a named <code>PaymentStep</code>.</li>
+</ol>
