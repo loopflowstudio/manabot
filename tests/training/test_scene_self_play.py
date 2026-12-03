@@ -22,6 +22,7 @@ from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
 from manabot.scene import rows as scene_rows
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.training.learning import Precision
 from manabot.training.loops.self_play import root_match
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.state.game_errors import (
@@ -43,43 +44,68 @@ WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
 
 
-def test_train_mode_collection_and_learner_agree_before_and_after_update() -> None:
+@pytest.mark.parametrize(
+    ("device", "precision", "atol"),
+    [
+        ("cpu", "float32", 2e-6),
+        pytest.param(
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="requires CUDA"
+            ),
+        ),
+    ],
+)
+def test_train_mode_collection_and_learner_agree_before_and_after_update(
+    device: str, precision: Precision, atol: float
+) -> None:
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = _scene(env)
     choose(env, "(Opt)")
     pay(env)
     packed = PackedScenes.from_scenes([before, _scene(env)])
-    rows = SceneRows((packed.row(0), packed.row(1)), 64)
-    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+    rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
+    with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=2).train()
-        learner = Learner(model, "cpu", minibatch_rows=2, execution_rows=2)
-        session = CollectionSession(device="cpu", seed=609)
+        model = ScenePolicy(64, 4, depth=2)
+        learner = Learner(
+            model, device, minibatch_rows=16, execution_rows=16, precision=precision
+        )
+        session = CollectionSession(device=device, seed=609, precision=precision)
         with session.scope(model) as collection:
             original = model.words.weight.detach().clone()
             for step in range(2):
+                # Populate the inference cache in a smaller batch first.
+                collection.sample(SceneRows((packed.row(0),), 64), Profiler())
                 sampled = collection.sample(rows, Profiler())
-                admitted = on_device(model.prepare_admitted(rows), "cpu")
+                admitted = on_device(model.prepare_admitted(rows), device)
                 with learner.forward_precision():
                     logits, values = model.forward_distribution(admitted)
-                logs = policy_logs(logits, admitted.legal, check_numerics=True)
-                torch.testing.assert_close(
-                    torch.from_numpy(sampled.log_probabilities)[admitted.legal],
-                    logs[admitted.legal],
-                    atol=2e-6,
-                    rtol=1e-6,
+                logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
+                values = values.float()
+                legal = admitted.legal.cpu()
+                sampled_logs = torch.from_numpy(sampled.log_probabilities)[legal]
+                learner_logs = logs[admitted.legal].detach().cpu()
+                sampled_values = torch.from_numpy(sampled.values)
+                learner_values = values[:, 0].detach().cpu()
+                print(
+                    f"{device} {precision}, Adam steps {step}: "
+                    f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
+                    f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
                 )
                 torch.testing.assert_close(
-                    torch.from_numpy(sampled.values),
-                    values[:, 0],
-                    atol=2e-6,
-                    rtol=1e-6,
+                    sampled_logs, learner_logs, atol=atol, rtol=0
+                )
+                torch.testing.assert_close(
+                    sampled_values, learner_values, atol=atol, rtol=0
                 )
                 if step == 0:
-                    actions = torch.from_numpy(sampled.actions)
+                    actions = torch.from_numpy(sampled.actions).to(device)
                     (
                         values.square().mean()
-                        - logs[torch.arange(len(rows)), actions].mean()
+                        - logs[torch.arange(len(rows), device=device), actions].mean()
                     ).backward()
                     learner.optimizer.step()
                     assert not torch.equal(original, model.words.weight)

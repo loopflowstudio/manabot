@@ -55,6 +55,7 @@ from experiments import (
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_scene_parity,
     tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
@@ -104,6 +105,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_frontier_snapshots,
         (),
@@ -181,6 +183,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_parity",
         "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
@@ -871,6 +874,68 @@ def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchor
             for update in updates
             for anchor in ("native-v4", "v11 u50@40902")
         },
+    }
+
+
+def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
+    tmp_path: Path,
+) -> None:
+    experiment = tla_scene_parity.EXPERIMENT
+    experiment_file = EXPERIMENTS / f"{experiment}.py"
+    smoke, medium = tla_scene_parity.training_jobs()
+    assert smoke.config.updates == 10
+    assert smoke.seeds == (tla_scene_parity.SMOKE_SEED,)
+    settings = tla_frontier.settings(medium.config, compare_inputs=True)
+    assert settings.scene is not None
+    assert (settings.scene.width, settings.scene.heads, settings.scene.depth) == (
+        64,
+        4,
+        2,
+    )
+    assert settings.precision == "bf16" and settings.scene.encoder == "gru"
+    assert settings.checkpoint_every == 50 and settings.checkpoint_weights == "raw"
+    assert settings.collection_rows == settings.learner_rows == 16
+    assert smoke.max_usd + len(medium.seeds) * medium.max_usd == Decimal(11)
+
+    runs = tuple(
+        _finished_run(
+            tmp_path,
+            (50, 400),
+            name=f"scene-medium@{seed}",
+            job="scene-medium",
+            seed=seed,
+        )
+        for seed in medium.seeds
+    )
+    state = ExperimentState(experiment=experiment, runs=runs)
+    (evaluation,) = asked(read_experiment(experiment_file).eval, state)
+    by_seed = {run.checkpoints.last.ref.key: run for run in runs}
+    counts: Counter[tuple[int, str]] = Counter()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        candidate, opponent = seating.players
+        assert isinstance(candidate, CheckpointPlayer)
+        run = by_seed[candidate.checkpoint.key]
+        tag = seating.tags[0]
+        counts[run.seed, tag] += 1
+        if tag == "vs-v11-u400":
+            assert opponent == tla_scene_parity.CONTROLS[
+                medium.seeds.index(run.seed)
+            ].player(400)
+        if tag == "vs-own-u50":
+            assert isinstance(opponent, CheckpointPlayer)
+            assert opponent.checkpoint == run.checkpoints.at("updates", 50).last.ref
+        if tag == "vs-retained-v11-u50":
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+    assert counts == {
+        (seed, tag): count
+        for seed in medium.seeds
+        for tag, count in (
+            ("vs-v11-u400", 16),
+            ("vs-native-v4", 8),
+            ("vs-retained-v11-u50", 8),
+            ("vs-own-u50", 8),
+        )
     }
 
 
