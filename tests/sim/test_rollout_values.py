@@ -1,6 +1,7 @@
 """Batched search uses native positions and keeps their world and action order."""
 
 from dataclasses import replace
+from itertools import islice
 
 import numpy as np
 import pytest
@@ -8,7 +9,8 @@ import pytest
 from manabot.belief.deck_belief import UniformDeckBelief, deck_evidence
 from manabot.sim.search.deck_worlds import hypothesized_worlds
 import managym
-from managym.search import Root, rollout_values
+from managym.decision import DecisionFrame
+from managym.search import Root, physical_search_worlds, rollout_values
 from tests.env.test_game_snapshot import setup
 from tests.sim.test_closed_deck_search import _history, _tla_root
 
@@ -103,3 +105,41 @@ def test_weighted_deck_worlds_share_a_frontier_and_leave_the_root_intact() -> No
     np.testing.assert_array_equal(result.pooled, np.asarray(weights) @ result.values)
     assert result.pooled[0] != pytest.approx(result.values.mean())
     assert engine.state_digest() == digest
+
+
+def test_physical_rollout_prefix_matches_a_smaller_pruned_search() -> None:
+    engine = _tla_root("open")
+    frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
+    viewer = frame.actor
+    viewer_hash = engine.semantic_viewer_state_hash(viewer)
+    actions = list(range(len(frame.offers)))
+    assert len(actions) >= 2
+
+    def check() -> None:
+        pass
+
+    def run(count: int, offers: list[int], depth: int) -> np.ndarray:
+        worlds = list(
+            islice(
+                physical_search_worlds(
+                    engine, frame, viewer_hash, viewer=viewer, seed=17, check=check
+                ),
+                count,
+            )
+        )
+        root = Root(
+            viewer,
+            [world.snapshot for world in worlds],
+            [1 / count] * count,
+            offers,
+            17,
+            [[world.branch_seeds[action] for action in offers] for world in worlds],
+        )
+        [result] = rollout_values(
+            [root], uniform, managym.ObservationLayout(), depth=depth, check=check
+        )
+        return result.by_depth
+
+    largest = run(4, actions, 5)
+    smaller = run(2, actions[-2:], 3)
+    np.testing.assert_array_equal(smaller, largest[:3, :2, -2:])

@@ -465,6 +465,49 @@ def search_decision(
     return completed
 
 
+@dataclass(frozen=True)
+class PhysicalSearchWorld:
+    snapshot: managym.GameSnapshot
+    seed: int
+    branch_seeds: list[int]
+
+
+def physical_search_worlds(
+    env: managym.Env,
+    frame: DecisionFrame,
+    viewer_hash: str,
+    *,
+    viewer: int,
+    seed: int,
+    check: Callable[[], None],
+) -> Iterator[PhysicalSearchWorld]:
+    """Sample in prefix order, with independent policy draws by native offer."""
+    world_rng = np.random.default_rng(seed ^ 0x345ABC)
+    rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
+    while True:
+        check()
+        world_seed = int(world_rng.integers(0, 2**63))
+        world = env.clone_env()
+        try:
+            world.determinize(seed=world_seed, perspective=viewer)
+        except managym.AgentError as exc:
+            raise SearchError("mirror_world_unavailable", str(exc)) from exc
+        if (
+            world.semantic_viewer_state_hash(viewer) != viewer_hash
+            or DecisionFrame.from_json(world.semantic_decision_frame_json()).offers
+            != frame.offers
+        ):
+            raise SearchError(
+                "mirror_world_mismatch",
+                "Sampled world changed the viewer or legal offers.",
+            )
+        yield PhysicalSearchWorld(
+            world.snapshot(),
+            world_seed,
+            rollout_rng.integers(0, 2**63, size=len(frame.offers)).tolist(),
+        )
+
+
 def search_decision_stages(
     runner: PolicyRunner,
     env: managym.Env,
@@ -533,8 +576,9 @@ def search_decision_stages(
         )
     restricted, actions = restrict_prior(base, prior_floor)
     reference = np.full(len(base), 1 / len(base))
-    world_rng = np.random.default_rng(seed ^ 0x345ABC)
-    rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
+    samples = physical_search_worlds(
+        env, frame, viewer_hash, viewer=viewer, seed=seed, check=check
+    )
     # Use the same final action draw across stages so stages differ by evidence.
     draw = np.random.default_rng(seed ^ 0xABCDEF).random()
     evidence: list[dict[str, int | float | bool]] = []
@@ -557,28 +601,10 @@ def search_decision_stages(
         world_seeds = []
         branch_seeds = []
         for _ in range(completed, total):
-            check()
-            world_seed = int(world_rng.integers(0, 2**63))
-            world = env.clone_env()
-            try:
-                world.determinize(seed=world_seed, perspective=viewer)
-            except managym.AgentError as exc:
-                raise SearchError("mirror_world_unavailable", str(exc)) from exc
-            if (
-                world.semantic_viewer_state_hash(viewer) != viewer_hash
-                or DecisionFrame.from_json(world.semantic_decision_frame_json()).offers
-                != frame.offers
-            ):
-                raise SearchError(
-                    "mirror_world_mismatch",
-                    "Sampled world changed the viewer or legal offers.",
-                )
-            worlds.append(world.snapshot())
-            world_seeds.append(world_seed)
-            # Draw by native offer index so floor changes preserve the sampled
-            # worlds and policy streams of every action that remains.
-            seeds = rollout_rng.integers(0, 2**63, size=len(base))
-            branch_seeds.append([int(seeds[action]) for action in actions])
+            sample = next(samples)
+            worlds.append(sample.snapshot)
+            world_seeds.append(sample.seed)
+            branch_seeds.append([sample.branch_seeds[action] for action in actions])
 
         values = np.full_like(base, np.nan)
         if worlds:
