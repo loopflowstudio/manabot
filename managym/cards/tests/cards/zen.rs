@@ -459,7 +459,7 @@ fn foundations_5d_adventuring_gear() {
     moved.game_mut().state.permanents[gear]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         new_wearer,
     ));
     let mut gone = moved.clone();

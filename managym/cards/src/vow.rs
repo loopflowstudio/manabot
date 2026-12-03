@@ -3547,16 +3547,21 @@ fn wedding_invitation() -> CardDefinition {
 
 // Disturb ------------------------------------------------------------------
 
-const DISTURB_REMINDER: &str =
-    "(You may cast this card from your graveyard transformed for its disturb cost.)";
-
-/// A disturb front face's printed line: "Disturb {cost} (reminder)".
-fn disturb_line(cost: &str) -> String {
-    format!("Disturb {cost} {DISTURB_REMINDER}")
+/// Add disturb and its printed reminder to an otherwise complete front face.
+fn disturb(cost: &str, mut front: PrintedCharacteristics) -> PrintedCharacteristics {
+    front
+        .statics
+        .push(StaticAbility::Disturb(ManaCost::parse(cost)));
+    let separator = if front.text_box.is_empty() { "" } else { "\n" };
+    front.text_box = format!(
+        "{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)",
+        front.text_box
+    ).into();
+    front
 }
 
 /// The back face of a disturb card (CR 702.146): an Aura with a color
-/// indicator, exiled instead of put into a graveyard from anywhere. `rules` is the text between the enchant and exile lines.
+/// indicator and an exile replacement when it would go to a graveyard.
 fn disturbed_aura(
     name: &str,
     colors: &[Color],
@@ -3627,35 +3632,6 @@ fn enchanted(modifications: Vec<Modification<EffectValue>>) -> Vec<StaticAbility
     )]
 }
 
-/// A front-face Spirit creature with disturb.
-fn disturb_spirit(
-    name: &str,
-    mana_cost: &str,
-    subtypes: &[&str],
-    (power, toughness): (i32, i32),
-    disturb: &str,
-    rest: PrintedCharacteristics,
-) -> PrintedCharacteristics {
-    let mut statics = rest.statics;
-    statics.push(StaticAbility::Disturb(ManaCost::parse(disturb)));
-    let rules = if rest.text_box.is_empty() {
-        disturb_line(disturb)
-    } else {
-        format!("{}\n{}", rest.text_box, disturb_line(disturb))
-    };
-    PrintedCharacteristics {
-        name: name.into(),
-        mana_cost: Some(ManaCost::parse(mana_cost)),
-        types: CardTypes::new([CardType::Creature]),
-        subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
-        power: Some(power),
-        toughness: Some(toughness),
-        statics,
-        text_box: rules.into(),
-        ..rest
-    }
-}
-
 /// "Whenever this creature attacks, tap target creature defending player
 /// controls." In a two-player game the defending player is the attacking
 /// creature's controller's opponent (CR 506.2).
@@ -3677,16 +3653,11 @@ fn distracting_geist() -> CardDefinition {
     CardDefinition {
         key: "vow.distracting_geist",
         scryfall_id: "a7fc0939-6286-44de-a727-c83bfd3fa752",
-        printed: disturb_spirit(
-            "Distracting Geist",
-            "{2}{W}",
-            &["Spirit"],
-            (2, 1),
+        printed: disturb(
             "{4}{W}",
             PrintedCharacteristics {
                 abilities: vec![attacks_tap_defender()],
-                text_box: trigger.into(),
-                ..Default::default()
+                ..creature("Distracting Geist", "{2}{W}", &["Spirit"], 2, 1, trigger)
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3707,13 +3678,16 @@ fn drogskol_infantry() -> CardDefinition {
     CardDefinition {
         key: "vow.drogskol_infantry",
         scryfall_id: "f88e269e-ff3d-4775-8520-5b7a6dddf23d",
-        printed: disturb_spirit(
-            "Drogskol Infantry",
-            "{1}{W}",
-            &["Spirit", "Soldier"],
-            (2, 2),
+        printed: disturb(
             "{3}{W}",
-            PrintedCharacteristics::default(),
+            creature(
+                "Drogskol Infantry",
+                "{1}{W}",
+                &["Spirit", "Soldier"],
+                2,
+                2,
+                "",
+            ),
         ),
         back_face: Some(Box::new(disturbed_aura(
             "Drogskol Armaments",
@@ -3731,16 +3705,11 @@ fn kindly_ancestor() -> CardDefinition {
     CardDefinition {
         key: "vow.kindly_ancestor",
         scryfall_id: "25193485-7f41-4b05-9a69-4c112679f97c",
-        printed: disturb_spirit(
-            "Kindly Ancestor",
-            "{2}{W}",
-            &["Spirit"],
-            (2, 3),
+        printed: disturb(
             "{1}{W}",
             PrintedCharacteristics {
                 keywords: Keywords::of(&[Keyword::Lifelink]),
-                text_box: "Lifelink".into(),
-                ..Default::default()
+                ..creature("Kindly Ancestor", "{2}{W}", &["Spirit"], 2, 3, "Lifelink")
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3761,16 +3730,18 @@ fn twinblade_geist() -> CardDefinition {
     CardDefinition {
         key: "vow.twinblade_geist",
         scryfall_id: "f1deb24b-3d8f-4251-a901-85eeb891f26f",
-        printed: disturb_spirit(
-            "Twinblade Geist",
-            "{1}{W}",
-            &["Spirit", "Warrior"],
-            (1, 1),
+        printed: disturb(
             "{2}{W}",
             PrintedCharacteristics {
                 keywords: Keywords::of(&[Keyword::DoubleStrike]),
-                text_box: "Double strike".into(),
-                ..Default::default()
+                ..creature(
+                    "Twinblade Geist",
+                    "{1}{W}",
+                    &["Spirit", "Warrior"],
+                    1,
+                    1,
+                    "Double strike",
+                )
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3788,15 +3759,12 @@ fn twinblade_geist() -> CardDefinition {
 }
 
 fn binding_geist() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, target creature an opponent controls gets -2/-0 until end of turn.";
     let target = || ObjectSelector::Target(TargetSpec::CreatureOpponentControls);
     CardDefinition {
         key: "vow.binding_geist",
         scryfall_id: "730e4629-dc54-415d-9493-88885788ca19",
-        printed: disturb_spirit(
-            "Binding Geist",
-            "{2}{U}",
-            &["Spirit"],
-            (3, 1),
+        printed: disturb(
             "{1}{U}",
             PrintedCharacteristics {
                 abilities: vec![Ability::Triggered {
@@ -3810,8 +3778,7 @@ fn binding_geist() -> CardDefinition {
                         )],
                     }],
                 }],
-                text_box: "Whenever this creature attacks, target creature an opponent controls gets -2/-0 until end of turn.".into(),
-                ..Default::default()
+                ..creature("Binding Geist", "{2}{U}", &["Spirit"], 3, 1, text_box)
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3830,16 +3797,11 @@ fn lantern_bearer() -> CardDefinition {
     CardDefinition {
         key: "vow.lantern_bearer",
         scryfall_id: "a4d3652a-6774-4b16-aa8b-cb11d72ec7aa",
-        printed: disturb_spirit(
-            "Lantern Bearer",
-            "{U}",
-            &["Spirit"],
-            (1, 1),
+        printed: disturb(
             "{2}{U}",
             PrintedCharacteristics {
                 keywords: Keywords::of(&[Keyword::Flying]),
-                text_box: "Flying".into(),
-                ..Default::default()
+                ..creature("Lantern Bearer", "{U}", &["Spirit"], 1, 1, "Flying")
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3858,29 +3820,21 @@ fn lantern_bearer() -> CardDefinition {
 }
 
 fn mirrorhall_mimic() -> CardDefinition {
-    let spirit = || vec![CopyException::AddSubtypes(vec!["Spirit".into()])];
+    let text_box = "You may have this creature enter as a copy of any creature on the battlefield, except it's a Spirit in addition to its other types.";
     CardDefinition {
         key: "vow.mirrorhall_mimic",
         scryfall_id: "823ad188-bd56-476d-9853-bed90bfad582",
-        printed: disturb_spirit(
-            "Mirrorhall Mimic",
-            "{3}{U}",
-            &["Spirit"],
-            (0, 0),
-            "{3}{U}{U}",
-            PrintedCharacteristics {
+        printed: disturb("{3}{U}{U}", PrintedCharacteristics {
                 replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                     on: EntryCopyScope::This {
                         scope: Scope::Battlefield,
                         predicate: CardPredicate::creature(),
                     },
-                    exceptions: spirit(),
+                    exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
                     additional_counters: None,
                 }],
-                text_box: "You may have this creature enter as a copy of any creature on the battlefield, except it's a Spirit in addition to its other types.".into(),
-                ..Default::default()
-            },
-        ),
+                ..creature("Mirrorhall Mimic", "{3}{U}", &["Spirit"], 0, 0, text_box)
+            }),
         back_face: Some(Box::new(disturbed_aura(
             "Ghastly Mimicry",
             &[Color::Blue],
@@ -3920,16 +3874,18 @@ fn mischievous_catgeist() -> CardDefinition {
     CardDefinition {
         key: "vow.mischievous_catgeist",
         scryfall_id: "a3ff628a-ef8e-45c4-84e7-a33ec28f025a",
-        printed: disturb_spirit(
-            "Mischievous Catgeist",
-            "{1}{U}",
-            &["Cat", "Spirit"],
-            (1, 1),
+        printed: disturb(
             "{2}{U}",
             PrintedCharacteristics {
                 abilities: vec![combat_damage_draws()],
-                text_box: trigger.into(),
-                ..Default::default()
+                ..creature(
+                    "Mischievous Catgeist",
+                    "{1}{U}",
+                    &["Cat", "Spirit"],
+                    1,
+                    1,
+                    trigger,
+                )
             },
         ),
         back_face: Some(Box::new(disturbed_aura(
@@ -3966,6 +3922,7 @@ fn sacrifice_at_end_of_combat(remember: ObjectSelector) -> Effect {
 }
 
 fn dorothea_vengeful_victim() -> CardDefinition {
+    let text_box = "Flying\nWhen Dorothea attacks or blocks, sacrifice it at end of combat.";
     let retribution = Ability::Triggered {
         condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         intervening_if: None,
@@ -3982,34 +3939,32 @@ fn dorothea_vengeful_victim() -> CardDefinition {
     CardDefinition {
         key: "vow.dorothea_vengeful_victim",
         scryfall_id: "8c927707-abb5-4a9d-ac53-25df182d6e9b",
-        printed: PrintedCharacteristics {
-            supertypes: vec!["Legendary".into()],
-            ..disturb_spirit(
-                "Dorothea, Vengeful Victim",
-                "{W}{U}",
-                &["Spirit"],
-                (4, 4),
-                "{1}{W}{U}",
-                PrintedCharacteristics {
-                    keywords: Keywords::of(&[Keyword::Flying]),
-                    abilities: vec![Ability::Triggered {
-                        condition: TriggerCondition::AnyOf(vec![
-                            TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                            TriggerCondition::Blocks {
-                                subject: TriggerSubject::This,
-                                attacker: None,
-                            },
-                        ]),
-                        intervening_if: None,
-                        effects: vec![sacrifice_at_end_of_combat(ObjectSelector::This)],
-                    }],
-                    text_box:
-                        "Flying\nWhen Dorothea attacks or blocks, sacrifice it at end of combat."
-                            .into(),
-                    ..Default::default()
-                },
-            )
-        },
+        printed: disturb(
+            "{1}{W}{U}",
+            PrintedCharacteristics {
+                supertypes: vec!["Legendary".into()],
+                keywords: Keywords::of(&[Keyword::Flying]),
+                abilities: vec![Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                        TriggerCondition::Blocks {
+                            subject: TriggerSubject::This,
+                            attacker: None,
+                        },
+                    ]),
+                    intervening_if: None,
+                    effects: vec![sacrifice_at_end_of_combat(ObjectSelector::This)],
+                }],
+                ..creature(
+                    "Dorothea, Vengeful Victim",
+                    "{W}{U}",
+                    &["Spirit"],
+                    4,
+                    4,
+                    text_box,
+                )
+            },
+        ),
         back_face: Some(Box::new(disturbed_aura(
             "Dorothea's Retribution",
             &[Color::White, Color::Blue],
@@ -4036,35 +3991,36 @@ fn spirits_and_enchantments_you_control() -> EffectValue {
 }
 
 fn katilda_dawnhart_martyr() -> CardDefinition {
+    let text_box = "Flying, lifelink, protection from Vampires\nKatilda's power and toughness are each equal to the number of permanents you control that are Spirits and/or enchantments.";
     let count = spirits_and_enchantments_you_control();
     let protection = || StaticAbility::Protection(SourceQuality::subtype("Vampire"));
     CardDefinition {
         key: "vow.katilda_dawnhart_martyr",
         scryfall_id: "0ef240aa-2a88-4ec4-888a-918466372adb",
-        printed: PrintedCharacteristics {
-            supertypes: vec!["Legendary".into()],
-            power: None,
-            toughness: None,
-            ..disturb_spirit(
-                "Katilda, Dawnhart Martyr",
-                "{1}{W}{W}",
-                &["Spirit", "Warlock"],
-                (0, 0),
-                "{3}{W}{W}",
-                PrintedCharacteristics {
-                    keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
-                    statics: vec![
-                        protection(),
-                        StaticAbility::cda(vec![Modification::SetBasePt {
-                            power: Some(count.clone()),
-                            toughness: Some(count.clone()),
-                        }]),
-                    ],
-                    text_box: "Flying, lifelink, protection from Vampires\nKatilda's power and toughness are each equal to the number of permanents you control that are Spirits and/or enchantments.".into(),
-                    ..Default::default()
-                },
-            )
-        },
+        printed: disturb(
+            "{3}{W}{W}",
+            PrintedCharacteristics {
+                supertypes: vec!["Legendary".into()],
+                power: None,
+                toughness: None,
+                keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+                statics: vec![
+                    protection(),
+                    StaticAbility::cda(vec![Modification::SetBasePt {
+                        power: Some(count.clone()),
+                        toughness: Some(count.clone()),
+                    }]),
+                ],
+                ..creature(
+                    "Katilda, Dawnhart Martyr",
+                    "{1}{W}{W}",
+                    &["Spirit", "Warlock"],
+                    0,
+                    0,
+                    text_box,
+                )
+            },
+        ),
         back_face: Some(Box::new(PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             ..disturbed_aura(
@@ -4107,21 +4063,14 @@ fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
 }
 
 fn brine_comber() -> CardDefinition {
+    let text_box = "Whenever this creature enters or becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.";
     CardDefinition {
         key: "vow.brine_comber",
         scryfall_id: "8d233bc5-8a08-4d38-abd4-21a112141afd",
-        printed: disturb_spirit(
-            "Brine Comber",
-            "{1}{W}{U}",
-            &["Spirit"],
-            (1, 1),
-            "{W}{U}",
-            PrintedCharacteristics {
+        printed: disturb("{W}{U}", PrintedCharacteristics {
                 abilities: vec![spirit_on_enter_or_aura_target(TriggerSubject::This)],
-                text_box: "Whenever this creature enters or becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.".into(),
-                ..Default::default()
-            },
-        ),
+                ..creature("Brine Comber", "{1}{W}{U}", &["Spirit"], 1, 1, text_box)
+            }),
         // Unlike the other disturbed Auras, its Oracle exile line reads "this
         // Aura" rather than its name.
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -4202,11 +4151,7 @@ fn faithbound_judge() -> CardDefinition {
     CardDefinition {
         key: "vow.faithbound_judge",
         scryfall_id: "db791fb6-b0ff-4ded-bd3d-9447cf398312",
-        printed: disturb_spirit(
-            "Faithbound Judge",
-            "{1}{W}{W}",
-            &["Spirit", "Soldier"],
-            (4, 4),
+        printed: disturb(
             "{5}{W}{W}",
             PrintedCharacteristics {
                 keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying, Keyword::Vigilance]),
@@ -4224,8 +4169,14 @@ fn faithbound_judge() -> CardDefinition {
                     rule: CombatRule::AttacksDespiteDefender,
                     condition: Some(judgment()),
                 }],
-                text_box: text_box.into(),
-                ..Default::default()
+                ..creature(
+                    "Faithbound Judge",
+                    "{1}{W}{W}",
+                    &["Spirit", "Soldier"],
+                    4,
+                    4,
+                    text_box,
+                )
             },
         ),
         back_face: Some(Box::new(sinners_judgment)),
@@ -4239,11 +4190,7 @@ fn radiant_grace() -> CardDefinition {
         key: "vow.radiant_grace",
         scryfall_id: "4a708243-42a1-4fa7-8b0b-9d5163da84bb",
         printed: PrintedCharacteristics {
-            name: "Radiant Grace".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
-            types: CardTypes::new([CardType::Enchantment]),
-            subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
             statics: enchanted(vec![
                 Modification::pump(1, 0),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
@@ -4269,8 +4216,7 @@ fn radiant_grace() -> CardDefinition {
                     attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::Opponent))),
                 }],
             }],
-            text_box: text_box.into(),
-            ..Default::default()
+            ..aura("Radiant Grace", TargetSpec::Creature, text_box)
         },
         back_face: Some(Box::new(back_aura(
             "Radiant Restraints",
@@ -4381,16 +4327,18 @@ fn gutter_skulker() -> CardDefinition {
     CardDefinition {
         key: "vow.gutter_skulker",
         scryfall_id: "ceb84515-7b8f-444d-b6a9-61231621f9b7",
-        printed: disturb_spirit(
-            "Gutter Skulker",
-            "{3}{U}",
-            &["Spirit"],
-            (3, 3),
+        printed: disturb(
             "{3}{U}",
             PrintedCharacteristics {
                 statics: vec![unblockable_attacking_alone()],
-                text_box: "This creature can't be blocked as long as it's attacking alone.".into(),
-                ..Default::default()
+                ..creature(
+                    "Gutter Skulker",
+                    "{3}{U}",
+                    &["Spirit"],
+                    3,
+                    3,
+                    "This creature can't be blocked as long as it's attacking alone.",
+                )
             },
         ),
         back_face: Some(Box::new(disturbed_aura(

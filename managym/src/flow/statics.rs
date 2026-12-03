@@ -2070,7 +2070,7 @@ impl Game {
     }
 
     /// Whether any functioning static ability on the board imposes `kind`.
-    pub(crate) fn board_has_restriction(&self, kind: Restriction) -> bool {
+    fn board_has_restriction(&self, kind: Restriction) -> bool {
         self.with_layer_board(|board| board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
     }
 

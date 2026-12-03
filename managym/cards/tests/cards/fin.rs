@@ -232,7 +232,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     s.game_mut().state.permanents[equipment]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         source,
     ));
     s.game_mut().state.permanents[cecil]

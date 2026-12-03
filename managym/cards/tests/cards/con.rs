@@ -36,7 +36,7 @@ fn progenitus_protection_covers_targets_blocks_damage_and_attachments() {
         attached.game_mut().state.permanents[id]
             .as_mut()
             .unwrap()
-            .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
             object,
         ));
     }

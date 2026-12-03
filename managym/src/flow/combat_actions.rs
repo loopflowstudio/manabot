@@ -222,30 +222,20 @@ impl Game {
     /// left to answer, and the last creature left to answer must join one
     /// declared alone.
     pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
-        let attacks_each_combat = self.must_attack(attacker);
-        let free = if attacks_each_combat {
-            AttackObligation::MustAttack
-        } else {
-            AttackObligation::Free
-        };
-        if !self.board_has_restriction(Restriction::CantAttackAlone) {
-            return free;
+        if let Some(combat) = &self.state.combat {
+            if combat.attackers_to_declare.is_empty() {
+                let declared = &combat.attack_targets[combat.already_attacking..];
+                let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
+                match declared {
+                    [] if needs_partner(attacker) => return AttackObligation::CantAttack,
+                    [(partner, _)] if needs_partner(*partner) => {
+                        return AttackObligation::MustAttack
+                    }
+                    _ => {}
+                }
+            }
         }
-        let Some(combat) = self.state.combat.as_deref() else {
-            return free;
-        };
-        let declared = &combat.attack_targets[combat.already_attacking..];
-        let remaining = &combat.attackers_to_declare;
-        let cant_attack_alone = |id| self.has_restriction(id, Restriction::CantAttackAlone);
-        if declared.is_empty() && remaining.is_empty() && cant_attack_alone(attacker) {
-            return AttackObligation::CantAttack;
-        }
-        if attacks_each_combat {
-            return free;
-        }
-        let completes_declared = remaining.is_empty()
-            && matches!(declared, [(partner, _)] if cant_attack_alone(*partner));
-        if completes_declared {
+        if self.must_attack(attacker) {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free

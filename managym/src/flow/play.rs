@@ -452,8 +452,8 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        let Some(face) = crate::cards::content_pack::spell_face(&self.state[object], cast.profile)
-        else {
+        let card = &self.state[object];
+        let Some(face) = crate::cards::content_pack::spell_face(card, cast.profile) else {
             return false;
         };
         let route = cast.route.unwrap_or(PlayRoute::Hand);
@@ -464,15 +464,12 @@ impl Game {
         {
             return false;
         }
-        // The one land-play rule: a land face is played only through a
-        // permission to play lands ("you may play"), never one to cast
-        // spells (CR 305.9: a land can't be cast).
-        // CR 712.11: only a modal double-faced card is cast with its back
-        // face up, except by disturb, which casts nothing else.
-        let back = cast.profile == SpellProfile::BackFace;
-        if back != (route == PlayRoute::Disturb) && !(back && self.state[object].modal_back) {
+        // A transforming back face can only be cast through disturb (CR 712.11).
+        if cast.profile == SpellProfile::BackFace && !card.modal_back && route != PlayRoute::Disturb
+        {
             return false;
         }
+        // Land faces require permission to play lands (CR 305.9).
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
@@ -519,7 +516,9 @@ impl Game {
             PlayRoute::PrintedGraveyard => {
                 !land && cast.profile.is_front() && face.graveyard_counter_cast().is_some()
             }
-            PlayRoute::Disturb => !land && self.state[object].disturb().is_some(),
+            PlayRoute::Disturb => {
+                !land && cast.profile == SpellProfile::BackFace && card.disturb().is_some()
+            }
         }
     }
 

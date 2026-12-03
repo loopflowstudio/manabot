@@ -3508,7 +3508,7 @@ impl Game {
                     .as_mut()
                     .expect("entry batch")
                     .cursor_entry_mut()
-                    .attached_to = Some(crate::state::game_object::AttachmentTarget::of_permanent(
+                    .attached_to = Some(crate::state::game_object::AttachmentTarget::Permanent(
                     attachment,
                 ));
                 self.run_frame(suspended.frame);

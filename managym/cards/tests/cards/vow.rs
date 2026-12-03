@@ -2851,7 +2851,7 @@ fn fanged(creature: &str) -> (Scenario, PermanentId) {
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(AttachmentTarget::of_permanent(card));
+        .attached_to = Some(AttachmentTarget::Permanent(card));
     s.game_mut().scenario_refresh_priority().unwrap();
     (s, wearer)
 }
@@ -4171,14 +4171,6 @@ fn casts(
         .collect()
 }
 
-fn has_subtype(s: &Scenario, permanent: PermanentId, subtype: &str) -> bool {
-    s.game()
-        .characteristics(permanent)
-        .subtypes
-        .iter()
-        .any(|t| t == subtype)
-}
-
 /// Put player 0's copy of `card` into their graveyard and cast it with
 /// disturb onto `host`, leaving the Aura spell on the stack.
 fn disturb_onto(s: &mut Scenario, card: &str, host: PermanentId) -> ObjectId {
@@ -4277,11 +4269,7 @@ fn a_bounced_disturbed_aura_returns_to_hand_front_face_up() {
     let card = disturb_onto(&mut s, "Lantern Bearer", ogre);
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
-    assert!(s
-        .game()
-        .characteristics(ogre)
-        .keywords
-        .has(managym::state::card::Keyword::Flying));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Flying));
     move_card(&mut s, card, ZoneType::Hand);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     assert_eq!(current_object(&s, card).name, "Lantern Bearer");
@@ -4304,7 +4292,7 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     settle(&mut s);
     let copy = permanent_of(&s, mimic).expect("the copy enters");
     assert_eq!(current_object(&s, mimic).name, "Gray Ogre");
-    assert!(has_subtype(&s, copy, "Spirit"));
+    assert!(s.game().characteristics(copy).has_subtype("Spirit"));
 
     move_card(&mut s, mimic, ZoneType::Graveyard);
     assert_eq!(current_object(&s, mimic).name, "Mirrorhall Mimic");
@@ -4317,8 +4305,8 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
     assert_eq!(ogres.len(), 2);
     let token = *ogres.iter().find(|&&p| p != ogre).unwrap();
-    assert!(has_subtype(&s, token, "Spirit"));
-    assert!(!has_subtype(&s, ogre, "Spirit"));
+    assert!(s.game().characteristics(token).has_subtype("Spirit"));
+    assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
 /// Dorothea is sacrificed at end of combat after attacking. Disturbed as
@@ -4362,7 +4350,6 @@ fn dorothea_sacrifices_after_combat_and_her_retribution_makes_attacking_spirits(
 /// Each static disturbed Aura changes only its host.
 #[test]
 fn disturbed_auras_grant_their_printed_bonuses() {
-    use managym::state::card::{Keyword, Keywords};
     for (card, pt, keywords) in [
         (
             "Kindly Ancestor",

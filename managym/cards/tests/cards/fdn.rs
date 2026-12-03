@@ -9351,7 +9351,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         s.game_mut().state.permanents[equipment]
             .as_mut()
             .unwrap()
-            .attached_to = host.map(managym::state::game_object::AttachmentTarget::of_permanent);
+            .attached_to = host.map(managym::state::game_object::AttachmentTarget::Permanent);
     };
     attach(&mut s, on_giant, giant);
     attach(&mut s, on_ogre, ogre);

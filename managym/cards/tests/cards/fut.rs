@@ -183,7 +183,7 @@ fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         creature,
     ));
 

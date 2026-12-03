@@ -1284,9 +1284,8 @@ fn build(recipe: &Recipe) -> Env {
                     if ogre && recipe.state == "attachments" {
                         p.change_counters(CounterKind::PlusOnePlusOne, 1);
                     } else if !ogre && !land {
-                        p.attached_to = Some(AttachmentTarget::of_permanent(
-                            targets[index % targets.len()],
-                        ));
+                        p.attached_to =
+                            Some(AttachmentTarget::Permanent(targets[index % targets.len()]));
                         index += 1;
                     }
                 }
@@ -1336,7 +1335,7 @@ fn build(recipe: &Recipe) -> Env {
             .copied()
             .find(|&o| game.state[o].name == host_name)
             .unwrap();
-        let attachment = AttachmentTarget::of_permanent(game.state.live(host).unwrap());
+        let attachment = AttachmentTarget::Permanent(game.state.live(host).unwrap());
         for &(name, keep, transform) in auras {
             let auras: Vec<_> = objects
                 .iter()
@@ -1403,7 +1402,7 @@ fn build(recipe: &Recipe) -> Env {
             game.state.permanents[attachment]
                 .as_mut()
                 .unwrap()
-                .attached_to = game.state.live(squire).map(AttachmentTarget::of_permanent);
+                .attached_to = game.state.live(squire).map(AttachmentTarget::Permanent);
         }
     }
     if recipe.state == "krothuss-attack" {

@@ -129,7 +129,7 @@ fn aurelia_first_declaration_tracks_each_appearance() {
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         original,
     ));
     assert!(s.game().characteristics(aurelia).abilities_lost);

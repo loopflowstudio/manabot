@@ -5964,7 +5964,7 @@ fn watery_grasp_shuffles_the_creature_it_enchants_at_resolution() {
     s.game_mut().state.permanents[grasp]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         second_object,
     ));
     settle(&mut s);
@@ -7132,7 +7132,7 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
     game.state.permanents[boomerang]
         .as_mut()
         .unwrap()
-        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::of_permanent);
+        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::Permanent);
     let permanent = game.state.permanents[drake].as_mut().unwrap();
     permanent.change_counters(CounterKind::PlusOnePlusOne, 2);
     permanent.change_counters(CounterKind::Stun, 1);

@@ -13,7 +13,7 @@ use crate::{
     state::{
         card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
-        subtype::{is_creature_type, SubtypeSet},
+        subtype::is_creature_type,
     },
 };
 
@@ -97,7 +97,7 @@ impl<'a> Fighter<'a> {
                     CardType::Kindred => source.body.card_types.is_kindred,
                     CardType::Instant | CardType::Sorcery => false,
                 },
-                SourceQuality::Subtype(subtype) => subtypes(source.body).contains(subtype),
+                SourceQuality::Subtype(subtype) => has_subtype(source.body, subtype),
             })
         })
     }
@@ -120,28 +120,29 @@ impl<'a> Fighter<'a> {
     }
 }
 
-/// A permanent's subtypes as the observation shows them (CR 205.3): the
-/// printed row's, with its creature types replaced by those a layer 4 effect
-/// set, plus subtypes effects added. Changeling counts as every creature type
-/// unless an effect set the creature types.
-fn subtypes(body: &PermanentData) -> SubtypeSet {
-    let printed = u32::try_from(body.registry_key)
+/// Set creature types replace both printed creature types and changeling.
+fn has_subtype(body: &PermanentData, subtype: &str) -> bool {
+    if body.temp_subtypes.iter().any(|name| name == subtype) {
+        return true;
+    }
+    if is_creature_type(subtype) {
+        if let Some(types) = &body.creature_types {
+            return types.iter().any(|name| name == subtype);
+        }
+        if body.keywords.has(Keyword::Changeling) {
+            return true;
+        }
+    }
+    u32::try_from(body.registry_key)
         .ok()
         .and_then(|key| default_content_pack().definition(CardDefId(key)))
-        .map_or(&[][..], |definition| definition.printed.subtypes.as_slice());
-    let names = match &body.creature_types {
-        Some(set) => printed
-            .iter()
-            .filter(|name| !is_creature_type(name))
-            .chain(set)
-            .chain(&body.temp_subtypes)
-            .collect::<Vec<_>>(),
-        None => printed.iter().chain(&body.temp_subtypes).collect(),
-    };
-    SubtypeSet::new(
-        names,
-        body.creature_types.is_none() && body.keywords.has(Keyword::Changeling),
-    )
+        .is_some_and(|definition| {
+            definition
+                .printed
+                .subtypes
+                .iter()
+                .any(|name| name == subtype)
+        })
 }
 
 #[derive(Clone, Copy, Default)]
@@ -816,6 +817,15 @@ mod tests {
         let katilda = Fighter::new(&katilda);
         let plain = creature(2, 20, 2, 2);
         assert!(Fighter::new(&plain).can_block(katilda));
+
+        let mut printed = plain.clone();
+        printed.registry_key = default_content_pack()
+            .definition_id("Olivia Voldaren")
+            .unwrap()
+            .0 as i32;
+        assert!(!Fighter::new(&printed).can_block(katilda));
+        printed.creature_types = Some(vec!["Human".into()]);
+        assert!(Fighter::new(&printed).can_block(katilda));
 
         let mut added = creature(3, 20, 2, 2);
         added.temp_subtypes = vec!["Vampire".into()];

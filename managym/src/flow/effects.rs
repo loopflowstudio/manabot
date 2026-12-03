@@ -427,8 +427,7 @@ impl Game {
             return;
         }
         let controlled: Vec<ObjectId> = self
-            .battlefield_permanents(active)
-            .into_iter()
+            .iter_battlefield_permanents(active)
             .filter_map(|id| self.permanent_object(id))
             .collect();
         self.end_effects(|effect| {

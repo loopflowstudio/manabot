@@ -2987,7 +2987,7 @@ impl Game {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
-                            .map(AttachmentTarget::of_permanent);
+                            .map(AttachmentTarget::Permanent);
                     } else {
                         self.attach_source_to(frame, permanent_id);
                     }
@@ -4233,7 +4233,7 @@ impl Game {
         {
             return;
         }
-        self.attach_source(frame, AttachmentTarget::of_permanent(object));
+        self.attach_source(frame, AttachmentTarget::Permanent(object));
     }
 
     /// Attach the resolving Aura to `player` if it can enchant them.

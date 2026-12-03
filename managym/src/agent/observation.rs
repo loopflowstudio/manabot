@@ -19,7 +19,7 @@ use crate::{
         ability::{ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
-        game_object::{ObjectId, PlayerId, PublicId, Target},
+        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
@@ -2091,14 +2091,16 @@ impl Observation {
                 .collect(),
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
-            attached_to: permanent.attached_to.and_then(|attachment| {
-                match (attachment.object(), attachment.player()) {
-                    (Some(object), _) => game
+            attached_to: permanent
+                .attached_to
+                .and_then(|attachment| match attachment {
+                    AttachmentTarget::Permanent(object) => game
                         .object_event_ref(object)
                         .map(|object| object.entity.0 as i32),
-                    (None, player) => player.map(|player| game.state.players[player.0].id.0 as i32),
-                }
-            }),
+                    AttachmentTarget::Player(seat) => {
+                        Some(game.state.players[seat as usize].id.0 as i32)
+                    }
+                }),
             name: characteristics
                 .name_set
                 .then(|| characteristics.name.to_string()),

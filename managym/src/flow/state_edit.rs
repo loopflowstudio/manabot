@@ -398,7 +398,7 @@ impl Game {
             return Ok(AttachmentTarget::of_player(PlayerId(seat)));
         }
         let permanent = self.edit_permanent(id)?;
-        Ok(AttachmentTarget::of_permanent(
+        Ok(AttachmentTarget::Permanent(
             self.permanent_object(permanent).expect("validated host"),
         ))
     }

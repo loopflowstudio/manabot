@@ -1094,7 +1094,7 @@ mod tests {
                 ..Default::default()
             })];
         game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
-            crate::state::game_object::AttachmentTarget::of_permanent(koh_obj),
+            crate::state::game_object::AttachmentTarget::Permanent(koh_obj),
         );
 
         let view = game.characteristics(koh);

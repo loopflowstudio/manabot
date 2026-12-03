@@ -413,7 +413,7 @@ fn enchanted_and_animated_plains_keep_the_source_choice() {
     enchanted.state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
         plains.object,
     ));
     enchanted.scenario_refresh_priority().unwrap();
