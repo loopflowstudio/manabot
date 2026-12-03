@@ -635,21 +635,26 @@ at 32 and 64 remain unverified for the fixture limits recorded above.
 ### Slice 7 — Concept-review fixes — DONE (`107a227c7`, `EntersTapped` fold in the next commit)
 F1 player Auras lead the enchanted player's support row with an "enchanting <player>" mark (view.ts/BoardCard; docs in Rust, types.ts, 5 schemas); F3 heuristic reads observed subtypes via `SubtypeSet`; F4 cut the unreachable 508.1d branch; F2 folded into `StaticAbility::EntersTapped { under: EntersUnder, predicate }` with pinned pilot unchanged (only `OpponentsEnterTapped` retired). Finding: none changes later passes.
 
-### Slice 11 — Ship-review fixes: built (`00e4abb94`, `e476885f6`)
-`AttachOnEntry` candidates are `Target`s, so an enchant-player Aura entering unattached offers legal players (CR 303.4f; test `radiant_restraints_returned_without_an_attachment_chooses_a_player`, both seats, protection, exact restore). `PermanentRestriction::CantAttackAlone` badge (schemas, `experience.py`, types, badges; Rallier details test). Browser check (`e2e/card-badges.spec.ts`, Curse enchanting the opponent): the mark truncated to "ench…" on the 61 px opponent row; narrow cards now show an arrow toward the plate, sentence in title/accessible name. Grouped attack drafting stays a separate Task.
+### Slice 11 — Ship-review fixes — DONE (`00e4abb94`, `e476885f6`)
+`AttachOnEntry` candidates are `Target`s, so an enchant-player Aura entering unattached offers legal players (CR 303.4f; test `radiant_restraints_returned_without_an_attachment_chooses_a_player`). `PermanentRestriction::CantAttackAlone` badge. Narrow cards show an arrow toward the enchanted player's plate (Playwright `card-badges.spec.ts`). Card review at `15dd1d9a2` (`scratch/concept-review.html`) confirmed ship-review items 1, 3 and 4.
+
+### Slice 12 — Protection token leaf owns its kind (F1) — NEXT, then deliver
+The card review's one Fix here: `observation_encoder.rs:1229` re-matches `SourceQuality::Subtype(_)` to choose `TokenKind::Text`, while `SourceQuality::token_name` (`managym/state/src/card.rs:1532`, added in `ee87ce576`) owns the leaf. Have the state type return the leaf with its kind (for example `token_leaf() -> QualityLeaf::{Variant(String), Text(String)}`, or the name plus a text flag), map it to `TokenKind` in one line in the encoder, and remove the encoder's match. Token values must stay byte-identical: no pinned-pilot record, no token rename.
+Checks: `cargo check -p managym-cards`; observability root (protection-subtype case, unchanged fact values); vow `katilda` directed tests; rebuild the dev extension and run `tests/model/test_pinned_pilot.py`. Per ship-review direction item 9, deliver after this pass with no second ship-review stop.
 
 ## Review targets
 
-All met. The concept review at `6d79e0b14` (`scratch/concept-review.html`) confirmed the four Slice 7 targets (player-Aura board mark with `view.test.ts:280`, heuristic `SubtypeSet` block refusal, `completes_requirement` removed, one `EntersTapped { under: EntersUnder, predicate }` with the pinned pilot unchanged) and raised no new finding. No further pass is planned; remaining work is the card-perf and ship-review steps.
+- The protection fact's token kind comes from the state crate alongside its leaf; the encoder has no `SourceQuality` match of its own (F1).
+- Observability's protection-subtype fact values and the pinned pilot are unchanged.
 
 ## Deferred findings
 
-- **N1 measured:** The curated runs matched on behavior and added less than 1% retired instructions. Katilda's target and block checks scaled approximately linearly in card-perf. The profile supports Slice 8 on Hallowed Haunting; there is no measured case here for changing subtype protection.
-- **N2 Fixed in Slice 11:** `AttachOnEntry` offers players (CR 303.4f).
-- **N3 File Task:** Academy's grouped attack draft falls back to one-at-a-time prompts while a can't-attack-alone creature is undeclared (same as must-attack); fixing needs whole-declaration validation in the grouped Select — a separate outcome.
-- **N4 Fixed in Slice 11:** `CantAttackAlone` badge.
-- **N5 Fixed in Slice 11:** browser-checked; narrow cards show an arrow instead of a truncated sentence.
-- **N6 Drop (until a card needs it), reversible choice marked for review:** `EntersUnder::{AnyPlayer, Opponent, EnchantedPlayer}` duplicates two `Actor` values. Kept local because only Radiant Restraints needs an enchanted-player relation; the alternative, `Actor::EnchantedPlayer`, makes every `Actor` read resolve against a source. Fold it into `Actor` with the first Curse whose trigger names the enchanted player.
+- **N1 measured:** curated runs matched on behavior at <1% added instructions; no measured case for changing subtype protection.
+- **N3 File Task — filed as MTG-686:** grouped decisions API + Academy presentation for whole attack drafts with must-attack and can't-attack-alone (ship-review direction item 8).
+- **N6 Drop, reversible choice marked for review:** `EntersUnder::{AnyPlayer, Opponent, EnchantedPlayer}` duplicates two `Actor` values. Kept local because only Radiant Restraints needs an enchanted-player relation; `Actor::EnchantedPlayer` would make every `Actor` read resolve against a source. Fold with the first Curse whose trigger names the enchanted player.
+- **N7 Drop (pre-existing, no card):** CR 303.4g "stays where it is" is checked at entry only for a stated player; an illegal stated permanent attachment enters and falls off by SBA. No catalog effect states such an attachment.
+- **N8 Drop (no card):** `can_enchant_player` models only protection from everything for players; player protection from a quality has no catalog card.
+- Engine performance follow-ups (layers.rs pairwise checks, event allocations) and lf "has no turn" failures: Dropped at ship review.
 
 ---
 
