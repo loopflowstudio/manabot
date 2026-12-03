@@ -919,6 +919,23 @@ impl<'game> Projection<'game> {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.learn(actions, *player);
                 }
+                Decision::ChooseObject {
+                    player,
+                    effect,
+                    optional,
+                    ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::ChooseObject.word();
+                    self.prompt_program = effect_program(std::slice::from_ref(effect.as_ref()))?;
+                    let controller = self.target(Target::Player(*player));
+                    self.prompt_edges.push((EdgeRole::SelectsFrom, controller));
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(self.prompt_program.clone()),
+                        optional.then(|| OfferRole::Decline.bare()),
+                    );
+                }
                 Decision::DistributeCounters {
                     kind, remaining, ..
                 } => {

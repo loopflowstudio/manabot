@@ -2256,6 +2256,12 @@ When Yuyan Archers enters, Scene shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and conditional draw
 instructions. Declining leaves their hand and library as they were.
 
+When Perforating Artist's raid trigger reaches the sacrifice choice, Scene
+links the prompt to the resolving ability and to the player selecting a
+permanent. Each legal sacrifice offer points to the exact nonland permanent
+and carries the sacrifice instruction. Declining skips that instruction and
+the rest of the resolving ability makes the player lose 3 life.
+
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining

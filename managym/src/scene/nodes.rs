@@ -115,7 +115,8 @@ words!(PromptKind {
     DivideTargets,
     DistributeCounters,
     Scry,
-    Learn
+    Learn,
+    ChooseObject
 });
 words!(OfferRole {
     Cast,
