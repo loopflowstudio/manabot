@@ -118,7 +118,7 @@ Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
 for the set's crate. Card and rules tests share `managym-test-support`, which
 depends only on the engine. In `managym/tests/support/`, `game.rs` builds
 scenarios, `play.rs` drives them, `inspect.rs` reads them and `cards.rs`
-holds shared card assertions. [Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+holds shared card assertions. [Card rebuild measurements](../../docs/benchmarks/card-rebuild.md)
 
 `five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing

@@ -31,7 +31,7 @@
   `scripts/`, recipe entry points, the CLI and child-process entry points, `manabot/sim/policy_provider.py` and the
   backends' tests, by import or `manabot.backends.resolve("torch")`.
   `tests/test_package_boundaries.py` enforces roots and named entry-point scopes
-  in mixed CLI/library modules ([who chooses a backend](manabot/backends/README.md#who-chooses-a-backend)).
+  in mixed CLI/library modules ([who chooses a backend](backends/README.md#who-chooses-a-backend)).
 - Standalone local checkpoint admission and scalar games can run with
   `manabot.training` unavailable. Load the backend learner on first training
   use so opening a policy in these children needs only inference.
