@@ -1,0 +1,27 @@
+at: 35257ebbec315f0486c37a174f76deee5f3d2328
+first:
+  - path: docs/engine.md
+    why: How authors build target clauses
+  - path: managym/state/src/zone.rs
+    why: Canonical zone membership and serialization
+  - path: managym/state/src/ability.rs
+    why: Target domains, restrictions, alternatives and constructors
+  - path: managym/src/flow/triggers.rs
+    why: One ordered scan per candidate domain
+  - path: managym/src/flow/resolution.rs
+    why: Shared legality and source-power bounds
+  - path: managym/src/agent/ability_description.rs
+    why: How clause structure becomes player-facing text
+  - path: managym/src/agent/heuristic/impact.rs
+    why: How the heuristic reads the same clauses
+  - path: managym/cards/src/fdn.rs
+    why: Live and departed source power clauses
+  - path: managym/cards/src/tla.rs
+    why: Power bound on a reflexive trigger
+  - path: managym/src/cards/token_renames.rs
+    why: Disposition of retired learning tokens
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Cross-zone ownership, control and legality proofs
+  - path: managym/cards/tests/cards/observability.rs
+    why: Structural token coverage
+hide: []

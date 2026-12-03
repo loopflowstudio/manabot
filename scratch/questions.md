@@ -1,0 +1,17 @@
+# Open questions
+
+## 1. Where "whose" lives (brief-wording collision) — for ship-review
+
+The brief says "with a CardPredicate for owner and controller". The concept
+review (2026-12-03) recommended clause-level `TargetSpec.controlled_by` /
+`owned_by` instead; the plan builds that (design choice 1). Alternatives:
+fields on `CardPredicate` with a threaded `ObjectOwnership` perspective, or
+that plus retiring `Matching.controlled_by` / `Scope` control variants in this
+Task. Placement fixes the learning-token layout of every targeted ability, so
+changing it after merge costs a second declared pilot break.
+
+## 2. Pass boundary
+
+Migrate the engine and cards together. The engine's test build links the
+card catalog, so removing the enum and migrating the catalog in successive
+passes would leave the first pass unable to compile.
