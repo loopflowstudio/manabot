@@ -713,6 +713,8 @@ admission. Admission-rejection fixtures must mark the config as submitted
 - After a world or observation-shape change, validate current-world arena
   admission and monitoring with `uv run --extra dev --extra artifacts --extra reports pytest tests/semantic/test_elemental_world.py tests/eval/test_evaluation_models.py tests/eval/test_mirror_admission.py tests/training/test_monitor_evaluation.py tests/model/test_choice_separability.py -q`.
 - Artifact storage and Etude integration tests require the `artifacts` extra.
+  If the diff verifier selects Etude evaluation tests, add `--extra evaluation`
+  to the locked development sync so those tests have DuckDB.
   Validate dependency changes in an isolated environment so locally installed
   extras cannot hide missing CI dependencies:
   `uv run --isolated --extra dev --extra artifacts pytest tests/training/test_artifact_storage.py tests/training/test_etude_sdk.py tests/training/test_etude_source.py tests/training/test_recipe_etude.py -q`.
