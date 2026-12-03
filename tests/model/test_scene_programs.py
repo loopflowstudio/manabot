@@ -67,10 +67,14 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
         assert not block.forward_message.weight.count_nonzero()
         assert not block.reverse_message.weight.count_nonzero()
     enable_messages(model)
-    env = priority_root(("Opt", "Consider"), ("Island", "Island"))
+    env = priority_root(("Unsummon", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = observe(env)
-    choose(env, "(Opt)")
+    choose(env, "(Unsummon)")
+    choose(env, "(Hill Giant)")
     pay(env)
+    choose(env, "(Unsummon)")
+    # The second spell can target the first spell's target. Its offer reads a
+    # forward message at the creature, and the prompt reads its reverse About message.
     after = observe(env)
     smaller = observe(priority_root(("Forest",), ()))
     assert len(smaller.nodes) != len(after.nodes)
@@ -148,3 +152,17 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
 def test_scene_trunk_uses_aligned_heads(width: int, heads: int) -> None:
     policy = ScenePolicy(width, depth=1)
     assert policy.blocks[0].heads == heads
+
+
+def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    before = observe(env)
+    choose(env, "(Opt)")
+    pay(env)
+    model = ScenePolicy(32, 4, depth=1)
+    batch = model.prepare_many([before, observe(env)])
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        scores = model.forward_many(batch)
+        loss = sum(logits.sum() + value for logits, value in scores)
+    (grad,) = torch.autograd.grad(loss, model.blocks[0].reverse_message.weight)
+    assert grad.isfinite().all() and grad.count_nonzero()

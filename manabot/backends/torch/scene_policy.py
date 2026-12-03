@@ -215,7 +215,9 @@ class ScenePolicy(nn.Module):
                 for layer, values in zip(self.values, scene.node_values, strict=True)
             ]
         )
-        nodes = nodes.index_add(0, torch.cat(scene.value_nodes), projected)
+        nodes = nodes.index_add(
+            0, torch.cat(scene.value_nodes), projected.to(nodes.dtype)
+        )
         return torch.cat((nodes[:-1], nodes[-1:] + self.words(scene.prompt_kind)))
 
     def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
