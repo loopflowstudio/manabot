@@ -268,6 +268,8 @@ The merged clock and turn-history paths passed seven Rust schedule tests in 435.
 
 The first draft [CI run after sync](https://github.com/loopflowstudio/manabot/actions/runs/47204965491/job/144606615215) passed model integration and failed two evaluation fixtures. Restored the pre-sync cast-timing assertions and historical play-count reader. `verify_plan.py run --base 67d08f623` passed 243 tests in 295.841 seconds.
 
+Draft #722 passed all 27 checks at `ef3848ba9` after [the failed-job retry](https://github.com/loopflowstudio/manabot/actions/runs/47210912728/attempts/2). GitHub reported losing communication with the simulation runner on the first attempt.
+
 ## Deferred findings
 
 - **Drift seating reads as a fork-vs-parent match** (second review note A) — Drop: Etude attaches rows to a seat; docstring and report explain it.
