@@ -4,15 +4,15 @@ mod combat;
 mod delayed;
 mod execution;
 mod instructions;
+mod nodes;
 mod offers;
 mod replacements;
-mod nodes;
 #[cfg(test)]
 pub(crate) mod tests;
 
 use nodes::{
-    Ability, EdgeRole, Card, EventWord, OfferRole, Operand, Permanent, Player, Prompt, PromptKind,
-    Node, NodeData,
+    Ability, Card, EdgeRole, EventWord, Node, NodeData, OfferRole, Operand, Permanent, Player,
+    Prompt, PromptKind,
 };
 
 use self::instructions::Instructions;
@@ -188,6 +188,7 @@ impl Projection<'_> {
             self.cards.insert(perm.object, node);
         }
         self.combat_relations();
+        self.standing_edges();
         // Concealed cards have public multiplicity but no object or printing join.
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
@@ -210,6 +211,13 @@ impl Projection<'_> {
                 preparations.push((node, object, source));
             }
         });
+        for link in &game.state.exile_links {
+            if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
+                if let Some(&holder) = self.cards.get(&link.source) {
+                    self.object_edge(holder, link.exiled_object, EdgeRole::Holds);
+                }
+            }
+        }
         for (node, object, source) in preparations {
             self.scene.nodes[node]
                 .programs
@@ -281,6 +289,28 @@ impl Projection<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Join exact battlefield appearances after both seats have nodes.
+    fn standing_edges(&mut self) {
+        let game = self.game;
+        for seat in [self.viewer, game.next_player(self.viewer)] {
+            for id in game.iter_battlefield_including_phased_out(seat) {
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                if let Some(host) = permanent.attached_to {
+                    self.object_edge(self.cards[&permanent.object], host, EdgeRole::AttachedTo);
+                }
+            }
+        }
+        for effect in game.state.effects.as_slice() {
+            if let (Some(source), crate::state::effect::Affected::Object(affected)) =
+                (effect.source_object, effect.affected)
+            {
+                if let Some(&node) = self.cards.get(&source) {
+                    self.object_edge(node, affected, EdgeRole::Sustains);
+                }
+            }
+        }
     }
 
     fn zone_card(

@@ -8,7 +8,8 @@ from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import columns, word
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import columns, resolve, word
 
 
 def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() -> None:
@@ -144,3 +145,43 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         torch.testing.assert_close(
             getattr(positions[0], field.name), getattr(positions[1], field.name)
         )
+
+
+def test_pacifism_attaches_to_the_selected_creature() -> None:
+    creatures = ("Gray Ogre", "Hill Giant")
+    env = priority_root(("Pacifism",), ("Plains",) * 2, opponent=creatures)
+    names = definition_names(env)
+    choose(env, "(Pacifism)")
+    for creature in creatures:
+        branch = env.clone_env()
+        choose(branch, f"({creature})")
+        resolve(branch)
+        scene = observe(branch)
+        (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "AttachedTo")]
+        assert names[scene.nodes[link.source].definition] == "Pacifism"
+        assert names[scene.nodes[link.target].definition] == creature
+
+
+def test_banishing_light_holds_the_exiled_card_until_it_leaves() -> None:
+    env = priority_root(
+        ("Banishing Light", "Disenchant"), ("Plains",) * 5, opponent=("Gray Ogre",)
+    )
+    names = definition_names(env)
+    choose(env, "(Banishing Light)")
+    resolve(env)
+    choose(env, "(Gray Ogre)")
+    resolve(env)
+    scene = observe(env)
+    (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "Holds")]
+    assert names[scene.nodes[link.source].definition] == "Banishing Light"
+    assert names[scene.nodes[link.target].definition] == "Gray Ogre"
+    assert columns(scene, link.target)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    choose(env, "(Disenchant)")
+    choose(env, "(Banishing Light)")
+    resolve(env)
+    scene = observe(env)
+    assert not any(e.role == word("EdgeRole", "Holds") for e in scene.edges)
+    assert any(
+        node.kind == word("NodeKind", "Permanent") and names[node.definition] == "Gray Ogre"
+        for node in scene.nodes
+    )

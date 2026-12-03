@@ -1,6 +1,6 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
 //! Its object operands join exact nodes already projected for the acting viewer.
-use super::{program, nodes::Watcher, EdgeRole, EventWord, Program, Projection, NodeData};
+use super::{nodes::Watcher, program, EdgeRole, EventWord, NodeData, Program, Projection};
 use crate::{
     agent::action::AgentError, flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent,
 };

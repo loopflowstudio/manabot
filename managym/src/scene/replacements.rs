@@ -206,20 +206,20 @@ impl Projection<'_> {
                 }
                 self.entry_terms(entry, &mut terms)?;
                 // A token already allocated for entry has no previous zone.
-                let node = if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down()
-                {
-                    let definition = self
-                        .game
-                        .state
-                        .entry_object(*object_id)
-                        .definition_id
-                        .catalog_id();
-                    let node = self.reference_node(definition.map(|d| d.0));
-                    self.cards.insert(*object_id, node);
-                    Some(node)
-                } else {
-                    self.replacement_object(*object_id)
-                };
+                let node =
+                    if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down() {
+                        let definition = self
+                            .game
+                            .state
+                            .entry_object(*object_id)
+                            .definition_id
+                            .catalog_id();
+                        let node = self.reference_node(definition.map(|d| d.0));
+                        self.cards.insert(*object_id, node);
+                        Some(node)
+                    } else {
+                        self.replacement_object(*object_id)
+                    };
                 (EventWord::ZoneMove, terms, node, source)
             }
             ProposedEvent::CreateTokens {

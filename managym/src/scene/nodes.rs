@@ -34,6 +34,8 @@ words!(EdgeRole {
     EntersUnder,
     Attacks,
     AttachedTo,
+    Holds,
+    Sustains,
     Selected,
     RemainingTarget,
     ActsFor,

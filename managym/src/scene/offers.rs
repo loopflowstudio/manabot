@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, program, nodes::Spell, Ability, Instructions, Offer,
-    OfferRole, Operand, Program, Projection, PromptKind, NodeData,
+    inset_word, instructions::effect_program, nodes::Spell, program, Ability, Instructions,
+    NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},

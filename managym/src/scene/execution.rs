@@ -1,7 +1,7 @@
 //! Public work that resumes after a mode is chosen during resolution.
 use super::{
-    instructions::effect_program, program, nodes::Resolution, AgentError, EdgeRole, Program,
-    Projection, NodeData,
+    instructions::effect_program, nodes::Resolution, program, AgentError, EdgeRole, NodeData,
+    Program, Projection,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
