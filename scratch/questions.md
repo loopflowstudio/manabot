@@ -501,3 +501,39 @@ The same Scene prompt exposes Decline when the engine offers it for a
 revealed-hand discard. Payment lookup uses the existing activation object
 shared with Scene. Academy fixtures start from main's retained Commands and
 are replayed against the combined engine for their derived fields.
+
+## Scene R1 card bank and native batches
+
+R1 uses a lazy bank keyed by the definitions admitted in each batch. Printed
+programs with definition references stay in the runtime table so a full
+program shared by a card and an offer still shares its identity-dropout draw.
+The bank retains token states and card sums for the remaining printed
+programs. Gradient-bearing batches encode their live catalog slice with the
+current weights. Checkpoint keys and training input receipts keep their
+previous form.
+
+The six baseline failures had two causes. Five directed fixtures needed to
+choose hybrid symbols before payment. The remaining fixture exposed a missing
+Scene join to the chooser's inspected cards already placed in a bottom-order
+draft. The retained draft now supplies those joins without changing the
+native offers.
+
+Paired local CPU comparison against `69b23fd27` used the default width 160,
+eight trunk blocks, one Torch thread and 100 measurements after ten warmups
+per arm. It scores the same priority position in each arm, including a
+pending Opt at 29 nodes and a wider battlefield at 57 nodes. Times are
+medians in milliseconds.
+
+| Position | Prior preparation | Prior forward | Packed scalar preparation | Warm forward |
+| --- | ---: | ---: | ---: | ---: |
+| 29 nodes, four offers | 0.497 | 3.918 | 0.293 | 1.752 |
+| 57 nodes, six offers | 0.999 | 9.384 | 0.395 | 2.303 |
+
+Scalar preparation includes packing; these times exclude projecting the
+native decision. The paired prepared-plus-forward medians fell from 4.428
+to 2.044 ms and from 10.395 to 2.699 ms. CUDA timing remains in R5.
+
+A separate same-weight FP32 comparison across six Azula and Sublime Epiphany
+positions found a maximum logit/value difference of 1.79e-7 and a maximum
+parameter-gradient difference of 1.91e-6 across the transformer, GRU and
+separate-GRU encoders. This checks deterministic scoring and gradients.

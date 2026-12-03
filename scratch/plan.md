@@ -403,14 +403,7 @@ item without private operands.
 Replaces remaining per-card coverage passes. Keep all existing Scene fixtures
 as the acceptance suite (fixing the 6 post-`main`-merge fixture drifts in R1).
 
-- **R1. Cached static card bank + flat packed native batch (local, USD 0).**
-  Separate `card_bank[def_id]` (precomputed/cached at inference and collection,
-  deduplicated once per catalog in training) from short runtime programs in
-  `manabot/scene/input.py` and `manabot/backends/torch/scene_policy.py`, and
-  emit flat packed CSR buffers from Rust. Fix the 6 post-`main`-merge test
-  drifts in `tests/model/test_scene_*.py` so the full Scene suite is green
-  before refactoring projection. Verify identical logits/gradients on existing
-  fixtures and record the CPU preparation + forward speedup.
+- **R1 built in `9451a6f75`.** Packed native decisions and cached static printed programs. All six baseline failures resolved, scoring and gradients agree within FP32 tolerance, and local warm preparation plus forward fell 2.2–3.9×. [R1 evidence and cache scope](questions.md#scene-r1-card-bank-and-native-batches).
 - **R2. Exhaustive `DecisionView` + "text with blanks" projection (local, USD 0).**
   Build one compile-time exhaustive `DecisionView` keyed on `(decision, action)`
   in `managym/src/flow/` (shared-ready with Academy), and rewrite

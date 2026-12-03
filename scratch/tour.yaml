@@ -1,11 +1,17 @@
-at: 6137e258441795985ecf238ed1e7dcb31540f10a
+at: 9451a6f75a3bda0b09294916b8788c81135d7768
 first:
   - path: docs/engine.md
-    why: Describes the X prompt and Katara's waterbend outcome
-  - path: managym/src/scene/offers.rs
-    why: Shares X offers between spells and activated abilities
-  - path: tests/model/test_scene_activations.py
-    why: Scores and resolves every offered X for Katara
-  - path: scratch/scene-activation-x.json
-    why: Replays the training position that exposed the gap
+    why: Describes retained decisions and how printed text is reused
+  - path: managym/src/scene/packed.rs
+    why: Packs native decisions and their variable-length fields
+  - path: manabot/scene/rows.py
+    why: Retains immutable table slices with native action slots
+  - path: manabot/scene/input.py
+    why: Binds spans and visible definitions to program rows
+  - path: manabot/backends/torch/scene_policy.py
+    why: Caches contextual states and rebuilds them for gradients
+  - path: tests/model/test_scene_programs.py
+    why: Checks batched gradients and cache invalidation
+  - path: tests/model/test_scene_vector.py
+    why: Replays native actions from packed vector rows
 hide: []
