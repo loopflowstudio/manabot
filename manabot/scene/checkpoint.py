@@ -51,7 +51,11 @@ class SceneVocabulary(BaseModel):
 
 def scene_architecture(model: SceneConfig) -> dict[str, object]:
     """Record the Scene computation as well as its configurable dimensions."""
-    return {**asdict(model), "edge_messages": "committed_and_offered"}
+    return {
+        **asdict(model),
+        "edge_messages": "committed_and_offered",
+        "node_attention": "log_count",
+    }
 
 
 def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
@@ -102,9 +106,9 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         )
     model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
     architecture = record["architecture"]
-    if isinstance(architecture, Mapping) and "edge_messages" not in architecture:
+    if isinstance(architecture, Mapping) and "node_attention" not in architecture:
         raise UnsupportedPolicy(
-            "Scene checkpoint predates offered-edge messages; use its writing revision"
+            "Scene checkpoint predates node multiplicity; use its writing revision"
         )
     if architecture != scene_architecture(model):
         raise ValueError(

@@ -17,6 +17,7 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    hand_counts,
     literal_parts,
     offer_edges,
     offer_focus,
@@ -134,20 +135,9 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 choose(branch, "Pass priority")
                 assert branch.decision_observation().agent.player_index == 1 - seat
                 public = observe(branch)
-                assert [
-                    program
-                    for program in public.nodes[1].programs
-                    if program[0] == word("PlayerFact", "KnownHand")
-                ] == [
-                    [
-                        word("PlayerFact", "KnownHand"),
-                        (TOKEN_KINDS["integer"], 1),
-                        (TOKEN_KINDS["definition_ref"], lesson.registry_key),
-                    ]
-                ]
-                assert all(
-                    node.definition != lesson.registry_key for node in public.nodes
-                )
+                counts = hand_counts(branch, public)
+                assert counts[lesson.name] == 1
+                assert sum(counts.values()) == hand_size + 1
                 scores, _ = policy(policy.prepare(public))
                 assert scores.isfinite().all()
             case managym.ActionEnum.LEARN_DISCARD:

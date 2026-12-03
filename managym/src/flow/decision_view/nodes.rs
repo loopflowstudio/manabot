@@ -41,16 +41,14 @@ words!(EventWord {
     EntersBackFace,
     TurnsFaceUp
 });
-words!(PlayerFact {
-    KnownLibrary,
-    KnownHand
-});
 const FLAG: ValueKind = ValueKind::Flag;
 const NUMBER: ValueKind = ValueKind::Number { scale: 1 };
 const COUNT: ValueKind = ValueKind::Count { scale: 1 };
 const RANK: ValueKind = ValueKind::Rank;
+// The disclosed pool is the remaining multiset across hidden zones.
+pub(super) const POOL_ZONE: i32 = ZoneType::Command as i32 + 2;
 const ZONE: ValueKind = ValueKind::Category {
-    size: ZoneType::Command as u16 + 1,
+    size: POOL_ZONE as u16,
 };
 const PHASE: ValueKind = ValueKind::Category {
     size: PhaseKind::Ending as u16 + 1,
@@ -86,6 +84,7 @@ columns!(Player {
 });
 columns!(ObjectNode {
     zone: ZONE,
+    rank: RANK,
     viewer_owns: FLAG,
     viewer_controls: FLAG,
     power: NUMBER,
@@ -137,11 +136,13 @@ node_types!(
 );
 
 #[cfg_attr(feature = "python", pyclass(frozen))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Node {
     pub(crate) data: NodeData,
     pub(crate) programs: Vec<Program>,
     pub(crate) definition: Option<u32>,
+    pub(crate) count: f32,
+    pub(crate) certainty: f32,
 }
 
 #[cfg(feature = "python")]
@@ -164,13 +165,20 @@ impl Node {
     fn values(&self) -> Vec<i32> {
         self.data.values()
     }
+    #[getter]
+    fn count(&self) -> f32 {
+        self.count
+    }
+    #[getter]
+    fn certainty(&self) -> f32 {
+        self.certainty
+    }
 }
 
 pub(crate) fn words() -> Vec<Word> {
     NodeKind::ALL
         .iter()
         .map(|r| r.word())
-        .chain(PlayerFact::ALL.iter().map(|r| r.word()))
         .chain(EventWord::ALL.iter().map(|r| r.word()))
         .collect()
 }

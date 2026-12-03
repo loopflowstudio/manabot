@@ -388,8 +388,8 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
         ]
         positions.append(policy.prepare(scene))
         branch.step(up.offered)
-        # The face-down cards go to the public graveyard. Each newly visible
-        # definition has its own node in the next chooser's Scene.
+        # The face-down cards go to the public graveyard. The next chooser
+        # sees all four printings, including any stacked copies.
         public = branch.observation_for_player(viewer)
         faces = sorted(
             c.registry_key
@@ -404,6 +404,7 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
                 for i, node in enumerate(after.nodes)
                 if object_in(node, "card")
                 and columns(after, i)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
+                for _ in range(int(node.count))
             )
             == faces
         )

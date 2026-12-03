@@ -11,7 +11,7 @@ use std::{collections::HashMap, mem::size_of_val};
 #[derive(Default)]
 pub struct PackedScenes {
     scenes: Vec<[i32; 9]>,
-    nodes: Vec<[i32; 7]>,
+    nodes: Vec<[i32; 9]>,
     values: Vec<[i32; 1]>,
     node_programs: Vec<[i32; 1]>,
     edges: Vec<[i32; 10]>,
@@ -64,6 +64,8 @@ impl PackedScenes {
                     coordinate(batch.node_programs.len()),
                     value_start,
                     coordinate(batch.values.len()),
+                    node.count.to_bits() as i32,
+                    node.certainty.to_bits() as i32,
                 ]);
             }
 

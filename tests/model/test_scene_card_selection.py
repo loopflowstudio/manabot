@@ -15,8 +15,8 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    hand_counts,
     literal_parts,
-    object_in,
     offer_edges,
     offer_focus,
     printing,
@@ -122,18 +122,7 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     before = observe(env)
     assert ask_text(before)[0] == word("variant", "Rule::Priority")
     hand_zone = int(managym.ZoneEnum.HAND) + 1
-    hidden = [
-        node.definition
-        for i, node in enumerate(before.nodes)
-        if object_in(node, "card")
-        and columns(before, i)["zone"] == hand_zone
-        and not columns(before, i)["viewer_owns"]
-    ]
-    known_hand = word("PlayerFact", "KnownHand")
-    assert hidden == [None] * len(hand)
-    assert not any(
-        badge[0] == known_hand for node in before.nodes for badge in node.programs
-    )
+    assert hand_counts(env, before) == {None: len(hand)}
 
     for _ in range(2):
         choose(env, "Pass priority")
@@ -147,15 +136,7 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     (prompt,) = [ask_terms(scene)]
     for token in ("ZoneType::Hand", "CardType::Land", "CardType::Sorcery"):
         assert (TOKEN_KINDS["variant"], managym.catalog_token_value(token)) in prompt
-    revealed = [
-        badge
-        for badge in scene.nodes[owner_edge.target].programs
-        if badge[0] == known_hand
-    ]
-    revealed_counts = {
-        names[definition]: count for _, (_, count), (_, definition) in revealed
-    }
-    assert revealed_counts == dict.fromkeys(hand, 1)
+    assert hand_counts(env, scene) == dict.fromkeys(hand, 1)
 
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(scene)

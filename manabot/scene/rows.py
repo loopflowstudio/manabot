@@ -21,10 +21,9 @@ class SceneSpace:
     config: "ObservationConfig"
 
 
-def scene_table(data: bytes, fields: str) -> np.ndarray:
-    return np.frombuffer(
-        data, dtype=np.dtype([(name, "=i4") for name in fields.split()])
-    )
+def scene_table(data: bytes, fields: str, *, real: tuple[str, ...] = ()) -> np.ndarray:
+    dtype = [(name, "=f4" if name in real else "=i4") for name in fields.split()]
+    return np.frombuffer(data, dtype=np.dtype(dtype))
 
 
 @dataclass(frozen=True)
@@ -53,7 +52,8 @@ class PackedScenes:
             ),
             scene_table(
                 tables["nodes"],
-                "kind value definition program_start program_end value_start value_end",
+                "kind value definition program_start program_end value_start value_end count certainty",
+                real=("count", "certainty"),
             ),
             np.frombuffer(tables["values"], dtype=np.int32),
             np.frombuffer(tables["node_programs"], dtype=np.int32),

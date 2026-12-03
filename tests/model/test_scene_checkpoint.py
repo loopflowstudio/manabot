@@ -35,6 +35,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     rows = SceneRows(
         (PackedScenes.from_scenes([_scene(env)]).row(0),), space.config.max_actions
     )
+    assert (rows.scenes[0].nodes["count"] > 1).any()
 
     def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
         return agent.forward_distribution(on_device(agent.prepare(rows), "cpu"))
@@ -68,20 +69,20 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     assert isinstance(rebound, ScenePolicy)
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
-    r2_columns = catalog["columns"]
-    catalog["columns"] = r2_columns[:-1]
+    columns = catalog["columns"]
+    catalog["columns"] = columns[:-1]
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     with pytest.raises(UnsupportedPolicy, match="different node layout"):
         BACKEND.load_policy(path)
 
-    catalog["columns"] = r2_columns
+    catalog["columns"] = columns
     metadata["writer_catalog"] = json.dumps(catalog)
     architecture = dict(meta["architecture"])
-    del architecture["edge_messages"]
+    del architecture["node_attention"]
     metadata["architecture"] = json.dumps(architecture)
     write_safetensors(path, arrays, metadata)
-    with pytest.raises(UnsupportedPolicy, match="predates offered-edge messages"):
+    with pytest.raises(UnsupportedPolicy, match="predates node multiplicity"):
         BACKEND.load_policy(path)
 
     metadata["architecture"] = json.dumps(meta["architecture"])

@@ -6,6 +6,7 @@ mod delayed;
 mod execution;
 mod instructions;
 mod nodes;
+mod objects;
 mod replacements;
 
 #[cfg(test)]
@@ -18,9 +19,7 @@ use nodes::{EffectNode, ObjectNode, Player, Turn};
 use self::instructions::Instructions;
 use crate::{
     agent::{
-        action::AgentError,
-        continuation::VisibleReference,
-        observation::{visit_visible_cards, CastPermissionData},
+        action::AgentError, continuation::VisibleReference, observation::CastPermissionData,
         play_grant::PlayGrantTerms,
     },
     cards::{
@@ -79,7 +78,7 @@ pub(crate) struct Ask {
     pub remaining: Option<i32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DecisionView {
     pub viewer: PlayerId,
     pub nodes: Vec<Node>,
@@ -249,6 +248,8 @@ impl Projection<'_> {
                 vec![program]
             },
             definition: definition.and_then(CardDefId::catalog_id).map(|d| d.0),
+            count: 1.,
+            certainty: 1.,
         });
         index
     }
@@ -346,26 +347,6 @@ impl Projection<'_> {
                 None,
                 program(player.mana_pool.mana())?,
             );
-            // A remembered printing at a depth identifies no particular object.
-            for (position, definition) in game.library_facts(seat, self.viewer) {
-                if let Some(card) = definition.catalog_id() {
-                    self.nodes[node].programs.push(vec![
-                        nodes::PlayerFact::KnownLibrary.word(),
-                        (TokenKind::Integer as u16, position as i32 + 1),
-                        (TokenKind::DefinitionRef as u16, card.0 as i32),
-                    ]);
-                }
-            }
-            // Public hand knowledge names a printing and a minimum count, not a slot.
-            for (&definition, &count) in &player.known_hand {
-                if let Some(card) = definition.catalog_id() {
-                    self.nodes[node].programs.push(vec![
-                        nodes::PlayerFact::KnownHand.word(),
-                        (TokenKind::Integer as u16, count as i32),
-                        (TokenKind::DefinitionRef as u16, card.0 as i32),
-                    ]);
-                }
-            }
             self.targets.insert(Target::Player(seat), node);
         }
         let combat = game.state.combat.as_ref();
@@ -411,49 +392,7 @@ impl Projection<'_> {
         }
         self.combat_relations();
         self.standing_edges();
-        // Concealed cards have public multiplicity but no object or printing join.
-        let mut concealed = seats.map(|seat| {
-            [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
-        });
-        let mut preparations = Vec::new();
-        let visible = game.visible_objects(self.viewer);
-        visit_visible_cards(game, &visible, |object, zone| {
-            if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
-                return;
-            }
-            let record = &game.state[object];
-            let other = usize::from(record.owner != self.viewer);
-            match zone {
-                ZoneType::Hand => concealed[other][0] -= 1,
-                ZoneType::Exile => concealed[other][1] -= 1,
-                _ => {}
-            }
-            let node = self.zone_card(zone, record.owner, Some(record.definition_id));
-            self.cards.insert(object, node);
-            if let Some(source) = game.preparation_source(object) {
-                preparations.push((node, object, source));
-            }
-        });
-        for link in &game.state.exile_links {
-            if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
-                if let Some(&holder) = self.cards.get(&link.source) {
-                    self.object_edge(holder, link.exiled_object, answer("exiled_object"));
-                }
-            }
-        }
-        for (node, object, source) in preparations {
-            self.nodes[node]
-                .programs
-                .push(program(&game.state[object].spell_effects)?);
-            self.object_edge(node, source, (EdgeKind::Source, None));
-        }
-        for (seat, counts) in seats.into_iter().zip(concealed) {
-            for (zone, count) in [ZoneType::Hand, ZoneType::Exile].into_iter().zip(counts) {
-                for _ in 0..count {
-                    self.zone_card(zone, seat, None);
-                }
-            }
-        }
+        self.zone_cards(seats)?;
         // Allocate all occurrences first: a target may itself be a stack node.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
             let node = self.stack_node(item, (depth + 1) as i32, None)?;
@@ -775,7 +714,10 @@ impl Projection<'_> {
 
 /// Read the full viewer-safe position and its published question. The caller
 /// can request a first-legal prefix after enforcing its own action capacity.
-pub(crate) fn project(game: &Game, limit: usize) -> Result<DecisionView, AgentError> {
+pub(crate) fn project(
+    game: &Game,
+    limit: usize,
+) -> Result<(DecisionView, HashMap<ObjectId, usize>), AgentError> {
     let space = game
         .action_space()
         .ok_or_else(|| AgentError("decision view requires a decision".into()))?;
@@ -879,17 +821,20 @@ pub(crate) fn project(game: &Game, limit: usize) -> Result<DecisionView, AgentEr
             offered: Some(action),
         });
     }
-    Ok(DecisionView {
-        viewer,
-        nodes: view.nodes,
-        edges: view.edges,
-        turn: view.turn,
-        ask: Ask {
-            holder,
-            span,
-            remaining: view.remaining,
+    Ok((
+        DecisionView {
+            viewer,
+            nodes: view.nodes,
+            edges: view.edges,
+            turn: view.turn,
+            ask: Ask {
+                holder,
+                span,
+                remaining: view.remaining,
+            },
         },
-    })
+        view.cards,
+    ))
 }
 
 const RULEBOOK: &[&str] = &[

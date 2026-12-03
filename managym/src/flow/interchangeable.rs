@@ -2954,6 +2954,31 @@ impl Game {
         targets
     }
 
+    /// Earlier equivalent representatives for visible object occurrences.
+    /// Library positions and the stack have individual rules identities.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn interchangeable_object_reps(
+        &self,
+        objects: &[ObjectId],
+    ) -> Option<Vec<Option<usize>>> {
+        let buckets: Vec<_> = objects
+            .iter()
+            .map(|&object| {
+                if self.state.zones.zone_of(object) == Some(ZoneType::Battlefield) {
+                    let (bucket, _) = self.permanent_bucket(self.state.permanent_of(object)?)?;
+                    Some((SubjectBucket::Permanent(bucket), true, object))
+                } else {
+                    Some((
+                        SubjectBucket::Card(self.zone_card_bucket(object, None)?),
+                        false,
+                        object,
+                    ))
+                }
+            })
+            .collect();
+        self.find_interchangeable_reps(buckets.len(), |i| buckets[i])
+    }
+
     /// Shared three-stage equivalence pass: cheap key + record grouping,
     /// fail-closed `ReferenceCensus`, then post-census layered permanent
     /// comparison under one `board_scan()`. Returns `None` when no item folds

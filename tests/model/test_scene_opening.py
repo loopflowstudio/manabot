@@ -1,5 +1,6 @@
 """Play both sides of a London mulligan through the first priority decision."""
 
+from collections import Counter
 from dataclasses import fields
 
 import torch
@@ -31,14 +32,18 @@ def opening_game() -> managym.Env:
 
 def known_library(scene: _Scene, seat_row: int) -> dict[int, int]:
     facts = {}
-    for program in scene.nodes[seat_row].programs:
-        if program[0] == word("PlayerFact", "KnownLibrary"):
-            _, (rank_kind, depth), (card_kind, card) = program
-            assert (rank_kind, card_kind) == (
-                TOKEN_KINDS["integer"],
-                TOKEN_KINDS["definition_ref"],
-            )
-            facts[depth - 1] = card
+    for row, node in enumerate(scene.nodes):
+        if not object_in(node, "card"):
+            continue
+        data = columns(scene, row)
+        if (
+            data["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
+            and data["viewer_owns"] == (seat_row == 0)
+            and data["rank"]
+        ):
+            assert node.definition is not None and node.count == node.certainty == 1
+            assert data["rank"] - 1 not in facts
+            facts[data["rank"] - 1] = node.definition
     return facts
 
 
@@ -80,6 +85,13 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
         view = env.observation_for_player(seat)
         assert known_library(scene, 0) == view.agent.known_library
         assert known_library(scene, 1) == view.opponent.known_library == {}
+        # Everything in the dealt deck is either on a visible row, known at
+        # a rank, or represented once in the remaining pool.
+        own_printings: Counter[str] = Counter()
+        for row, node in enumerate(scene.nodes):
+            if node.definition is not None and columns(scene, row).get("viewer_owns"):
+                own_printings[names[node.definition]] += int(node.count)
+        assert own_printings == {axe: 12, quicksilver: 12}
         prepared = policy.prepare(scene)
         logits, value = policy(prepared)
         assert logits.shape == (env.action_count(),)
@@ -150,5 +162,5 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
     left, right = policy.prepare_many(private_inputs)
     programs = policy.encode_programs(left.programs)
     assert not torch.equal(
-        policy.encode_nodes(left, programs)[0], policy.encode_nodes(right, programs)[0]
+        policy.encode_nodes(left, programs), policy.encode_nodes(right, programs)
     )

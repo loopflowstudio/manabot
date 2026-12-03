@@ -189,6 +189,8 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
     pay(env)
     policy = ScenePolicy(32, 4, depth=1).eval()
     enable_messages(policy)
+    with torch.no_grad():
+        policy.blocks[0].output.weight.zero_()
     scene = policy.prepare(observe(env))
     # Isolate the priority question's committed answer to the pending spell.
     committed = ~scene.edge_offered

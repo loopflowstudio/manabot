@@ -300,6 +300,7 @@ class SceneNodes[A]:
     text_node: A
     node_kind: A
     node_count: A
+    node_certainty: A
     node_cards: A
     # One matrix per native column set, with its destinations in the shared sequence.
     value_nodes: tuple[A, ...]
@@ -348,7 +349,7 @@ def prepare_nodes[A](
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
     node_text, text_node, node_cards = [], [], []
     for i, (kind, node) in enumerate(zip(node_kinds, nodes.tolist(), strict=True)):
-        _, _, definition, start, end, _, _ = node
+        _, _, definition, start, end, _, _, _, _ = node
         refs = [
             ranges.native_reference(batch, p) for p in batch.node_programs[start:end]
         ]
@@ -398,8 +399,8 @@ def prepare_nodes[A](
         node_text=indices(node_text),
         text_node=indices(text_node),
         node_kind=indices([vocabulary.words[kind] for kind in node_kinds]),
-        # Each native node currently denotes one occurrence.
-        node_count=array(np.ones(len(nodes), dtype=np.float32)),
+        node_count=array(nodes["count"].copy()),
+        node_certainty=array(nodes["certainty"].copy()),
         node_cards=indices(node_cards),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
         node_values=tuple(values),

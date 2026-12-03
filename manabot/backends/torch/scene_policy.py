@@ -66,6 +66,22 @@ def message_weights(
     ]
 
 
+def multiplicity_keys(
+    q: Tensor, k: Tensor, v: Tensor, log_count: Tensor
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Add log multiplicity to each key's scaled logit without an SDPA mask."""
+    width = q.shape[-1]
+    # Fused jagged SDPA takes equal, 8-aligned head widths. With its default
+    # scale, the extra dot-product term is exactly log_count.
+    padded = (width + 8) // 8 * 8
+    extra = padded - width - 1
+    ones = torch.full_like(q[..., :1], padded**0.5)
+    bias = log_count.to(k.dtype)[:, None, None].expand_as(k[..., :1])
+    q = F.pad(torch.cat((q * (padded / width) ** 0.5, ones), dim=-1), (0, extra))
+    k = F.pad(torch.cat((k, bias), dim=-1), (0, extra))
+    return q, k, F.pad(v, (0, extra + 1))
+
+
 class SceneBlock(nn.Module):
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
@@ -93,7 +109,12 @@ class SceneBlock(nn.Module):
         )
 
     def forward(
-        self, nodes: Tensor, edges: Edges, offsets: Tensor, lengths: list[int]
+        self,
+        nodes: Tensor,
+        edges: Edges,
+        offsets: Tensor,
+        lengths: list[int],
+        log_count: Tensor,
     ) -> Tensor:
         q, k, v = (
             self.qkv(self.attention_norm(nodes))
@@ -101,6 +122,8 @@ class SceneBlock(nn.Module):
             .unbind(1)
         )
         q, k = qk_rms_norm(q, k, 1.3)
+        head_width = v.shape[-1]
+        q, k, v = multiplicity_keys(q, k, v, log_count)
         if len(lengths) == 1:
             attention = (
                 F.scaled_dot_product_attention(
@@ -126,7 +149,7 @@ class SceneBlock(nn.Module):
             )
         else:
             attention = attend_jagged(q, k, v, offsets, max(lengths))
-        nodes = nodes + self.output(attention.reshape_as(nodes))
+        nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         state = self.message_norm(nodes)
         message = F.gelu(
             self.source(state[edges.source])
@@ -165,6 +188,7 @@ class ScenePolicy(nn.Module):
             len(self.vocabulary.card_keys) + 1, width, padding_idx=0
         )
         self.number = nn.Linear(1, width, bias=False)
+        self.certainty = nn.Linear(1, width, bias=False)
         self.identity_dropout = nn.Dropout(identity_dropout)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
@@ -379,6 +403,7 @@ class ScenePolicy(nn.Module):
 
     def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
+        nodes = nodes + self.certainty(scene.node_certainty[:, None]).to(nodes.dtype)
         nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
         # Each kind projects only its own columns; attention sees all nodes together.
         projected = torch.cat(
@@ -453,8 +478,9 @@ class ScenePolicy(nn.Module):
             message_weights(source, target, offered, counts),
         )
         boundaries = torch.tensor(offsets, device=nodes.device)
+        log_count = counts.log()
         for block in self.blocks:
-            nodes = block(nodes, edges, boundaries, lengths)
+            nodes = block(nodes, edges, boundaries, lengths, log_count)
         return tuple(
             EncodedScene(*states)
             for states in zip(

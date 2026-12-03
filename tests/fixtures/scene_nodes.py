@@ -12,6 +12,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 import managym
 from managym._managym import _Scene
+from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
 
@@ -40,7 +41,7 @@ class OfferedEdge(Edge, Protocol):
 
 
 def word(kind: str, name: str) -> Word:
-    if kind in ("NodeKind", "PlayerFact", "EventWord"):
+    if kind in ("NodeKind", "EventWord"):
         name = f"Scene::{kind}::{name}"
         kind = "variant"
     return TOKEN_KINDS[kind], managym.catalog_token_value(name)
@@ -139,6 +140,9 @@ class Node(Protocol):
     values: list[int]
 
 
+POOL_ZONE = int(managym.ZoneEnum.COMMAND) + 2
+
+
 def object_in(node: Node, location: str) -> bool:
     if node.kind != word("NodeKind", "Object"):
         return False
@@ -148,10 +152,30 @@ def object_in(node: Node, location: str) -> bool:
         return zone == int(managym.ZoneEnum.BATTLEFIELD) + 1
     if location == "spell":
         return zone == int(managym.ZoneEnum.STACK) + 1
+    if location == "pool":
+        return zone == POOL_ZONE
     return zone not in (
+        POOL_ZONE,
         int(managym.ZoneEnum.BATTLEFIELD) + 1,
         int(managym.ZoneEnum.STACK) + 1,
     )
+
+
+def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
+    """A viewer's read of opposing hand mass, including unnamed backs."""
+    names = definition_names(env)
+    counts: dict[str | None, float] = {}
+    for i, node in enumerate(scene.nodes):
+        if not object_in(node, "card"):
+            continue
+        fields = columns(scene, i)
+        if (
+            fields["zone"] == int(managym.ZoneEnum.HAND) + 1
+            and not fields["viewer_owns"]
+        ):
+            name = None if node.definition is None else names[node.definition]
+            counts[name] = counts.get(name, 0) + node.count
+    return counts
 
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:

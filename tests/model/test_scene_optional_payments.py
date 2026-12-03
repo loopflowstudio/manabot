@@ -16,6 +16,7 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    hand_counts,
     literal_parts,
     object_in,
     offer_edges,
@@ -552,24 +553,8 @@ def test_countersculpt_scores_both_behold_offers_and_the_mana_alternative(
         choose(branch, "Pass priority")
         assert branch.current_agent_index() == opponent
         after = observe(branch)
-        assert not any(
-            object_in(node, "card") and node.definition == hand_definition
-            for node in after.nodes
-        )
-        assert [
-            badge
-            for badge in after.nodes[1].programs
-            if badge[0] == word("PlayerFact", "KnownHand")
-        ] == (
-            [
-                [
-                    word("PlayerFact", "KnownHand"),
-                    (TOKEN_KINDS["integer"], 1),
-                    (TOKEN_KINDS["definition_ref"], hand_definition),
-                ]
-            ]
-            if revealed
-            else []
+        assert hand_counts(branch, after).get(names[hand_definition], 0) == int(
+            revealed
         )
 
 

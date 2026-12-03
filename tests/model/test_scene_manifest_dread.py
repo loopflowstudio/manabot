@@ -103,6 +103,7 @@ def test_manifest_dread_scores_both_inspected_cards() -> None:
             printing(names, other, i)
             for i in range(len(other.nodes))
             if columns(other, i).get("zone") == int(managym.ZoneEnum.GRAVEYARD) + 1
+            for _ in range(int(other.nodes[i].count))
         )
         assert graveyard == Counter(
             [spell, printing(names, scene, inspected[1 - action])]

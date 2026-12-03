@@ -14,6 +14,7 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    hand_counts,
     literal_parts,
     object_in,
     offer_edges,
@@ -116,18 +117,20 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
 
     catalog = managym.naming_catalog()
     names = definition_names(env)
-    forest = next(name_token(card) for card in catalog if card.name == "Forest")
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4, depth=1).eval()
 
     def knows_forest(scene: _Scene) -> bool:
-        return any(
-            text
-            == [word("PlayerFact", "KnownHand"), (TOKEN_KINDS["integer"], 1), forest]
-            for node in scene.nodes
-            if node.kind == word("NodeKind", "Player")
-            for text in node.programs
+        return hand_counts(env, scene) == {"Forest": 1}
+
+    def forest_pool(scene: _Scene) -> float:
+        return sum(
+            node.count
+            for i, node in enumerate(scene.nodes)
+            if object_in(node, "pool")
+            and names.get(node.definition) == "Forest"
+            and not columns(scene, i)["viewer_owns"]
         )
 
     def entrants(game: managym.Env) -> dict[str, str | None]:
@@ -157,6 +160,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
     for branch, chosen in ((color_first, koi), (name_first, "Soul Tether")):
         naming = observe(branch)
         assert printing(names, naming, about(naming)) == glass and knows_forest(naming)
+        assert forest_pool(naming) == forest_pool(order) - 1
         assert not entrants(branch)
         name_card(branch, policy, catalog, chosen)
         expected = next(name_token(card) for card in catalog if card.name == chosen)
@@ -175,6 +179,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
 
         assert entrants(branch) == {glass: f"card name {chosen}", banner: "color Red"}
         settled = observe(branch)
+        assert knows_forest(settled) and forest_pool(settled) == forest_pool(naming)
         (host,) = [
             node
             for node in settled.nodes
