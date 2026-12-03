@@ -34,6 +34,7 @@ uv run --extra mlx python -m experiments.search_sweep demo \
 uv run --extra mlx pytest tests/sim/test_rollout_values.py tests/sim/test_local_update.py \
   tests/semantic/test_policy_search.py tests/academy/test_search_baseline.py \
   tests/academy/test_policy_search_play.py tests/env/test_vector_snapshot_slots.py \
+  tests/eval/test_vector_eval.py::test_local_update_pools_waiting_paired_legs \
   tests/test_package_boundaries.py tests/test_public_api_contract.py -q
 uv run python scripts/public_api.py check
 ```
@@ -102,7 +103,7 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 ## Passes
 
 1. **One rollout loop.** Complete in `c979f8a22`.
-2. **Search seats in `play_pairings`.** Batch waiting search roots by evaluator and depth in `manabot/eval/vector.py` with `manabot/eval/agents.py` and `agent_loader.py`. Reuse `managym.search.rollout_values` and the teacher's world preparation in `manabot/sim/search/local_update.py`. Test one vs eight concurrent legs on paired deals with full Command replay and deterministic CPU inference.
+2. **Search seats in `play_pairings`.** Complete in `f7fd7d815`.
 3. **Sweep and report.** Commit the report's opening (question, prediction, refuting result, cost cap) first; `experiments/search_sweep.py` (`demo`, `throughput`, `record`, `score`, `play`); laptop latency matrix; CUDA throughput on an 8-aligned checkpoint (`tla_aligned_bf16/screen-ep2@40901` or `w384l8`); largest-budget recording + offline prefix scoring; finalists' paired deals on rented GPU; promote winning floor/probe to defaults.
 
 
@@ -112,6 +113,13 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 - On one turn-three TLA position with four legal actions and two above the floor, the trained w64 checkpoint on M4 Max MLX float32 completed 16 worlds at depth 12 in 0.08–0.10 s and 128 worlds in 0.43–0.48 s with eight native threads. A bounded 128-world run peaked at 803 MB RSS. This is a latency smoke for the planned sweep.
 - Thread counts 1 and 8 produced byte-identical packed observations and the same choices. CPU receipts matched exactly. Repeated MLX float32 forwards on identical packed inputs differed by up to `3.3e-7` in critic values, including two runs at the same thread count. The resulting receipt hashes varied. The sweep should measure accelerator latency and use the CPU reference for exact receipt parity.
 - World and per-offer branch RNGs have separate streams, so changing the prior floor preserves the sampled worlds and the RNGs for retained actions. Pass 2 can pool roots under the same loaded evaluator without creating a parallel arena.
+
+### Pass 2 verification
+
+- `uv run --no-sync python scripts/verify_plan.py run --base 2cfb2e717f4b46c9ea6d2154544154c4d32a7e8f` passed in 92.619 s with 333 Rust and 277 Python tests passing. The focused search, belief, loader and package boundary checks passed 15 tests in 6.10 s. The public API snapshot matched.
+- On CPU, all eight paired legs completed with identical Command choices, state digests and outcomes at one and eight concurrent slots. Native heuristic and checkpoint opponents both replayed, and the ordinary and search seats shared one checkpoint load.
+- On M4 Max MLX float32 with the trained w64 checkpoint, eight TLA legs capped at 12 Commands each used 16 worlds, depth 12 and a 0.01 prior floor. One slot took 10.973 s with 792 forwards of up to 80 rows. Eight slots took 9.576 s with 156 forwards of up to 288 rows. Both evaluated 27,552 rows and produced replay-checked results. Total forward time fell from 7.218 s to 6.558 s. This opening-game throughput smoke leaves CUDA and playing strength for the sweep.
+- To seat a finalist, set the Etude checkpoint player's `config["local_update"]` to the chosen `LocalSearchConfig` settings and set its `config["prior_floor"]` explicitly. The arena plays the completed budget with compact compatible-prior sampling. The Academy probe deadline is a separate latency measurement.
 
 ## Review targets
 
