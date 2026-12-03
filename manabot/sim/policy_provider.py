@@ -41,6 +41,7 @@ from managym.policy import (
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic, PolicyInference
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.env import Env
     from manabot.env.observation import ObservationSpace
     from manabot.model.catalog import CheckpointSummary
@@ -145,9 +146,10 @@ class BaselineFactory:
         summary = self._inspect()
         if summary is None:
             return
-        ObservationConfig.from_checkpoint(
-            {"policy_input_version": summary.policy_input_version}
-        )
+        if summary.policy_input is None:
+            ObservationConfig.from_checkpoint(
+                {"policy_input_version": summary.policy_input_version}
+            )
         if summary.incompatibility:
             raise ValueError(
                 f"{summary.label} cannot play here: {summary.incompatibility}"
@@ -180,6 +182,14 @@ class BaselineFactory:
     def load(self, *, seat: int, seed: int) -> PolicySession:
         if self.spec.artifact is None:
             return AnchorSession(str(self.spec.config["kind"]))
+        summary = self._inspect()
+        if summary is not None and summary.policy_input == "scene":
+            from manabot.backends.torch.checkpoint import TorchBackend
+            from manabot.backends.torch.scene_policy import ScenePolicy
+
+            agent, _ = TorchBackend.load_policy(self.spec.artifact)
+            assert isinstance(agent, ScenePolicy)
+            return SceneSession(self.spec, agent, seed=seed)
         return BaselineSession(self.spec, seed=seed)
 
 
@@ -209,6 +219,59 @@ class AnchorSession:
         pass
 
 
+def choose_checkpoint(
+    spec: PolicySpec,
+    rng: random.Random,
+    view: PolicyView,
+    evaluation: PolicyEvaluation,
+) -> PolicyDecision:
+    probabilities = evaluation.probabilities
+    action = (
+        max(range(len(view.choices)), key=probabilities.__getitem__)
+        if spec.config.get("deterministic", False)
+        else rng.choices(range(len(view.choices)), weights=probabilities, k=1)[0]
+    )
+    return PolicyDecision(
+        view.choices[action], view.binding, probabilities, evaluation.value
+    )
+
+
+class SceneSession:
+    """Read a live, viewer-safe Scene from Academy's current decision."""
+
+    _uses_scene = True
+
+    def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
+        self.spec = spec
+        self.agent: ScenePolicy | None = agent
+        self._rng = random.Random(seed)
+
+    def observe(self, view: PolicyView) -> None:
+        pass
+
+    def choose(self, view: PolicyView) -> PolicyDecision:
+        from manabot.scene.rows import SceneRows
+
+        if self.agent is None or view._scene is None:
+            raise ValueError("Scene policy requires a live decision.")
+        count = len(view.choices)
+        capacity = max(count, self.agent.observation_space.config.max_actions)
+        logits, values = self.agent.evaluate_rows(
+            SceneRows.from_scene(view._scene, capacity)
+        )
+        probabilities = tuple(logits.softmax(-1)[0, :count].tolist())
+        value = float(values.item())
+        if not math.isfinite(value):
+            raise ValueError("Policy returned a nonfinite value estimate.")
+        estimate = ValueEstimate(min(1.0, max(-1.0, value)), view.seat)
+        return choose_checkpoint(
+            self.spec, self._rng, view, PolicyEvaluation(probabilities, estimate)
+        )
+
+    def close(self) -> None:
+        self.agent = None
+
+
 class BaselineSession:
     """A loaded checkpoint; search-capable through evaluate and fork."""
 
@@ -230,18 +293,7 @@ class BaselineSession:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        evaluation = self.evaluate(view)
-        probabilities = evaluation.probabilities
-        action = (
-            max(range(len(view.choices)), key=probabilities.__getitem__)
-            if self.spec.config.get("deterministic", False)
-            else self._rng.choices(
-                range(len(view.choices)), weights=probabilities, k=1
-            )[0]
-        )
-        return PolicyDecision(
-            view.choices[action], view.binding, probabilities, evaluation.value
-        )
+        return choose_checkpoint(self.spec, self._rng, view, self.evaluate(view))
 
     def evaluate(self, view: PolicyView) -> PolicyEvaluation:
         from manabot.backends.torch.bot import evaluate_observation

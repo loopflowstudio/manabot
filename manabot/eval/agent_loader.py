@@ -18,13 +18,16 @@ import numpy as np
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
+from manabot.policy.checkpoint import read_metadata
 from manabot.policy.prepare import Prepared
+from manabot.scene.checkpoint import scene_family
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.infra.config import ModelConfig
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
@@ -161,6 +164,8 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
 
 
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
+    if scene_family(read_metadata(path)):
+        raise ValueError("Scene checkpoints require the Torch evaluation backend")
     validate_eval_precision("mlx", precision)
     backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
@@ -187,19 +192,21 @@ def load_torch_policy(
     path: Path,
     precision: EvalPrecision,
     device: torch.device,
-) -> ActorCritic:
-    """Load the padded evaluation policy and cache its catalog under the declared precision."""
+) -> ActorCritic | ScenePolicy:
+    """Load evaluation weights and initialize the v11 catalog at their precision."""
     import torch
 
-    from manabot.backends.torch.checkpoint import load_checkpoint
+    from manabot.backends.torch.checkpoint import TorchBackend
+    from manabot.backends.torch.policy import ActorCritic
 
     validate_eval_precision(cast(EvalTarget, device.type), precision)
 
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
-    model, _ = load_checkpoint(str(path))
+    model, _ = TorchBackend.load_policy(path)
     model.to(device).eval()
-    with torch_forward_context(precision, device):
-        model.cache_programs()
+    if isinstance(model, ActorCritic):
+        with torch_forward_context(precision, device):
+            model.cache_programs()
     return model
 
 
@@ -211,13 +218,15 @@ def torch_logits(
     import torch
 
     from manabot.backends.torch.arrays import on_device
+    from manabot.backends.torch.scene_policy import ScenePolicy
 
     device = torch.device(device_name)
     model = load_torch_policy(path, precision, device)
+    score = model.forward_distribution if isinstance(model, ScenePolicy) else model
 
     def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
         with torch_forward_context(precision, device):
-            scores, _ = model(on_device(batch, device))
+            scores, _ = score(on_device(batch, device))
         return scores.float().cpu().numpy()
 
     return logits

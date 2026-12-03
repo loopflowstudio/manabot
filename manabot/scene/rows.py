@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from manabot.env.observation import ACTION_TYPE_DIM
-from managym._managym import _Scene
+import managym
+from managym._managym import _Scene, _scene
 
 if TYPE_CHECKING:
     from manabot.infra.config import ObservationConfig
@@ -113,6 +114,22 @@ class SceneRows:
 
     def __len__(self) -> int:
         return len(self.scenes)
+
+    @classmethod
+    def from_scene(cls, scene: _Scene, capacity: int) -> "SceneRows":
+        return cls((PackedScenes.from_scenes([scene]).row(0),), capacity)
+
+    @classmethod
+    def from_decision(
+        cls, env: managym.Env, observation: managym.Observation, space: SceneSpace
+    ) -> "SceneRows":
+        config = space.config
+        count = managym.policy_action_count(
+            len(observation.action_space.actions),
+            config.max_actions,
+            config.action_overflow,
+        )
+        return cls.from_scene(_scene(env, count), config.max_actions)
 
     @cached_property
     def action_metadata(self) -> tuple[np.ndarray, ...]:

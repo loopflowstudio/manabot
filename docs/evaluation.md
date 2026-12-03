@@ -428,6 +428,11 @@ time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
 checkpoint-locality bucketing, retries and performance records; each worker
 loads and caches its own checkpoints through `manabot.eval.agents`.
 
+Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
+same paired deal. Each checkpoint reads the native decision of its own seat.
+The two policies must agree on action capacity, overflow and own-decision
+capture. On Apple Silicon, set `MANABOT_EVAL_DEVICE=cpu` or `mps` for Scene.
+
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
 resolves each deal's `PairingSpec` (emitting per-match spec errors) and plays

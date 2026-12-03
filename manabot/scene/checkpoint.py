@@ -16,7 +16,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
 )
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import Vocabulary, Word
+from manabot.scene.input import Vocabulary, Word, program_vocabulary
 from manabot.scene.rows import SceneSpace
 
 
@@ -115,6 +115,11 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             "Scene architecture receipt differs from its model configuration"
         )
     vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
+    if (
+        vocabulary.columns
+        != SceneVocabulary.from_vocabulary(program_vocabulary()).columns
+    ):
+        raise UnsupportedPolicy("Scene checkpoint uses a different node layout")
     if len(set(vocabulary.words)) != len(vocabulary.words) or len(
         set(vocabulary.cards)
     ) != len(vocabulary.cards):

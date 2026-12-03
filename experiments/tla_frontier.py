@@ -116,6 +116,7 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[1]
 # Etude names the experiment for this file.
 EXPERIMENT = Path(__file__).stem
+INPUT_COMPARISON = "mtg-609-scene-v11-small"
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
@@ -335,7 +336,7 @@ class FrontierConfig(BaseModel):
     policy_input: Literal["v11", "scene"] = "v11"
 
 
-def settings(config: FrontierConfig) -> SelfPlay:
+def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
     """The size's executed settings on the current self-play loop.
 
     Population, input capacities, model, learning rule with its damping
@@ -360,6 +361,7 @@ def settings(config: FrontierConfig) -> SelfPlay:
         if config.policy_input == "scene"
         else None
     )
+    capped = scene is not None or compare_inputs
     return SelfPlay(
         deck_source=corpus(),
         observation=OBSERVATION,
@@ -378,20 +380,16 @@ def settings(config: FrontierConfig) -> SelfPlay:
             max_game_actions=40000,
             recover_capacity=True,
         ),
-        run_settings=RunSettings(combat_probe_every=0)
-        if scene is not None
-        else RunSettings(),
+        run_settings=RunSettings(combat_probe_every=0) if capped else RunSettings(),
         device=config.device,
-        precision="bf16"
-        if scene is not None and config.device == "cuda"
-        else "float32",
+        precision="bf16" if capped and config.device == "cuda" else "float32",
         workers=config.workers,
         bucketed_shapes=False,
-        live_tokens=False,
-        collection_rows=16 if scene is not None else None,
-        learner_rows=16 if scene is not None else None,
+        live_tokens=compare_inputs and scene is None and config.device == "cuda",
+        collection_rows=16 if capped else None,
+        learner_rows=16 if capped else None,
         checkpoint_every=SMALL_PRESET.checkpoint_every
-        if scene is not None
+        if capped
         else protocol.export_every,
     )
 
@@ -403,16 +401,30 @@ def train(config: FrontierConfig) -> None:
         self_play(settings(config), run, updates=config.updates)
 
 
-def training_jobs(revision: str, scene_smoke: bool = False) -> list[TrainingJob]:
-    """The capped Scene smoke or the two original frontier jobs."""
-    if scene_smoke:
-        config = FrontierConfig(
-            size=SMALL, updates=SMALL_PRESET.updates, streams=16, policy_input="scene"
+def train_input_comparison(config: FrontierConfig) -> None:
+    from manabot.training.loops.self_play import CLOCKS, self_play
+
+    with track(clocks=CLOCKS, config=config) as run:
+        self_play(settings(config, compare_inputs=True), run, updates=config.updates)
+
+
+def training_jobs(
+    revision: str = "HEAD",
+    scene_smoke: bool = False,
+    compare_inputs: bool = False,
+    state: ExperimentState | None = None,
+) -> list[TrainingJob]:
+    """Declare the input comparison, the Scene smoke, or the original frontier."""
+    if state is not None and state.experiment == INPUT_COMPARISON:
+        compare_inputs = True
+    if scene_smoke or compare_inputs:
+        families: tuple[Literal["scene", "v11"], ...] = (
+            ("scene", "v11") if compare_inputs else ("scene",)
         )
         return [
             TrainingJob(
-                name="scene-small",
-                train=train,
+                name=f"{config.policy_input}-small",
+                train=train_input_comparison if compare_inputs else train,
                 config=config,
                 smoke=config.model_copy(
                     update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
@@ -424,6 +436,15 @@ def training_jobs(revision: str, scene_smoke: bool = False) -> list[TrainingJob]
                 max_hours=0.5,
                 max_usd=SMALL_PRESET.max_usd,
                 max_attempts=SMALL_PRESET.max_attempts,
+            )
+            for family in families
+            for config in (
+                FrontierConfig(
+                    size=SMALL,
+                    updates=SMALL_PRESET.updates,
+                    streams=16,
+                    policy_input=family,
+                ),
             )
         ]
     protocol = PROTOCOL
@@ -970,6 +991,31 @@ def comparison_schedule(
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play the available comparisons; Etude owns already-delivered matches."""
+    if state.experiment == INPUT_COMPARISON:
+        checkpoints: list[CheckpointPlayer] = []
+        for family in ("scene", "v11"):
+            run = one_run(state, f"{family}-small")
+            final = (
+                run.checkpoints.at("updates", SMALL_PRESET.updates).last
+                if run
+                else None
+            )
+            if final is None:
+                return []
+            checkpoints.append(checkpoint_player(final.ref))
+        protocol = PROTOCOL.model_copy(update={"pairs": PROTOCOL.pairs[:2]})
+        return evaluation_jobs(
+            name=INPUT_COMPARISON,
+            env=environment(
+                protocol, name=INPUT_COMPARISON, purpose="mixed-input-smoke"
+            ),
+            matchups=paired_matchup(
+                "Scene vs v11 at update 10",
+                (checkpoints[0], checkpoints[1]),
+                "mixed-input-smoke",
+                protocol,
+            ),
+        )
     if state.experiment != EXPERIMENT:
         raise ValueError("frontier evaluation requires this experiment's runs")
     protocol = PROTOCOL

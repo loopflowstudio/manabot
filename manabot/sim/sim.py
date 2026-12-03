@@ -33,17 +33,19 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, shared_space
+from manabot.env.observation import ObservationSpace
 from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import ObservationConfig, RuntimeConfig, SimulationConfig
 from manabot.infra.log import getLogger, setGlobalLogLevel
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import game_space
 from manabot.policy.protocol import PolicyLoader, SimulationBackend
 from manabot.sim.player import (
     DefaultPlayer,
     ModelPlayer,
     Player,
     RandomPlayer,
+    SceneDecisionPolicy,
 )
 
 # -----------------------------------------------------------------------------
@@ -221,7 +223,7 @@ def _shared_observation_config(*players: Player) -> ObservationConfig | None:
     ]
     if not spaces:
         return None
-    return shared_space(*spaces, seat_mana=True).config
+    return game_space(*spaces, seat_mana=True).config
 
 
 def simulate_models(
@@ -290,7 +292,8 @@ def simulate_models(
     with ExitStack() as scopes:
         # Workers must finish using their catalogs before inference scopes close.
         for agent in agents.values():
-            scopes.enter_context(agent.inference_scope()).cache_programs()
+            if not isinstance(agent, SceneDecisionPolicy):
+                scopes.enter_context(agent.inference_scope()).cache_programs()
         pool = scopes.enter_context(ThreadPoolExecutor(max_workers=num_threads))
         scopes.callback(stopped.set)
         pending = {pool.submit(run_worker, i) for i in range(num_threads)}
@@ -362,7 +365,7 @@ def _simulate_game(
         seat = env.last_raw_obs.agent.player_index
         player = hero_player if seat == 0 else villain_player
         action = (
-            player.get_action(obs, space=env.obs_space)
+            player.get_action(obs, space=env.obs_space, engine=env._engine)
             if isinstance(player, ModelPlayer)
             else player.get_action(obs)
         )

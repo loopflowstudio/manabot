@@ -4,12 +4,14 @@
 viewer observation. `load_player` in that module picks the implementation.
 """
 
-from typing import Protocol
+from threading import Lock
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.policy.protocol import BackendPolicy
+from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 
 
@@ -21,24 +23,49 @@ class Player(Protocol):
         ...
 
 
+@runtime_checkable
+class SceneDecisionPolicy(Protocol):
+    observation_space: SceneSpace
+
+    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int: ...
+
+
 class ModelPlayer:
     """Player that uses a trained model for inference."""
 
     def __init__(
         self,
         name: str,
-        agent: BackendPolicy,
+        agent: BackendPolicy | SceneDecisionPolicy,
         deterministic: bool = False,
     ) -> None:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
+        self._scene_lock = Lock()
 
     def get_action(
-        self, obs: managym.Observation, *, space: ObservationSpace | None = None
+        self,
+        obs: managym.Observation,
+        *,
+        space: ObservationSpace | None = None,
+        engine: managym.Env | None = None,
+        blank_decision_memory: bool = False,
     ) -> int:
+        if isinstance(self.agent, SceneDecisionPolicy):
+            if engine is None:
+                raise ValueError("Scene play requires the live decision")
+            if blank_decision_memory:
+                raise ValueError("Scene does not support decision-memory ablation")
+            rows = SceneRows.from_decision(engine, obs, self.agent.observation_space)
+            with self._scene_lock:
+                return self.agent.sample_scene(rows, deterministic=self.deterministic)
         batch = self.agent.prepare(
-            encode_policy_batch(space or self.agent.observation_space, [obs]),
+            encode_policy_batch(
+                space or self.agent.observation_space,
+                [obs],
+                blank_decision_memory=blank_decision_memory,
+            ),
             inference=True,
         )
         return int(self.agent.sample(batch, deterministic=self.deterministic)[0])

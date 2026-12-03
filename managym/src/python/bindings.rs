@@ -2835,12 +2835,16 @@ impl PyDecisionCapture {
 }
 
 #[pyfunction]
-fn _scene(env: &PyEnv) -> PyResult<crate::Scene> {
-    env.inner
+#[pyo3(signature = (env, offer_limit=None))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>) -> PyResult<crate::Scene> {
+    let env = env.inner
         .lock()
-        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
-        .scene()
-        .map_err(map_agent_err)
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    match offer_limit {
+        Some(count) => env.scene_with_offer_limit(count),
+        None => env.scene(),
+    }
+    .map_err(map_agent_err)
 }
 
 #[pyclass(name = "Env")]

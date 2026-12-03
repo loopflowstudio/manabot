@@ -16,6 +16,8 @@ from manabot.env.match import Match
 from manabot.env.observation import ActionEnum, ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.policy.game_input import PolicySpace
+from manabot.scene.rows import SceneSpace
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
 from managym.experience import UNVERSIONED_CONTENT_HASH
@@ -101,21 +103,32 @@ def arena_source_sha256() -> str:
 def runtime_fingerprints(
     *,
     match_config: MatchConfig | None = None,
-    observation_space: ObservationSpace | None = None,
+    observation_space: PolicySpace | None = None,
 ) -> dict[str, Any]:
     """Bind the process identity to the requested matchup and input ABI."""
     obs_space = observation_space or ObservationSpace()
     matchup = (match_config or default_matchup()).model_dump()
-    observation_schema = {
-        name: {"shape": list(shape), "dtype": "float32"}
-        for name, shape in sorted(obs_space.shapes.items())
-    }
+    if isinstance(obs_space, SceneSpace):
+        from managym._managym import _Scene
+
+        observation_schema = {
+            "policy_input": "scene",
+            "columns": _Scene.columns(),
+            "node_attention": "log_count",
+        }
+        action_shapes = ObservationSpace(obs_space.config).shapes
+    else:
+        action_shapes = obs_space.shapes
+        observation_schema = {
+            name: {"shape": list(shape), "dtype": "float32"}
+            for name, shape in sorted(action_shapes.items())
+        }
     action_abi = {
         "enum": {member.name: int(member.value) for member in ActionEnum},
         "max_actions": obs_space.config.max_actions,
-        "actions_shape": list(obs_space.shapes["actions"]),
-        "action_focus_shape": list(obs_space.shapes["action_focus"]),
-        "actions_valid_shape": list(obs_space.shapes["actions_valid"]),
+        "actions_shape": list(action_shapes["actions"]),
+        "action_focus_shape": list(action_shapes["action_focus"]),
+        "actions_valid_shape": list(action_shapes["actions_valid"]),
     }
     return {
         **process_fingerprints(),

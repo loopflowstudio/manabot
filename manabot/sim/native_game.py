@@ -23,13 +23,14 @@ from typing import Any
 
 from manabot.backends import local_cpu_backend
 from manabot.env.failures import ScalarCapture
-from manabot.env.observation import ObservationSpace, shared_space
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import (
     arena_source_sha256,
     runtime_fingerprints,
 )
+from manabot.policy.game_input import PolicySpace, game_space
 from manabot.policy.protocol import BackendName, SimulationBackend
 from manabot.sim.agent import GamePlayer
 from manabot.sim.evaluation_records import (
@@ -78,7 +79,7 @@ class _InChildPlayers:
         *,
         seed: int,
         checkpoint_path: str | None,
-    ) -> tuple[Any, ObservationSpace | None]:
+    ) -> tuple[Any, PolicySpace | None]:
         if registration.player_spec["kind"] in CODE_PLAYER_KINDS:
             return build_code_player(registration, seed=seed), None
         if self._backend is None:
@@ -117,7 +118,7 @@ def resolve_game_match(
     game: dict[str, Any],
     match: MatchConfig,
     registrations: Sequence[PlayerRegistration],
-    spaces: Mapping[str, ObservationSpace | None],
+    spaces: Mapping[str, PolicySpace | None],
 ) -> MatchConfig:
     """Record and return the leg's seat-specific native mana settings."""
     defaults = ObservationConfig()
@@ -230,7 +231,7 @@ def execute_game(
         send(("phase", None))
         spaces = [space for _, space in built.values() if space is not None]
         # Seat mana travels in the resolved match below, not the shared encoder.
-        space = shared_space(*spaces, seat_mana=False) if spaces else ObservationSpace()
+        space = game_space(*spaces, seat_mana=False)
         if match is not None:
             previous = game["match_hypers"]
             match = resolve_game_match(

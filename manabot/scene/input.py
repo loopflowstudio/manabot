@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cache, cached_property
 from typing import NamedTuple
 
 import numpy as np
@@ -23,7 +23,7 @@ from manabot.policy.readings import (
     read_numeric,
     signed_log,
 )
-from manabot.scene.rows import PackedScenes, SceneRow
+from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import _Scene
@@ -72,6 +72,7 @@ def uses_identity(text: Program) -> bool:
     return any(kind == _DEFINITION for kind, _ in text)
 
 
+@cache
 def program_vocabulary() -> Vocabulary:
     catalog = managym.catalog_tokens()
     tokens = tuple(zip(catalog["token_kind"], catalog["token_value"], strict=True))
@@ -458,3 +459,24 @@ def prepare_batch[A](
     ranges = ProgramRanges(separate_spans)
     nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
     return nodes, ranges.table(vocabulary, array, prepare_cards=prepare_cards)
+
+
+def prepare_rows(
+    rows: SceneRows,
+    vocabulary: Vocabulary,
+    *,
+    separate_spans: bool,
+    prepare_cards: bool,
+) -> PreparedScene[np.ndarray]:
+    counts = rows.action_counts
+    if ((counts < 1) | (counts > rows.action_capacity)).any():
+        raise ValueError("Scene offers exceed the admitted action support")
+    nodes, programs = prepare_batch(
+        rows.scenes,
+        vocabulary,
+        np.asarray,
+        separate_spans=separate_spans,
+        prepare_cards=prepare_cards,
+    )
+    legal = np.arange(rows.action_capacity) < counts[:, None]
+    return PreparedScene(len(rows), legal, nodes, programs)

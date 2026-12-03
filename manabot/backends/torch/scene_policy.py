@@ -14,7 +14,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from manabot.backends.torch.arrays import from_numpy
+from manabot.backends.torch.arrays import from_numpy, on_device
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
@@ -31,8 +31,8 @@ from manabot.scene.input import (
     SceneInput,
     SceneNodes,
     prepare,
-    prepare_batch,
     prepare_card_batch,
+    prepare_rows,
     program_vocabulary,
 )
 from manabot.scene.rows import SceneRow, SceneRows, SceneSpace
@@ -225,6 +225,10 @@ class ScenePolicy(nn.Module):
     def device_type(self) -> str:
         return self.words.weight.device.type
 
+    @property
+    def parameter_count(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
+
     @overload
     def prepare(self, scene: _Scene) -> SceneInput[Tensor]: ...
 
@@ -258,15 +262,29 @@ class ScenePolicy(nn.Module):
     def prepare_rows(
         self, rows: SceneRows, *, prepare_cards: bool
     ) -> PreparedScene[np.ndarray]:
-        nodes, programs = prepare_batch(
-            rows.scenes,
+        return prepare_rows(
+            rows,
             self.vocabulary,
-            np.asarray,
             separate_spans=self.config.encoder == "separate-gru",
             prepare_cards=prepare_cards,
         )
-        legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
-        return PreparedScene(len(rows), legal, nodes, programs)
+
+    @torch.inference_mode()
+    def evaluate_rows(self, rows: SceneRows) -> tuple[Tensor, Tensor]:
+        """Score host rows on the model's device and mask unused offer slots."""
+        inputs = on_device(self.prepare(rows, inference=True), self.words.weight.device)
+        logits, values = self.forward_distribution(inputs)
+        return logits.masked_fill(~inputs.legal, -torch.inf), values[:, 0]
+
+    @torch.inference_mode()
+    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int:
+        logits, _ = self.evaluate_rows(rows)
+        action = (
+            logits.argmax(-1)
+            if deterministic
+            else torch.distributions.Categorical(logits=logits).sample()
+        )
+        return int(action.item())
 
     def prepare_many(
         self, scenes: Sequence[_Scene | SceneRow]

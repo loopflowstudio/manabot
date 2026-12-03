@@ -1487,7 +1487,8 @@ impl Env {
     }
 
     #[cfg(feature = "python")]
-    pub(super) fn scene_with_offer_limit(&self, limit: usize) -> Result<crate::Scene, AgentError> {
+    #[doc(hidden)]
+    pub fn scene_with_offer_limit(&self, limit: usize) -> Result<crate::Scene, AgentError> {
         let game = self
             .game
             .as_ref()

@@ -27,23 +27,27 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents as agent_module, vector as vector_runner
-from manabot.eval.admission import register_anchor
+from manabot.eval.admission import register_anchor, register_checkpoint
 from manabot.eval.agent_loader import Logits, load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluate import registration_source_paths, source_digest
+from manabot.eval.match import build_cell_plan
 from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.prepare import Prepared
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
+from manabot.sim.match import play_game
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.replay import read_trace, replay_failure, replay_game
 import managym
@@ -208,6 +212,147 @@ def _allies_lessons_matchup() -> DeckMatchup:
         ),
         decklists="closed",
     )
+
+
+def test_scene_and_v11_share_paired_tla_games(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+) -> None:
+    matchup = _allies_lessons_matchup()
+    config = ObservationConfig(max_actions=64, action_overflow="first-legal")
+    v11 = _fixture_checkpoint(tmp_path, 609, ObservationSpace(config))
+    scene_path = tmp_path / "scene.safetensors"
+    scene_space = SceneSpace(config)
+    BACKEND.save_policy(
+        ScenePolicy(16, 2, depth=1, space=scene_space),
+        scene_space,
+        scene_path,
+        player_configs=None,
+    )
+    scene = CheckpointRef(
+        experiment="fixture",
+        job="scene",
+        seed=609,
+        name="fixture-609",
+        at={"updates": 0},
+        artifact=ArtifactRef(
+            uri=scene_path.as_uri(),
+            sha256=file_sha256(scene_path),
+            size_bytes=scene_path.stat().st_size,
+        ),
+    )
+    benchmark = Benchmark(
+        name="mixed-inputs",
+        environment=Environment(name="fixture", files="a" * 64),
+        seatings=(
+            Seating(
+                name="deal",
+                players=(checkpoint_player(scene), checkpoint_player(v11)),
+                config={},
+                games=1,
+            ),
+        ),
+    )
+    spec = PairingSpec(matchup, 609, "cross", 60, "fixture-mixed", keep_game_logs=True)
+    with evaluating(
+        benchmark, experiment="mixed-inputs", directory=tmp_path / "track"
+    ) as active:
+        (match,) = active.matches
+        scalar_dir = tmp_path / "scalar"
+        monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(scalar_dir))
+        policies = agent_module.policy_cache("cpu")
+        scalar = play_pairing(match, spec, policies=policies)
+        vector_dir = tmp_path / "vector"
+        seen: dict[str, int] = {}
+
+        def compare(
+            prepared: Prepared[np.ndarray],
+            rows: vector_runner.ObservationSelection | SceneRows,
+            model: vector_runner.Spec | agent_module.SceneSpec,
+            logits: np.ndarray,
+        ) -> None:
+            if isinstance(rows, SceneRows):
+                assert isinstance(model, agent_module.SceneSpec)
+                forward = policies.forward(scene, "float32")
+                for i in range(len(rows)):
+                    single = model.prepare(rows.select(slice(i, i + 1)))
+                    legal = prepared.legal[i]
+                    np.testing.assert_allclose(
+                        forward(single)[0, legal], logits[i, legal], atol=2e-6
+                    )
+                seen["scene"] = max(seen.get("scene", 0), len(rows))
+            else:
+                seen["v11"] = max(seen.get("v11", 0), prepared.batch)
+
+        ((_, vector),) = play_pairings(
+            [(match, spec)],
+            policies=policies,
+            slots=4,
+            output_dir=vector_dir,
+            observe_forward=compare,
+        )
+        assert isinstance(vector, Result), vector
+        assert scalar.tables["plays"] == vector.tables["plays"]
+        assert all(row["valid"] for row in vector.tables["plays"])
+        assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
+
+        def trace(root: Path) -> list[dict[str, Any]]:
+            return read_trace(
+                root / "arena" / match.key / "games" / "candidate__opponent.jsonl"
+            )
+
+        a, b = trace(scalar_dir), trace(vector_dir)
+        assert len(a) == len(b) == 4
+        assert {tuple(game["seat_players"]) for game in b} == {
+            ("candidate", "opponent"),
+            ("opponent", "candidate"),
+        }
+        assert [_canonical_game_summary(game) for game in a] == [
+            _canonical_game_summary(game) for game in b
+        ]
+
+        # The ordinary registered checkpoint path opens both families in a child.
+        admitted = admit_pairing(match, spec, output_dir=tmp_path / "child")
+        request = admitted.request
+        direct = [
+            register_checkpoint(
+                ref.path,
+                backend=BACKEND,
+                match=matchup.match(),
+                content_suite=matchup.content_suite,
+                player_id=name,
+                display_name=name,
+                role=role,
+            ).registration
+            for ref, name, role in (
+                (scene, "candidate", "challenger"),
+                (v11, "opponent", "incumbent"),
+            )
+        ]
+        assert direct[0].observation_abi_sha256 != direct[1].observation_abi_sha256
+        (work,) = build_cell_plan(
+            key=request.key,
+            player_a=direct[0],
+            player_b=direct[1],
+            deal_seeds=(609,),
+            game_seconds=60,
+            max_commands=10_000,
+            authored_matchup=matchup,
+            legs=(0,),
+        ).work
+        game = play_game(
+            work.game,
+            work.registrations,
+            request.checkpoint_paths,
+            10_000,
+            60,
+            tmp_path / "child.jsonl",
+            keep_completed=True,
+        )
+        assert game["terminated"] and not game["failure"], game["failure"]
+        assert {row["player_id"] for row in game["decisions"]} == {
+            "candidate",
+            "opponent",
+        }
 
 
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
@@ -1048,10 +1193,10 @@ def test_vector_sizes_to_remaining_games(
     open_vector = vector_runner.open_vector
 
     def observe_open(
-        num_envs: int, space: ObservationSpace
+        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
         slot_counts.append(num_envs)
-        return open_vector(num_envs, space)
+        return open_vector(num_envs, space, has_scene=has_scene)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
     matchup = _allies_lessons_matchup()
@@ -1183,9 +1328,9 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         return load_slots(vector, requests, isolated=isolated)
 
     def observe_open(
-        num_envs: int, space: ObservationSpace
+        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-        vector, buffers = open_vector(num_envs, space)
+        vector, buffers = open_vector(num_envs, space, has_scene=has_scene)
         opened.append(vector)
         return vector, buffers
 
@@ -1265,10 +1410,10 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     opened: list[ObservationSpace] = []
 
     def observe_open(
-        num_envs: int, space: ObservationSpace
+        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
         opened.append(space)
-        return open_vector(num_envs, space)
+        return open_vector(num_envs, space, has_scene=has_scene)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
     matchup = _allies_lessons_matchup()

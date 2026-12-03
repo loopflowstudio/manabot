@@ -19,7 +19,7 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import encode_policy_batch
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
@@ -32,9 +32,14 @@ from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec, native_rows
-from manabot.policy.checkpoint import read_container
+from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import PolicyObservation
+from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.config import SceneConfig
+from manabot.scene.input import prepare_rows, program_vocabulary
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
@@ -48,10 +53,24 @@ import managym
 
 
 @dataclass(frozen=True)
+class SceneSpec:
+    model: SceneConfig
+    space: SceneSpace
+
+    def prepare(self, rows: SceneRows) -> Prepared[np.ndarray]:
+        return prepare_rows(
+            rows,
+            program_vocabulary(),
+            separate_spans=self.model.encoder == "separate-gru",
+            prepare_cards=False,
+        )
+
+
+@dataclass(frozen=True)
 class CheckpointInputs:
     """Admitted host metadata for a checkpoint, without its weights."""
 
-    spec: Spec
+    spec: Spec | SceneSpec
     world_binding: Mapping[str, Any]
     sha256: str
     size_bytes: int
@@ -60,7 +79,7 @@ class CheckpointInputs:
     parameter_count: int
 
     @property
-    def space(self) -> ObservationSpace:
+    def space(self) -> PolicySpace:
         return self.spec.space
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
@@ -77,6 +96,18 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     size_bytes = path.stat().st_size
     if ref.artifact.sha256 != digest or ref.artifact.size_bytes != size_bytes:
         raise ValueError("checkpoint differs from its recorded bytes")
+    record = read_metadata(path)
+    if scene_family(record):
+        scene = read_scene_checkpoint(path, record)
+        return CheckpointInputs(
+            spec=SceneSpec(scene.model, scene.space),
+            world_binding=scene.world_binding,
+            sha256=digest,
+            size_bytes=size_bytes,
+            writer_revision=(record.get("source") or {}).get("commit"),
+            stored_programs=0,
+            parameter_count=sum(int(p.size) for p in scene.parameters.values()),
+        )
     checkpoint = read_container(path)
     # NumPy views of these buffers otherwise keep the checkpoint's weights alive.
     tables = Tables.from_buffers(
@@ -301,7 +332,7 @@ class ScalarSampler:
     inputs: CheckpointInputs
 
     @property
-    def space(self) -> ObservationSpace:
+    def space(self) -> PolicySpace:
         return self.inputs.space
 
     def admit(self, match: MatchConfig) -> None:
@@ -310,12 +341,16 @@ class ScalarSampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
-        encoded = encode_policy_batch(
-            env.obs_space,
-            [obs],
-            blank_decision_memory=self.sampler.blank_decision_memory,
-        )
-        batch = prepare_batch(encoded, self.inputs.spec)
+        spec = self.inputs.spec
+        if isinstance(spec, SceneSpec):
+            batch = spec.prepare(SceneRows.from_decision(env._engine, obs, spec.space))
+        else:
+            encoded = encode_policy_batch(
+                env.obs_space,
+                [obs],
+                blank_decision_memory=self.sampler.blank_decision_memory,
+            )
+            batch = prepare_batch(encoded, spec)
         logits = checked_logits(self.sampler.forward(batch), batch)
         return self.sampler.sample(logits[0], batch.legal[0], seed)
 
@@ -427,6 +462,11 @@ def scalar_players(
             ref = player.checkpoint
             forward = policies.forward(ref, precision, active=active)
             sampler = checkpoint_sampler(player, forward)
+            if (
+                isinstance(inputs[ref.key].spec, SceneSpec)
+                and sampler.blank_decision_memory
+            ):
+                raise ValueError("Scene does not support decision-memory ablation")
             seated.append(ScalarSampler(sampler, inputs[ref.key]))
         else:
             seated.append(code_seat(player))
@@ -450,9 +490,11 @@ def registration(
     """
     checkpoint = read(player.checkpoint)
     checkpoint.admit(match, allow_deck_repetition=True)
-    runtime = runtime_fingerprints(
-        match_config=match, observation_space=checkpoint.space
-    )
+    space = checkpoint.space
+    blank = blank_decision_memory(player)
+    if isinstance(space, SceneSpace) and blank:
+        raise ValueError("Scene does not support decision-memory ablation")
+    runtime = runtime_fingerprints(match_config=match, observation_space=space)
     return PlayerRegistration(
         player_id=name,
         display_name=player.name,
@@ -466,7 +508,7 @@ def registration(
         compute_class_id=etude_compute_class(precision),
         runner_kind="checkpoint",
         player_spec=dict(ETUDE_SAMPLER_SPEC)
-        | ({"blank_decision_memory": True} if blank_decision_memory(player) else {}),
+        | ({"blank_decision_memory": True} if blank else {}),
         checkpoint_sha256=checkpoint.sha256,
         writer_revision=checkpoint.writer_revision,
         stored_programs=checkpoint.stored_programs,

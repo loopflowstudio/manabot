@@ -130,6 +130,44 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     assert len(replay.decisions) == 9
 
 
+def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
+    registry: PolicyRegistry, tmp_path: Path
+) -> None:
+    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.infra.config import ObservationConfig
+    from manabot.scene.rows import SceneSpace
+    from manabot.sim.policy_provider import BaselineFactory
+
+    path = tmp_path / "scene.safetensors"
+    space = SceneSpace(ObservationConfig(max_actions=1, action_overflow="first-legal"))
+    BACKEND.save_policy(
+        ScenePolicy(16, 2, depth=1, space=space), space, path, player_configs=None
+    )
+    factory = BaselineFactory(
+        PolicySpec("manabot", artifact=str(path), config={"deterministic": True})
+    )
+    key = registry.register(factory)
+    descriptor = registry.descriptor(key)
+    assert descriptor.incompatibility is None
+    assert not descriptor.supports_search
+    assert "Scene" in (descriptor.search_reason or "")
+    created = create_watch(WatchRequest(players=[f"policy:{key}", "random"], seed=609))
+    for revision in range(12):
+        step_watch(created["id"], revision)
+        row = inspect_watch(created["id"], revision)
+        probabilities = row["outputs"]["probabilities"]
+        if row["decision"]["viewer"] == 0 and len(probabilities) > 1:
+            assert sum(probabilities) == pytest.approx(1)
+            assert min(probabilities) > 0
+            assert probabilities[row["outputs"]["action"]] == max(probabilities)
+            assert row["outputs"]["value"] is not None
+            assert not row["observation"]["opponent"]["hand"]
+            break
+    else:
+        pytest.fail("Scene never scored a decision with multiple native offers")
+
+
 def test_policy_identity_rejects_runner_change(registry: PolicyRegistry) -> None:
     factory = IndependentFactory()
     key = registry.register(factory)
