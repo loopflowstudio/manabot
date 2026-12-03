@@ -557,3 +557,11 @@ keep #2 (keyword mirror). No new concept-review slices; new findings go to
 - **Patch-clean public API:** Only non-breaking addition (`Turn.day_night: str | None`) in `managym/__init__.pyi`, recorded with `uv run python scripts/public_api.py record`.
 - **Viewer privacy & determinism:** No hidden-zone leakage in `Reveal` + `SelectCards` (Revealing Eye), `LookAndSelect` (Wildsong Howler), or `ExiledCardPlayed` (Voltaic Visionary); `GameState::day_night`, `TurnState::previous_turn_active_spells`, and `PlayerTurnHistory::cards_discarded` all participate in `state/hash.rs`.
 - **Clean tree on step exit:** Commit `scratch/plan.md` before finishing this step.
+
+## Ship-review answer · 2026-12-03
+
+Jack Heart, to questions 1 (a/b/c) and the instruction to file: "b, start both tasks."
+Filed and started as children of MTG-577: MTG-675 (cost payment order and
+entering face, findings f1+f2) and MTG-676 (bargain permissions, f3). f4
+(recipient damage lookup) dropped as recommended. Question 2 (delivery) not
+yet answered.
