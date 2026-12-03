@@ -506,6 +506,14 @@ Both uninstrumented release workloads are inside the 2% retired-instruction budg
 
 All 195 FRA checkpoint rows and the combined digest matched the gate at sizes 4, 8 and 16. Hall of Echoes matched every work counter and witness at each size. Its whole-process retired instructions changed by −22.35%, +0.53% and +0.26%, respectively. These startup-inclusive results show no consistent improvement for Hall. Raw receipts are in `/private/tmp/mtg543-supertypes.eZCHGFpp/`.
 
+### Engine performance review, decision pass 3 (2026-12-02)
+
+**Advance to `compress`.** Pass 2 identified an unconditional copiable-face lookup in `live_predicate_view`. Deferring it in `411e6272c` saved 0.37% of step instructions and 0.42% of search instructions against its parent. On the same M4 Max, the paired search gap against the original gate base `c3205c05c` fell from +2.14% last pass to +1.60% this pass. Steps finished at +0.99%. Only scratch files changed after the measured build.
+
+A fresh CPU profile of default search found zero samples in `copiable_printed` returning to `live_predicate_view` out of 21,596 samples, down from eight out of 20,968 on the parent. All three profiled seeds reproduced the base receipts. The fallback priority-lock change was conditional on search still exceeding 2%. Its layer-board lookup accounted for 16 sampled program counters on the candidate and 17 on the parent. The profile is in `/private/tmp/mtg543-review3.lucAeSPS/`. The instruction deltas above come from separate uninstrumented release runs.
+
+The base and candidate matched on the 117,146-step digest, offer counts at all 120 search decisions, simulation counts, full score digests and zero cap hits. All 195 rows across the 12 FRA shapes matched at sizes 4, 8 and 16, with no observed superlinear growth. Hall showed no consistent instruction saving. Nine affected debug checks passed, including the basic and negated-basic predicates on a temporary copy and its recorded departure. Trigger indexing and payment-model construction remain shared `engine-performance` follow-ups.
+
 ## Deferred findings
 
 - `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename): dropped at `ship-review`.
