@@ -903,6 +903,36 @@ Against stack parent `fe619c490`, the same prefix used 29.980B / 30.593B instruc
 
 The pass verifier against `6964d8953` passed at `d77514370` in 1,117.473 seconds with 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 19 — iterate on cold Wolfrider priority
+
+Pass 9 proposed keeping the layer board across casts when Dragonfly Swarm or Suki counts card types. Slice 19 removed one rebuild from every targeted cast (3,117 of 19,140 paired casts). Across the 761 fully matched playouts, the candidate built 37,551 boards during casts and the stack parent built 37,749. Further widening hand-change exemptions has no support from that aggregate. Against the pass base the matched prefix used 0.09% and 0.38% fewer instructions in the two orders. All 768 rollout traces matched that base. The full 512 games and 120 search decisions also matched the pass base on behavior and used 0.62% and 0.64% fewer instructions respectively. The stack parent's full trajectories differ under the corrected rules, including seven playouts inside the four-decision prefix.
+
+**Release comparison.** Clean source archives of stack parent `fe619c490` and candidate `d77514370` used rustc 1.98.1, the same lockfile, default release features and identical curated drivers on one M4 Max. The candidate engine tree also matches checkout `18e34060f`. The table counts retired instructions for each uninstrumented process. Host contention made wall time vary across the two orders.
+
+| Workload | Parent / candidate, billion instructions | Change | Parent / candidate wall, seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.323 / 35.276 | −0.13% | 22.71 / 38.29 |
+| Four search decisions, parent first | 30.069 / 30.649 | +1.93% | 51.04 / 32.82 |
+| Same prefix, candidate first | 29.952 / 30.552 | +2.00% | 6.95 / 13.35 |
+
+Both arms finished 114,052 game steps with digest `13008220047611024992`. Both search orders reproduced offers 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c945…`. A separate driver measured instructions immediately around each native `random_playout`, excluding root moves and world construction. Independent trace runs reproduced the earlier offer/index trace-list hashes (`55d56d58…` parent and `8b5df520…` candidate) and all outer scores. The 761 pairs with identical traces, lengths and winners took 29.611B / 30.173B instructions across the same 180,587 steps (+1.90%). The other seven took 216.1M / 219.9M instructions and 1,428 / 1,429 steps. The search excess persists on matched play after the cast rebuild reduction.
+
+Separate CPU profiles of the same release prefix reproduced its score digest. Board construction appeared in 126/689 parent and 89/539 candidate samples, and spell affordability in 46/689 and 44/539. Neither profile sampled `fund_upfront`. These samples locate work in the prefix. Attribution of the residual 562M matched-playout instructions to individual operations remains open.
+
+**Cold priority.** The preceding profile reached `fund_upfront` through nested mana activations. It did not distinguish work done by that function from the entire remaining search below it. This review isolated cold `benchmark_layers::actions` on fresh forks of `wolfrider-shortfall`, clearing the payment cache before each measurement. Each size produced two actions and one payment plan. The counts below average 80 calls in the benchmark-feature build, reading process retired instructions immediately around enumeration. Setup and forking the root were outside the readings.
+
+| Clones | Retired instructions per call | Allocated bytes | Board rebuilds | Ordered witness digest |
+|---:|---:|---:|---:|---:|
+| 8 | 1.75M | 857,659 | 8 | 6703639578269800360 |
+| 16 | 4.23M | 2,119,067 | 16 | 9567212435667959152 |
+| 32 | 11.75M | 5,981,931 | 32 | 5339893095597248240 |
+
+The last doubling cost 2.78× the instructions and 2.82× the allocation traffic. A separate Mach CPU profile sampled only enumeration at 32. Of 4,531 samples, 1,170 included `Game::clone`. The direct callers accounted for 379 samples at the clone passed to `fund_upfront`, 358 at the branch that tries producing mana, 427 when trying mana output modes, and six elsewhere. The call sites were identified from the return addresses in the release binary. The earlier witness inspection found 32 sacrifices in native order with 97 witness steps. Each sacrifice has a zero mana fee. In `CoupledSearch::expand`, failure after attempting that fee already returns immediately, so this path can give its owned search game and suspended activation to the existing completion. Branches that can still try a different payment need their original state.
+
+**Next pass.** In `managym/src/flow/mana/coupled.rs`, remove the fork for a zero upfront mana fee once counted taps have completed. Keep the native completion, life and source checks, prefix-tap budget restoration, output order and positive-fee retry. Measure the 8/16/32 cold priority calls in `managym/examples/bench_states.rs` against this candidate. Require the same ordered witnesses, offers, snapshot continuations and payment receipts. Exercise the paid-fee fallback in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs` and the redirected sacrifice and all five mana colors in `managym/cards/tests/cards/vow.rs`. The profile supports a local saving. It gives no estimate for curated search or for the remaining board rebuilds.
+
+All 60 payment rows, eight night-entry rows, 20 Feed rows and 15 Wolfrider rows reproduced their respective combined digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). The 51 observation, continuation and decision-capture records reproduced SHA-256 `bce8f56093ed8cb42aedadc0fb8f625139db49dfb19d8de7e8483257c9d13628`. Feed selection allocated 334,450 and 665,404 bytes at 32 and 64 Foods with one rebuild per size. Its last measured instruction ratio was 2.22×. All 18 debug cache tests, 28 coupled-payment tests, 24 Wolfrider/night/daybound tests and four benchmark self-tests passed. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General layer evaluation and priority enumeration remain engine-performance follow-ups.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
