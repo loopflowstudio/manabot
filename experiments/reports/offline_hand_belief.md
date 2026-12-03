@@ -240,15 +240,9 @@ privileged history. On open-mana roots, both intervals span zero. The
 model can use private history in this workload. The weaker sensitivity
 of public open-mana choices limits what the public comparison establishes.
 
-**PR 3 recommendation.** Keep keyframes as the baseline and leave the
-commit-board comparison gated on a game-specific public-log gain. The
-two learned runs leave that gain unresolved. The expanded planted
-control is the next check of whether the harness can recover a known
-public tell at scale.
-
 ### When the producers cast instants
 
-None of the four recorded producers cast an instant in an end step. All
+In the learned runs and the original heuristic smokes, all
 37 It'll Quench Ya! casts came in response to a stack object in an opposing
 main phase. All 100 Lost Days casts came on the caster's own turn, with 61
 in main phases and 39 in upkeep or draw steps. On the opponent's turn
@@ -270,12 +264,22 @@ offered and the same copy was still in hand at the next recorded turn.
 | w160l8 | Opponent | 9 / 44 | 31 / 7 | 0 / 0 | 1 / 1 | 75 / 150 |
 | w384l8-QK | Own | 233 / 2 | 4 / 1 | 0 / 0 | 106 / 0 | — |
 | w384l8-QK | Opponent | 2 / 35 | 19 / 6 | 0 / 0 | 0 / 3 | 77 / 131 |
+| Expanded planted control | Own | 47 / 6 | 81 / 12 | 7 / 14 | 38 / 1 | — |
+| Expanded planted control | Opponent | 9 / 66 | 133 / 30 | 137 / 5 | 0 / 0 | 515 / 797 |
 
-The timing readout verified all eight games per heuristic and 128 per
-learned producer on the engine frozen in `f1a3023a3`. The QK timing row
-uses the first attempt's delivered journals. Its hand scoring uses the
-retry's separate journals. The heuristic rows use the original Quench-only
-smoke, before the expanded removal-timing control.
+The learned runs and original smokes recorded zero end-step casts across
+927 instant casts. Their timing readout verified eight games per heuristic
+and 128 per learned producer on the engine frozen in `f1a3023a3`. The QK
+timing row uses the first attempt's journals. Its hand scoring uses the
+retry's separate journals. The plain heuristic and Quench reserve rows use
+the original smoke.
+
+All 128 held-out expanded control games replayed through the recorded
+result on `860c9ba6a`. The control made 142 of its 380 off-turn instant casts
+in the opponent's end step and kept a castable opening instant through
+515 of 797 eligible opponent turns (64.6%). It cast Lost Days 66 times on
+the opponent's turn, including 36 during combat and 26 in the end step.
+All 50 It'll Quench Ya! casts responded to a stack object.
 
 ### Expanded positive control
 
@@ -295,8 +299,10 @@ seats use frozen-split human builds with at least four instants and at
 least one instant of mana value four or more. The scored control uses
 600 training games, 128 held-out games and 2,000 updates per arm.
 Mana buckets use the latest opposing pass in each root's public delta.
-Actual and predicted hand events include known cards. Learned probabilities
-use 64 autoregressive hand draws per root, with exact one-card readouts.
+Actual and predicted hand events count cards with instant front faces,
+including known cards. Learned probabilities use 64 autoregressive hand
+draws per root, with exact one-card readouts. Timing follows the offered
+cast profile, including alternate faces.
 Late turns and changes in deck composition can raise the Lost Days rate
 alongside the reserve tell. The paired heuristic fixture checks that the
 controls use identical deals.
@@ -304,4 +310,71 @@ controls use identical deals.
 2026-12-03. The first `offline_hand_belief/planted@0` attempt stopped while
 generating training game 48. The reserve lookup missed a legal cast from
 the opponent's visible exile. The retry keeps the same run address, pool
-schedule, arms, and update count.
+schedule, arms, and update count. On the RTX 5090 at `860c9ba6a`, it completed
+2,000 updates per arm and delivered `scores.json`, `train/games.jsonl`, and
+`held_out/games.jsonl`. Etude recorded approximately USD 1.05 for the run
+and USD 5.80 committed across the experiment. All 728 games completed.
+One training game exceeded an observation capacity during extraction,
+leaving 9,362 training roots. All 2,002 held-out roots scored exactly.
+
+#### Multiset likelihood
+
+Scores are exact multiset NLL in nats per unknown card. Brackets give
+paired game-bootstrap 95% intervals.
+
+| Slice | Cards | Physical | Reference | None | Keyframes | + Log | Log − keyframes | Log − shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | 7,743 | 2.13128 | 1.92714 | 1.94842 | 1.93180 | 1.91785 | −0.01395 [−0.01998, −0.00680] | −0.00936 [−0.01416, −0.00455] |
+| Turns 1–3 | 473 | 1.73411 | 1.73347 | 1.84067 | 1.73777 | 1.73383 | −0.00394 [−0.01298, +0.00644] | −0.00043 [−0.00204, +0.00108] |
+| Turns 4–6 | 877 | 2.00207 | 1.97124 | 2.00205 | 1.97593 | 1.94164 | −0.03429 [−0.05762, −0.00983] | −0.00456 [−0.01429, +0.00494] |
+| Turns 7+ | 6,393 | 2.17839 | 1.93542 | 1.94904 | 1.94010 | 1.92820 | −0.01190 [−0.01953, −0.00436] | −0.01068 [−0.01585, −0.00534] |
+| Open-mana response | 4,164 | 2.09825 | 1.84962 | 1.85926 | 1.84742 | 1.83893 | −0.00849 [−0.01622, +0.00038] | −0.01092 [−0.01585, −0.00519] |
+| Suspicious combat | 92 | 2.39249 | 2.21506 | 2.22984 | 2.21711 | 2.23763 | +0.02052 [−0.01813, +0.05548] | +0.01507 [−0.01047, +0.03743] |
+| Missed land or screw | 1,174 | 2.21627 | 1.90585 | 1.88161 | 1.86365 | 1.86298 | −0.00067 [−0.01479, +0.01478] | −0.00893 [−0.01911, +0.00099] |
+| Explaining away | 5,323 | 2.12518 | 1.86547 | 1.87746 | 1.86680 | 1.85441 | −0.01239 [−0.01980, −0.00399] | −0.01030 [−0.01659, −0.00470] |
+
+The planted control shows a game-specific log gain overall. On the
+predeclared open-mana slice, the log beats shuffled history and the
+interval against keyframes spans both zero and −0.010. The predicted
+gain over keyframes on that slice remains unresolved. The plain heuristic
+has smoke coverage only, so the relative size of the log gain between
+heuristics remains unmeasured.
+
+#### Instant probabilities
+
+Each prediction averages probabilities over the same roots used for the
+observed rate. “No pass with mana” combines roots with no opposing pass
+in the delta and roots whose most recent opposing pass had zero ready
+sources. The 0–2 and 5+ rows compare the two predeclared mana ranges.
+
+| Ready sources at pass | Hand event | Roots | Observed | Physical | Reference | None | Keyframes | Shuffled keyframes | + Log | Shuffled log |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | Any instant | 2,002 | 54.2% | 45.2% | 52.3% | 53.1% | 53.6% | 53.5% | 52.8% | 52.7% |
+| All | Lost Days | 2,002 | 10.8% | 8.0% | 9.4% | 11.2% | 10.8% | 10.8% | 10.5% | 10.5% |
+| All | Instant MV ≤2 | 2,002 | 37.0% | 29.8% | 34.5% | 35.5% | 36.5% | 36.5% | 36.3% | 36.2% |
+| Pass with mana | Any instant | 1,176 | 63.2% | 47.3% | 54.4% | 55.0% | 55.8% | 55.7% | 55.4% | 55.1% |
+| Pass with mana | Lost Days | 1,176 | 13.0% | 8.6% | 10.2% | 12.1% | 11.7% | 11.7% | 11.7% | 11.7% |
+| Pass with mana | Instant MV ≤2 | 1,176 | 45.9% | 32.0% | 37.2% | 38.0% | 39.2% | 39.2% | 39.2% | 38.9% |
+| No pass with mana | Any instant | 826 | 41.4% | 42.3% | 49.4% | 50.4% | 50.4% | 50.4% | 49.1% | 49.3% |
+| No pass with mana | Lost Days | 826 | 7.6% | 7.1% | 8.3% | 9.9% | 9.5% | 9.4% | 8.8% | 9.0% |
+| No pass with mana | Instant MV ≤2 | 826 | 24.2% | 26.6% | 30.7% | 32.1% | 32.5% | 32.6% | 32.1% | 32.2% |
+| Pass with 0–2 | Any instant | 751 | 36.4% | 42.4% | 49.0% | 50.3% | 50.6% | 50.4% | 48.9% | 49.1% |
+| Pass with 0–2 | Lost Days | 751 | 9.1% | 7.6% | 9.1% | 10.7% | 10.3% | 10.3% | 9.6% | 9.8% |
+| Pass with 0–2 | Instant MV ≤2 | 751 | 23.4% | 27.1% | 31.4% | 32.6% | 33.2% | 33.2% | 32.2% | 32.3% |
+| Pass with 5+ | Any instant | 460 | 66.5% | 43.8% | 51.3% | 51.5% | 52.1% | 52.2% | 52.5% | 52.1% |
+| Pass with 5+ | Lost Days | 460 | 15.9% | 8.3% | 9.7% | 11.5% | 11.3% | 11.3% | 11.5% | 11.4% |
+| Pass with 5+ | Instant MV ≤2 | 460 | 45.4% | 29.4% | 34.6% | 34.9% | 36.2% | 36.2% | 36.7% | 36.3% |
+
+Lost Days was present at 73 of 460 roots after a pass with at least five
+ready sources and 68 of 751 after a pass with at most two. The observed
+gap was 6.8 percentage points. The log model estimated a 1.9-point gap,
+and its shuffled control estimated 1.6 points. The higher observed rate
+matches the prediction. The direct estimates capture little of its
+magnitude.
+
+**PR 3 recommendation.** Keep keyframes as the baseline and defer the
+commit-board comparison. The planted result establishes that the harness
+can recover some public signals under deliberately hand-dependent play.
+Both learned producers' log-versus-shuffle intervals span zero, including
+on open-mana responses. Testing an additional board encoder would need
+evidence of a game-specific public-history gain on the learned workload.
