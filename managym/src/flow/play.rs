@@ -1148,12 +1148,6 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
-        if extra
-            .iter()
-            .any(|part| matches!(part, CostComponent::Forage { .. }))
-        {
-            return self.can_forage(player, object, cost, life);
-        }
         let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
         let sacrifice = extra
             .iter()
@@ -1162,6 +1156,13 @@ impl Game {
                 _ => None,
             })
             .or(bargain.as_ref());
+        if sacrifice.is_none()
+            && extra
+                .iter()
+                .any(|part| matches!(part, CostComponent::Forage { .. }))
+        {
+            return self.can_forage(player, object, cost, life);
+        }
         let candidates = sacrifice
             .map(|cost| self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object)));
         let help = self.spell_help(player, object, cast, cost);

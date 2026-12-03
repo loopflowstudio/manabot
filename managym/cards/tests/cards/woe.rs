@@ -192,7 +192,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 "Archon's Glory",
                 "Iroh, Grand Lotus",
                 "Teval, Arbiter of Virtue",
-                "Elemental Bond",
+                "Howling Moon",
                 "Hill Giant",
                 "Thalia, the Survivor",
             ]);
@@ -200,8 +200,8 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
             }
             let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-            let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
-            let bond = card_of(&s, bond);
+            let moon = s.force_permanent_on_battlefield(0, "Howling Moon");
+            let moon = card_of(&s, moon);
             s.force_permanent_on_battlefield(0, "Plains");
             s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
             s.game_mut().mana_payment[0] = payment;
@@ -213,8 +213,8 @@ fn archons_glory_bargain_uses_delve_from_teval() {
             assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
             choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
             assert!(s.choose_target(Target::Permanent(teval)));
-            assert_eq!(offered_cards(&s), [bond]);
-            select_card(&mut s, bond);
+            assert_eq!(offered_cards(&s), [moon]);
+            select_card(&mut s, moon);
             assert_eq!(offered_cards(&s), [giant]);
             select_card(&mut s, giant);
 
@@ -224,7 +224,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 spent
                     .contributed(How::Sacrificed, Toward::Bargain)
                     .collect::<Vec<_>>(),
-                [bond]
+                [moon]
             );
             assert_eq!(
                 spent
@@ -232,7 +232,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                     .collect::<Vec<_>>(),
                 [now(&s, giant)]
             );
-            assert!(s.game().state.permanent_of(bond).is_none());
+            assert!(s.game().state.permanent_of(moon).is_none());
         }
     }
 }

@@ -1,17 +1,17 @@
 # MTG-676 · Bargain cost permissions
 
-On `ac7e2ee22`, Archon's Glory could be cast with Teval's delve, but choosing to bargain made the engine price the same spell without delve. MTG-577 reported this in its review of `cfd9b8624`. Deadly Dispute's printed sacrifice took a similar path that also omitted the spell's life cost.
+On `ac7e2ee22`, Archon's Glory could be cast with Teval's delve, but choosing to bargain made the engine price the same spell without delve. MTG-577 reported this in its review of `cfd9b8624`. The printed-sacrifice path used by Deadly Dispute also dropped casting permissions and any announced life cost.
 
 ## Rules and implementation
 
 - At priority, `can_pay_priced_spell` gets the sacrifice predicate from the printed cost or Bargain, then checks candidates under the spell's mana permissions and life cost.
 - `payable_with_help_and_life` builds one payment model and one set of obligations for the spell. Both priority and the announced payment use `PaymentModel::reserving_sacrifice` to try each permanent independently. The permanent may tap for mana or improvise before leaving, but its sacrifice can pay only once (CR 601.2g–h).
 - Forage remains with MTG-675. Letting Forage and Delve use the same graveyard requires reserving the three cards exiled to forage.
-- MTG-577 owns Howling Moon. The regression board uses the registered Elemental Bond for Bargain and an opposing Thalia, the Survivor to price Archon's Glory at {1}{W}. This slice adds no cards or observation fields.
+- MTG-577 added Howling Moon. The regression board uses it for Bargain and an opposing Thalia, the Survivor to price Archon's Glory at {1}{W}.
 
 ## Directed coverage
 
-- Archon's Glory with one Plains and Teval needs Hill Giant in the graveyard to pay Thalia's tax. Manual and automatic payment each offer Bargain and Decline, then record Elemental Bond as sacrificed and Hill Giant as exiled. The same case cast via Iroh's flashback checks that the spell cannot exile itself (CR 601.2a).
+- Archon's Glory with one Plains and Teval needs Hill Giant in the graveyard to pay Thalia's tax. Manual and automatic payment each offer Bargain and Decline, then record Howling Moon as sacrificed and Hill Giant as exiled. The same case cast via Iroh's flashback checks that the spell cannot exile itself (CR 601.2a).
 - When a Treasure is the only white source, casting skips the Bargain offer. With a Plains and Ironheart granting improvise, the same Treasure can tap for {1} and then be sacrificed. Both contributions appear on the receipt.
 - Deadly Dispute can sacrifice Gray Ogre and delve Hill Giant to pay {1}{B} with a single Swamp. The adjacent Dispute resolution test covers the draw and Treasure.
 
@@ -21,7 +21,7 @@ The implementation and realign passes ran `woe::archons` (6), `afr::deadly` (1),
 
 **Route `clean`.** Both default release benchmarks stayed within 0.1% of the branch base. The crowded Bargain board showed superlinear solver calls at priority and when building the sacrifice choices. The base produced the same counts at every size. This branch adds no cards. Further work on that inherited scaling belongs with engine-performance.
 
-The base was `ac7e2ee22` (merge base with `origin/main`). The candidate used engine `0ce8ffd51` and stress recipe `e70192979`. Both builds used the same Apple M4 Max, rustc 1.98.1, locked dependencies and Cargo release profile. Each retired-instruction count comes from one invocation of the built binary under `/usr/bin/time -l`.
+The base was `ac7e2ee22`, the merge base with `origin/main` when measured. The candidate used engine `0ce8ffd51` and stress recipe `e70192979`. Both builds used the same Apple M4 Max, rustc 1.98.1, locked dependencies and Cargo release profile. Each retired-instruction count comes from one invocation of the built binary under `/usr/bin/time -l`.
 
 | Uninstrumented default workload | Base instructions | Candidate instructions | Change |
 | --- | ---: | ---: | ---: |
@@ -62,3 +62,7 @@ Tested `076af9e8e`. The Treasure regression also checks a second candidate on th
 | Policy input scales | 14 |
 
 The Rust tests ran together with two Cargo build jobs. The Python checks used a CPython 3.13 extension built from the tested source with the development profile. Release measurements above apply to the recorded pre-compress revisions.
+
+## Publication check · 2026-12-03
+
+Synced with `main` at `d351e71a3`, which registered Howling Moon. The regression now uses that card. All 82 selected Rust tests passed, covering Archon's Glory, Deadly Dispute, sacrifice reservation, TDM, Crimson Vow and CR 601. `cargo fmt --all -- --check` and `git diff --check` passed.
