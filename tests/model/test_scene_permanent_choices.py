@@ -448,3 +448,92 @@ def test_lost_order_of_jarkeld_entry_offer_points_to_the_opponent() -> None:
     (knights,) = [p for p in after.agent_permanents if p.characteristics.name == name]
     assert knights.chosen == f"opponent (seat {2 - viewer})"
     assert knights.characteristics.power == knights.characteristics.toughness == 2
+
+
+@torch.no_grad()
+def test_entry_order_bindings_commit_both_copies_together() -> None:
+    voice = "Voice of All"
+    rite = "Rite of Replication"
+    env = priority_root(
+        (voice, rite), ("Plains",) * 4 + ("Island",) * 4 + ("Doubling Season",)
+    )
+    viewer = env.decision_observation().agent.player_index
+    choose(env, voice)
+    resolve(env)
+    choose(env, "Choose Black")
+    choose(env, rite)
+    choose(env, voice)
+    resolve(env)
+
+    def voices(game: managym.Env) -> list[managym.Permanent]:
+        return [
+            p
+            for p in game.observation_for_player(viewer).agent_permanents
+            if p.characteristics.name == voice
+        ]
+
+    (original,) = voices(env)
+    native = env.decision_observation().action_space.actions
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "OrderEntryChoices")
+    names = definition_names(env)
+    (source,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == len(scene.nodes) - 1
+        and edge.role == word("EdgeRole", "Source")
+    ]
+    assert printing(names, scene, source) == rite
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert tuple(position.actions) == (0, 1)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    torch.testing.assert_close(logits[0], logits[1])
+
+    entrants: dict[int, int] = {}
+    for action, offer in zip(position.actions, scene.offers, strict=True):
+        assert native[action].action_type == managym.ActionEnum.CHOOSE_MODE
+        (entrant,) = native[action].focus
+        entrants[action] = entrant
+        assert offer.action == action
+        (focus,) = offer.focus
+        assert printing(names, scene, focus) == voice
+        assert scene.nodes[focus].kind == word("NodeKind", "Card")
+        assert columns(scene, focus)["zone"] == 0
+        (operand,) = offer.operands
+        assert operand.role == word("OfferRole", "ChooseEntrant")
+        assert entry_word("variant", "EntryChoiceKind::Color") in operand.program
+    assert (
+        len(set(entrants.values()))
+        == len({offer.focus[0] for offer in scene.offers})
+        == 2
+    )
+
+    for first in position.actions:
+        branch = env.clone_env()
+        branch.step(first)
+        for action, color, entrant in (
+            (3, "Red", entrants[first]),
+            (4, "Green", entrants[1 - first]),
+        ):
+            assert [p.id for p in voices(branch)] == [original.id]
+            assert [
+                offer.focus
+                for offer in branch.decision_observation().action_space.actions
+            ] == [[entrant]] * 5
+            color_scene = score_entry(branch, voice, "Color")
+            (operand,) = color_scene.offers[action].operands
+            assert operand.program == [entry_word("variant", f"Color::{color}")]
+            branch.step(color_scene.offers[action].action)
+
+        after = voices(branch)
+        assert len(after) == 3
+        assert {p.object_id: p.protection_from for p in after} == {
+            original.object_id: ["black"],
+            entrants[first]: ["red"],
+            entrants[1 - first]: ["green"],
+        }

@@ -123,7 +123,8 @@ words!(PromptKind {
     LegendRule,
     EnterAsCopy,
     EnterAttacking,
-    ChooseEntryValue
+    ChooseEntryValue,
+    OrderEntryChoices
 });
 words!(OfferRole {
     Cast,
@@ -173,7 +174,8 @@ words!(OfferRole {
     KeepLegend,
     CopyPermanent,
     EntryValue,
-    EntryValueGroup
+    EntryValueGroup,
+    ChooseEntrant
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

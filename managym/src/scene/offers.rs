@@ -1196,6 +1196,9 @@ impl<'game> Projection<'game> {
                 Decision::EnterAttacking { .. } => {
                     return self.entry_attack(&suspended.frame, actions);
                 }
+                Decision::OrderEntryChoices { questions, .. } => {
+                    return self.entry_order(&suspended.frame, questions, actions);
+                }
                 Decision::ChooseEntryValue {
                     question, scope, ..
                 } => {

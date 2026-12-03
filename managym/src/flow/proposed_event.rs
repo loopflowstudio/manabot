@@ -729,6 +729,11 @@ impl MemberQuestion {
         self.object
             .expect("OrderEntryChoices contains only entrants")
     }
+
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn event<'a>(&self, batch: &'a EventBatch) -> &'a ProposedEvent {
+        &batch.events[self.member].event
+    }
 }
 
 impl EventBatch {

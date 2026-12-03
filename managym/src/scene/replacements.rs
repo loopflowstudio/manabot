@@ -11,10 +11,10 @@ use crate::{
         tokens::{definition_tokens, TokenKind},
     },
     flow::{
-        decision::{EffectFrame, FrameCompletion},
+        decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
-            DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent, ReplacementCandidate,
-            TokenSource, ZoneEntry,
+            DiscardCause, EventBinding, MemberQuestion, ProposedDamageTarget, ProposedEvent,
+            ReplacementCandidate, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -75,6 +75,31 @@ impl Projection<'_> {
             .visible_reference(object, self.viewer)
             .definition?;
         let node = self.reference_node(Some(definition));
+        self.cards.insert(object, node);
+        Some(node)
+    }
+
+    fn move_subject(
+        &mut self,
+        object: ObjectId,
+        from: Option<ZoneType>,
+        to: ZoneType,
+        entry: &ZoneEntry,
+    ) -> Option<usize> {
+        if from.is_some() || to != ZoneType::Battlefield || entry.is_face_down() {
+            return self.replacement_object(object);
+        }
+        // A face-up token already allocated for entry has no previous zone.
+        if let Some(&node) = self.cards.get(&object) {
+            return Some(node);
+        }
+        let definition = self
+            .game
+            .state
+            .entry_object(object)
+            .definition_id
+            .catalog_id();
+        let node = self.reference_node(definition.map(|d| d.0));
         self.cards.insert(object, node);
         Some(node)
     }
@@ -213,21 +238,7 @@ impl Projection<'_> {
                     terms.extend(program(&batch.binding)?);
                 }
                 self.entry_terms(entry, &mut terms)?;
-                // A token already allocated for entry has no previous zone.
-                let node =
-                    if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down() {
-                        let definition = self
-                            .game
-                            .state
-                            .entry_object(*object_id)
-                            .definition_id
-                            .catalog_id();
-                        let node = self.reference_node(definition.map(|d| d.0));
-                        self.cards.insert(*object_id, node);
-                        Some(node)
-                    } else {
-                        self.replacement_object(*object_id)
-                    };
+                let node = self.move_subject(*object_id, *from, *to, entry);
                 (EventWord::ZoneMove, terms, node, source)
             }
             ProposedEvent::CreateTokens {
@@ -312,6 +323,49 @@ impl Projection<'_> {
                 ..
             } => Ok((vec![OfferRole::Attack.bare()], vec![view.target(*target)])),
             _ => Err(unsupported(action)),
+        })
+    }
+
+    pub(super) fn entry_order(
+        &mut self,
+        frame: &EffectFrame,
+        questions: &[MemberQuestion],
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let batch = frame
+            .batch
+            .as_ref()
+            .ok_or_else(|| AgentError("missing Scene entry batch".into()))?;
+        self.scene.prompt_kind = PromptKind::OrderEntryChoices.word();
+        if let Some(source) = frame.source().and_then(|id| self.replacement_object(id)) {
+            self.prompt_edges.push((EdgeRole::Source, source));
+        }
+        self.offers(actions, |view, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let question = questions.get(*mode).ok_or_else(|| unsupported(action))?;
+            let ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to,
+                entry,
+            } = question.event(batch)
+            else {
+                return Err(AgentError("Scene entry order needs a zone move".into()));
+            };
+            let entrant = view
+                .move_subject(*object_id, *from, *to, entry)
+                .unwrap_or_else(|| view.reference_node(None));
+            let terms = match &question.decision {
+                Decision::ChooseEntryValue { question, .. }
+                | Decision::NameCard {
+                    after: AfterNaming::Entry { question },
+                    ..
+                } => program(&question.kind)?,
+                _ => vec![],
+            };
+            Ok((vec![OfferRole::ChooseEntrant.text(terms)], vec![entrant]))
         })
     }
 

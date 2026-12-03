@@ -2287,6 +2287,11 @@ bounds of each group. Choosing a group opens its individual types, and only
 choosing a type commits the entry. Choosing Elf gives Llanowar Elves +1/+1.
 An entry choice of opponent points to that player's row.
 
+When Doubling Season makes Rite of Replication create two copies of Voice of
+All, each order offer points to one pending copy. Scene shows the chosen
+copy at its color prompt. Both copies enter together after both colors are
+chosen, and each gains protection from its own color.
+
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining
