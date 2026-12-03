@@ -1,5 +1,6 @@
 """Load an earlier world through each public file format and use its saved rows."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.model.catalog import inspect_checkpoint
-from manabot.policy.binding import packed, rebind_program_tokens
+from manabot.policy.binding import packed, rebind_program_tokens, successors
 from manabot.policy.catalog import catalog_tables
 from manabot.policy.checkpoint import read_container, write_container
 from manabot.policy.prepare import RecordNamespace
@@ -26,6 +27,7 @@ from manabot.policy.readings import (
     read_numeric,
 )
 from manabot.recipes.builders import elemental_self_play, gray_ogre_self_play
+from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from tests.fixtures.observation_rows import observation_arrays
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
@@ -86,18 +88,6 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     old = key(6, "hand choices remaining")
     tokens[old] = tokens.pop(key(6, "revealed choices remaining"))
     names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
-    # Keys TLA checkpoints from early December 2026 learned before their
-    # names retired without successors.
-    for kind, name in (
-        (3, "EventBinding::Discard"),
-        (1, "/EventBinding::Discard"),
-        (2, "offset"),
-    ):
-        tokens[key(kind, name)] = tokens[old]
-    # A renamed field whose successor the writer had already learned with its
-    # own vector: the successor keeps it.
-    successor_row = tokens[key(2, "exile_instead_of_graveyard")]
-    tokens[key(2, "exile_instants_and_sorceries")] = tokens[old]
     # Unnamed tokens were once named for their bare subtypes (CR 111.4).
     renamed_names = {
         key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
@@ -135,9 +125,6 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     for renamed, row in renamed_names.items():
         assert restored_names[renamed] == row
     assert restored_rows("token")[key(6, "Elf Warrior Token")] == renamed_text
-    assert (
-        restored_rows("token")[key(2, "exile_instead_of_graveyard")] == successor_row
-    )
     env = managym.Env(seed=17, decision_memory_include_own=True)
     env.reset(players)
     for _ in range(4):
@@ -470,3 +457,91 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
     table, new = bind(["Ally", "Ally Token", "Elf Warrior Token"])
     np.testing.assert_array_equal(table[1:4], [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])
     assert new == 0
+
+
+@pytest.mark.parametrize("learned_successor", [False, True])
+@pytest.mark.parametrize(
+    ("kind", "before", "after"),
+    [
+        ("field", "exile_instants_and_sorceries", "exile_instead_of_graveyard"),
+        ("text", "cascade mana value limit", "spell mana value limit"),
+        ("variant", "LayerCount::CardsInHand", "EffectValue::CardsInHand"),
+        ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
+    ],
+)
+def test_program_rename_preserves_learned_vectors(
+    kind: str, before: str, after: str, learned_successor: bool
+) -> None:
+    old_key = packed(TOKEN_KINDS[kind], managym.catalog_token_value(before))
+    live_key = packed(TOKEN_KINDS[kind], managym.catalog_token_value(after))
+    learned_keys = [old_key, live_key] if learned_successor else [old_key]
+    learned_rows = np.arange(1, len(learned_keys) + 1)
+    weights = np.arange(2 * (len(learned_keys) + 1), dtype=np.float32).reshape(-1, 2)
+    writer = {
+        "record_token_keys": np.array(learned_keys),
+        "record_token_rows": learned_rows,
+        "tokens": learned_rows[None, :],
+        "lengths": np.array([len(learned_keys)]),
+    }
+    running = {
+        "record_token_keys": np.array([live_key]),
+        "record_token_rows": np.array([1]),
+        "tokens": np.array([[1]]),
+        "lengths": np.array([1]),
+    }
+
+    table, binding = rebind_program_tokens(
+        weights, writer, running, 2, [(0, 0)], lambda value: value
+    )
+
+    np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
+    np.testing.assert_array_equal(table[running["tokens"][0]], weights[learned_rows])
+    assert binding.retired_keys == int(learned_successor)
+    assert binding.renamed_keys == int(not learned_successor)
+
+
+def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
+    # /EventBinding::Discard, offset, EventBinding::Discard in the TLA writer.
+    learned_rows = np.array([1, 2, 3])
+    weights = np.arange(8, dtype=np.float32).reshape(-1, 2)
+    writer = {
+        "record_token_keys": np.array([5219941014, 9927844101, 14209698619]),
+        "record_token_rows": learned_rows,
+        "tokens": learned_rows[None, :],
+        "lengths": np.array([3]),
+    }
+    running = {
+        "record_token_keys": np.empty(0, dtype=np.int64),
+        "record_token_rows": np.empty(0, dtype=np.int64),
+        "tokens": np.zeros((1, 1), dtype=np.int64),
+        "lengths": np.zeros(1, dtype=np.int64),
+    }
+
+    table, binding = rebind_program_tokens(
+        weights, writer, running, 1, [(0, 0)], lambda value: value
+    )
+
+    np.testing.assert_array_equal(table[running["tokens"][0]], weights[learned_rows])
+    assert binding.retired_keys == 3
+
+
+def test_champion_checkpoint_vocabulary_is_live_or_classified() -> None:
+    fixture = (
+        Path(__file__).parents[1]
+        / "fixtures"
+        / "checkpoint-vocabulary-tla-fdn-champion-u800.json"
+    )
+    writer = json.loads(fixture.read_text())
+    running = catalog_tables(
+        managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
+    ).buffers
+    for family, ledger in successors().items():
+        keys = f"{family}_keys"
+        missing = {
+            key
+            for key in writer[keys]
+            if family != "record_token" or key >> 32 != TOKEN_KINDS["definition_ref"]
+        }.difference(running[keys], ledger)
+        assert not missing, (
+            f"{writer['writer_revision']}: unclassified {family} {sorted(missing)}"
+        )

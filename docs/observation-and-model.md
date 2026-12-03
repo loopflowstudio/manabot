@@ -596,11 +596,10 @@ in a temporary Git archive. Look up the family and packed key together:
 record_name 5779523629 execution/6/land choices remaining
 ```
 
-Add an entry in the change that renames, folds or removes the type. The
-[pinned pilots](development.md#pinned-pilots), the committed champion key
-tables in `tests/model/test_checkpoint_binding.py` and the `token_renames` unit
-tests fail a pull request that omits a retired name or assigns two old names to
-the same successor.
+Add an entry in the change that renames, folds or removes the type. The pinned
+pilot and champion vocabulary regressions catch missing entries. The
+`token_renames` unit tests also catch two old names assigned to the same
+successor. See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
 

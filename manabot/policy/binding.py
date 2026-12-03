@@ -247,7 +247,7 @@ def rebind_program_tokens(
             continue
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
         writer_keys, writer_rows = old[keys].tolist(), old[rows].tolist()
-        learned_keys = set(writer_keys)
+        learned = dict(zip(writer_keys, writer_rows, strict=True))
         for key, row in zip(writer_keys, writer_rows, strict=True):
             kind, value = divmod(key, 1 << 32)
             if family == "record_token" and kind == TOKEN_KINDS["definition_ref"]:
@@ -264,7 +264,7 @@ def rebind_program_tokens(
                 # A rename carries its vector only to a successor the writer
                 # never learned; a writer that learned both keeps the
                 # successor's own vector and retires the old one.
-                if key is None or key in learned_keys:
+                if key is None or key in learned:
                     retired += 1
                     continue
                 renamed += 1
@@ -272,7 +272,6 @@ def rebind_program_tokens(
                     raise ValueError(f"missing successor {family} key {key}")
             assign(runtime[key], row)
         if family == "record_token":
-            learned = dict(zip(writer_keys, writer_rows, strict=True))
             seeds = {
                 runtime[after]: learned[before]
                 for before, after in renamed_name_texts()

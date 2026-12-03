@@ -628,7 +628,8 @@ saved pilot’s logits and value after it is loaded and exported again, and that
 every learned token and record-name key recorded by the standing champion
 checkpoint remains live or classified in
 [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
-When a new champion takes over, add its key tables to that fixture.
+When a new champion takes over, add its key tables to the regression alongside the
+[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json).
 
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.
