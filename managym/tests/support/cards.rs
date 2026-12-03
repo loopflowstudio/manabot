@@ -4,6 +4,20 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// Resolve Airbender Ascension's four-counter end-step trigger up to any entry choice.
+pub fn blink_with_ascension(s: &mut Scenario, target: PermanentId) {
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let ascension = s.force_permanent_on_battlefield(0, "Airbender Ascension");
+    crate::game::set_counters(s, ascension, CounterKind::Quest, 4);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Permanent(target)));
+    crate::play::resolve_top(s);
+}
+
 /// Meld Graf Rats and Midnight Scavengers through the combat trigger.
 pub fn meld_chittering_host(s: &mut Scenario, owner: usize) -> (PermanentId, [ObjectId; 2]) {
     use crate::{inspect::card_of, play::settle};

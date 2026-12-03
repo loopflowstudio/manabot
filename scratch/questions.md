@@ -8,3 +8,4 @@
 - Slice 5: Wretched Throng's "you may search" is a two-mode Modal (search / decline) like Micromancer; declining doesn't shuffle.
 - Realign 1: review finding 1 names the merged countering verb `Effect::Counter` (over keeping `CounterStackObject`); reversible until shipped, marked for ship-review in the plan.
 - Realign 1: review finding 4 (TargetSpec reshape) needs a declared pinned-pilot break — left for a person to file as a Task.
+- Sync with state-trigger capture uses main's Academy fixtures as the replay input because both sides have identical authored setups and Commands. The `vow-training-exploit` conformance receipts bind the combined catalog.
