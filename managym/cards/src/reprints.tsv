@@ -671,8 +671,53 @@ usg.fog_bank	bbd c13 c14 cmd cmm fdn gn3 ima m13 m3c plst
 vis.man_o_war	a25 brb dd2 ddo dmr ema j21 jvc mh1 pal02 plst por prm s99 td0 vma wc97 wc98
 vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
+vow.alluring_suitor	dbl
+vow.anje_maid_of_dishonor	dbl pvow
+vow.belligerent_guest	dbl j25
+vow.blood_fountain	dbl j25 plst
+vow.blood_hypnotist	dbl j25
+vow.blood_petal_celebrant	dbl inr j25
+vow.blood_servitor	dbl
+vow.bloodcrazed_socialite	dbl
+vow.bloodsworn_squire	dbl
+vow.bloodtithe_harvester	dbl inr pio plst
+vow.bloodvial_purveyor	dbl pvow
+vow.bloody_betrayal	dbl sld
+vow.ceremonial_knife	dbl
+vow.circle_of_confinement	dbl
+vow.dominating_vampire	dbl pvow
+vow.edgar_charmed_groom	dbl pvow
+vow.falkenrath_celebrants	dbl j25 plst
+vow.falkenrath_forebear	dbl pvow
+vow.gift_of_fangs	dbl j25
+vow.gluttonous_guest	dbl inr j25
+vow.grisly_ritual	dbl
 vow.halana_and_alena_partners	dbl fdn pvow
+vow.henrika_domnathi	dbl pvow
+vow.innocent_traveler	dbl
+vow.lacerate_flesh	dbl
+vow.markov_purifier	dbl
+vow.markov_retribution	dbl j25
+vow.markov_waltzer	dbl inr
+vow.odric_blood_cursed	dbl pvow
+vow.old_rutstein	dbl pvow
+vow.olivia_crimson_bride	dbl pvow
+vow.olivias_attendants	dbl pvow
+vow.pointed_discussion	dbl
+vow.restless_bloodseeker	dbl inr
+vow.runo_stromkirk	dbl pvow
+vow.sanguine_statuette	dbl
+vow.skulking_killer	dbl
+vow.syphon_essence	dbl
 vow.undying_malice	dbl fdn
+vow.vampire_slayer	dbl
+vow.vampires_kiss	dbl
+vow.vampires_vengeance	dbl moc plst
+vow.voldaren_bloodcaster	dbl inr pvow
+vow.voldaren_epicure	dbl inr j25 plst
+vow.voldaren_estate	dbl lcc prm pvow sld
+vow.wedding_invitation	dbl
+vow.welcoming_vampire	dbl lcc mkc pvow tdc
 war.bolt_bend	fdn plst tle
 war.finale_of_revelation	fdn m3c mkc otc pwar
 war.liliana_dreadhorde_general	fdn pfdn prm pwar pwcs rvr sld

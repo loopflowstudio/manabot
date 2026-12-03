@@ -917,8 +917,53 @@ usg.duress	7ed dbl dmr dtk ema ima m10 m11 m13 m14 m19 m20 m21 mid one stx usg x
 usg.fog_bank	bbd ima m13 usg
 vis.man_o_war	a25 dmr ema j21 mh1 vis vma
 vis.prosperity	6ed tla vis
+vow.alluring_suitor	dbl vow
+vow.anje_maid_of_dishonor	dbl vow
+vow.belligerent_guest	dbl vow
+vow.blood_fountain	dbl vow
+vow.blood_hypnotist	dbl vow
+vow.blood_petal_celebrant	dbl inr vow
+vow.blood_servitor	dbl vow
+vow.bloodcrazed_socialite	dbl vow
+vow.bloodsworn_squire	dbl vow
+vow.bloodtithe_harvester	dbl inr vow
+vow.bloodvial_purveyor	dbl vow
+vow.bloody_betrayal	dbl vow
+vow.ceremonial_knife	dbl vow
+vow.circle_of_confinement	dbl vow
+vow.dominating_vampire	dbl vow
+vow.edgar_charmed_groom	dbl vow
+vow.falkenrath_celebrants	dbl vow
+vow.falkenrath_forebear	dbl vow
+vow.gift_of_fangs	dbl vow
+vow.gluttonous_guest	dbl inr vow
+vow.grisly_ritual	dbl vow
 vow.halana_and_alena_partners	dbl vow
+vow.henrika_domnathi	dbl vow
+vow.innocent_traveler	dbl vow
+vow.lacerate_flesh	dbl vow
+vow.markov_purifier	dbl vow
+vow.markov_retribution	dbl vow
+vow.markov_waltzer	dbl inr vow
+vow.odric_blood_cursed	dbl vow
+vow.old_rutstein	dbl vow
+vow.olivia_crimson_bride	dbl vow
+vow.olivias_attendants	dbl vow
+vow.pointed_discussion	dbl vow
+vow.restless_bloodseeker	dbl inr vow
+vow.runo_stromkirk	dbl vow
+vow.sanguine_statuette	dbl vow
+vow.skulking_killer	dbl vow
+vow.syphon_essence	dbl vow
 vow.undying_malice	dbl vow
+vow.vampire_slayer	dbl vow
+vow.vampires_kiss	dbl vow
+vow.vampires_vengeance	dbl vow
+vow.voldaren_bloodcaster	dbl inr vow
+vow.voldaren_epicure	dbl inr vow
+vow.voldaren_estate	dbl vow
+vow.wedding_invitation	dbl vow
+vow.welcoming_vampire	dbl vow
 war.bolt_bend	war
 war.finale_of_revelation	war
 war.liliana_dreadhorde_general	fdn rvr war
