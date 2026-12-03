@@ -233,3 +233,9 @@ I reused the catalog activation program for hand and graveyard offers, with
 the rules engine’s current mana price. A selection from a zone uses the same
 branch projection as a library search. Its prompt adds the zone and the
 player who owns it, and its card joins come from the existing viewer walk.
+
+## Announced payment taps
+
+Scene keeps each eligible tap payment and its projected balance in one
+operand. When the tap opens a pip choice, the same operand moves to its own
+offer. The Scene projection resolves all offered taps with one payment model.

@@ -1,17 +1,17 @@
-at: 83093da9a7a4781cab228d7bad8be0521199ab04
+at: f57b06d40decbe2ed29a5ce43b69d9e9560aafe8
 first:
   - path: docs/engine.md
-    why: What the chooser sees when cycling or discarding
+    why: What the chooser sees when tapping toward mana costs
+  - path: managym/src/flow/payment.rs
+    why: Resolves legal tap payments with the rules payment model
   - path: managym/src/scene/rows.rs
-    why: Words for a card selection and its source zone
+    why: Words for direct taps and the choice they open
   - path: managym/src/scene/offers.rs
-    why: Projects priced activations and resolves selection branches
-  - path: tests/model/test_scene_activations.py
-    why: Cycles Canyon Crawler and executes the Swamp search
-  - path: tests/model/test_scene_card_selection.py
-    why: Executes both discard choices and decline
+    why: Binds each tap and pip to the remaining cost
+  - path: tests/model/test_scene_optional_payments.py
+    why: Plays the waterbend and convoke payments through resolution
   - path: scratch/walk.py
-    why: Replays selected seeds through Scene and native decisions
+    why: Scores each native decision on four TLA deals
   - path: scratch/plan.md
-    why: Records the next payment choices reached by each seed
+    why: Records walk results and the next choices to cover
 hide: []
