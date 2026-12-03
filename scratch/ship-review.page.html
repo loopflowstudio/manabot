@@ -1,0 +1,95 @@
+<h1>Focus-scoring learning test</h1>
+
+<h2>What was built</h2>
+<p>The model test now checks how well three action heads learn “attack if the
+creature’s power is at least 3” after the same 60 updates. It runs with
+<code>attention_qk_norm=True</code>, the default for normalizing attention
+queries and keys. Developers run the same test file and get the measured
+losses in the assertion if focus scoring stops helping.</p>
+<p><strong>How to try it</strong> <code>OMP_NUM_THREADS=1 uv run python -m pytest tests/model/test_focus_scoring.py -q</code></p>
+
+<table>
+  <thead><tr><th>Action head</th><th>Sum of losses, seeds 0–2</th><th>Required ratio to additive loss</th></tr></thead>
+  <tbody>
+    <tr><td>Additive</td><td>1.292753</td><td>Reference</td></tr>
+    <tr><td>Focus scoring</td><td>0.743821</td><td>&lt; 0.80</td></tr>
+    <tr><td>Focus scoring with stream normalization</td><td>0.597947</td><td>&lt; 0.65</td></tr>
+  </tbody>
+</table>
+<p>The macOS arm64 run took 15.92 seconds. The shared-batch implementation
+reproduced all nine losses from the sweep for those seeds. When QA forced
+focus scoring off, the comparison failed with the two losses equal.</p>
+<pre><code>&gt;       assert focused &lt; 0.8 * additive
+E       assert 1.292752593755722 &lt; (0.8 * 1.292752593755722)</code></pre>
+<p><a href="https://github.com/loopflowstudio/manabot/pull/714">PR #714 · Judge focus scoring by loss at a fixed update budget</a></p>
+
+<h2>How it works</h2>
+<p>Each row comes from the same attack decision. The fixture spans every
+power and toughness pair from 0 to 9. Power sets the target action and
+toughness varies independently. The same native batch feeds every model
+and seed.</p>
+<lf-diff path="tests/model/test_focus_scoring.py" lines="125-139">
+  <lf-note line="134">Store each stat in the native row's units and let ordinary policy preparation apply its reading.</lf-note>
+  <lf-note line="139">Offer 0 attacks. Offer 1 declines when power is below 3.</lf-note>
+</lf-diff>
+<p>Each fit computes cross-entropy for the two legal offers, then measures
+mean negative log-likelihood over the boards after the last update. The
+two comparisons sum these measured losses over seeds 0, 1 and 2.</p>
+<lf-diff path="tests/model/test_focus_scoring.py" lines="142-182">
+  <lf-note line="152">Every fit sees all 100 boards on each update.</lf-note>
+  <lf-note line="181">Equal losses give a ratio of 1.000 and fail. The normalized head has its own cutoff.</lf-note>
+</lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<ul>
+  <li><code>managym.ObservationBatch</code> holds packed v11 observation
+  rows and offsets. The fixture replaces power and toughness in the
+  <code>agent_permanents</code> records and keeps the attack offers and
+  their joins to the creature.</li>
+  <li><code>device_input</code> runs each <code>ActorCritic</code> model's
+  standard preparation and returns its <code>Prepared[torch.Tensor]</code>
+  policy input. Sharing a batch gives each fit identical boards while
+  exercising its own preparation.</li>
+  <li><code>ModelConfig</code> controls the three test variants through
+  <code>focus_film</code> and <code>stream_norm</code>. Focus scoring scales
+  an offer by the embedding of the creature it names. All variants
+  inherit the attention defaults below.</li>
+</ul>
+<lf-file path="manabot/infra/config.py" lines="395-403"></lf-file>
+
+<h2>Trade-offs and invariants</h2>
+<p>Concept review chose loss at a fixed budget over retuning the old
+90%-probability requirement on the hardest board. Mean loss measures how
+well the model has learned the rule across the whole fixture. The check
+uses three seeds and keeps Adam's learning rate at <code>3e-4</code>.</p>
+<p>At 60 updates, both focused variants had their lowest worst-seed loss
+ratio among the 50-, 60- and 70-update budgets. The 60-seed macOS sweep
+gave mean ratios of 0.577 and 0.457 with sample standard deviations of
+0.043 and 0.040. Every one of the 216,000 ordered three-seed resamples
+from that sweep satisfied both cutoffs. That evidence covers the sampled
+macOS CPU runs. Delivery owns the required Linux x86_64 check.</p>
+<p>Keep the same native board batch, seeds and update budget across variants,
+and keep the test on the current attention defaults. Its scope is learning
+on the constructed attack decision.</p>
+<lf-diff path="docs/observation-and-model.md" lines="131-139"></lf-diff>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="f1" title="Isolate initial weight draws from catalog changes" recommendation="Drop">
+  <p>Card and column additions can change the shapes drawn during
+  initialization. Reordering parameter initialization would change the
+  seeded draws that other tests compare. The new statistic and margins
+  directly address the variation observed in this test. No follow-up Task
+  is needed for the draw order.</p>
+</lf-component>
+<p>Realign recorded no deferred fixes. QA found no additional defects.
+The documentation now records the sweep's spread, and the old threshold
+retune is superseded by the fixed-budget test.</p>
+
+<h2>Questions</h2>
+<ol>
+  <li><strong>When can the deck-group training change rerun?</strong>
+  Delivery checks Linux model integration and lands this fix on
+  <code>main</code>, then notes the landed fix on the dependent PR so it
+  can rerun. <a href="https://github.com/loopflowstudio/manabot/pull/707">PR #707 · Balance each training seat across deck groups</a></li>
+</ol>
+<p>No question requires a decision from you for this pass.</p>

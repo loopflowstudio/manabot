@@ -7,3 +7,6 @@
   same update budget measures the learning advantage.
 - Construct the 100 boards once in native observation rows so each model
   reads the same inputs through its own preparation path.
+- Drop the concept-review suggestion to isolate weight draws from catalog
+  changes. The fixed-budget comparison handles the observed variation
+  without changing seeded initialization.
