@@ -108,7 +108,8 @@ def learner_digest(
                 "learner_rows",
                 "pretrained",
                 "teacher",
-            },
+            }
+            | ({"scene"} if settings.scene is None else set()),
         )
         | checksums
     )

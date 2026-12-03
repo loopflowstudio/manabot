@@ -18,6 +18,7 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import layer_init
+from manabot.infra.config import ObservationConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
@@ -30,7 +31,7 @@ from manabot.scene.input import (
     prepare_batch,
     program_vocabulary,
 )
-from manabot.scene.rows import SceneRows
+from manabot.scene.rows import SceneRows, SceneSpace
 from managym._managym import _Scene
 
 
@@ -125,19 +126,23 @@ class ScenePolicy(nn.Module):
         depth: int = 8,
         encoder: Encoder = "transformer",
         identity_dropout: float = 0.5,
+        space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
-        if heads <= 0 or width % heads:
-            raise ValueError("Scene attention heads must divide its width")
+        self.config = SceneConfig(width, heads, depth, encoder, identity_dropout)
+        self.observation_space = space or SceneSpace(ObservationConfig())
+        self.world_binding: dict | None = None
+        self.value_semantic = "signed_outcome"
         self.vocabulary = program_vocabulary()
         self.words = nn.Embedding(len(self.vocabulary.words), width)
-        self.cards = nn.Embedding(len(self.vocabulary.cards) + 1, width, padding_idx=0)
+        self.cards = nn.Embedding(
+            len(self.vocabulary.card_keys) + 1, width, padding_idx=0
+        )
         self.number = nn.Linear(1, width, bias=False)
         self.identity_dropout = nn.Dropout(identity_dropout)
-        self.config = SceneConfig(width, heads, depth, encoder, identity_dropout)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
         )

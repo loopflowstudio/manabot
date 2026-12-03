@@ -284,9 +284,9 @@ it.
   not add a forward that reads an observation dictionary or a second
   preparation for one framework.
 
-A policy reads observations only as native `ObservationBatch` rows (or an
-`ObservationSelection` over them); there is no dense observation dictionary
-transport or dict admission. V11 `ObservationBatch` offsets certify live rows
+A v11 policy reads native `ObservationBatch` rows or an `ObservationSelection`
+over them. The private Torch Scene family reads native `SceneRows` and prepares
+them through the shared `Prepared` handle. V11 `ObservationBatch` offsets certify live rows
 and native joins; keep model layout and vocabulary admission on that path,
 read packed fields from `layout.csr_fields` and fact units from
 `layout.csr_fact_divisors`, and use full int32 words for lookups with saved
@@ -424,7 +424,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
   literal, so retained tournaments find their records. Add no new label.
-- From 0.3.0 onward, v11 is the only supported policy input
+- From 0.3.0 onward, v11 is the published policy input
   (`ObservationConfig.policy_input_version`, always serialized): one row per
   game thing. Card rows hold cards outside the battlefield and stack;
   permanents own one effective `CharacteristicsData` projection plus object
@@ -437,6 +437,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   version in saved input means v1. Raise `UnsupportedPolicyInput` naming
   `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
   last revision supporting v1-v8.
+- Private Scene self-play writes Torch checkpoint containers with
+  `policy_input: "scene"`, its own model settings and the writer's learned
+  word and card keys. Reopen those through the Torch backend. The public
+  library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`

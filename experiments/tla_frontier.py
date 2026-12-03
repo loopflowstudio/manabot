@@ -94,7 +94,10 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
+from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
+from manabot.recipes.tla_trophy_cohort import SMALL as SMALL_PRESET
+from manabot.scene.config import SceneConfig
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -329,6 +332,7 @@ class FrontierConfig(BaseModel):
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     workers: Literal[1, 2, 4] = 4
     streams: int = Field(default=256, ge=2)
+    policy_input: Literal["v11", "scene"] = "v11"
 
 
 def settings(config: FrontierConfig) -> SelfPlay:
@@ -344,10 +348,23 @@ def settings(config: FrontierConfig) -> SelfPlay:
         raise ValueError("milestones must fall on the export cadence")
     from manabot.training.loops.self_play import SelfPlay
 
+    network = model(config.size)
+    scene = (
+        SceneConfig(
+            network.hidden_dim,
+            network.num_attention_heads,
+            network.attention_layers,
+            encoder="transformer",
+            identity_dropout=0.5,
+        )
+        if config.policy_input == "scene"
+        else None
+    )
     return SelfPlay(
         deck_source=corpus(),
         observation=OBSERVATION,
-        model=model(config.size),
+        model=network,
+        scene=scene,
         learning=learning(config.size),
         behavior="current-self",
         streams=config.streams,
@@ -361,12 +378,21 @@ def settings(config: FrontierConfig) -> SelfPlay:
             max_game_actions=40000,
             recover_capacity=True,
         ),
+        run_settings=RunSettings(combat_probe_every=0)
+        if scene is not None
+        else RunSettings(),
         device=config.device,
-        precision="float32",
+        precision="bf16"
+        if scene is not None and config.device == "cuda"
+        else "float32",
         workers=config.workers,
         bucketed_shapes=False,
         live_tokens=False,
-        checkpoint_every=protocol.export_every,
+        collection_rows=16 if scene is not None else None,
+        learner_rows=16 if scene is not None else None,
+        checkpoint_every=SMALL_PRESET.checkpoint_every
+        if scene is not None
+        else protocol.export_every,
     )
 
 
@@ -377,8 +403,29 @@ def train(config: FrontierConfig) -> None:
         self_play(settings(config), run, updates=config.updates)
 
 
-def training_jobs(revision: str) -> list[TrainingJob]:
-    """One capped GPU job per size, named for its regime; no automatic retry."""
+def training_jobs(revision: str, scene_smoke: bool = False) -> list[TrainingJob]:
+    """The capped Scene smoke or the two original frontier jobs."""
+    if scene_smoke:
+        config = FrontierConfig(
+            size=SMALL, updates=SMALL_PRESET.updates, streams=16, policy_input="scene"
+        )
+        return [
+            TrainingJob(
+                name="scene-small",
+                train=train,
+                config=config,
+                smoke=config.model_copy(
+                    update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
+                ),
+                seeds=SMALL_PRESET.seeds,
+                repo=str(ROOT),
+                revision=revision,
+                setup=machine_setup(" --extra artifacts"),
+                max_hours=0.5,
+                max_usd=SMALL_PRESET.max_usd,
+                max_attempts=SMALL_PRESET.max_attempts,
+            )
+        ]
     protocol = PROTOCOL
     return [
         TrainingJob(

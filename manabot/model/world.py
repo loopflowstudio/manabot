@@ -174,6 +174,21 @@ def deck_world(observation_space: Any) -> dict:
     }
 
 
+def checkpoint_setups(player_configs: Sequence[Any]) -> tuple[list[dict], bool]:
+    """Return the exact setup binding, expanding an authored roster when applicable."""
+    if len(player_configs) != 2:
+        raise ValueError("checkpoint world requires exactly two player setups")
+    roster = _setups(
+        [
+            managym.authored_deck_setup(_ROSTER_SETUP, key)
+            for key in managym.authored_deck_keys(_ROSTER_SETUP)
+        ]
+    )
+    actual = _setups(player_configs)
+    in_roster = all(setup in roster for setup in actual)
+    return (roster if in_roster else actual), in_roster
+
+
 def checkpoint_world(player_configs: Sequence[Any], observation_space: Any) -> dict:
     """Bind the actual configured match, never a default-deck surrogate.
 
@@ -181,22 +196,10 @@ def checkpoint_world(player_configs: Sequence[Any], observation_space: Any) -> d
     with its own sideboard. Names and shuffle seeds are not rules identity.
     """
     configs = list(player_configs)
-    if len(configs) != 2:
-        raise ValueError("checkpoint world requires exactly two player setups")
+    setups, in_roster = checkpoint_setups(configs)
     engine = managym.Env(seed=0)
     engine.reset(configs)
     manifest = engine.content_pack_manifest()
-    roster = _setups(
-        [
-            managym.authored_deck_setup(_ROSTER_SETUP, key)
-            for key in managym.authored_deck_keys(_ROSTER_SETUP)
-        ]
-    )
-    actual = _setups(configs)
-    in_roster = all(setup in roster for setup in actual)
-    # The Elemental roster admits every pair, including mirrors. Bind the
-    # complete roster, while collection still uses its actual pair.
-    setups = roster if in_roster else actual
     return {
         **_input_binding(observation_space),
         "setups": setups,

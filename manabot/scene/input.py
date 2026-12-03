@@ -34,7 +34,9 @@ class Vocabulary:
     words: dict[Word, int]
     # Current catalog row -> learned row keyed by definition identity. Zero is absent.
     cards: tuple[int, ...]
+    card_keys: tuple[str, ...]
     printed: tuple[tuple[Program, ...], ...]
+    column_kinds: dict[Word, tuple[ColumnKind, ...]]
     columns: dict[Word, tuple[ColumnReading, ...]]
 
 
@@ -52,7 +54,8 @@ def program_vocabulary() -> Vocabulary:
         key if key is not None else name
         for key, name in zip(catalog["keys"], catalog["registry_names"], strict=True)
     ]
-    by_identity = {key: row for row, key in enumerate(sorted(identities), 1)}
+    card_keys = tuple(sorted(set(identities)))
+    by_identity = {key: row for row, key in enumerate(card_keys, 1)}
 
     def spans(offsets: list[int]) -> list[Program]:
         return [tokens[start:end] for start, end in zip(offsets, offsets[1:])]
@@ -61,9 +64,14 @@ def program_vocabulary() -> Vocabulary:
     abilities = spans(catalog["program_offsets"])
     offsets = catalog["definition_program_offsets"]
     abilities_by_card = catalog["definition_program_rows"]
+    columns = {
+        kind: tuple(ColumnKind(*field) for field in fields)
+        for kind, fields in _Scene.columns()
+    }
     return Vocabulary(
         {word: row for row, word in enumerate(sorted(categories))},
         tuple(by_identity[key] for key in identities),
+        card_keys,
         tuple(
             (
                 text,
@@ -74,10 +82,8 @@ def program_vocabulary() -> Vocabulary:
             )
             for row, text in enumerate(characteristics)
         ),
-        {
-            kind: tuple(kind_reading(ColumnKind(*field)) for field in fields)
-            for kind, fields in _Scene.columns()
-        },
+        columns,
+        {kind: tuple(map(kind_reading, fields)) for kind, fields in columns.items()},
     )
 
 

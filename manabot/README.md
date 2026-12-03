@@ -1025,7 +1025,7 @@ their gradients, including duplicate memberships. An unused continuation module
 keeps absent gradients so Adam does not update its momentum spuriously.
 
 The input version is explicit in saved observation and configuration
-identities. Main supports policy input v11 only; earlier v9/v10 checkpoints
+identities. The published library uses policy input v11. Earlier v9/v10 checkpoints
 run from `v0.2.7`. See
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation

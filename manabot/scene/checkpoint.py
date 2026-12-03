@@ -1,0 +1,146 @@
+"""Bind Scene checkpoint metadata to the installed viewer row contract."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from pydantic import BaseModel, ConfigDict, TypeAdapter
+
+from manabot.infra.config import ObservationConfig
+from manabot.infra.identity import canonical_sha256
+from manabot.policy.checkpoint import (
+    ParameterArrays,
+    UnsupportedPolicy,
+    read_safetensors,
+)
+from manabot.scene.config import SceneConfig
+from manabot.scene.input import Vocabulary, Word
+from manabot.scene.rows import SceneSpace
+
+
+class SceneVocabulary(BaseModel):
+    """Learned row keys and the ordered columns of each visible node kind."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    words: tuple[Word, ...]
+    cards: tuple[str, ...]
+    columns: tuple[
+        tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
+    ]
+
+    @classmethod
+    def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
+        return cls(
+            words=tuple(sorted(vocabulary.words, key=vocabulary.words.__getitem__)),
+            cards=vocabulary.card_keys,
+            columns=tuple(
+                (
+                    kind,
+                    tuple(
+                        (field.name, field.kind, field.scale, field.size)
+                        for field in fields
+                    ),
+                )
+                for kind, fields in vocabulary.column_kinds.items()
+            ),
+        )
+
+
+def training_input(vocabulary: Vocabulary) -> str:
+    """Bind both learned lookup indices and the printed text used in training."""
+    return canonical_sha256(
+        {
+            "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
+            "printed": vocabulary.printed,
+            "cards": vocabulary.cards,
+        }
+    )
+
+
+@dataclass(frozen=True)
+class SceneCheckpoint:
+    model: SceneConfig
+    space: SceneSpace
+    vocabulary: SceneVocabulary
+    parameters: ParameterArrays
+    world_binding: dict[str, Any]
+
+
+def scene_family(record: Mapping[str, Any]) -> bool:
+    """Identify a named family before loading parameters."""
+    if "policy_input" not in record:
+        return False
+    family = record["policy_input"]
+    if family != "scene":
+        raise UnsupportedPolicy(f"unknown checkpoint policy input {family!r}")
+    if "policy_input_version" in record["hypers"]["observation_hypers"]:
+        raise UnsupportedPolicy("checkpoint names both Scene and a v11 input version")
+    return True
+
+
+def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
+    hypers = record["hypers"]
+    observation = ObservationConfig.model_validate(hypers["observation_hypers"])
+    if (
+        observation.max_decision_records
+        or observation.decision_memory_include_own
+        or observation.policy_history_version
+        or record.keys()
+        & {"belief_schema_identity", "belief_content_manifest_identity"}
+    ):
+        raise UnsupportedPolicy(
+            "this Scene checkpoint requires history or belief input"
+        )
+    model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
+    if TypeAdapter(SceneConfig).validate_python(record["architecture"]) != model:
+        raise ValueError(
+            "Scene architecture receipt differs from its model configuration"
+        )
+    vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
+    if len(set(vocabulary.words)) != len(vocabulary.words) or len(
+        set(vocabulary.cards)
+    ) != len(vocabulary.cards):
+        raise ValueError("duplicate learned row key in Scene checkpoint")
+    if record.get("bc", {}).get("value_semantic", "signed_outcome") != "signed_outcome":
+        raise UnsupportedPolicy("Scene checkpoints require a signed-outcome critic")
+    binding = record["world_binding"]
+    if not isinstance(binding, dict) or ("setups" in binding) == (
+        "world_digest" in binding
+    ):
+        raise ValueError("Scene checkpoint requires a world or an exact setup binding")
+    parameters, _ = read_safetensors(path)
+    for name, parameter in parameters.items():
+        if parameter.dtype != np.float32:
+            raise TypeError(
+                f"parameter {name}: expected float32, got {parameter.dtype}"
+            )
+    return SceneCheckpoint(
+        model, SceneSpace(observation), vocabulary, parameters, binding
+    )
+
+
+def rebind_embeddings[K](
+    saved: tuple[K, ...],
+    current: tuple[K, ...],
+    weights: np.ndarray,
+    *,
+    reserved: int = 0,
+) -> np.ndarray:
+    """Copy matching learned rows and give new keys a zero embedding."""
+    if weights.ndim != 2 or weights.shape[0] != len(saved) + reserved:
+        raise ValueError("Scene embedding rows differ from their key table")
+    if saved == current:
+        return weights
+    rows = {key: row for row, key in enumerate(saved, reserved)}
+    matches = [
+        (row, rows[key]) for row, key in enumerate(current, reserved) if key in rows
+    ]
+    weights_bound = np.zeros((len(current) + reserved, weights.shape[1]), weights.dtype)
+    weights_bound[:reserved] = weights[:reserved]
+    if matches:
+        destination, source = zip(*matches, strict=True)
+        weights_bound[list(destination)] = weights[list(source)]
+    return weights_bound
