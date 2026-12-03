@@ -40,8 +40,11 @@ def main() -> None:
     command("report")
     args = parser.parse_args()
     try:
-        if args.command == "look":
+        if args.command in ("look", "admit"):
             games = load_catalog(args.corpus).games()
+            if args.game_id not in games:
+                raise ValueError(f"uncataloged game id: {args.game_id}")
+        if args.command == "look":
             captions, frames = look(
                 games[args.game_id].game.sources[0],
                 args.cache,
@@ -51,7 +54,6 @@ def main() -> None:
             )
             print(captions, *frames, sep="\n")
         elif args.command == "admit":
-            games = load_catalog(args.corpus).games()
             transcript = admit(args.game_id, games, args.corpus, args.cache, args.file)
             print(
                 f"{args.game_id}: {len(transcript.looks)} looks, {len(transcript.plays)} plays"
