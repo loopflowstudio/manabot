@@ -179,6 +179,21 @@ cards.
     scopes (anthems like "creatures you control have flying") now push an
     entry per board rebuild; check `bench_steps` in CI.
 
+- **Slice 6 (sync + R2–R4):** merged `origin/main` at `88a57c219`
+  (`c6ec227f9`). R2: the CR 616.1d check reads `ProspectiveEntry`;
+  `AbilityChange`, `EntryAbilityChange`, `record_entry_ability_changes`,
+  `entry_has_keyword`, `entry_covered_by`, `entry_matches_predicate` and the
+  dead `settle_day_night` are gone; `own_entry_replacements` is main's.
+  Sacrifice feasibility uses main's `sacrifice_choice_exists`;
+  `Game::sacrifices_payable` adds the delve credit per sacrificed card for
+  multi-permanent costs. Added
+  `vow::an_entry_counter_that_grants_daybound_enters_transformed_at_night`
+  (main's view carries entry counters). R3 (`0fa4e063a`): the spent `Mana`
+  component leaves `owed`; `advance_payment` completes when nothing is left
+  to choose; `mana()`/`help()` read nothing once spent; bending is recorded
+  before the drop. R4: docs fixed. Passing: vow 135, tla+tdm+a_c+d_g 763,
+  `rules_tests` 296, `managym-engine --lib flow::` 360.
+
 ## Review findings (concept review of the built branch at `32a784517`, 2026-12-03)
 
 The replan's F1–F5 were all built (see Build progress). The built-branch
@@ -295,7 +310,7 @@ The next pass (sync with `origin/main`, then implement) must make true:
 - **Directed Rust test:** `active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_across_snapshot` in `managym/src/flow/mana/tests/manual_payment.rs`: cast a spell (`Gray Ogre`), activate a mana ability with upfront tap/mana cost (`White Lotus Hideout` or tap-cost mana creature), pause mid-`ManaUpfront`; assert `decision_context(actor)` reports the mana permanent as `source`, its upfront cost as `mana_cost`, and its picks in `paid` (not the enclosing spell's), `build_continuation_frames` retains the enclosing spell as parent caller, `decision_context(opponent)` stays viewer-safe, and all of the above match byte-for-byte after snapshot/restore.
 
 ### M4. Entering face at CR 616.1d inside `member_question` after copy and ability-removal replacements (CR 616.1c–d, 614.12, 702.145, 712.11a, 712.14)
-- **Single engine owner:** `managym/src/flow/proposed_event.rs` (`member_question`), `managym/src/flow/day_night.rs` (`should_enter_transformed_at_night` / `entry_has_daybound`), and `managym/src/flow/statics.rs` (`StaticKinds::alters_daybound`).
+- **Single engine owner (as built after Slice 6):** `member_question` (`proposed_event.rs`) asks `Game::enters_transformed_at_night(&ProspectiveEntry)` (`day_night.rs`), which reads main's CR 614.12 view (`ProspectiveEntry::replacement_view`, `EnteringPermanent` with entry counters). The `alters_daybound` fast path below was not built: cheap checks (front face, night, transforming card) gate the view. *Perf watch (card-perf):* each night entry of a transforming card builds one prospective view; gate it like `own_entry_replacements` if S3 shows a cost.
 - **Representation:**
   - Remove the eager `entry.face = self.night_entry_face(...)` calls from `zones.rs::zone_move_proposal` and `proposed_event.rs::apply_entry_copy`.
   - In `member_question`'s replacement `loop` (`managym/src/flow/proposed_event.rs`), place CR 616.1d **immediately after** CR 616.1c (`entry_copy_choices` empty and `pending.copy_counters` applied) and **before** CR 616.1e–g (`entry_question`, `EntersWithCounters`, `EntersTapped`, `ModifyCounters`):
@@ -340,11 +355,7 @@ The next pass (sync with `origin/main`, then implement) must make true:
 ### Slice 5 — done (`c5aa85042`, `b603d80de`): conformance evidence, Academy demo digests and pinned pilot re-recorded for the CR 601.2a cast order; see Handoff Checks Record.
 
 
-### Slice 6 — next (sync + R2–R4): merge `origin/main`, resolving the CR 614.12
-conflict onto main's `ProspectiveEntry` (R2) and keeping #719's files as
-main has them; then drop the zeroed `Mana` component (R3) and fix the docs
-(R4). Meets Review targets 1–6. Teaches whether main's prospective view
-expresses counter-granted daybound and whether the sync moves digests.
+### Slice 6 — done (`c6ec227f9` merge, `e37d813ec` witness, `0fa4e063a` R3/R4, evidence `145c3b2d2`): synced `origin/main` (`88a57c219`); night entry reads `ProspectiveEntry`; spent `Mana` leaves `owed`. See Build progress and Handoff Checks Record.
 
 ---
 
@@ -382,3 +393,23 @@ Tested commit `b603d80de` (2026-12-03), extension rebuilt from it and installed.
 | `scripts/verify_plan.py run` (whole branch, base `87905b30c`) | passed, 430 s (Python 288 passed) |
 
 Deferred to CI: the full Rust suite in debug, Engine Budget (keyword-granting anthems now append `entry_ability_changes` on each board rebuild), Academy UI e2e.
+
+### After Slice 6 (tested `145c3b2d2`, 2026-12-03, extension rebuilt and installed)
+
+**Cause of re-recorded digests:** the merged engine combines the CR 601.2a
+stack move with main's state-trigger capture at committed event boundaries.
+All 14 semantic-kernel cases keep main's command counts and outcomes
+(`evidence-cast-order.json` re-recorded). The authored-match receipt keeps
+174 decisions and main's summary; only command receipts, states, semantic
+events and two offers' subject incarnations (the spell's stack appearance)
+move. The pinned pilot replayed unchanged (no re-record).
+
+| Check | Result |
+|---|---|
+| `semantic_conformance_tests` + `conformance_tests` | 23 passed |
+| card roots vow, tla, tdm, a_c, d_g | 135 + 763 passed |
+| `rules_tests`; `managym-engine --lib flow::` | 296; 360 passed |
+| `refresh_academy_fixtures.py`; pinned pilot + learn/choice/setup | refreshed; 31 passed |
+| `test_authored_match_authority.py` + `_parity.py` | 8 passed (`RUL5_PARITY_OK commands=174`) |
+| `scripts/verify_plan.py run --base origin/main` | passed, 519 s (Python 279 passed) |
+| Left to CI | full debug Rust suite, Engine Budget, Academy e2e |
