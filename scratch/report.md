@@ -987,3 +987,12 @@ still reject. All 14 Python Experience protocol checks passed.
 The focused Rust run passed 759 tests across nine binaries with four
 skips. It includes the ledger, the FRA and Innistrad card tests, card
 catalog and observability guards, state hashing, and semantic replays.
+
+The broader Python run passed 189 of 190 checks, including the pinned
+pilot and both retained v11 archive layouts. The remaining Arena v1
+witness first failed because FRA opens new catalog slots and renumbers
+the nine definitions in its fixture. Comparing the before- and
+after-sync frames showed only those IDs had changed. The witness now
+binds the prior catalog IDs by definition key. It passed on rerun with
+the original digest, and the current projection still distinguishes
+the two retarget assignments.

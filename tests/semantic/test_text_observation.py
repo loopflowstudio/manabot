@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import random
 import re
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -3244,7 +3244,9 @@ def test_keep_permanents_surfaces_in_text_and_academy() -> None:
     )
 
 
-def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> None:
+def test_restored_retarget_assignment_binds_viewer_frames(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     copy_env = priority_root(
         ("Teach by Example", "Biogenic Upgrade"),
         ("Island", "Mountain")
@@ -3271,6 +3273,40 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
 
     def target_ref(display_id: int) -> dict[str, object]:
         return {"kind": "object", "id": {"entity": display_id, "incarnation": 0}}
+
+    # Replay admission binds the native catalog. Supply the fixture's
+    # definition IDs by key so this tests the retained projection across
+    # catalog growth without changing the recorded digest.
+    retained_ids = {
+        "rna.biogenic_upgrade": 126,
+        "lea.forest": 471,
+        "lea.gray_ogre": 535,
+        "lea.hill_giant": 577,
+        "lea.island": 631,
+        "lea.llanowar_elves": 708,
+        "lea.mountain": 786,
+        "stx.teach_by_example": 1090,
+        "por.wind_drake": 1285,
+    }
+    definition_ids = {
+        row["card_def_id"]: retained_ids[row["key"]]
+        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
+        if row["key"] in retained_ids
+    }
+
+    def retained_observation(obs: managym.Observation) -> dict[str, Any]:
+        projection = serialize_observation(obs)
+        for seat in ("agent", "opponent"):
+            player = projection[seat]
+            for field in ("main_counts", "unseen_counts"):
+                player[field] = {
+                    str(definition_ids[int(key)]): count
+                    for key, count in player[field].items()
+                }
+            for zone in ("graveyard", "stack"):
+                for card in player[zone]:
+                    card["registry_key"] = definition_ids[card["registry_key"]]
+        return projection
 
     current_hashes: set[str] = set()
     native_digests: set[str] = set()
@@ -3335,15 +3371,19 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
         )
         assert current["projection"]["decision_context"]["retarget"] == retarget
         current_hashes.add(current["frame_hash"])
-        retained = recorded_viewer_frame(
-            {
-                "match_id": "biogenic-upgrade",
-                "viewer_frame_version": "native-decision-context-v1",
-            },
-            obs,
-            branch,
-            revision=2,
-        )
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                "manabot.sim.frames.serialize_observation", retained_observation
+            )
+            retained = recorded_viewer_frame(
+                {
+                    "match_id": "biogenic-upgrade",
+                    "viewer_frame_version": "native-decision-context-v1",
+                },
+                obs,
+                branch,
+                revision=2,
+            )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
             "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
