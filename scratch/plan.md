@@ -845,6 +845,41 @@ A fresh comparison with stack parent `fe619c490` reproduced the prefix score dig
 
 All 45 directed layer-cache and coupled-payment tests passed (2m 11s build, 1.483s tests). All four debug `bench_states` self-tests passed (11m 42s build, 21.268s tests). The pass verifier against `6a55a8d17` passed at `55bb8e349` in 1,673.932s with 2,386 Rust and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 18 — iterate
+
+Pass 8 targeted 6,207 casts on boards with First-Time Flyer or White Lotus Reinforcements. Slice 18 saved one layer-board rebuild on every targeted cast and left the other 12,933 cast counts unchanged. Against its starting engine it saved 0.40% of prefix instructions in both run orders, with all 768 rollout traces and 51 checkpoint records intact. That pass reported 2,919 net extra cast rebuilds against the stack parent. It did not identify which of the remaining statics supplied them.
+
+**Release controls.** This review built stack parent `fe619c490` and candidate `55bb8e349` from separate source archives on the same M4 Max, using rustc 1.98.1, the same lockfile and default release features. Checkout `80a972b49` has the same candidate engine. The CI drivers and decks match. The matched cohorts use the seed exclusions and decision limit above. Counts below are retired instructions for the uninstrumented process.
+
+| Workload | Parent / candidate, billion instructions | Change | Parent / candidate wall, seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.343 / 35.337 | −0.02% | 16.07 / 14.25 |
+| Four search decisions, parent first | 29.987 / 30.679 | +2.31% | 5.52 / 6.33 |
+| Same prefix, candidate first | 29.981 / 30.668 | +2.29% | 7.70 / 6.26 |
+| All 512 games | 36.408 / 36.148 | −0.72% | 133.82 / 16.34 |
+| All 120 search decisions | 634.634 / 679.957 | +7.14% | 681.75 / 124.26 |
+
+The matched games reproduced 114,052 steps and digest `13008220047611024992`. Both prefix orders reproduced offers 2/2/6/2, 768 simulations, zero cap hits and the full `1444c945…` score digest. Each revision reproduced its recorded full-game digest and all three full-search digests. The rules correction changes the full trajectories. Host contention makes wall time unreliable even on matching trajectories. Separate macOS CPU profiles on the prefix found board construction in 35/138 parent and 15/112 candidate main-thread samples. On the matched games the counts were 36/126 and 13/121. The short CPU profiles locate the work. The paired steps measure its frequency.
+
+**Where the rebuilds remain.** Separate benchmark-feature drivers paired playouts on their entire serialized post-root offer/index trace, length and winner. They reproduced the parent and candidate trace-list hashes (`55d56d58…` and `8b5df520…`). Exactly 761 pairs qualified, covering 180,587 steps and 19,140 casts. The table groups casts by printed battlefield statics other than Flyer and White Lotus. The first four rows cover boards whose resolved effects were absent or limited to the three earthbend modifications.
+
+| Other statics before the cast | Paired casts | Parent / candidate rebuilds | Net extra |
+|---|---:|---:|---:|
+| None | 15,181 | 32,510 / 31,789 | −721 |
+| Dragonfly Swarm | 1,750 | 2,080 / 3,706 | +1,626 |
+| Suki, Kyoshi Warrior | 1,165 | 1,186 / 2,267 | +1,081 |
+| Both | 202 | 196 / 378 | +182 |
+| Any board with other resolved effects | 842 | 1,777 / 2,528 | +751 |
+| Total | 19,140 | 37,749 / 40,668 | +2,919 |
+
+The 3,117 Swarm/Suki casts account for 2,889 net extra rebuilds and used 434M / 605M instructions between native step boundaries. Across all board shapes, 14,560 casts already had identical rebuild counts and still used 2.402B / 2.637B instructions. Moving the spell at announcement changes the work inside a cast step. These diagnostic counts include instrumentation and cannot establish how much release time a change will recover.
+
+**Next pass.** In `managym/src/flow/layers.rs`, test hand independence for a base power set by counting objects that match card types on the battlefield or in the graveyard. Dragonfly Swarm counts noncreature, nonland graveyard cards. Suki counts creatures its controller controls. Classify the rules expressions once, preserve the union of dependencies across all sources, and keep unknown predicates and indirect power reads conservative. In `managym/src/flow/statics.rs`, check that the warmed board and trigger index survive a hand cast, that changing each counted zone updates power, and that the hand-threshold and graveyard-Maro controls still invalidate. Recount the 3,117 casts and measure the uninstrumented prefix in both orders. Retain the change only if instructions fall with identical rollout, payment and observation evidence.
+
+**Large boards and checks.** The 60 payment rows, eight entry rows, five-size Feed curve and 15 Wolfrider rows reproduced their witness and result digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). All 51 observations, continuations and captures matched the previous byte digest (`bce8f560…d13628`). At 8/16/32 Clones, cold Wolfrider priority rebuilt 8/16/32 boards. Allocation rose from 2.12 to 5.98 MB on the last doubling (2.82×). Inspecting the single successful first witness showed 25/49/97 steps. It activates every Clone in order, chooses output 0 on each except the last, then chooses output 3 and pays. At 32 the ordered witness digest remained `5339893095597248240`. Trying red first would change that witness. At 32/64 Foods, selection allocated 334,450/665,404 bytes with one rebuild each. The last instruction measurement for this doubling was 2.22×. This leaves the cost of producing the canonical Wolfrider witness open. General layer evaluation and priority enumeration remain `engine-performance` follow-ups.
+
+All 17 directed cache tests, 28 coupled-payment tests, 17 Wolfrider/daybound/night tests and four debug benchmark self-tests passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -886,7 +921,7 @@ All 45 directed layer-cache and coupled-payment tests passed (2m 11s build, 1.48
 
 ### Slice 17 — done (`765593fdf`). Reuse counter and earthbend boards across hand changes. Performance review owns the remaining matched cast overhead.
 
-### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Performance review owns the remaining 2.18–2.52% matched-prefix gap.
+### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Pass 9 traced 2,889 net extra rebuilds to casts on boards with type-counting power abilities. The next slice tests those hand dependencies.
 
 ---
 
