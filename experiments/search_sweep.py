@@ -132,10 +132,24 @@ def profiler_seconds(profiler: Profiler) -> dict[str, float]:
 class TimedSession(BaselineSession):
     """A real Academy session with nested `Profiler` and CUDA event timing."""
 
-    def __init__(self, spec: PolicySpec, *, seed: int) -> None:
+    def __init__(
+        self,
+        spec: PolicySpec,
+        *,
+        seed: int,
+        bucketed_shapes: bool | None = None,
+        live_tokens: bool | None = None,
+    ) -> None:
         profiler = Profiler(enabled=True)
         metrics = ForwardMetrics()
-        super().__init__(spec, seed=seed, profiler=profiler, metrics=metrics)
+        super().__init__(
+            spec,
+            seed=seed,
+            profiler=profiler,
+            metrics=metrics,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
+        )
         self.profiler = profiler
         self.forward_metrics = metrics
         self.reset_timings()
@@ -212,7 +226,12 @@ class Recording:
 
 
 @contextmanager
-def open_session(checkpoint: Path) -> Iterator[tuple[PolicyDescriptor, TimedSession]]:
+def open_session(
+    checkpoint: Path,
+    *,
+    bucketed_shapes: bool | None = None,
+    live_tokens: bool | None = None,
+) -> Iterator[tuple[PolicyDescriptor, TimedSession]]:
     spec = PolicySpec("manabot", str(checkpoint))
     factory = BaselineFactory(spec)
     setup = EngineMatch(selected_match()).to_rust()
@@ -222,7 +241,14 @@ def open_session(checkpoint: Path) -> Iterator[tuple[PolicyDescriptor, TimedSess
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    with closing(TimedSession(spec, seed=0)) as session:
+    with closing(
+        TimedSession(
+            spec,
+            seed=0,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
+        )
+    ) as session:
         yield descriptor, session
 
 
@@ -755,13 +781,28 @@ class BenchConfig(BaseModel):
     repeats: int = 3
     threads: int = 8
     device: Literal["cuda", "mlx", "cpu"] = "cuda"
+    bucketed_shapes: bool | None = None
+    live_tokens: bool | None = None
     torch_profile: bool = True
+    compare_baseline: bool = False
+    compare_repeats: int = 5
 
 
 # Add future checkpoints (such as the w384l8 champion once MTG-681 lands) here;
 # each entry becomes one TrainingJob with its own Flame panel in `report()`.
-BENCH_CHECKPOINTS: tuple[tuple[str, CheckpointRef], ...] = (
-    ("ataraxos-w64", GPU_CHECKPOINT),
+BENCH_CHECKPOINTS: tuple[tuple[str, CheckpointRef, dict[str, object]], ...] = (
+    ("ataraxos-w64", GPU_CHECKPOINT, {"bucketed_shapes": False, "live_tokens": False}),
+    (
+        "ataraxos-w64-compact",
+        GPU_CHECKPOINT,
+        {
+            "bucketed_shapes": True,
+            "live_tokens": True,
+            "torch_profile": False,
+            "compare_baseline": True,
+            "compare_repeats": 5,
+        },
+    ),
 )
 
 
@@ -1110,6 +1151,208 @@ def profile_cuda_forward(
     return receipt
 
 
+@contextmanager
+def _trace_rollout_commands() -> Iterator[list[list[int]]]:
+    """Record every active branch's sampled Command per ply without altering play."""
+    recorded: list[list[int]] = []
+    original = managym.VectorEnv
+
+    class TracedVectorEnv:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self._inner = original(*args, **kwargs)  # type: ignore[arg-type]
+
+        def __getattr__(self, key: str) -> object:
+            return getattr(self._inner, key)
+
+        def step_into_buffers(
+            self, actions: Sequence[int], active: Sequence[bool]
+        ) -> object:
+            recorded.append(
+                [a if enabled else -1 for a, enabled in zip(actions, active, strict=True)]
+            )
+            return self._inner.step_into_buffers(actions, active)
+
+    managym.VectorEnv = TracedVectorEnv  # type: ignore[misc]
+    try:
+        yield recorded
+    finally:
+        managym.VectorEnv = original
+
+
+def run_matched_comparison(
+    checkpoint: Path,
+    config: BenchConfig,
+    output_dir: Path,
+) -> dict[str, object]:
+    """Compare padded baseline vs compact candidate with alternating repeats."""
+    import hashlib
+
+    import torch
+
+    selected = list(positions(config.seeds, config.turns))
+    pairs: list[dict[str, object]] = []
+    parity_rows: list[dict[str, object]] = []
+
+    with (
+        open_session(checkpoint, bucketed_shapes=False, live_tokens=False) as (
+            _,
+            baseline_session,
+        ),
+        open_session(
+            checkpoint,
+            bucketed_shapes=config.bucketed_shapes,
+            live_tokens=config.live_tokens,
+        ) as (_, candidate_session),
+    ):
+        # Warm up both arms on every position.
+        for position in selected:
+            offers = len(position.obs.action_space.actions)
+            budget = ataraxos_budget(
+                offers, rollouts=config.rollouts, depth=config.depth
+            )
+            for sess in (baseline_session, candidate_session):
+                sess.reset_timings()
+                record_position(
+                    position,
+                    sess,
+                    worlds=budget.worlds,
+                    depth=budget.depth,
+                    threads=config.threads,
+                )
+
+        # Exact behavior + sampled Command parity check on each position.
+        for position in selected:
+            offers = len(position.obs.action_space.actions)
+            budget = ataraxos_budget(
+                offers, rollouts=config.rollouts, depth=config.depth
+            )
+            arm_results: dict[str, tuple[Recording, Prefix, int, list[list[int]]]] = {}
+            for arm_name, sess in (
+                ("baseline", baseline_session),
+                ("candidate", candidate_session),
+            ):
+                sess.reset_timings()
+                with _trace_rollout_commands() as trace:
+                    rec = record_position(
+                        position,
+                        sess,
+                        worlds=budget.worlds,
+                        depth=budget.depth,
+                        threads=config.threads,
+                    )
+                pref = score_prefix(rec, budget)
+                act = sample_search_target(pref.target, seed=position.seed)
+                arm_results[arm_name] = (rec, pref, act, trace)
+            b_rec, b_pref, b_act, b_trace = arm_results["baseline"]
+            c_rec, c_pref, c_act, c_trace = arm_results["candidate"]
+            b_bytes = json.dumps(b_trace, separators=(",", ":")).encode()
+            c_bytes = json.dumps(c_trace, separators=(",", ":")).encode()
+            differing = sum(
+                ba != ca
+                for bp, cp in zip(b_trace, c_trace, strict=True)
+                for ba, ca in zip(bp, cp, strict=True)
+            )
+            total_cmds = sum(a >= 0 for ply in b_trace for a in ply)
+            parity_rows.append(
+                {
+                    "turn": position.obs.turn.turn_number,
+                    "legal_offers": offers,
+                    "rollouts": budget.worlds * offers,
+                    "baseline_action": b_act,
+                    "candidate_action": c_act,
+                    "action_match": b_act == c_act,
+                    "baseline_commands": b_rec.position.simulated_commands,
+                    "candidate_commands": c_rec.position.simulated_commands,
+                    "baseline_trace_sha256": hashlib.sha256(b_bytes).hexdigest(),
+                    "candidate_trace_sha256": hashlib.sha256(c_bytes).hexdigest(),
+                    "command_trace_exact_match": b_bytes == c_bytes,
+                    "differing_commands": differing,
+                    "total_commands": total_cmds,
+                    "max_prior_diff": float(
+                        np.max(
+                            np.abs(
+                                np.asarray(b_rec.position.prior)
+                                - np.asarray(c_rec.position.prior)
+                            )
+                        )
+                    ),
+                    "max_target_diff": float(np.max(np.abs(b_pref.target - c_pref.target))),
+                    "max_ply0_value_diff": float(
+                        np.max(np.abs(b_rec.values[0] - c_rec.values[0]))
+                    ),
+                    "max_leaf_value_diff": float(
+                        np.max(np.abs(b_rec.values[-1] - c_rec.values[-1]))
+                    ),
+                }
+            )
+
+        # Alternating timed repeats (A-B, B-A, A-B, ...) per position.
+        for position in selected:
+            offers = len(position.obs.action_space.actions)
+            budget = ataraxos_budget(
+                offers, rollouts=config.rollouts, depth=config.depth
+            )
+            for pair_idx in range(1, config.compare_repeats + 1):
+                order = (
+                    (("baseline", baseline_session), ("candidate", candidate_session))
+                    if pair_idx % 2 == 1
+                    else (
+                        ("candidate", candidate_session),
+                        ("baseline", baseline_session),
+                    )
+                )
+                pair_entry: dict[str, object] = {
+                    "turn": position.obs.turn.turn_number,
+                    "pair": pair_idx,
+                    "order": [name for name, _ in order],
+                }
+                for arm_name, sess in order:
+                    sess.reset_timings()
+                    started = perf_counter()
+                    with sess.profiler.track("search"):
+                        rec = record_position(
+                            position,
+                            sess,
+                            worlds=budget.worlds,
+                            depth=budget.depth,
+                            threads=config.threads,
+                        )
+                        with sess.profiler.track("update"):
+                            pref = score_prefix(rec, budget)
+                            act = sample_search_target(pref.target, seed=position.seed)
+                    elapsed = perf_counter() - started
+                    pair_entry[arm_name] = {
+                        "seconds": elapsed,
+                        "rollout_seconds": rec.position.rollout_seconds,
+                        "forward_seconds": rec.position.forward_seconds,
+                        "evaluation_seconds": rec.position.evaluation_seconds,
+                        "stepping_seconds": rec.position.stepping_seconds,
+                        "encoding_seconds": rec.position.encoding_seconds,
+                        "transfer_bytes": rec.position.transfer_bytes,
+                        "cuda_transfer_seconds": rec.position.cuda_transfer_seconds,
+                        "cuda_model_seconds": rec.position.cuda_model_seconds,
+                        "cuda_total_seconds": rec.position.cuda_total_seconds,
+                        "simulated_commands": rec.position.simulated_commands,
+                        "action": act,
+                        "phases": profiler_seconds(sess.profiler),
+                    }
+                pairs.append(pair_entry)
+
+    result: dict[str, object] = {
+        "gpu": torch.cuda.get_device_name(),
+        "cuda": torch.version.cuda,
+        "torch": torch.__version__,
+        "candidate": {
+            "bucketed_shapes": config.bucketed_shapes,
+            "live_tokens": config.live_tokens,
+        },
+        "parity": parity_rows,
+        "pairs": pairs,
+    }
+    atomic_json(output_dir / "matched-comparison.json", result)
+    return result
+
+
 def bench(config: BenchConfig) -> None:
     """Etude TrainingJob entry point: log one decision row per searched position."""
     from etude.train.tracking import track
@@ -1120,7 +1363,11 @@ def bench(config: BenchConfig) -> None:
         with track(clocks=["decisions"], config=config) as run:
             checkpoint = run.input("policy")
             decisions: list[dict[str, object]] = []
-            with open_session(checkpoint) as (descriptor, session):
+            with open_session(
+                checkpoint,
+                bucketed_shapes=config.bucketed_shapes,
+                live_tokens=config.live_tokens,
+            ) as (descriptor, session):
                 for index, row in enumerate(
                     ataraxos(
                         descriptor,
@@ -1190,6 +1437,8 @@ def bench(config: BenchConfig) -> None:
                         rollouts=config.rollouts,
                         threads=config.threads,
                     )
+            if config.compare_baseline and config.device == "cuda":
+                run_matched_comparison(checkpoint, config, run.out)
     finally:
         if previous_device is None:
             os.environ.pop("MANABOT_EVAL_DEVICE", None)
@@ -1208,12 +1457,13 @@ def training_jobs() -> list[TrainingJob[BenchConfig]]:
         repeats=1,
         device="cpu",
         torch_profile=False,
+        compare_baseline=False,
     )
     return [
         TrainingJob(
             name=name,
             train=bench,
-            config=JobConfig(),
+            config=JobConfig(**overrides),
             smoke=smoke,
             inputs=checkpoint_inputs_for(checkpoint, "policy"),
             seeds=(42,),
@@ -1223,7 +1473,7 @@ def training_jobs() -> list[TrainingJob[BenchConfig]]:
             max_usd=Decimal("1.50"),
             max_attempts=1,
         )
-        for name, checkpoint in BENCH_CHECKPOINTS
+        for name, checkpoint, overrides in BENCH_CHECKPOINTS
     ]
 
 

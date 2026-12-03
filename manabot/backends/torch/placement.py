@@ -72,8 +72,11 @@ def load_torch_policy(
     path: Path | PolicyCheckpoint,
     precision: EvalPrecision,
     device: torch.device,
+    *,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> ActorCritic:
-    """Load the padded evaluation policy and cache its catalog at the declared precision."""
+    """Load the evaluation policy and cache its catalog at the declared precision."""
     from manabot.backends.torch.checkpoint import BACKEND
 
     validate_precision(precision, device)
@@ -81,7 +84,11 @@ def load_torch_policy(
         if reason := bf16_unavailable_reason("mps"):
             raise ValueError(reason)
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
-    model, _ = BACKEND.load_policy(path)
+    model, _ = BACKEND.load_policy(
+        path,
+        bucketed_shapes=bucketed_shapes,
+        live_tokens=live_tokens and device.type == "cuda",
+    )
     model.to(device).eval()
     with torch_forward_context(precision, device):
         model.cache_programs()
@@ -95,6 +102,8 @@ def load_forward(
     *,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> tuple[
     ActorCritic,
     Callable[[Prepared[np.ndarray]], np.ndarray],
@@ -103,7 +112,13 @@ def load_forward(
     from manabot.backends.torch.arrays import on_device, to_numpy, transfer
 
     device = torch.device(device_name)
-    model = load_torch_policy(path, precision, device)
+    model = load_torch_policy(
+        path,
+        precision,
+        device,
+        bucketed_shapes=bucketed_shapes,
+        live_tokens=live_tokens,
+    )
 
     def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
         with torch_forward_context(precision, device):
