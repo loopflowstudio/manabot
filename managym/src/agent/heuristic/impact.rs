@@ -984,6 +984,7 @@ fn target_player(spec: &TargetSpec) -> bool {
             | TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::PlayerOrPlaneswalker
+            | TargetSpec::OpponentOrPlaneswalker
     )
 }
 
@@ -1044,7 +1045,9 @@ fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
         TargetSpec::AnyTarget => {
             value::is_creature(p) || p.card_types.is_planeswalker || p.card_types.is_battle
         }
-        TargetSpec::PlayerOrPlaneswalker => p.card_types.is_planeswalker,
+        TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
+            p.card_types.is_planeswalker
+        }
         TargetSpec::Permanent { predicate: rule } => predicate(p, rule),
         TargetSpec::PermanentYouControl { predicate: rule }
         | TargetSpec::PermanentYouOwn { predicate: rule } => own && predicate(p, rule),

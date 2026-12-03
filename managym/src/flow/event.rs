@@ -169,11 +169,6 @@ pub enum GameEvent {
     PermanentUntapped {
         permanent: PermanentId,
     },
-    /// A permanent transformed (CR 701.27): it turned over and now shows
-    /// its other face.
-    PermanentTransformed {
-        permanent: PermanentId,
-    },
     /// It became day or night (CR 732.2); `from` is absent when it was
     /// neither, which is no change of day to night or night to day.
     DayNightChanged {
@@ -289,6 +284,15 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
+    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
+    Crews {
+        creature: PermanentId,
+        vehicle: PermanentId,
+    },
+    /// A permanent turned over without changing appearance identity (CR 701.27).
+    PermanentTransformed {
+        permanent: PermanentId,
+    },
     TurnStarted {
         player: PlayerId,
         turn_number: u32,
@@ -354,6 +358,7 @@ pub enum EventKind {
     CardCycled,
     PermanentTransformed,
     DayNightChanged,
+    Crews,
 }
 
 impl GameEvent {
@@ -404,6 +409,7 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
+            GameEvent::Crews { .. } => EventKind::Crews,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

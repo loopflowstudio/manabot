@@ -117,6 +117,65 @@ fn known_decklist_deduplicates_a_revealed_hand_departure() {
 }
 
 #[test]
+fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
+    use crate::agent::observation::Observation;
+
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", counts(&[("Forest", 29), ("Telepathy", 1)])),
+        PlayerConfig::new("owner", counts(&[("Island", 30)])),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut game = Game::new(setup, 7, false);
+    game.keep_opening_hands();
+    assert!(game.exposed_opponent_hand(VIEWER).is_empty());
+    assert!(main(&game).is_empty());
+    let telepathy = game
+        .scenario_force_battlefield(VIEWER, "Telepathy", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let seven = game.exposed_opponent_hand(VIEWER);
+    assert_eq!(seven.len(), 7);
+    assert!(game.exposed_opponent_hand(OWNER).is_empty());
+    assert_eq!(
+        Observation::for_player(&game, VIEWER)
+            .opponent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Hand)
+            .count(),
+        seven.len()
+    );
+    assert_eq!(main(&game), counts(&[("Island", 7)]));
+
+    game.draw_cards(OWNER, 1);
+    let eight = game.exposed_opponent_hand(VIEWER);
+    assert_eq!(eight.len(), 8);
+    assert!(seven.iter().all(|object| eight.contains(object)));
+    let known = game.known_decklist(VIEWER).unwrap();
+    let hypothesis = Deck::new(counts(&[("Island", 8), ("Forest", 22)]), counts(&[]));
+    let sampled = game.hypothesize_decklist(&known, &hypothesis, 19).unwrap();
+    assert_eq!(sampled.exposed_opponent_hand(VIEWER), eight);
+    let constraints = crate::possible_worlds::HiddenHandConstraints::for_viewer(&sampled, VIEWER);
+    assert_eq!(constraints.known_hand.get("Island"), Some(&8));
+    let world = constraints
+        .materialize_hand(&sampled, &constraints.known_hand, 20)
+        .unwrap();
+    assert_eq!(world.exposed_opponent_hand(VIEWER), eight);
+
+    game.move_object(
+        game.permanent_object(telepathy).unwrap(),
+        ZoneType::Graveyard,
+    );
+    assert!(game.exposed_opponent_hand(VIEWER).is_empty());
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Island", 8)]));
+    let forest_only = Deck::new(counts(&[("Forest", 30)]), counts(&[]));
+    assert!(matches!(
+        game.hypothesize_decklist(&known, &forest_only, 19),
+        Err(HypothesisError::InvalidDeck(_))
+    ));
+}
+
+#[test]
 fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution() {
     let mut game = game(&[("Island", 30)], &[]);
     let top = game.reveal_library_top(OWNER).unwrap();

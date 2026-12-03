@@ -991,7 +991,9 @@ pub(crate) fn capture(
                 .map(|pending| &pending.decision)
             {
                 Some(Decision::NameCard { names, scope, .. }) => {
-                    if let Some(crate::cards::names::NameOption::Name(row)) = scope.option(*mode) {
+                    if let Some(crate::cards::names::NameOption::Name(row)) =
+                        names.option(*scope, *mode)
+                    {
                         choice.name_row = Some(row as u32);
                         choice.named = names.get(row).map(|candidate| candidate.name.clone());
                         true
@@ -1615,6 +1617,7 @@ mod tests {
         let mut scope = NameScope {
             start: 0,
             end: creature_type_names().len(),
+            artifact_only: false,
         };
         assert!(!scope.is_leaf());
         while !scope.is_leaf() {

@@ -529,19 +529,38 @@ impl DamageTransform {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GraveyardMover {
     This,
+    ThisPermanent,
     Matching(CardPredicate),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Redirect {
     Exile,
-    OwnerLibraryShuffled { reveal: bool },
+    OwnerLibrary {
+        /// An unspecified position shuffles the card into the library.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        end: Option<crate::ability::LibraryEnd>,
+        /// Reveal the card before it is shuffled into the library.
+        reveal: bool,
+    },
 }
 
-/// Which prospective permanent receives entry counters (CR 614.12).
+/// Which prospective permanent an entry replacement affects (CR 614.12).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
+    OtherYouControl(Box<CardPredicate>),
+}
+
+/// Which permanent enters as whose copy (CR 614.12, 707.5).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntryCopyScope {
+    /// This permanent may copy a matching model chosen by its controller.
+    This {
+        scope: crate::ability::Scope,
+        predicate: CardPredicate,
+    },
+    /// Other matching permanents you control enter as copies of this one.
     OtherYouControl(Box<CardPredicate>),
 }
 
@@ -620,6 +639,7 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    Opponent,
 }
 
 /// Declarative replacement/prevention effects supported by the curated
@@ -699,17 +719,17 @@ pub enum ReplacementEffect {
     MultiplyTokens {
         multiplier: i32,
     },
-    /// "You may have this creature enter as a copy of [a creature in
-    /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
-    /// controller chooses before the move commits, and the copy's own entry
-    /// replacements then apply (CR 614.12, 616.1c). `exceptions` become part
+    /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
+    /// `exceptions` become part
     /// of the copiable values ("except it has this card's other abilities",
     /// CR 707.9b). It leaves the battlefield as its printed card.
     EntersAsCopy {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
+        on: EntryCopyScope,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
+        /// CR 707.9e: these counters belong to this entry instruction.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        additional_counters: Option<(CounterKind, EffectValue)>,
     },
 }
 
@@ -1234,8 +1254,8 @@ pub struct ActivatedAbilityDefinition {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saddle: Option<i32>,
     /// "Station": tap another untapped creature you control (CR 702.184a).
-    /// The effects read that creature's power from the activation's receipt
-    /// (`EffectValue::PowerTappedToPay`).
+    /// The effects read that creature from the activation's receipt
+    /// (`EffectValue::StationAmount`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub station: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
@@ -1284,6 +1304,10 @@ pub enum LayerCount {
     /// Cards in the hand of the source's controller (CR 109.5).
     CardsInHand,
     YouControl(CardPredicate),
+    ChosenPlayerControls {
+        base: i32,
+        predicate: CardPredicate,
+    },
     Graveyard {
         who: crate::ability::Actor,
         predicate: CardPredicate,
@@ -1341,6 +1365,7 @@ pub enum SourceQuality {
     Everything,
     Color(Color),
     CardType(CardType),
+    ChosenColor,
 }
 
 impl SourceQuality {
@@ -1367,6 +1392,7 @@ impl SourceQuality {
     pub const fn wire_name(self) -> &'static str {
         match self {
             Self::Everything => "everything",
+            Self::ChosenColor => "chosen color",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -1402,23 +1428,50 @@ impl SourceQuality {
     pub fn token_name(self) -> String {
         match self {
             Self::Everything => "SourceQuality::Everything".into(),
+            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
             Self::Color(color) => format!("Color::{color:?}"),
             Self::CardType(kind) => format!("CardType::{kind:?}"),
+        }
+    }
+
+    /// Bind a linked entry choice before using this quality in a game query.
+    pub fn with_entry_choice(self, choice: Option<&crate::permanent::EntryChoice>) -> Option<Self> {
+        match (self, choice) {
+            (Self::ChosenColor, Some(crate::permanent::EntryChoice::Color(color))) => {
+                Some(Self::Color(*color))
+            }
+            (Self::ChosenColor, _) => None,
+            (quality, _) => Some(quality),
         }
     }
 
     pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
         match self {
             Self::Everything => true,
+            Self::ChosenColor => false,
             Self::Color(color) => colors.contains(&color),
             Self::CardType(card_type) => types.types.contains(&card_type),
         }
     }
 }
 
+/// The calculation a static ability can make with toughness instead of power.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ToughnessUse {
+    CombatDamage,
+    Station,
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// During your turn, reuse an exhaust ability if you have begun none this turn.
+    ReuseExhaustOnceEachTurn,
+    /// Matching creatures you control use toughness for this calculation when higher.
+    UseToughnessIfGreater {
+        affected: crate::predicate::CardPredicate,
+        use_for: ToughnessUse,
+    },
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
@@ -1519,6 +1572,8 @@ pub enum StaticAbility {
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
+    /// This permanent's controller sees their opponents' hands (CR 402.3).
+    OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
     CantCast {
         who: crate::ability::Actor,
@@ -1625,6 +1680,17 @@ impl StaticAbility {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
     }
 
+    /// Resolve a printed ability that refers to its linked entry choice.
+    pub fn with_entry_choice(
+        &self,
+        choice: Option<&crate::permanent::EntryChoice>,
+    ) -> Option<Self> {
+        match self {
+            Self::Protection(quality) => quality.with_entry_choice(choice).map(Self::Protection),
+            _ => Some(self.clone()),
+        }
+    }
+
     /// A battlefield effect applying its modifications together across layers (CR 613.6).
     pub fn continuous(
         scope: StaticScope,
@@ -1715,6 +1781,11 @@ pub enum AdditionalCost {
     /// forage (CR 701.61) is to exile three cards from your graveyard or
     /// sacrifice a Food; the caster chooses as the cost is paid.
     ForageOr(ManaCost),
+    /// Reveal a matching card from your hand or pay this additional mana.
+    RevealOr {
+        predicate: CardPredicate,
+        mana: ManaCost,
+    },
     /// "You may pay [cost] rather than pay this spell's mana cost if
     /// [condition]" (CR 118.9): chosen like kicker, which marks the spell
     /// kicked. Its mana value is unchanged (CR 118.9c).
@@ -2225,6 +2296,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::ForageOr(_)
+            | AdditionalCost::RevealOr { .. }
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Discard
             | AdditionalCost::ExileFromHandAlternative { .. } => None,
@@ -2269,6 +2341,14 @@ impl PrintedCharacteristics {
     pub fn forage_or(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::ForageOr(mana) => Some(mana),
+            _ => None,
+        })
+    }
+
+    /// The card or additional mana that may pay the reveal cost.
+    pub fn reveal_or(&self) -> Option<(&CardPredicate, &ManaCost)> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::RevealOr { predicate, mana } => Some((predicate, mana)),
             _ => None,
         })
     }

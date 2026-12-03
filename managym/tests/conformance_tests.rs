@@ -26,7 +26,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::card::{
-    AdditionalCost, CardType, Keyword, LayerValue, PrintedCharacteristics, StaticAbility,
+    AdditionalCost, CardType, Keyword, LayerCount, LayerValue, PrintedCharacteristics,
+    StaticAbility,
 };
 use managym::state::mana::{Color, ManaCost};
 
@@ -188,6 +189,12 @@ fn engine_pt(printed: Option<i32>, cda: Option<&LayerValue>) -> Option<String> {
         Some(LayerValue::GraveyardCardTypes { offset }) if *offset != 0 => {
             Some(format!("{offset}+*"))
         }
+        Some(LayerValue::Count(count)) => match count.as_ref() {
+            LayerCount::ChosenPlayerControls { base, .. } if *base != 0 => {
+                Some(format!("{base}+*"))
+            }
+            _ => Some("*".to_string()),
+        },
         Some(_) => Some("*".to_string()),
         None => printed.map(|v| v.to_string()),
     }
@@ -292,7 +299,14 @@ fn every_registered_real_card_matches_scryfall() {
         }
 
         // Engine-supported keyword flags.
-        let kw = |k: &str| fx.keywords.iter().any(|f| f == k);
+        let kw = |k: &str| {
+            fx.keywords.iter().any(|f| f == k)
+                // Scryfall omits the Protection tag when the quality is chosen.
+                || (k == "Protection"
+                    && fx.oracle_text.as_ref().is_some_and(|text| {
+                        text.contains("protection from the chosen color")
+                    }))
+        };
         let qualified_hexproof = def
             .statics
             .iter()

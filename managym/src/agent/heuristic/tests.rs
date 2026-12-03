@@ -47,6 +47,7 @@ fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
         name_definition: None,
         name_index: None,
         name_group: None,
+        name_group_artifact_only: false,
         ability_index: None,
         continuation_index: None,
         pays_directly: false,

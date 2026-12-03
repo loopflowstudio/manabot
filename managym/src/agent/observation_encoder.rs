@@ -83,6 +83,7 @@ pub enum FactKind {
     ChosenColor = 18,
     ChosenSubtype = 19,
     ChosenName = 20,
+    ChosenOpponent = 21,
 }
 
 impl FactKind {
@@ -94,7 +95,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 19] = [
+    pub const ALL: [FactKind; 20] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -114,6 +115,7 @@ impl FactKind {
         FactKind::ChosenColor,
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
+        FactKind::ChosenOpponent,
     ];
 }
 
@@ -314,6 +316,13 @@ pub fn encode_rows(
         check_capacity(field, actual, capacity)?;
     }
     for action in obs.action_space.actions.iter().take(action_count) {
+        if action.name_group_artifact_only
+            && (action.name_group.is_none() || action.name_index.is_some())
+        {
+            return Err(ObservationEncodeError::InvalidName(
+                "artifact scope requires a name group",
+            ));
+        }
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -419,7 +428,7 @@ pub fn encode_rows(
         encode_player_features(player, &obs.turn, &mut row);
         row[player::DECKLISTS_OPEN] = flag(!obs.decklists_closed);
         out.write(player_table, 0, 0, &row)?;
-        let row = turn_state_row(player);
+        let row = turn_state_row(player, &obs.turn);
         out.write(Table::PlayerTurnState, 0, seat, &row)?;
         for (slot, card) in cards.iter().enumerate() {
             let mut row = [Cell::ZERO; CARD_DIM];
@@ -567,7 +576,7 @@ pub(super) fn check_capacity(
     }
 }
 
-fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
+fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM] {
     let mut row = [Cell::ZERO; TURN_STATE_DIM];
     let history = &player.turn_history;
     row[turn_state::LIFE_GAINS] = Integer(i64::from(history.life_gains));
@@ -579,6 +588,8 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
+    row[turn_state::EXHAUST_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.exhaust_abilities_activated));
     row[turn_state::CARDS_DISCARDED] = Integer(i64::from(history.cards_discarded));
     row[turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD] =
         Integer(i64::from(history.cards_from_library_to_graveyard));
@@ -590,6 +601,8 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
+    row[turn_state::SPELLS_CAST_LAST_TURN] = Integer(i64::from(player.spells_cast_last_turn));
+    row[turn_state::WAS_ACTIVE_LAST_TURN] = flag(turn.last_turn_player_id == Some(player.id));
     for class in player
         .restricted_mana
         .iter()
@@ -845,6 +858,12 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::ATTACKED_THIS_TURN] = flag(permanent.attacked_this_turn);
     out[permanent::ENTERED_THIS_TURN] = flag(permanent.entered_this_turn);
     out[permanent::MANA_VALUE] = Scalar(f32::from(permanent.mana_value()) / 10.0);
+    out[permanent::DOUBLE_FACED_ORIENTATION] =
+        Integer(
+            permanent
+                .back_face_up
+                .map_or(0, |back| if back { 2 } else { 1 }),
+        );
     out[permanent::IS_LAND] = flag(card.card_types.is_land);
     out[permanent::IS_CREATURE] = flag(card.card_types.is_creature);
     out[permanent::IS_ARTIFACT] = flag(card.card_types.is_artifact);
@@ -1057,6 +1076,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     Some((FactKind::ChosenColor, name_value(&format!("Color::{c:?}"))))
                 }
                 EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::Opponent(player) => Some((
+                    FactKind::ChosenOpponent,
+                    name_value(if player.0 as i32 == obs.agent.player_index {
+                        "ChosenOpponent::Viewer"
+                    } else {
+                        "ChosenOpponent::OtherPlayer"
+                    }),
+                )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
@@ -1527,6 +1554,7 @@ fn encode_actions(
             (_, Some([first, last])) => {
                 name_row[name::GROUP_FIRST] = Integer(first as i64 + 1);
                 name_row[name::GROUP_LAST] = Integer(last as i64 + 1);
+                name_row[name::ARTIFACT_ONLY] = flag(action.name_group_artifact_only);
             }
             _ => {
                 row[action::MODE] = Integer(action.mode_index.map_or(0, |index| index as i64 + 1));
@@ -1677,6 +1705,7 @@ mod tests {
     fn packed_rows_preserve_full_signed_words_and_event_ids() {
         use crate::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
         let mut obs = sample_observation();
+        obs.opponent.spells_cast_last_turn = 2;
         obs.agent_permanents[0].characteristics.ward_program =
             vec![(4, -16_777_217), (4, i32::MIN)];
         obs.recent_events[0].source_id = 16_777_217;
@@ -1707,6 +1736,7 @@ mod tests {
         };
         assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
         assert_eq!(words("events", "source_id")[0], 16_777_217);
+        assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
         assert_eq!(batch.tables["facts"].offsets, [0, 2]);
         assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
         assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
@@ -1755,6 +1785,7 @@ mod tests {
                 step: StepKind::DeclareAttackers,
                 active_player_id: 10,
                 agent_player_id: 10,
+                last_turn_player_id: None,
             },
             action_space: ActionSpaceData {
                 action_space_type: ActionSpaceKind::Priority,
@@ -1768,6 +1799,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1788,6 +1820,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1808,6 +1841,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1840,6 +1874,7 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,
@@ -1882,6 +1917,7 @@ mod tests {
                 turn_history: Default::default(),
                 noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,
@@ -1965,6 +2001,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,
@@ -2243,6 +2280,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,

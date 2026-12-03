@@ -714,18 +714,18 @@ fn howlpack_piper() -> CardDefinition {
             )
         },
         PrintedCharacteristics {
-            // "Enters or transforms into" is one ability with two trigger
-            // events; no event is both, so two abilities trigger alike.
-            abilities: vec![
-                Ability::when_enters(TriggerSubject::This, look()),
-                Ability::Triggered {
-                    condition: TriggerCondition::Transforms {
-                        subject: TriggerSubject::This,
-                    },
-                    intervening_if: None,
-                    effects: look(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Transforms {
+                    subject: TriggerSubject::This,
+                    into: Some(CardPredicate {
+                        named: Some("Wildsong Howler".into()),
+                        ..Default::default()
+                    }),
+                    or_enters: true,
                 },
-            ],
+                intervening_if: None,
+                effects: look(),
+            }],
             ..night_face(
                 "Wildsong Howler",
                 &[Color::Green],
@@ -758,6 +758,11 @@ fn concealing_curtains() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Transforms {
                     subject: TriggerSubject::This,
+                    into: Some(CardPredicate {
+                        named: Some("Revealing Eye".into()),
+                        ..Default::default()
+                    }),
+                    or_enters: false,
                 },
                 intervening_if: None,
                 effects: vec![

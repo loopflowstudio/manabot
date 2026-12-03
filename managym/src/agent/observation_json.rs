@@ -102,6 +102,9 @@ impl Serialize for TurnJson<'_> {
         if let Some(day_night) = value.day_night {
             map.serialize_entry("day_night", day_night.name())?;
         }
+        if let Some(id) = value.last_turn_player_id {
+            map.serialize_entry("last_turn_player_id", &id)?;
+        }
         map.serialize_entry("turn_number", &value.turn_number)?;
         map.end()
     }
@@ -146,6 +149,9 @@ impl Serialize for ActionJson<'_> {
         }
         if let Some(name_group) = &value.name_group {
             map.serialize_entry("name_group", name_group)?;
+        }
+        if value.name_group_artifact_only {
+            map.serialize_entry("name_group_artifact_only", &true)?;
         }
         if let Some(name_index) = &value.name_index {
             map.serialize_entry("name_index", name_index)?;
@@ -896,6 +902,8 @@ pub(super) struct WirePermanentData {
     pub chosen: Option<crate::state::permanent::EntryChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_face_up: Option<bool>,
     /// Effective colors when a layer changes the copiable colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -935,8 +943,7 @@ pub(super) struct WirePermanentData {
     pub entry_controller_id: Option<i32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
-    /// Exhaust abilities this object has activated; each can never be
-    /// activated again by this object (CR 702.177a).
+    /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated
@@ -1120,6 +1127,7 @@ impl From<WirePermanentData> for PermanentData {
         Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
+            back_face_up: w.back_face_up,
             colors: w.colors,
             keyword_counter_timestamps: w.keyword_counter_timestamps,
             transforms: w.transforms,
@@ -1205,6 +1213,7 @@ impl Serialize for PermanentData {
         WirePermanentData {
             chosen: self.chosen.clone(),
             front_mana_value: self.front_mana_value,
+            back_face_up: self.back_face_up,
             colors: self.colors.clone(),
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,

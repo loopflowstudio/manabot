@@ -19,10 +19,17 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The current receipts include the VOW day/night catalog additions and
-match-state hashes that bind day/night, both turns' history and discards. The authored trace
-takes two explicit keep Commands, then follows the seeded priority line.
-Generate its authority with `scripts/generate_authored_match_receipt.py`
+The `vow-day-night` receipts use match-state hash version 41 and bind
+the VOW day/night catalog additions with the rules-example and FRA
+catalogs; the match-state hash binds day or night. The completed turn
+records its active seat, casts and player histories. The earlier
+`cr-effects-fra-history` receipts retain version 40, the
+`cr-effects-cast-counts` and `cr-effects-turn-history` receipts version 39,
+the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
+version 38 and the `cr-effects-announcement` receipts version 37. The
+authored trace takes two explicit keep Commands, then follows the seeded
+priority line.
+Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
 that recorded them.

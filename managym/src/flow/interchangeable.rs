@@ -444,9 +444,8 @@ impl<'a> ReferenceCensus<'a> {
             active_player: _,
             turn_number: _,
             lands_played: _,
-            spells_cast,
+            casts,
             history: _,
-            previous_history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -458,7 +457,6 @@ impl<'a> ReferenceCensus<'a> {
             additional_combats: _,
             combat_attackers: _,
             day_night: _,
-            previous_turn_spells: _,
             current_phase: _,
             current_step: _,
             step_initialized: _,
@@ -466,7 +464,8 @@ impl<'a> ReferenceCensus<'a> {
             cleanup_priority: _,
         } = turn;
 
-        for seat_casts in spells_cast {
+        // Last turn's rules read counts only, so its casts don't pin objects.
+        for seat_casts in &casts.this_turn {
             for RecordedCast { object, profile: _ } in seat_casts {
                 self.mark_object(*object);
             }
@@ -721,6 +720,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
             effects: _,
+            copiable_ability: _,
             program: _,
             source_transforms: _,
             inherited_from: _,
@@ -847,6 +847,11 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::Crews { creature, vehicle } => {
+                self.mark_permanent(*creature);
+                self.mark_permanent(*vehicle);
+            }
+            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned { assignments } => {
                 for (attacker, blockers) in assignments {
                     self.mark_permanent(*attacker);
@@ -925,7 +930,6 @@ impl<'a> ReferenceCensus<'a> {
                 for_mana: _,
             }
             | GameEvent::PermanentUntapped { permanent }
-            | GameEvent::PermanentTransformed { permanent }
             | GameEvent::CountersPut { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
@@ -985,6 +989,7 @@ impl<'a> ReferenceCensus<'a> {
             source,
             ability_index: _,
             ability,
+            copiable_ability: _,
             chosen,
             target_req_indices: _,
             target_divisions: _,
@@ -1050,6 +1055,7 @@ impl<'a> ReferenceCensus<'a> {
                 permanent,
                 ability_index: _,
                 ability,
+                copiable_ability: _,
             } => {
                 self.mark_permanent(*permanent);
                 self.walk_announced_ability(ability);
@@ -1103,6 +1109,7 @@ impl<'a> ReferenceCensus<'a> {
                 source,
                 ability_index: _,
                 ability,
+                copiable_ability: _,
                 targets,
                 target_req_indices: _,
                 target_divisions: _,
@@ -1123,14 +1130,19 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_cost_component(&mut self, component: &CostComponent) {
         match component {
-            CostComponent::TapPower { .. }
-            | CostComponent::Tap(..)
+            CostComponent::TapPower { selected, .. } => {
+                for &object in selected {
+                    self.mark_object(object);
+                }
+            }
+            CostComponent::Tap(..)
             | CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::RevealOr { .. }
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
@@ -1187,6 +1199,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            copiable_ability: _,
             batch,
             iteration,
             remembered,
@@ -1336,11 +1349,9 @@ impl<'a> ReferenceCensus<'a> {
         for pending in events {
             let PendingEvent {
                 event,
-                ordinal: _,
                 sacrifice,
                 applied,
-                copy_chosen: _,
-                second_card_first: _,
+                ..
             } = pending;
             match event {
                 ProposedEvent::Damage {
@@ -1378,13 +1389,7 @@ impl<'a> ReferenceCensus<'a> {
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
             }
-            for ReplacementId {
-                source,
-                definition_index: _,
-                static_ability: _,
-                effect: _,
-            } in applied
-            {
+            for ReplacementId { source, .. } in applied {
                 self.mark_object(*source);
             }
         }
@@ -1432,7 +1437,9 @@ impl<'a> ReferenceCensus<'a> {
             profile: _,
             prepared: _,
             shuffle_library: _,
+            library_end: _,
             tapped: _,
+            type_grant: _,
             counters: _,
             spell,
             controller: _,
@@ -1518,6 +1525,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 object_id,
                 candidates,
+                replacement_index: _,
             } => {
                 self.mark_object(*object_id);
                 if !is_current {
@@ -1703,6 +1711,14 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::OrderSpellCopies {
+                spell, recipients, ..
+            } => {
+                self.mark_target(*spell);
+                for &object in recipients {
+                    self.mark_object(object);
+                }
+            }
             Decision::SearchDistinctNames {
                 player: _,
                 predicate: _,
@@ -1779,6 +1795,7 @@ impl<'a> ReferenceCensus<'a> {
                 looked,
                 next: _,
                 face_up,
+                public: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -1789,6 +1806,7 @@ impl<'a> ReferenceCensus<'a> {
                 owner: _,
                 looked,
                 face_up,
+                public: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -1809,7 +1827,12 @@ impl<'a> ReferenceCensus<'a> {
                 chosen,
                 may_keep: _,
             } => {
-                self.mark_target(*object);
+                match object {
+                    super::retarget::Retargeted::Stack(target) => self.mark_target(*target),
+                    super::retarget::Retargeted::Copy(copy) => {
+                        self.walk_stack_object(&copy.stacked);
+                    }
+                }
                 for &target in chosen {
                     self.mark_target(target);
                 }
@@ -2595,6 +2618,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
+            | Decision::OrderSpellCopies { .. }
             | Decision::SearchDistinctNames { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

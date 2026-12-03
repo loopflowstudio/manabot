@@ -309,3 +309,19 @@ the eight VOW recipes from `acf6964da` in a temporary snapshot to preserve
 the ship-review cut. Used Pyroclasm for the damage comparison because it is
 registered and leaves the Avenger and Hill Giants alive. The control replaces
 the Avenger with one more Hill Giant at night.
+
+## Sync onto main (2026-12-02, CompletedTurn / Transforms)
+- `TurnState::previous_turn_spells` is gone: the untap day/night check reads
+  main's `casts.previous` (`CompletedTurn.casts[active_player]`); no
+  previous turn means no check, replacing the `turn_number <= 1` guard.
+- Main and the branch both added `TriggerCondition::Transforms` and
+  `GameEvent::PermanentTransformed`; main's `{ subject, into, or_enters }`
+  stays. Howlpack Piper's back face is one `or_enters` ability; both VOW
+  back-face triggers name their face in `into`, as DKA does.
+- `transform_permanent(_, TransformCause)` keeps the branch's shape and adds
+  main's `refresh_control` (in `commit_transform`) and copy-face exception
+  (in `turnable_faces`). A copy entering at night re-reads `night_entry_face`
+  after main's entry-copy face reset.
+- Match-state hash version 41 (day/night bound). `vow-day-night` semantic,
+  authored and parity receipts re-recorded on the merged engine (174
+  Commands, every replay outcome unchanged); Academy fixtures refreshed.

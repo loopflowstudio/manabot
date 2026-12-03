@@ -309,13 +309,14 @@ The catalog builds sorted names once, including printed card faces and meld
 results. It also retains the fixture back faces Kelp Warden and Tidal Haven to
 preserve recorded name-choice indices. Decisions and forks share that
 allocation, and canonical state records its digest. A decision holds a
-`NameScope`. A scope over
-`NAME_BRANCHING` (64) names offers a deterministic balanced partition into
-contiguous groups, and choosing one only narrows the scope. Selecting a name
-constructs one `ExileNamed` effect, then enters the existing private search
-continuation. Public names and optional learning definition references are not
-in-game card objects or deck admission. The policy input carries name joins and
-group spans in `name_candidates[A,4]` at ordinary action capacity.
+`NameScope` over all names or the printed artifact names for Dispossess. A
+scope over `NAME_BRANCHING` (64) names offers a deterministic balanced
+partition of its eligible names. Choosing a group only narrows the scope.
+Dispossess and The Rise of Sozin then search the target player's zones when
+the player commits a name. Public names and optional learning definition
+references are separate from in-game objects and deck admission. The policy
+input carries name joins, group spans, and the artifact flag in
+`name_candidates[A,5]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spell-level modes are announced before targets and payment. Independent target
@@ -444,7 +445,7 @@ New registered real cards also need their Scryfall shell and Oracle text in
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is
-[semantic-kernel-w17-v2](../conformance/semantic-kernel-w17-v2/).
+[semantic-kernel-w17-v6](../conformance/semantic-kernel-w17-v6/evidence-cr-effects-announcement.json).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -483,38 +484,45 @@ The ledger tracks all 278 worked examples in the Comprehensive Rules effective
 `n`, a one-line paraphrase and a status. Rows follow rules order.
 [Example ledger](tests/fixtures/cr_examples.jsonl) · [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
-```json
-{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
-```
-
-| Status | Required fields and meaning |
-| --- | --- |
-| `tested` | `test` names an active, unconditional Rust test. Several examples may share one test. |
-| `bug` | `test` names a faithful reproduction with `#[ignore = "MTG-<number>: <reason>"]`. Record the issue ID on the test. Change the row to `tested` when the fix removes the ignore. |
-| `needs` | `needs` lists the missing mechanic or subsystem slugs, such as `["multi-kicker", "regeneration"]`. |
-| `out-of-scope` | `reason` explains why the example falls outside modeled two-player play. Current reasons are `multiplayer`, `table procedure` and `unmodeled casual variant`. |
-| `unreviewed` | The example awaits review. This status is valid only outside the guard’s reviewed sections. |
-
-Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs`
-with references of the form `rules::<module>::<function>`. Single-card
-scenarios go in `cards/tests/cards/<set>.rs` as `cards::<set>::<function>`.
-Define a missing card in its first-printing set when existing mechanics or
-a small shared primitive support the full card. Otherwise record what it needs.
-Keep the scenario faithful when it fails. Fix a small general engine bug
-in the same change, or file the bug and mark its row.
-
-Run the guard from the repository root. It checks the edition count, row order,
-ordinals, summaries, status fields and referenced tests. When a section is
-fully reviewed, add its number to the guard. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+Run the ledger guard in debug from the repository root.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_examples)' --test-threads 2
 ```
 
-To run one example, filter by function in the rules target or by set and
-function in its card test target. Use `--run-ignored all` to reproduce a
-tracked bug. [Card test roots](cards/tests/cards/README.md#test-roots)
+```text
+    PASS [   0.02s] managym::rules_tests rules::cr_examples_ledger::cr_examples_ledger_is_valid
+     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
+```
+
+```json
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+{"rule":"111.4","n":1,"status":"tested","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
+{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
+{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
+```
+
+- **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
+  or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
+  the module and `#[test]` are unconditional. For a known bug, the test carries
+  `#[ignore = "MTG-<n>: …"]` with the open bug's Task ID and a reason.
+  Several rows may name one test. Removing the ignore restores default coverage.
+- **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
+  naming the missing mechanics, subsystems, or card definitions. For example,
+  `["undying"]` names one mechanic and `["multi-kicker", "regeneration"]` names two.
+- **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
+  competitive rules. The ledger uses `multiplayer`, `table procedure` and
+  `unmodeled casual variant` (for example, stickers).
+
+The guard checks the edition count, rule order, example numbers, paraphrases,
+status fields and referenced tests. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+
+To run a single referenced test from the repository root, select
+`--test rules_tests` for `rules::` entries. For `cards::` entries, select
+`-p managym-cards --test <root>` using the [card test roots](cards/tests/cards/README.md#test-roots)
+and filter by the set and function without the `cards::` prefix.
+Pass `--run-ignored all` to run a known-bug test.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -522,6 +530,34 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2
 ```
+
+To list every missing mechanic in the ledger with the rows each unlocks:
+
+```bash
+jq -r 'select(.status=="needs") | .needs[] as $s | "\($s)\t\(.rule) #\(.n)"' \
+  managym/tests/fixtures/cr_examples.jsonl | sort
+```
+
+```text
+arbitrary-count-targeting	608.2f #2
+...
+undying	704.8 #1
+```
+
+When adding or updating CR example tests:
+
+- Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs` and
+  single-card scenarios in `cards/tests/cards/<set>.rs`.
+- If an example names a card the engine lacks, define the full card in its
+  first-printing set file when it composes from existing rules types or a small
+  shared primitive; keep the row `needs` if any ability on the card requires a
+  whole unimplemented keyword mechanic rather than authoring a partial card.
+- Never weaken an example to make it pass. Fix a small general engine bug in
+  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
+  with a filed bug Task and mark the row `tested`.
+- When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
+  and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
+  added example as `tested`, `needs`, or `out-of-scope` in the same change.
 
 ### Native allocator
 
@@ -647,16 +683,27 @@ commits to three) and the mana instead. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
 cast. Crew and saddle are the same
-`TapPower` component, toward `Crew` or `Saddle`; a saddled Mount carries a
-`Modification::Saddled` record until end of turn. Station
-(`ActivatedAbilityDefinition.station`) is a one-creature `Tap` component
-toward `Station` that never offers the source; an activated ability's
-resolving frame carries its receipt, and the station effect reads the tapped
-creature's power from it (`EffectValue::PowerTappedToPay`). While the ability
-is on the stack, both viewers see the amount used by the counter instruction
-before replacements. It follows the tapped creature's power, down to zero,
-and uses its last known power if it leaves the battlefield. A Spacecraft's
-"N+" lines are static abilities conditioned on its charge counters.
+`TapPower` component, toward `Crew` or `Saddle`. Its pending selection
+uses each creature's power before any of them taps. When crew costs are
+complete, each contributing creature can trigger a `Crews` ability above
+the crew activation. Veteran Motorist's bonus takes effect as soon as the
+Vehicle becomes a creature. A saddled Mount carries a
+`Modification::Saddled` record until end of turn.
+
+Station (`ActivatedAbilityDefinition.station`) is a one-creature `Tap`
+component toward `Station` that never offers the source. The resolving
+frame carries the receipt. Its `EffectValue::StationAmount` uses the tapped
+creature's current power, down to zero, or its last known power if it left the
+battlefield. Tapestry Warden makes the station instruction use higher
+toughness while its static ability functions. Both viewers see that amount
+on the stack before replacements. A Spacecraft's "N+" lines are static
+abilities conditioned on its charge counters.
+
+Elvish Refueler lets you reuse a spent exhaust ability during your turn
+until you begin your first exhaust activation. The turn record counts the
+announcement before costs. A previously used exhaust mana ability cannot
+fund the activation that closes this permission.
+
 The automatic payer pays only the mana component, and pays it with mana:
 which creatures crew, saddle or station, every other object a cost takes, and
 each convoke or improvise tap or delve exile when mana alone cannot pay, is
@@ -884,9 +931,10 @@ mana; every other restriction is a `pooled_mana_classes` class and a
 `PooledMana` fact program, never a player column.
 
 `Env.capture_decision(viewer, history_capacity=0)` supplies atomic decision capture
-v6: the schema-8 semantic Observation, shared native continuation frames, bound public card
-characteristics, visible object joins, content identity and optional public
-history v1 (0 disables it; 1..32 admits a chronological suffix). Its SHA-256 covers
+v7 with the schema-8 semantic Observation, native continuation frames, bound
+public card characteristics, visible object joins, authorized opponent hand
+references, content identity and optional public history v1 (0 disables it
+and 1..32 admits a chronological suffix). Its SHA-256 covers
 all fields except the digest itself using recursively key-sorted compact JSON.
 `DECISION_CAPTURE_VERSION` owns this aggregate's inclusion/order/digest contract;
 `SEMANTIC_DECISION_VERSION` owns embedded schema 8. Historical captures retain
@@ -1457,8 +1505,9 @@ sacrifice, discard, exile or forage is still the payer's to choose, the state
 is `needs_choice`; once those are paid and only mana is owed, the plan is
 exact. The preview is a forecast only: what is committed to the cost is a fact
 of the pending decision, `decision_context.paid`, one phrase per object in the
-order committed ("tapped Gray Ogre to crew") with the object as it is now, and
-it is there at every step of the payment, including one with no Pay offer. A
+order committed ("Gray Ogre will tap when you finish") with the current
+object. Same-name reserved creatures include the board number from that object
+reference. It is there at every payment step, including one with no Pay offer. A
 chosen sacrifice leaves as the payment completes, so until then its phrase is
 "Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
 effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
@@ -1488,6 +1537,17 @@ sources. Academy and the text observation show effective protection and
 qualified hexproof on permanents and hexproof on players.
 
 ### Interactive decisions (single and grouped)
+
+Crew and saddle let the player keep choosing eligible creatures after reaching
+the required total power. Choose **Finish crewing** or **Finish saddling** to
+tap the selected creatures together and put the ability on the stack. When no
+further selection is legal, the cost completes automatically.
+
+When a spell produces a copy for each eligible target, the player who controls
+the copies chooses which target's copy resolves next. Academy and the text
+view show each committed recipient in resolution order, using the same object
+references as the offers. The copies go onto the stack together after the
+order is complete.
 
 Multi-part decisions such as combat declarations and library arrangements still
 execute as sequential native `Action`s (`Game::step`, `Env.step(action: int)`),
@@ -1530,7 +1590,7 @@ Supported `Decision` kinds and grouped activation thresholds:
 | `scry` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_top` (`DecisionCard`), `committed_bottom` (`DecisionCard`) | `ScryChoice(top, bottom)` | `top`, `bottom` |
 | `surveil` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_graveyard` (`DecisionCard`) | `SurveilChoice(graveyard)` | `graveyard`, `kept` |
 | `order_library` | `>= 2` remaining cards | `end` (`"top"` or `"bottom"`), `items` (`DecisionCard`), `committed` (`DecisionCard`) | `OrderLibraryChoice(order)` | `end`, `order` |
-| `partition_piles` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_face_up` (`DecisionCard`), `committed_face_down` (`DecisionCard`) | `PartitionPilesChoice(face_up)` | `face_up`, `face_down` |
+| `partition_piles` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_face_up` (`DecisionCard`), `committed_face_down` (`DecisionCard`), `public` (when both piles are revealed) | `PartitionPilesChoice(face_up)` | `face_up`, `face_down` |
 
 - **`env.decision(viewer=None)`** returns the active `Decision` for `viewer`
   (defaulting to the current acting player), or `None` when the game is over or
@@ -1637,8 +1697,33 @@ layer 4. Removing its abilities in layer 6 leaves those types in place.
 Counted bonuses read the source's controller. Blanchwood Armor counts that
 player's Forests even when another player controls the enchanted creature.
 Tempest Djinn counts each basic Island its current controller controls.
+Lost Order of Jarkeld is 1/1 in hand, on the stack, and in the graveyard.
+As it enters, its controller chooses an opponent. On the battlefield its
+power and toughness track that player's creature count plus one, even if
+someone else gains control of Lost Order.
+
+### Types and abilities during entry
+
+When Arbiter of the Ideal untaps, reveal the top card of its controller's
+library. If it is an artifact, creature, or land, that player may put it onto
+the battlefield with a manifestation counter. It is already an enchantment
+when entry triggers see it. The added type lasts for that battlefield
+appearance, including if the counter is removed.
+
+Each Voice of All chooses a color as it enters, including a token copy.
+Doubling Season increases the token count before either entrant asks for its
+color. Both choices are made before the two tokens enter.
+
+Rune of Flight gives an enchanted creature flying. When it enchants
+Colossus Hammer, the Rune grants the Hammer an ability that restores flying
+to the equipped creature. Equipping another creature keeps the grant after
+the Hammer's flying removal in timestamp order.
 
 ### Reading power during combat
+
+Tapestry Warden makes your attackers and blockers use their toughness to
+assign combat damage when it exceeds their power. Their power continues to
+govern crew costs and noncombat effects.
 
 Courageous Goblin and Ruby, Daring Tracker check for a creature with power
 four or greater as attackers are declared. Once either ability triggers, removing that
@@ -1671,6 +1756,10 @@ library, and both viewers lose their knowledge of its position when the
 library is shuffled. Its old object reference expires. On the battlefield,
 losing all abilities removes the replacement.
 
+When Gravebane Zombie and Darksteel Colossus would die together, the
+Colossus is shuffled into the library and the Zombie remains on top.
+Both players can follow the Zombie's position after the shuffle.
+
 When Myojin of Night's Reach makes an opponent discard their hand, all its
 cards remain in hand until the replacement choices are complete. Wilt-Leaf
 Liege enters from that hand and still counts as discarded. Discarding the
@@ -1688,6 +1777,31 @@ alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives
 the bonus. Giada and Prime Speaker Zegana likewise count creatures already on
 the battlefield before a simultaneous entry.
+
+### Searching for matching names
+
+Splinter searches the artifact's controller's graveyard, hand, and library
+using the artifact's name as it last existed. Every match in the graveyard
+must be exiled before the player can finish. The player may leave any number
+of matches in the hand or library. Lobotomy with an empty revealed hand
+still lets the caster inspect the searched zones and then shuffles the
+library.
+
+### Revealing a hand and paying by revealing a card
+
+Telepathy lets its controller see the opponent's hand. Those cards stay in
+hand and hidden-world sampling keeps their exact printings while they are
+visible. The viewer keeps the deck composition facts they learned when the
+hand becomes hidden again. Silvergill Adept can reveal another Merfolk from
+its controller's hand even while Telepathy already shows it. Each explicit
+reveal emits a reveal event. The mana branch adds its cost before casting
+cost reductions.
+
+### Shuffling chosen graveyard cards
+
+Loaming Shaman's trigger first targets a player, then offers cards from that
+player's graveyard. The player shuffles their library after the chosen cards
+move, including when the controller chooses zero cards.
 
 ### Reading turn and combat damage history
 

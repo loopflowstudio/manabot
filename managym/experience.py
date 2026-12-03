@@ -187,6 +187,37 @@ class PaidView(ProtocolModel):
     )
 
 
+class KeepTargetView(ProtocolModel):
+    target: DecisionObjectView | None
+
+
+class RetargetStackView(ProtocolModel):
+    kind: Literal["stack"]
+    id: UInt64
+    label: str
+
+
+class RetargetCopyView(ProtocolModel):
+    kind: Literal["copy"]
+    label: str
+    original: UInt64 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+RetargetSubjectView: TypeAlias = Annotated[
+    RetargetStackView | RetargetCopyView, Field(discriminator="kind")
+]
+
+
+class RetargetView(ProtocolModel):
+    subject: RetargetSubjectView
+    chosen: list[DecisionObjectView | None]
+    keep: KeepTargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class DecisionContextView(ProtocolModel):
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     recent_facts: list[str]
@@ -203,9 +234,15 @@ class DecisionContextView(ProtocolModel):
     announcing: Literal["spell", "activated_ability"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # What objects have already paid toward the cost being paid, in paid order.
+    # Contributions paid or reserved for the pending cost, in chosen order.
     paid: list[PaidView] = Field(
         default_factory=list, exclude_if=lambda value: not value
+    )
+    copy_order: list[DecisionObjectView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    retarget: RetargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
 
@@ -366,6 +403,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     loyalty_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    exhaust_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     cards_discarded: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_from_library_to_graveyard: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -492,6 +532,9 @@ class LegacyPermanentView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     transforms: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    back_face_up: bool | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -666,6 +709,7 @@ class LegacyPlayerView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -697,6 +741,9 @@ class LegacyTurnView(ProtocolModel):
     step: str
     active_player_id: UInt32
     agent_player_id: UInt32
+    last_turn_player_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class StackEntryView(ProtocolModel):
@@ -800,6 +847,8 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid
+                or self.decision_context.copy_order
+                or self.decision_context.retarget is not None
             )
         ):
             raise ValueError("decision context is not oriented to its acting viewer")

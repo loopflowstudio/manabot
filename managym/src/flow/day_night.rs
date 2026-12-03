@@ -33,15 +33,13 @@ use crate::{
 impl Game {
     /// CR 732.2: if it's day and the previous turn's active player cast no
     /// spells during that turn, it becomes night; if it's night and they
-    /// cast two or more, it becomes day. The first turn has no previous
-    /// turn: only ending a turn advances the turn number, so it is the
-    /// record that one ended. The check consumes the recorded count, so
-    /// it is zero for the rest of the turn.
+    /// cast two or more, it becomes day. The game's first turn has no
+    /// previous turn.
     pub(crate) fn check_day_night_at_untap(&mut self) {
-        let spells = std::mem::take(&mut self.state.turn.previous_turn_spells);
-        if self.state.turn.turn_number <= 1 {
+        let Some(previous) = self.state.turn.casts.previous.as_ref() else {
             return;
-        }
+        };
+        let spells = previous.casts[previous.active_player.0].len();
         match self.state.turn.day_night {
             Some(DayNight::Day) if spells == 0 => self.set_day_night(DayNight::Night),
             Some(DayNight::Night) if spells >= 2 => self.set_day_night(DayNight::Day),

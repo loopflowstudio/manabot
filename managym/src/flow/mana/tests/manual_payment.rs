@@ -51,15 +51,12 @@ fn payment_game<const N: usize>(seed: u64, deck: [(&str, usize); N]) -> Game {
 }
 
 fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
-    let operation = Operation::Activation {
-        source: ActivationSource::Permanent(source),
-        ability_index: 0,
-        ability: Box::new(game.characteristics(source).activated_abilities[0].clone()),
-        targets: vec![],
-        target_req_indices: vec![],
-        target_divisions: vec![],
-        x: 0,
-    };
+    let operation = Operation::activation(
+        ActivationSource::Permanent(source),
+        0,
+        Box::new(game.characteristics(source).activated_abilities[0].clone()),
+        0,
+    );
     let payment = Payment {
         owed: game.cost_components(player, &operation),
         operation,
@@ -547,10 +544,10 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         source: DamageSource::any(Actor::You),
         recipient: DamageRecipient::any(Actor::You),
         combat: Some(false),
-        transform: DamageTransform::add(EffectValue::TurnHistory {
-            who: PlayerSelector::You,
-            count: TurnCount::LifeGained,
-        }),
+        transform: DamageTransform::add(EffectValue::this_turn_count(
+            PlayerSelector::You,
+            TurnCount::LifeGained,
+        )),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("GGR"),

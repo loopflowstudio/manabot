@@ -486,6 +486,8 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub transforms: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_face_up: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub types: Option<LegacyCardTypesView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_token: Option<bool>,
@@ -693,6 +695,9 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast during the preceding turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_last_turn: u32,
     /// Extra turns this player will take after this one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
@@ -777,6 +782,8 @@ pub struct LegacyTurnView {
     pub step: String,
     pub active_player_id: u32,
     pub agent_player_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_turn_player_id: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -863,10 +870,49 @@ pub struct DecisionContextView {
     /// the announced costs are paid. Omitted otherwise and on older frames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub announcing: Option<String>,
-    /// What objects have already paid toward the cost being paid, in the
-    /// order paid. Omitted when nothing has and on older frames.
+    /// Contributions paid or reserved for the pending cost, in chosen order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<PaidView>,
+    /// Targets of committed spell copies, in resolution order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copy_order: Vec<DecisionObjectView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget: Option<RetargetView>,
+}
+
+/// Slot order comes from the suspended target assignment. A target without a
+/// visible live reference still occupies its slot.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetargetView {
+    pub subject: RetargetSubjectView,
+    pub chosen: Vec<Option<DecisionObjectView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<KeepTargetView>,
+}
+
+/// The object whose targets are changing. A copy receives its own stack ID
+/// only when it is published.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RetargetSubjectView {
+    Stack {
+        id: StackRenderId,
+        label: String,
+    },
+    Copy {
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<StackRenderId>,
+    },
+}
+
+/// Present when the next slot has a Keep offer, even if its target has left.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepTargetView {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
+    pub target: RequiredNullable<DecisionObjectView>,
 }
 
 /// One object's payment toward the pending cost: "sacrificed Gray Ogre to
@@ -957,6 +1003,8 @@ impl LegacyHeroObservation {
                     || !context.targets.is_empty()
                     || context.reserved_sacrifice.0.is_some()
                     || !context.paid.is_empty()
+                    || !context.copy_order.is_empty()
+                    || context.retarget.is_some()
                     || context.mana_cost.0.is_some()
                     || context.chosen_mode.0.is_some())
         })

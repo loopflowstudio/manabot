@@ -2,8 +2,9 @@
 
 use managym_state::{
     ability::{
-        Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, HistoryTurn,
+        ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, LayerValue,
@@ -126,4 +127,32 @@ pub fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics 
         inset: Some(InsetSpell::Prepared(spell.into())),
         ..Default::default()
     }
+}
+
+/// Innistrad Werewolf upkeep triggers and printed text, front face then back.
+pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
+    let upkeep = |aggregate, op, count| Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
+        intervening_if: Some(Condition::compare(
+            EffectValue::TurnHistory {
+                who: PlayerSelector::EachPlayer,
+                count: TurnCount::SpellsCast,
+                turn: HistoryTurn::LastTurn,
+                aggregate,
+            },
+            op,
+            count,
+        )),
+        effects: vec![Effect::TransformSource],
+    };
+    [
+        (
+            upkeep(Aggregate::Sum, CompareOp::Eq, 0),
+            "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+        ),
+        (
+            upkeep(Aggregate::Max, CompareOp::Ge, 2),
+            "At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+        ),
+    ]
 }

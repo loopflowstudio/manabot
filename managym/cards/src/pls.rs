@@ -10,7 +10,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![eladamri_s_call(), thunderscape_familiar()]
+    vec![eladamri_s_call(), thunderscape_familiar(), voice_of_all()]
 }
 
 fn eladamri_s_call() -> CardDefinition {
@@ -58,6 +58,35 @@ fn thunderscape_familiar() -> CardDefinition {
             })],
             text_box: "First strike\nBlack spells and green spells you cast cost {1} less to cast."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn voice_of_all() -> CardDefinition {
+    use managym_state::card::{
+        EntryChoiceKind, Keyword, Keywords, ReplacementEffect, SourceQuality, StaticAbility,
+    };
+
+    let text_box = "Flying\nAs this creature enters, choose a color.\nThis creature has protection from the chosen color.";
+    CardDefinition {
+        key: "pls.voice_of_all",
+        scryfall_id: "75f37536-db3d-4726-9e45-b9108247d0e6",
+        printed: PrintedCharacteristics {
+            name: "Voice of All".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Angel".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Color,
+                look_at_opponent_hand: false,
+            }],
+            statics: vec![StaticAbility::Protection(SourceQuality::ChosenColor)],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

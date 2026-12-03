@@ -1777,6 +1777,13 @@
           ],
           "title": "Chosen Mode"
         },
+        "copy_order": {
+          "items": {
+            "$ref": "#/$defs/DecisionObjectView"
+          },
+          "title": "Copy Order",
+          "type": "array"
+        },
         "instruction": {
           "title": "Instruction",
           "type": "string"
@@ -1822,6 +1829,17 @@
               "type": "null"
             }
           ]
+        },
+        "retarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetargetView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "source": {
           "anyOf": [
@@ -2332,6 +2350,26 @@
         "focus"
       ],
       "title": "InteractionOffer",
+      "type": "object"
+    },
+    "KeepTargetView": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecisionObjectView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "KeepTargetView",
       "type": "object"
     },
     "KeywordAbilityView": {
@@ -2847,6 +2885,18 @@
           "default": false,
           "title": "Attacks Despite Defender",
           "type": "boolean"
+        },
+        "back_face_up": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Back Face Up"
         },
         "base_power": {
           "anyOf": [
@@ -3601,6 +3651,13 @@
           "title": "Spells Cast",
           "type": "integer"
         },
+        "spells_cast_last_turn": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Spells Cast Last Turn",
+          "type": "integer"
+        },
         "spent_graveyard_types": {
           "items": {
             "maxItems": 2,
@@ -3776,6 +3833,20 @@
           ],
           "default": null,
           "title": "Day Night"
+        },
+        "last_turn_player_id": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Turn Player Id"
         },
         "phase": {
           "title": "Phase",
@@ -4254,6 +4325,13 @@
           "title": "Creatures Died",
           "type": "integer"
         },
+        "exhaust_abilities_activated": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Exhaust Abilities Activated",
+          "type": "integer"
+        },
         "land_entered": {
           "default": false,
           "title": "Land Entered",
@@ -4513,6 +4591,121 @@
         "kind"
       ],
       "title": "RestrictionView",
+      "type": "object"
+    },
+    "RetargetCopyView": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "copy",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "original": {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original"
+        }
+      },
+      "required": [
+        "kind",
+        "label"
+      ],
+      "title": "RetargetCopyView",
+      "type": "object"
+    },
+    "RetargetStackView": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "stack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "label"
+      ],
+      "title": "RetargetStackView",
+      "type": "object"
+    },
+    "RetargetView": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionObjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Chosen",
+          "type": "array"
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeepTargetView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "subject": {
+          "discriminator": {
+            "mapping": {
+              "copy": "#/$defs/RetargetCopyView",
+              "stack": "#/$defs/RetargetStackView"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RetargetStackView"
+            },
+            {
+              "$ref": "#/$defs/RetargetCopyView"
+            }
+          ],
+          "title": "Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "chosen"
+      ],
+      "title": "RetargetView",
       "type": "object"
     },
     "SampledWorldRobustness": {

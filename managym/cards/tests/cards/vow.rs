@@ -1247,7 +1247,6 @@ fn the_previous_turn_casts_count_when_day_begins_at_its_end() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(day_night(&s), Some(DayNight::Day));
     assert_eq!(name(&s, villager), "Fearful Villager");
-    assert_eq!(s.game().state.turn.previous_turn_spells, 0, "consumed");
 }
 
 /// The first turn has no previous turn (CR 732.2): day made before the game

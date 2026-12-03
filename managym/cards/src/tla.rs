@@ -831,6 +831,7 @@ fn airbender_ascension() -> CardDefinition {
                                 transformed: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
+                                add_type: None,
                                 linked: None,
                             },
                         ],
@@ -1232,6 +1233,7 @@ fn avatar_destiny() -> CardDefinition {
                             transformed: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
+                            add_type: None,
                             linked: None,
                         }],
                         if_declined: vec![],
@@ -6853,10 +6855,10 @@ fn obsessive_pursuit() -> CardDefinition {
                             Effect::put_counters(
                                 ObjectSelector::Target(attacking_creature()),
                                 CounterKind::PlusOnePlusOne,
-                                EffectValue::TurnHistory {
-                                    who: PlayerSelector::You,
-                                    count: TurnCount::PermanentsSacrificed,
-                                },
+                                EffectValue::this_turn_count(
+                                    PlayerSelector::You,
+                                    TurnCount::PermanentsSacrificed,
+                                ),
                             ),
                             Effect::If {
                                 condition: Condition::this_turn_at_least(
@@ -9679,7 +9681,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                     2,
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
-                        effects: vec![Effect::NameAndExileFromTargetPlayer { count: 4 }],
+                        effects: vec![Effect::NameAndExileFromTargetPlayer {
+                            count: Some(4),
+                            artifact_only: false,
+                        }],
                     }],
                 ),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
@@ -11151,6 +11156,7 @@ fn wolfbat() -> CardDefinition {
                         transformed: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
+                        add_type: None,
                         linked: None,
                     }],
                     if_declined: vec![],
@@ -11401,6 +11407,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 transformed: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
+                                add_type: None,
                                 linked: None,
                             },
                         ]),
