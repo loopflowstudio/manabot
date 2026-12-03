@@ -1,140 +1,137 @@
-<h1>Concept review: Scene after the converged redesign (R1–R5)</h1>
+<h1>Concept review: Scene after the boundary pass and the MEDIUM run</h1>
 
-<p><strong>Area taken:</strong> the whole Scene policy input as it stands at <code>b1d1c1403</code>: the native decision view, its packing, the Python family fork and mixed-family games. The last review (<code>fb2cfa013</code>) predates the redesign, so every concept below is new since then. The question is whether what a player sees and what the code names line up.</p>
+<p><strong>Area taken:</strong> the Scene policy input and its comparison with v11 as they stand at <code>6953c71a5</code>: the native projection under <code>managym/src/scene/</code>, the Python family boundary, and the path a training run takes when a game produces a decision the policy cannot read. I widened to that last path because it is what ended both v11 controls, and Scene has the same shape.</p>
 
-<p><strong>Short answer:</strong> the board and the offers line up well. The fork boundary does not. Two things filed as shared have one owner, and one thing filed under v11 is shared. The redesign's vocabulary claim ("six edge kinds, no prompt or offer roles") is also stronger than the code.</p>
+<p><strong>Short answer:</strong> the last review's ownership and vocabulary findings are fixed and the node, edge and offer concepts now match the code. One concept does not: <em>a game the policy cannot read</em>. The engine failing in a game costs one game. The policy failing to read a decision costs the run. That one mismatch lost the comparison, and Scene carries it too.</p>
 
 <h2>One decision, walked</h2>
 
-<p><strong>Normal.</strong> A spell resolves and asks the viewer to discard a card. <code>decision_view::project</code> builds the board, adds one <code>Effect</code> node for the resolving frame, and makes it the holder. The ask is a short program appended to that holder, <code>[Effect::Discard, remaining]</code>. Each hand card gets one offered <code>answers</code> edge carrying its native action index. Torch scores the edges and the chosen index steps the game. This matches Arena: a highlighted card, a verb phrase and clickable cards.</p>
+<p><strong>Normal.</strong> A player pays for a hybrid spell. Scene shows the spell node, an ask of <code>AskTerm::Hybrid</code> with the remaining cost, and one offered <code>answers</code> edge per side. v11 writes the pending payment as a continuation frame whose text is the serialized <code>CastChoices</code>. Both match what Arena shows: the spell, the cost, the two sides.</p>
 
-<lf-file path="managym/src/flow/decision_view/choices.rs" lines="1321-1334"></lf-file>
+<p><strong>Failure.</strong> Once a side is announced, <code>CastChoices.hybrid</code> is set and v11's text contains the word <code>HybridAnnouncement</code>. That word is in no vocabulary. The policy rejects it and the run stops: seed 40901 at update 37, seed 40902 at update 53. The field landed on <code>main</code> on 2026-12-03 in <code>ac7e2ee22</code>, and <code>origin/main</code> at <code>88a57c219</code> still does not register the word, so a v11 TLA run on <code>main</code> stops the same way.</p>
 
-<p><strong>Failure.</strong> An arm that meets an action it does not expect returns <code>AgentError</code>. There are 44 such sites, so the "compile-time exhaustive" claim holds over <code>Decision</code> arms and not over (decision, action) pairs. I did not trace what the collector does with that error mid-update.</p>
+<p>Scene finished both seeds only because it projects cast choices into columns and never serializes that struct. Its own read has the same ending: an unadmitted word raises, and so do the 34 <code>AgentError</code> sites in the projection.</p>
 
-<p><strong>Recovery.</strong> More offers than the cap takes the first-legal prefix in <code>project_with_offer_limit</code>, and the replay keeps the native action, so a truncated decision still replays. That part is sound.</p>
+<lf-file path="manabot/scene/input.py" lines="76-88"></lf-file>
+
+<p><strong>Recovery.</strong> There is none inside the run. R6 made the failure keep its evidence (the guard below retains the decision frames and the committed prefix), then re-raise. The recipe meanwhile declares that up to a quarter of games may fail in the engine and the run continues.</p>
+
+<lf-file path="manabot/scene/rows.py" lines="70-85"></lf-file>
+<lf-file path="experiments/tla_frontier.py" lines="392-398"></lf-file>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Players, cards, permanents, spells</td><td><code>Player</code> / <code>Object</code> nodes</td><td>yes</td><td></td></tr>
-<tr><td>Abilities and lasting effects</td><td><code>Effect</code> node</td><td>mostly</td><td>The same kind also stands for a pile of cards, which is not rules text.</td></tr>
-<tr><td>Turn and step</td><td><code>Turn</code> node</td><td>yes</td><td>The "rulebook" is nine one-word programs; fine, but it is a word list, not text.</td></tr>
-<tr><td>"What am I being asked?"</td><td><code>Ask { holder, span, remaining }</code></td><td>yes</td><td>Only target choices point at a real span (1 of about 50 sites). The rest append a verb word to the holder. That matches Arena's prompt; it does not match the name "blank in the text".</td></tr>
-<tr><td>"What can I click?"</td><td>offered <code>answers</code> edge per action</td><td>yes</td><td></td></tr>
-<tr><td>"What has already been chosen or paid?"</td><td>committed <code>answers</code> edge</td><td>partly</td><td>The meaning is one of 32 label words placed in <code>literal</code>, the same field that holds amounts and offer text.</td></tr>
-<tr><td>×4 Forest</td><td><code>count</code></td><td>yes</td><td>Two owners: the view sets it for pools and hidden hands, Scene folds physical copies afterwards.</td></tr>
-<tr><td>(nothing)</td><td><code>certainty</code></td><td>no</td><td>Always 1.0. A column the player never sees and no code varies.</td></tr>
-<tr><td>The decision, as the chooser sees it</td><td><code>DecisionView</code>, <code>Scene</code>, Academy's <code>decision_surface</code></td><td>no</td><td>One idea, three names. <code>DecisionView</code> is described as shared with Academy; Scene is its only reader.</td></tr>
-<tr><td>Game settings both seats share (offer cap, overflow, payment mode)</td><td><code>ObservationConfig</code> / <code>ObservationSpace</code></td><td>no</td><td>One name for two ideas: v11's layout and the match's settings.</td></tr>
-<tr><td>What just happened (Arena's log)</td><td>none in Scene</td><td>no</td><td>Scene refuses any checkpoint that asks for history.</td></tr>
+<tr><td>Players, cards, permanents, spells, turn</td><td><code>Player</code> / <code>Object</code> / <code>Turn</code> nodes</td><td>yes</td><td></td></tr>
+<tr><td>Abilities and lasting effects</td><td><code>Effect</code> node</td><td>mostly</td><td>Still also a pile of cards. Unchanged since the last review and harmless.</td></tr>
+<tr><td>"What am I being asked?"</td><td><code>Ask</code> + <code>AskTerm</code></td><td>yes</td><td>Typed since R6.</td></tr>
+<tr><td>"What has been chosen or paid?"</td><td>committed edge + <code>AnswerLabel</code></td><td>yes</td><td>Label and literal are separate fields since R6.</td></tr>
+<tr><td>"What can I click?"</td><td>offered <code>answers</code> edge</td><td>yes</td><td></td></tr>
+<tr><td>The decision as the chooser sees it</td><td><code>Scene</code>; Academy's <code>decision_surface</code></td><td>partly</td><td>Two readers of one idea. Scene's is now honestly Scene's. Sharing is deferred and still right to defer.</td></tr>
+<tr><td>Settings both seats share</td><td><code>DecisionSettings</code></td><td>yes</td><td>One leftover: an all-Scene game's kept receipt is written as a default v11 <code>ObservationConfig</code> (finding 4).</td></tr>
+<tr><td>Which input a policy reads</td><td><code>SceneSpace</code> / <code>ObservationSpace</code>, about 30 type tests in 16 files</td><td>good enough</td><td>Half a protocol. Either deletion removes every test, so I would not spend more here before the comparison decides.</td></tr>
+<tr><td>The words a policy can read</td><td>printed catalog (derived) + <code>register_runtime_tokens</code> (hand list) + <code>scene/words.rs</code> (enums)</td><td>no</td><td>The serializer decides what words exist. The hand list has to guess them, and its test writes <code>hybrid: None</code>.</td></tr>
+<tr><td>A game that went wrong</td><td><code>GameErrorPolicy</code> for engine steps; capacity recovery; a raised error for reads</td><td>no</td><td>One idea, three treatments. The read is the only one that ends the run.</td></tr>
+<tr><td>"Is Scene learning?"</td><td>head-to-head against the v11 run of the same seed and update</td><td>no</td><td>The only measure of one arm needs the other arm alive.</td></tr>
+<tr><td>What just happened</td><td>none in Scene</td><td>no</td><td>Carried from the last review as a separate Task. Both arms ran with history off, so the comparison is even.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the fork does not follow the concepts</h2>
+<h2>Biggest mismatch: an unreadable decision ends the run</h2>
 
-<p>The Task's fixed point is that either family can be deleted whole. Today three things sit on the wrong side.</p>
+<p>The Task's goal is to "learn reliably and not get stuck". A run that stops at update 37 because one game reached one unregistered word is the opposite, and it is not a v11 accident. The vocabulary is open by construction: every card merge can add a serialized field, and nothing forces the registration.</p>
 
-<p><strong>1. Match settings live inside v11's type.</strong> Scene's "space" wraps v11's <code>ObservationConfig</code> to carry the offer cap. When every seat is Scene, <code>game_space</code> still returns a v11 <code>ObservationSpace</code>. Deleting v11 would take the game's settings with it.</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="581-594"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p>Existing code. Scene borrows v11's config and a v11 space describes an all-Scene game.</p>
-<lf-file path="manabot/scene/rows.py" lines="19-23"></lf-file>
-<lf-file path="manabot/policy/game_input.py" lines="16-36"></lf-file>
+<p>Existing. A step failure is settled as one game. A read failure keeps its evidence and stops the update.</p>
+<pre><code>step fails in slot 3      -> GameAttempt(outcome="engine_error"), slot reset,
+                             counted against threshold 0.25, run continues
+64 offers exceed capacity -> recovered, counted, run continues
+read fails in slot 3      -> evidence retained, ValueError / AgentError raised,
+                             update aborted, Etude marks the run failed</code></pre>
 </slot>
 <slot name="after">
-<p>Proposed, not built. The settings a game needs are a record owned by neither family; each family's space holds one.</p>
-<pre><code>@dataclass(frozen=True)
-class OfferSettings:
-    """What both seats of one game must agree on."""
-    max_actions: int
-    action_overflow: Literal["error", "first-legal"]
-    mana_payment: ManaPayment
-    mana_floats: ManaFloats
+<p>Proposed, not built. A read is settled the same way a step is, under its own outcome and its own tighter bound.</p>
+<pre><code>GameOutcome = Literal[..., "engine_error", "unreadable", ...]
 
-class InputFamily(Protocol):
-    offers: OfferSettings
-    def rows(self, env, slots) -> Rows: ...
-    def record(self) -> Recorded: ...
+# native: one result per requested slot, not one error for the call
+env.native._scene_rows(mask, ...) -> rows for readable slots,
+                                     (slot, error) for the rest
 
-def game_settings(*families: InputFamily) -> OfferSettings: ...</code></pre>
-<p>The collector then asks the family instead of testing its type. <code>manabot/training/rollout/collection.py</code> has 12 <code>isinstance(…, SceneRows | SceneSpace)</code> tests today, and nine more files have one or two each.</p>
+# collector: the unreadable game is settled and replaced like a failed step
+GameAttempt(outcome="unreadable", error="unadmitted word (1, 0x230ea790)",
+            actions=&lt;committed prefix&gt;, frame_json=&lt;decision frame&gt;)
+
+# receipt: counts by word or projection site, so the fix is a one-line read
+game_errors: {"unreadable": {"(1, 0x230ea790)": 41}}</code></pre>
+<p>The retained evidence R6 built is already the receipt this needs.</p>
 </slot>
 </lf-component>
 
-<p><strong>2. <code>decision_view</code> is Scene's, filed as the engine's.</strong> It is 4,445 lines under <code>managym/src/flow/</code>. The plan's deletion list names <code>managym/src/scene/</code> (617 lines) as Scene's engine layer. Nothing outside <code>scene/</code> reads the view. <code>Scene</code> itself is the view plus stacking and two integers per action.</p>
+<p><strong>Tested on a counterexample.</strong> Suppose every game where a hybrid spell is paid is unreadable. Under the recipe's existing 0.25 threshold the run would continue while silently training on a population with no hybrid payments. So the read outcome needs its own bound, far below the engine one, and the SMALL preset should tolerate none. The run then survives a rare word and still stops on a systematic one, naming the word.</p>
 
-<lf-file path="managym/src/scene/mod.rs" lines="22-28"></lf-file>
-
-<p><strong>3. The per-decision projection did not shrink.</strong> The redesign set out to delete 2,478 lines that grew with every decision arm. <code>choices.rs</code> and <code>replacements.rs</code> are now 2,659 lines with one arm per <code>Decision</code>. The gain is real but different: the words are catalog words the printed text also uses, and offers now reach the trunk. The size will only fall when the engine stores answers uniformly, which the plan already defers.</p>
+<p><strong>Passed over: an "unknown word" embedding row.</strong> It keeps every game and drops no population. But the policy then acts on text it partly cannot read without anyone seeing a count go up, and a later registration changes what an old checkpoint computes for that word. It also does nothing for the 34 projection errors, which have no partial input. One mechanism that covers both is smaller.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Give the decision view one honest owner" recommendation="Fix here">
-<p>Recommendation: move <code>flow/decision_view/</code> under <code>managym/src/scene/</code> and fold <code>DecisionView</code> into <code>Scene</code>, so deleting Scene is deleting one directory. Stacking then sits beside the pool counts it duplicates.</p>
-<p>Passed over: keeping it in <code>flow/</code> as the shared authority. That is only true once Academy's <code>decision_surface</code> reads its ask and answers, which is a large change and belongs after the comparison decides whether Scene survives. Moving it back out later is a rename.</p>
+<lf-component name="decision" id="f1" title="Settle an unreadable Scene decision as one game, not one run" recommendation="Fix here">
+<p>Scene's read and its abort-with-evidence path are both new in this Task, and the rerun of the comparison depends on runs finishing. It needs the native read to answer per slot, a new <code>GameOutcome</code> value (additive in a stored record), and a separate bound in <code>GameErrorPolicy</code>. Not reversible once receipts carry the new outcome name, so the name is worth a look: I used <code>unreadable</code>.</p>
+<p>v11 should get the same treatment at its preparation boundary, but that is a published path and a separate change; finding 2 unblocks v11 without it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Take the match's settings out of v11's config, and dispatch on a family" recommendation="Fix here">
-<p>This is the fork rule applied to Python. It is this work because the comparison's outcome is a deletion, and the deletion should be mechanical on either side. It also replaces an <code>isinstance</code> chain with a small protocol, as the repository's style asks.</p>
-<p>Saved configs keep their keys: <code>ObservationConfig</code> can hold the record and serialize the same fields.</p>
+<lf-component name="decision" id="f2" title="main: v11 training stops when a hybrid spell is paid" recommendation="File Task">
+<p>A bug on <code>main</code>, independent of Scene. It takes registering <code>HybridAnnouncement</code> and its closing token in <code>register_runtime_tokens</code>, and changing the registration test to build <code>CastChoices</code> with every optional field set. The debug assertion in <code>into_rules_tokens</code> already catches this class; no debug test pays a hybrid cost and then encodes. One seeded TLA game through the v11 encoder in the debug suite would have failed here and would catch the next field.</p>
+<p>This blocks the plan's "realign the MEDIUM comparison" item. The fresh v11 arm needs it first.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Drop certainty until something varies it" recommendation="Fix here">
-<p>Every node is built with <code>certainty: 1.</code> and nothing changes it. It is packed, projected and saved in the checkpoint's columns. Fractional reads are deferred to another Task; that Task can add the column with the first value that is not one.</p>
-<lf-file path="managym/src/flow/decision_view/mod.rs" lines="241-254"></lf-file>
+<lf-component name="decision" id="f3" title="Give each arm a fixed opponent so one arm's failure does not erase the other's result" recommendation="Fix here">
+<p>Four Scene checkpoints per seed exist through update 400 and say nothing, because their only opponent stopped. The one matched point, 3 of 64 at update 50, cannot tell "Scene learns slower early" from "Scene is not learning" from "Scene's play path differs from its training path".</p>
+<p>Recommendation: before any rental, score the Scene checkpoints that already exist on local CPU against two fixed opponents: the heuristic, and the v11 update-50 checkpoint of seed 40902. Scene 400 against Scene 50 on the same deals answers whether it improves at all. Declare the same anchors in the rerun so each arm has its own curve and the head-to-head becomes a second reading.</p>
+<p>One number to look at while doing it: seed 40902 produced 307 learner rows per completed game against 146 for seed 40901 (1,974,282 over 6,421 games; 979,900 over 6,714). Same recipe, same update count. Games twice as long in one seed is what a stalled policy looks like, and "does not get stuck" is the goal. I did not open the replays, so this is a pointer, not a finding.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="State the vocabulary the code has, and type it" recommendation="Fix here">
-<p><code>redesign.md</code> and the plan say six closed edge kinds and no prompt or offer roles. The code has six message kernels, 32 answer labels and 39 ask words, written as 73 string literals, plus a 93-entry <code>LEXICON</code> kept by hand so the words are admitted.</p>
-<lf-file path="managym/src/flow/decision_view/mod.rs" lines="122-136"></lf-file>
-<p>Counterexample: a new arm uses a label that is not in <code>LEXICON</code>. The admission test only checks words a fixture reaches, so the gap shows up in a game.</p>
-<p>Recommendation: two enums beside <code>EdgeKind</code> (<code>AnswerLabel</code>, <code>AskTerm</code>), each with <code>ALL</code> and <code>word()</code>, so <code>words()</code> is derived and the counts are visible. Give <code>Edge</code> a <code>label</code> field so <code>literal</code> means only an amount or offer text. Correct the two notes to say what is true. Small leftover: the two tap arms in <code>cost_objects</code> return the same label.</p>
-<lf-file path="managym/src/flow/decision_view/mod.rs" lines="550-561"></lf-file>
-<p>Passed over: pointing every ask at a span of printed text, as the redesign note describes. The verb word on the holder is what Arena shows and it already shares embeddings with printed text. Keep it and rename the idea.</p>
+<lf-component name="decision" id="f4" title="An all-Scene game's receipt claims a v11 layout" recommendation="Fix here">
+<p><code>replay_config</code> builds a default <code>ObservationConfig</code> from the four shared settings so the replay reader needs no change. The stored <code>observation_hypers</code> then states <code>policy_input_version: 11</code> and v11 capacities for a game no v11 policy read.</p>
+<lf-file path="manabot/policy/game_input.py" lines="122-126"></lf-file>
+<p>Small. Either write only the decision settings for such a game and let the reader accept both shapes, or keep the shape and say in the record that it is settings only. Worth doing before the rerun writes more of them; these receipts are kept as evidence.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Scene has no account of what just happened" recommendation="File Task">
-<p>Arena shows a log and the last play. v11 can read decision memory and history events; Scene refuses both. Whether the frontier's v11 arm reads history I did not check, so I cannot say the head-to-head is uneven. Adding history is new behavior and a separate outcome: decide whether recent events become nodes, edges on existing nodes, or stay out.</p>
+<lf-component name="decision" id="f5" title="Scene history, and one decision reading for Academy and Scene" recommendation="File Task">
+<p>Both carried from the last review, both still separate outcomes. Nothing since changes them.</p>
 </lf-component>
-
-<lf-component name="decision" id="f6" title="One per-decision reading for Academy, heuristics and Scene" recommendation="File Task">
-<p>Already deferred in the plan, and still right to defer. It needs the engine to store chosen objects uniformly on the holder. Until then each reader keeps its own match over <code>Decision</code>.</p>
-</lf-component>
-
-<p><strong>Cost, for context.</strong> On the L4, Scene's update took 1.55 times v11's. Host preparation is the widest gap (5.25 s against 1.62 s). The report records it and promises no ratio, so this is not a finding; it is where to look before any default changes.</p>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Who owns the decision view?">
-<p>1. Who owns the decision view?</p>
-<button data-value="1a">1a. Scene. Move it under scene/ now (recommended)</button>
-<button data-value="1b">1b. The engine. Wire Academy to it in this Task</button>
-<button data-value="1c">1c. Leave it in flow/ and fix only the deletion list</button>
+<div data-choice="q1" data-label="1. An unreadable Scene decision">
+<p>1. When Scene cannot read one game's decision, what should the run do?</p>
+<button data-value="1a">1a. Settle that game, count it under its own bound, continue (recommended)</button>
+<button data-value="1b">1b. Read it through an unknown-word row and continue</button>
+<button data-value="1c">1c. Keep stopping the run</button>
 </div>
 
-<div data-choice="q2" data-label="2. certainty column">
-<p>2. The <code>certainty</code> column that is always 1.0</p>
-<button data-value="2a">2a. Drop it (recommended)</button>
-<button data-value="2b">2b. Keep it for the belief Task</button>
+<div data-choice="q2" data-label="2. Bound on unreadable games">
+<p>2. If 1a: how many unreadable games before the run stops?</p>
+<button data-value="2a">2a. None in SMALL, about 1% of the window in longer runs (recommended)</button>
+<button data-value="2b">2b. Share the engine threshold of 25%</button>
 </div>
 
-<div data-choice="q3" data-label="3. Match settings and family dispatch">
-<p>3. Match settings and family dispatch in Python</p>
-<button data-value="3a">3a. Fix before the comparison is read (recommended)</button>
-<button data-value="3b">3b. Wait until the comparison picks a family to delete</button>
+<div data-choice="q3" data-label="3. Read the existing Scene checkpoints first">
+<p>3. Score the existing Scene checkpoints against fixed opponents before renting again?</p>
+<button data-value="3a">3a. Yes, local CPU, then decide the rerun (recommended)</button>
+<button data-value="3b">3b. No, rerun the paired comparison as declared</button>
 </div>
 
-<div data-choice="q4" data-label="4. History in Scene">
-<p>4. Should Scene show what just happened?</p>
-<button data-value="4a">4a. File a Task to design it</button>
-<button data-value="4b">4b. No. The board and stack are enough</button>
+<div data-choice="q4" data-label="4. v11 on main">
+<p>4. The hybrid-payment stop on <code>main</code></p>
+<button data-lf='{"kind":"task.create","title":"v11 training stops when a hybrid spell is paid: HybridAnnouncement tokens are unregistered"}'>4a. File the bug Task</button>
+<button data-value="4b">4b. Fix it inside MTG-609 with the rerun</button>
 </div>
 
 <div data-question="q5" data-label="5. Anything the pairing table gets wrong">
-<p>5. Anything in the pairing table that reads wrong to you?</p>
+<p>5. Anything in the pairing table that reads wrong to you? (Open since the last review.)</p>
 <textarea></textarea>
 </div>
