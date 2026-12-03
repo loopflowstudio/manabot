@@ -196,7 +196,15 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert!(split_casts.choose_target(Target::Player(PlayerId(0))));
     settle(&mut split_casts);
     split_casts.advance_to_active_step(1, StepKind::Upkeep);
-    let casts = &split_casts.game().state.turn.casts.previous.as_ref().unwrap().casts;
+    let casts = &split_casts
+        .game()
+        .state
+        .turn
+        .casts
+        .previous
+        .as_ref()
+        .unwrap()
+        .casts;
     assert_eq!(casts.each_ref().map(Vec::len), [1, 1]);
     settle(&mut split_casts);
     assert_eq!(

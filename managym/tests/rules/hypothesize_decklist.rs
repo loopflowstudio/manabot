@@ -415,11 +415,14 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         vec![Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])],
     );
     frame.selected = giants;
-    frame.selected_from = Some(ZoneSelection {
-        owner,
-        zone: ZoneType::Hand,
-        predicate: CardPredicate::creature(),
-    });
+    frame.selected_from = Some(
+        ZoneSelection {
+            owner,
+            zone: ZoneType::Hand,
+            predicate: CardPredicate::creature(),
+        }
+        .into(),
+    );
     source.run_frame(frame);
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert_eq!(source.action_space().unwrap().player, Some(viewer));

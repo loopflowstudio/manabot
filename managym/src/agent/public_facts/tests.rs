@@ -132,6 +132,8 @@ fn public_facts_trigger_groups_follow_committed_order() {
 
 #[test]
 fn public_facts_off_board_activation_uses_only_a_visible_source() {
+    use crate::state::{ability::PaymentCost, payment::How};
+
     let mut root = ready_game(false, DecklistMode::Closed);
     let player = root.active_player();
     root.scenario_force_card_in_hand(player, "Giant Koi")
@@ -143,7 +145,12 @@ fn public_facts_off_board_activation_uses_only_a_visible_source() {
         .add(&crate::state::mana::Mana::parse("2"), None);
     for discard_source in [false, true] {
         let mut game = root.clone();
-        game.state[object].activated_abilities[0].discard_source = discard_source;
+        if !discard_source {
+            let discard = PaymentCost::source(How::Discarded);
+            game.state[object].activated_abilities[0]
+                .costs
+                .retain(|cost| *cost != discard);
+        }
         game.scenario_refresh_priority().unwrap();
         game.enable_public_facts();
         choose(
@@ -1176,7 +1183,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::Waterbend { generic: 1 },
+            cost: PaymentCost::waterbend(1),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
@@ -1200,6 +1207,58 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
         [RoleBinding::new(creature_id, PublicRole::Paid, 0)]
     );
     assert!(slice.group_roles[slice.role_offsets[index]].0 > 0);
+}
+
+#[test]
+fn public_facts_resolution_sacrifice_records_the_committed_board() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Effect, PaymentCost},
+            card::SacrificeCost,
+            predicate::CardPredicate,
+        },
+    };
+
+    let mut game = ready_game(false, DecklistMode::Closed);
+    let player = game.active_player();
+    let creature = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let creature_id = game.permanent_event_ref(creature).unwrap().entity;
+    game.enable_public_facts();
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::OptionalPayment {
+            cost: PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
+                predicate: CardPredicate::creature(),
+                another: false,
+            }),
+            if_paid: Vec::new(),
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    choose(&mut game, |action| {
+        matches!(action, Action::SelectCard { .. })
+    });
+
+    let slice = full_slice(&game, player);
+    let [header] = &slice.group_header[..] else {
+        panic!("expected one committed payment");
+    };
+    assert_eq!(header.choice, PublicChoice::CostPaid as u32);
+    let board = &slice.boards[header.board];
+    assert!(board
+        .agent_permanents
+        .iter()
+        .all(|row| row.id != creature_id.0 as i32));
+    assert!(board
+        .agent_cards
+        .iter()
+        .any(|card| card.zone == ZoneType::Graveyard));
+    assert!(slice.group_roles.is_empty());
 }
 
 #[test]
@@ -1365,31 +1424,47 @@ fn public_facts_private_scry_order_is_invariant() {
 }
 #[test]
 fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
-    use crate::{flow::decision::EffectFrame, state::ability::Effect};
+    use crate::{
+        flow::decision::EffectFrame,
+        state::ability::{Effect, ObjectSelector},
+    };
 
     let mut game = ready_game(false, DecklistMode::Closed);
     let player = game.active_player();
     game.enable_public_facts();
-    game.run_frame(EffectFrame::new(player, vec![Effect::Surveil { count: 2 }]));
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![
+            Effect::Surveil { count: 3 },
+            Effect::move_to(ObjectSelector::CardsThisWay, ZoneType::Hand),
+        ],
+    ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     choose(&mut game, |action| {
         matches!(action, Action::SelectCard { .. })
     });
     assert_eq!(full_slice(&game, player).cursor, 0);
     choose(&mut game, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(full_slice(&game, player).cursor, 0);
+    for _ in 0..2 {
+        choose(&mut game, |action| {
+            matches!(action, Action::SelectCard { .. })
+        });
+    }
     let slice = full_slice(&game, player);
     let [header] = &slice.group_header[..] else {
         panic!("expected one surveil");
     };
     assert_eq!(
         (header.choice, header.amount, header.amount2),
-        (PublicChoice::Surveilled as u32, 2, 1),
+        (PublicChoice::Surveilled as u32, 3, 1),
     );
     let board = &slice.boards[slice.group_header[0].board];
     assert!(board
         .agent_cards
         .iter()
         .any(|card| card.zone == ZoneType::Graveyard));
+    assert_eq!(game.state.zones.size(ZoneType::Hand, player), 1);
 }
 
 #[test]

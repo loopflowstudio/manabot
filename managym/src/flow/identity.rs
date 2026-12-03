@@ -124,7 +124,10 @@ impl Game {
     /// permanent (`ANONYMOUS` gives `None`).
     pub(crate) fn observed_source_definition(&self, object: ObjectId) -> Option<CardDefId> {
         if self.state.live(object).is_some() {
-            return self.state[object].definition_id.catalog_id();
+            return match self.state.effects.copy_on(object) {
+                Some((values, _)) => values.definition_id,
+                None => self.state[object].definition_id.catalog_id(),
+            };
         }
         match self.object_lki(object) {
             Some(lki) => lki.definition_id.catalog_id(),
@@ -185,7 +188,7 @@ impl Game {
     pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
-        let definition = &self.state[object];
+        let definition = self.copiable_object(object);
         let characteristics = self.characteristics(permanent_id);
         Some(ObjectLki {
             copiable: None,
@@ -211,7 +214,7 @@ impl Game {
                 colors: characteristics.colors.clone(),
                 name: characteristics.name.clone(),
                 mana_value: self.object_mana_value(object),
-                has_no_abilities: !characteristics.has_abilities(None, definition),
+                has_no_abilities: !characteristics.has_abilities(None, &definition),
                 is_legendary: characteristics.is_legendary,
                 token: !definition.is_card(),
                 attacking: permanent.attacking,

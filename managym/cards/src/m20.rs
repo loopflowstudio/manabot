@@ -1,15 +1,17 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-    SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+    PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -48,9 +50,7 @@ fn spectral_sailor() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}"),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -89,9 +89,7 @@ fn agent_of_treachery() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: Some(Condition::ControlsUnownedAtLeast { count: 3 }),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(3),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
                 },
             ],
             text_box: text_box.into(),
@@ -188,9 +186,7 @@ fn gnarlback_rhino() -> CardDefinition {
                     },
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -212,19 +208,22 @@ fn cryptic_caves() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                sacrifice_source: true,
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 5,
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    },
-                    distinct_names: false,
-                }),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::ControlsAtLeast {
+                        count: 5,
+                        predicate: CardPredicate {
+                            card_type: Some(CardType::Land),
+                            ..Default::default()
+                        },
+                        distinct_names: false,
+                    }),
+                    ..Default::default()
+                },
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -331,7 +330,7 @@ fn goblin_smuggler() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::another_target(target, |target| {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),

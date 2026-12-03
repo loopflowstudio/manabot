@@ -64,10 +64,19 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
+    // Retired code 26 means "choose a permanent to exile" in saved rows.
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub(crate) const ORDER_SPELL_COPIES: u8 = 40;
+    pub(crate) const ANNOUNCE_HYBRID: u8 = 41;
+    pub(crate) const PROLIFERATE: u8 = 42;
+    pub(crate) const EACH_PLAYER_MAY: u8 = 43;
+    pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
+    /// A turn in an "each player chooses" walk (`SelectCards` with a walk):
+    /// what the chosen objects suffer (exile, sacrifice, keep) is the
+    /// resolving effect's, not the code's.
+    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
+    pub const BEHOLD: u8 = 46;
 }
 
 pub(crate) mod opening {
@@ -261,6 +270,7 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
         DelayedTriggerEvent::YouCastSpell(_) => 5,
         DelayedTriggerEvent::Upkeep => 6,
         DelayedTriggerEvent::Whenever(_) => 8,
+        DelayedTriggerEvent::TappedForMana(_) => 9,
     }
 }
 
@@ -319,6 +329,11 @@ impl ContinuationFrame {
             .iter()
             .map(|pair| [pair[0] as u8, pair[1] as u8])
             .collect();
+        self.hybrid.extend(
+            cost.monocolored_hybrid()
+                .iter()
+                .map(|&color| [crate::state::mana::Color::Generic as u8, color as u8]),
+        );
         self.lesson = !cost.purpose.is_resolving();
     }
 }
@@ -389,6 +404,18 @@ impl Game {
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
         if self.state.live(object).is_none() {
+            if let Some(card) = self.state.card_id(object).filter(|card| {
+                let owner = self.state.cards[*card].owner;
+                self.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || self.revealed_outside_game().contains(&object))
+            }) {
+                let card = &self.state.cards[card];
+                return VisibleReference {
+                    object: Some(card.public_id.0 as i32),
+                    definition: Some(card.definition.0),
+                    player: None,
+                };
+            }
             return VisibleReference {
                 definition: self
                     .object_lki(object)
@@ -401,6 +428,7 @@ impl Game {
         let zone = self.state.zones.zone_of(object);
         // Ordinary visibility needs no walk of retained event batches. Only
         // otherwise hidden objects need the prospective-entry permission.
+        let objects = self.visible_objects(viewer);
         let visible = matches!(
             zone,
             Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
@@ -408,20 +436,12 @@ impl Game {
             Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
             Some(ZoneType::Hand) => {
                 self.shares_information(viewer, record.owner)
-                    || self.exposed_opponent_hand(viewer).contains(&object)
+                    || objects.opponent_hand().contains(&object)
             }
-            Some(ZoneType::Library) => self
-                .exposed_library(viewer, record.owner)
-                .binary_search(&object)
-                .is_ok(),
+            Some(ZoneType::Library) => objects.library(record.owner).binary_search(&object).is_ok(),
             _ => false,
         };
-        if !visible
-            && self
-                .pending_public_entries()
-                .binary_search(&object)
-                .is_err()
-        {
+        if !visible && objects.public().binary_search(&object).is_err() {
             return VisibleReference::default();
         }
         let permanent = self
@@ -661,6 +681,7 @@ impl Game {
             | DelayedTriggerEvent::CreatureDies
             | DelayedTriggerEvent::YouCastSpell(_)
             | DelayedTriggerEvent::Upkeep
+            | DelayedTriggerEvent::TappedForMana(_)
             | DelayedTriggerEvent::Whenever(_) => None,
         };
         let mut frame = ContinuationFrame {
@@ -681,6 +702,20 @@ impl Game {
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
+        if let DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event {
+            let mut predicate_program = crate::cards::tokens::rules_tokens(
+                predicate.as_ref(),
+                crate::cards::content_pack::default_content_pack(),
+            )
+            .expect("delayed mana trigger predicate");
+            predicate_program.append(&mut frame.program);
+            frame.program = predicate_program;
+            if let Some(description) = &mut frame.program_description {
+                let permanent =
+                    super::ability_description::predicate_description(predicate, "a permanent");
+                *description = format!("Whenever you tap {permanent} for mana, {description}");
+            }
+        }
         frame
     }
 
@@ -945,6 +980,7 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         frame.cost(payment.mana().0);
                     }
+                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1011,7 +1047,20 @@ impl Game {
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
             }
-            PendingChoice::KickerChoice { object, cast, .. }
+            PendingChoice::AnnounceHybrid { object, cast, .. } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+                frame.source = self.object_reference(*object, viewer);
+                frame.kicked = cast.kicked;
+                frame.spell_profile = spell_profile_code(cast.profile);
+                frame.x = i32::from(cast.x);
+                let hybrid = cast.hybrid.unwrap_or_default();
+                frame.mode = Some(hybrid.count());
+                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
+                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                }
+            }
+            PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1119,6 +1168,13 @@ impl Game {
                 frame.mode = *remaining;
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
             }
+            Decision::Behold(progress) => {
+                frame.source = progress
+                    .entry
+                    .map(|object| self.object_reference(object, viewer))
+                    .unwrap_or_default();
+                frame.can_decline = progress.can_decline();
+            }
             Decision::Payment(progress) => {
                 if let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() {
                     frame.cost(cost);
@@ -1179,10 +1235,17 @@ impl Game {
                 frame.mode = Some(*next);
             }
             Decision::SelectCards {
-                selected, min, max, ..
+                selected,
+                min,
+                max,
+                may,
+                ..
             } => {
-                frame.can_decline = selected.len() >= *min;
+                frame.can_decline = selected.len() >= *min || (*may && selected.is_empty());
                 frame.mode = Some(max.saturating_sub(selected.len()));
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                frame.can_decline = true
             }
             Decision::Discard {
                 remaining,
@@ -1244,7 +1307,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::ORDER_SPELL_COPIES;
+pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1259,6 +1322,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ChooseEntryValue { .. } => 36,
         Decision::OrderReplacement { .. } => 29,
         Decision::EnterAttacking { .. } => 39,
+        Decision::Behold(_) => obligation::BEHOLD,
+        Decision::Proliferate { .. } => obligation::PROLIFERATE,
+        Decision::EachPlayerMay { .. } => obligation::EACH_PLAYER_MAY,
+        Decision::AttachOnEntry { .. } => obligation::ATTACH_ON_ENTRY,
         Decision::EnterAsCopy { .. } => 30,
         Decision::ChoosePaymentX { .. } => 24,
         Decision::SearchNamed { .. } => 25,
@@ -1267,6 +1334,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
+        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
         Decision::LookAndSelect { .. } => 9,
@@ -1274,13 +1342,11 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
-        Decision::SearchDistinctNames { .. } => 14,
         Decision::OpponentSplitsRevealed { .. } => 15,
         Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
         Decision::CastDuringResolution { .. } => 17,
         Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
         Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
-        Decision::KeepPermanents { .. } => 20,
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
@@ -1292,7 +1358,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
             end: LibraryEnd::Top,
             ..
         } => obligation::ORDER_LIBRARY_TOP,
-        Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1474,7 +1539,6 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
-    use crate::state::ability::DistinctSearchEnd;
     use std::collections::HashMap;
 
     #[test]
@@ -1537,9 +1601,7 @@ mod tests {
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 2,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(2)),
                 vec![],
                 vec![],
             )))),
@@ -1557,7 +1619,10 @@ mod tests {
     #[test]
     fn every_decision_code_is_within_the_validated_bound() {
         use crate::{
-            flow::{decision::ResolutionCastOffer, payment::PaymentProgress},
+            flow::{
+                decision::{CastOffer, OfferedCards},
+                payment::PaymentProgress,
+            },
             state::{
                 ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
                 predicate::CardPredicate,
@@ -1576,10 +1641,26 @@ mod tests {
         // One value per variant. `decision_code`'s exhaustive match makes a
         // new variant fail to compile until it has a code; add it here too.
         let question = crate::flow::proposed_event::EntryQuestion {
-            object: game.state.zones.latest().next().unwrap(),
+            object: game.state.zones.latest().next(),
             kind: crate::state::card::EntryChoiceKind::Color,
         };
         let decisions = [
+            Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
+            Decision::Proliferate {
+                player,
+                candidates: vec![],
+                chosen: vec![],
+            },
+            Decision::EachPlayerMay {
+                player,
+                accepting: vec![],
+                effects: vec![],
+            },
+            Decision::AttachOnEntry {
+                player,
+                aura: question.object.unwrap(),
+                candidates: vec![],
+            },
             Decision::OrderEntryChoices {
                 player,
                 questions: Vec::new(),
@@ -1630,9 +1711,7 @@ mod tests {
             },
             Decision::Payment(PaymentProgress::new(
                 player,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 1,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(1)),
                 vec![],
                 vec![],
             )),
@@ -1643,7 +1722,7 @@ mod tests {
                 activation: Box::new(crate::flow::decision::ManaUpfrontActivation::new(
                     ManaCost::default(),
                     &crate::state::card::ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![crate::state::ability::PaymentCost::source(How::Tapped)],
                         effects: vec![crate::state::ability::Effect::add_mana(
                             crate::state::mana::Mana::parse("G"),
                         )],
@@ -1678,6 +1757,8 @@ mod tests {
             },
             Decision::SelectCards {
                 origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
                 player,
                 from: None,
                 pool: vec![],
@@ -1688,6 +1769,32 @@ mod tests {
                 max: 1,
                 effects: vec![],
                 if_declined: vec![],
+                walk: None,
+            },
+            Decision::SelectCards {
+                origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
+                player,
+                from: None,
+                pool: vec![],
+                inspected: false,
+                candidates: vec![],
+                selected: vec![],
+                min: 0,
+                max: 1,
+                effects: vec![],
+                if_declined: vec![],
+                walk: Some(Box::new(crate::flow::decision::SelectionWalk {
+                    from: crate::state::ability::ObjectSelector::Selected,
+                    own: true,
+                    min: 0,
+                    max: None,
+                    max_total_power: None,
+                    waiting: vec![],
+                    chosen: vec![],
+                    unchosen: vec![],
+                })),
             },
             Decision::Scry {
                 player,
@@ -1735,13 +1842,6 @@ mod tests {
                 min_select: 0,
                 max_select: 1,
             },
-            Decision::SearchDistinctNames {
-                player,
-                predicate: predicate.clone(),
-                remaining: 1,
-                selected: vec![],
-                end: DistinctSearchEnd::OpponentSplits { picks: 1 },
-            },
             Decision::DiscardFromRevealedHand {
                 player,
                 owner: player,
@@ -1765,14 +1865,17 @@ mod tests {
                 player,
                 owner: player,
                 revealed: vec![],
+                chosen: vec![],
                 remaining: 1,
+                effects: vec![],
             },
             Decision::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::Hand {
+                offer: CastOffer {
                     predicate: predicate.clone(),
+                    free: true,
+                    ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
-                paid: false,
                 spends: None,
             },
             Decision::ExileLinked {
@@ -1794,17 +1897,6 @@ mod tests {
                 player,
                 remaining: 1,
                 selected: vec![],
-            },
-            Decision::KeepPermanents {
-                player,
-                limit: crate::flow::decision::KeepLimit::TotalCreaturePower(0),
-                kept: vec![],
-            },
-            Decision::ChooseToExile {
-                player,
-                controller: player,
-                predicate: CardPredicate::default(),
-                chosen: vec![],
             },
             Decision::Retarget {
                 player,
@@ -1834,6 +1926,7 @@ mod tests {
             .iter()
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
         assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
+        assert!(!codes.contains(&26), "26 keeps its retained exile meaning");
     }
 
     #[test]

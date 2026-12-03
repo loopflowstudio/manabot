@@ -1,13 +1,15 @@
 //! Magic 2012.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
-        Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticContinuous, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -62,8 +64,11 @@ fn sundial_of_the_infinite() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                own_turn_only: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![Effect::EndTheTurn],
                 ..Default::default()
             }],
@@ -77,9 +82,7 @@ fn sundial_of_the_infinite() -> CardDefinition {
 fn visions_of_beyond() -> CardDefinition {
     let text_box =
         "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead.";
-    let draw = |count| Effect::DrawCards {
-        count: EffectValue::Fixed(count),
-    };
+    let draw = |count| Effect::draw_cards(EffectValue::Fixed(count));
     CardDefinition {
         key: "m12.visions_of_beyond",
         scryfall_id: "75657d26-b0f8-4892-8684-533c103c921d",
@@ -199,8 +202,8 @@ fn angelic_destiny() -> CardDefinition {
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
-                        power: LayerValue::Fixed(4),
-                        toughness: LayerValue::Fixed(4),
+                        power: EffectValue::Fixed(4),
+                        toughness: EffectValue::Fixed(4),
                     },
                     Modification::AddKeywords(Keywords::of(&[
                         Keyword::Flying,

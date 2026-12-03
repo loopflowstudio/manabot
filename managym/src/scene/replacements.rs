@@ -264,6 +264,16 @@ impl Projection<'_> {
                     frame.source(),
                 )
             }
+            ProposedEvent::PlayerCounterChange {
+                player,
+                kind,
+                delta,
+            } => (
+                EventWord::CounterChange,
+                program(&(kind, delta))?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
             ProposedEvent::LifeChange {
                 player,
                 delta,

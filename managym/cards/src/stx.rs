@@ -202,12 +202,7 @@ fn pop_quiz() -> CardDefinition {
             name: "Pop Quiz".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
-                Effect::Learn,
-            ],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::Learn],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -314,6 +309,8 @@ fn campus_guide() -> CardDefinition {
                 // precedes the placement, so the revealed card ends on top.
                 effects: vec![Effect::choose_one(vec![
                     vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Zone(ZoneType::Library),
                         predicate: CardPredicate::basic_land(),
                         max_mana_value: None,
@@ -364,12 +361,12 @@ fn deadly_brew() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
 
-            spell_effects: vec![
-                Effect::EachPlayerSacrifices {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                    count: 1,
-                },
-                Effect::if_you_do(vec![Effect::SelectCards {
+            spell_effects: vec![Effect::each_player_sacrifices(
+                CardPredicate::creature_or_planeswalker(),
+                1,
+                vec![Effect::if_you_do(vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::ZoneMatching {
                         zone: ZoneType::Graveyard,
                         owner: managym_state::ability::Actor::You,
@@ -382,8 +379,8 @@ fn deadly_brew() -> CardDefinition {
                     max: 1.into(),
                     effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                     if_declined: vec![],
-                }]),
-            ],
+                }])],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -235,7 +235,7 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
     names = definition_names(env)
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
-    assert variant("Effect::CastExiledWithSource") in scene.nodes[-1].programs[0]
+    assert variant("ZoneType::Exile") in scene.nodes[-1].programs[0]
     (attacker,) = [
         e.target
         for e in scene.edges

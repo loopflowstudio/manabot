@@ -1,6 +1,7 @@
 //! Exact event identities and stack targets: enumeration, acceptance and resolution.
 
 use crate::state::ability::Modes;
+use crate::state::ability::PaymentCost;
 use std::collections::BTreeMap;
 
 use crate::{
@@ -952,9 +953,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             condition: TriggerCondition::Dies {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(2),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
         },
         Ability::Triggered {
             intervening_if: None,
@@ -1181,6 +1180,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::WhenYouDo {
+            x: None,
             effects: vec![Effect::GainLife {
                 amount: EffectValue::Fixed(1),
             }],
@@ -1573,7 +1573,7 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
 
     // Grant −X: deal X damage divided among at least 1 target creature.
     let ability = ActivatedAbilityDefinition {
-        loyalty: Some(LoyaltyCost::MinusX),
+        costs: vec![PaymentCost::Loyalty(LoyaltyCost::MinusX)],
         effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
                 min: 1,
@@ -1729,7 +1729,7 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
 
     // Clause divides 4 among up to 2 targets, then ALSO deals 1 fixed damage to those targets.
     let ability = ActivatedAbilityDefinition {
-        loyalty: Some(LoyaltyCost::Fixed(-2)),
+        costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(-2))],
         effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
                 division: Some(EffectValue::Fixed(4)),

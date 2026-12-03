@@ -1,12 +1,14 @@
 //! Fate Reforged.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -76,12 +78,13 @@ fn humble_defector() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                own_turn_only: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(2),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
                         effects: vec![Effect::GainControl {

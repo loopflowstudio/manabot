@@ -111,6 +111,14 @@ fn schema(layout: &ObservationLayout) -> String {
     format!("{:x}", digest.finalize())
 }
 
+fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) -> PyResult<()> {
+    let array = layout.arrays.get_mut(key).unwrap();
+    array.columns.truncate(width);
+    *array.shape.last_mut().unwrap() = Some(width);
+    *layout.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+    Ok(())
+}
+
 fn prior_layout(
     layout: &ObservationLayout,
     turn_width: usize,
@@ -123,10 +131,7 @@ fn prior_layout(
         ("agent_permanents", permanent_width),
         ("opponent_permanents", permanent_width),
     ] {
-        let array = saved.arrays.get_mut(key).unwrap();
-        array.columns.truncate(width);
-        *array.shape.last_mut().unwrap() = Some(width);
-        *saved.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+        truncate_columns(&mut saved, key, width)?;
     }
     let facts = saved.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
@@ -304,24 +309,34 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let saved = if header.schema == schema(&layout) {
         &layout
     } else {
-        let fra = prior_layout(
-            &layout,
-            turn_state::SPELLS_CAST_LAST_TURN,
-            permanent::DOUBLE_FACED_ORIENTATION,
+        let mut before_proliferate = layout.clone();
+        truncate_columns(
+            &mut before_proliferate,
+            "player_turn_state",
+            turn_state::PROLIFERATED,
         )?;
-        legacy = if header.schema == schema(&fra) {
-            fra
+        legacy = if header.schema == schema(&before_proliferate) {
+            before_proliferate
         } else {
-            let earlier = prior_layout(
+            let fra = prior_layout(
                 &layout,
-                turn_state::CARDS_DISCARDED,
-                permanent::DEALT_COMBAT_DAMAGE,
+                turn_state::SPELLS_CAST_LAST_TURN,
+                permanent::DOUBLE_FACED_ORIENTATION,
             )?;
-            require(
-                header.schema == schema(&earlier),
-                "incompatible packed observation layout",
-            )?;
-            earlier
+            if header.schema == schema(&fra) {
+                fra
+            } else {
+                let earlier = prior_layout(
+                    &layout,
+                    turn_state::CARDS_DISCARDED,
+                    permanent::DEALT_COMBAT_DAMAGE,
+                )?;
+                require(
+                    header.schema == schema(&earlier),
+                    "incompatible packed observation layout",
+                )?;
+                earlier
+            }
         };
         &legacy
     };

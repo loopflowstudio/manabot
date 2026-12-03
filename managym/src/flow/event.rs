@@ -226,6 +226,10 @@ pub enum GameEvent {
     Scried {
         player: PlayerId,
     },
+    /// A player proliferated.
+    Proliferated {
+        player: PlayerId,
+    },
     /// A player finished surveilling, even with an empty library (CR 701.25).
     Surveilled {
         player: PlayerId,
@@ -324,6 +328,7 @@ pub enum EventKind {
     TurnStarted,
     StepStarted,
     Surveilled,
+    Proliferated,
     CardsLeftGraveyard,
     SourceDealtDamage,
     PermanentUntapped,
@@ -375,6 +380,7 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,

@@ -49,8 +49,12 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         front.operands[0].role == omen.operands[0].role == word("OfferRole", "CastFree")
     )
     assert decline.operands[0].role == word("OfferRole", "Decline")
-    assert front.focus == omen.focus == [about(scene)] and not decline.focus
-    assert columns(scene, about(scene))["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    assert front.focus == omen.focus and len(front.focus) == 1 and not decline.focus
+    assert columns(scene, front.focus[0])["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    assert (
+        TOKEN_KINDS["variant"],
+        managym.catalog_token_value("LibraryEnd::Bottom"),
+    ) in decline.operands[0].program
     assert front.operands[0].program != omen.operands[0].program
     position = policy.prepare(scene)
     logits, _ = policy(position)
@@ -278,14 +282,10 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
         scene = observe(env)
         assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
         assert printing(names, scene, about(scene)) == etali
-        assert scene.nodes[-1].programs == [
-            [
-                (
-                    TOKEN_KINDS["variant"],
-                    managym.catalog_token_value("Effect::ExileEachLibraryTopCastFree"),
-                )
-            ]
-        ]
+        assert (
+            TOKEN_KINDS["variant"],
+            managym.catalog_token_value("ZoneType::Exile"),
+        ) in scene.nodes[-1].programs[0]
         group = {
             edge.target: printing(names, scene, edge.target)
             for edge in scene.edges
@@ -389,14 +389,10 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
 
         scene = observe(branch)
         assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
-        assert scene.nodes[-1].programs == [
-            [
-                (
-                    TOKEN_KINDS["variant"],
-                    managym.catalog_token_value("Effect::CastLibraryTopFree"),
-                )
-            ]
-        ]
+        assert (
+            TOKEN_KINDS["variant"],
+            managym.catalog_token_value("ZoneType::Library"),
+        ) in scene.nodes[-1].programs[0]
         subject = about(scene)
         assert printing(names, scene, subject) == planetarium
         (card,) = [

@@ -1286,6 +1286,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
   variant with a directed test, never a special case for one card.
+- `DrawCards { who, count }` names the players receiving cards. `EachPlayer`
+  draws in active-player order. Use `ForPlayer` when an instruction needs a
+  different “you”, such as searching another player's library.
 - Later instructions can read what an earlier instruction accomplished.
   Fumigate counts the creatures its destruction moved, including a creature
   exiled by a finality counter. Exsanguinate reads `LifeLostThisWay` after
@@ -1696,12 +1699,19 @@ in the graveyard. Changing the trigger's target uses the same restrictions.
 [Foundations release notes](https://magic.wizards.com/en/news/feature/foundations-release-notes)
 
 Token creation replacements finish before the allocator assigns the token's
-viewer id, owner and kind. Spell copies use `Object::spell_copy`. The zone
+viewer id, owner and kind. Draconic Visitor can replace a token's copiable
+characteristics while Doubling Season can replace the count. The affected
+player chooses the order and every resulting token keeps the entry
+instructions. Spell copies use `Object::spell_copy`. The zone
 allocator supplies each copy's `ObjectId`.
 
-A Clone is still a card. A copy effect changes an object's copiable values
-(CR 707.2) and is recorded on that object (`copy`); it does not make a copy
-object, and it does not survive the object leaving its zone.
+A Clone is still a card. An entry copy changes its copiable form, and a
+duration-limited copy such as Hall of Echoes stores the copied values in a
+layer-1 record bound to the same appearance (CR 707.2). Both supply the base
+before type, color, ability and power/toughness effects. A copy of Hall uses
+the values visible at layer 1 when it copies. At cleanup Hall's record and
+the activating player's legend-rule exemption expire together.
+[Reality Fracture release notes](https://magic.wizards.com/en/news/feature/reality-fracture-release-notes)
 
 ### Identity
 
@@ -1904,6 +1914,10 @@ that exile copy. When Codie's trigger resolves, the original and the new stack
 copy both show the instruction to create a Heartwood token. Only the original
 has `from_prepared`. If the original was countered first, Codie still copies
 the spell as it last existed on the stack.
+
+Entry replacements prepare the new object before it enters. Karn, Argent
+Defender suppresses triggers from artifact and creature entries after the
+whole batch has entered and its entry replacements have applied.
 
 Entry replacements supply instructions for the new object. The entering
 permanent's controller orders applicable copy replacements before other
@@ -2292,8 +2306,8 @@ one card runs the selected branch.
 For Elemental Teachings, Scene marks earlier search picks and shows how
 many more names the search can take. Each offered land has a new name.
 The opponent's split shows the revealed lands and how many still go to
-the graveyard. After the first choice, that land is visible in the
-graveyard while the opponent makes the next choice. The unchosen lands
+the graveyard. The first pick stays revealed and marked until the split
+commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
 
 When Yuyan Archers enters, Scene shows that the chooser is selecting from
@@ -2435,11 +2449,10 @@ After payment, the opponent sees a card back in exile, and the owner sees
 the printing and its permission to cast for the foretell cost on a later
 turn. The later cast offer carries that same permission.
 
-For Deadly Precision, Scene keeps the spell and its chosen target in view
-while the caster chooses a creature or artifact to sacrifice, or pays {4}
-extra. Each offer shows the mana that will still be owed. During mana payment,
-the spell points to the reserved permanent, which stays on the battlefield
-until the casting cost is paid.
+For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
+before the caster chooses a target. If the caster chooses the sacrifice cost,
+the payment prompt points to each eligible artifact or creature. The chosen
+permanent stays reserved on the battlefield until the casting cost is paid.
 
 During resolution the prompt shows the remaining payment, and each offer
 carries the instructions its branch will execute. For The Fire Nation Drill,
@@ -2578,6 +2591,22 @@ engine's definitions. A checkpoint loads when the engine still supplies its reco
 contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkpoint-is-bound-to));
 keep frozen runs on their recorded revision. New card support does not expand
 saved training corpora or change their split assignments.
+
+## Resolution from the stack
+
+Sphinx's Approach draws two cards before offering its optional exile. With at
+least four other copies in your graveyard, you can select exactly four. They
+stay in the graveyard and the resolving spell stays on the stack until the
+selection commits. All five move together, then you may find a Sphinx creature
+in your library. The printed copy-limit exception applies to Constructed
+deck submission. Limited pools retain their supplied copy counts.
+
+If opponents take combat damage during your turn, Fblthp, Impossibly Lost
+triggers once per damage step. It draws two cards and checks for an empty
+library before the game checks for a loss from an attempted empty draw.
+If the game continues, its owner shuffles that battlefield appearance into
+their library. If Fblthp left before the ability resolved, its owner still
+shuffles.
 
 ## What we know
 

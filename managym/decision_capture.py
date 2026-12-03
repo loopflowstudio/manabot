@@ -32,6 +32,7 @@ class ManaCost(CaptureModel):
     cost: list[int]
     mana_value: int
     hybrid: list[list[int | str]] = []
+    monocolored_hybrid: list[int] = []
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0
@@ -53,6 +54,7 @@ class Keywords(CaptureModel):
     hexproof: bool
     indestructible: bool
     changeling: bool = False
+    split_second: bool = False
 
 
 class DefinitionTypes(CaptureModel):

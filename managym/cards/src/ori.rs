@@ -1,5 +1,6 @@
 //! Magic Origins.
 use managym_state::ability::Modes;
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
     TriggerCondition, TriggerSubject, TurnStep,
@@ -10,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, SpendEffect};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 use std::sync::Arc;
 
@@ -58,7 +60,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}{U}"),
-                effects: vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 ..Default::default()
             }],
             text_box: "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.".into(),
@@ -106,9 +108,7 @@ fn elemental_bond() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -134,7 +134,7 @@ fn pyromancers_goggles() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::of_class(
                     effect.into(),
                     [0, 0, 0, 1, 0, 0],
@@ -167,7 +167,7 @@ fn demonic_pact() -> CardDefinition {
                     modes: vec![
                         vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
                         vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
-                        vec![Effect::DrawCards { count: EffectValue::Fixed(2) }],
+                        vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
                 })],
@@ -256,6 +256,8 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Target(target),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,

@@ -21,6 +21,7 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, AgentError> {
         },
         DelayedTriggerEvent::Upkeep => DelayedEvent::Upkeep,
         DelayedTriggerEvent::YouCastSpell(filter) => DelayedEvent::YouCastSpell(filter.clone()),
+        DelayedTriggerEvent::TappedForMana(filter) => DelayedEvent::TappedForMana(filter.clone()),
         DelayedTriggerEvent::Whenever(condition) => DelayedEvent::Whenever(condition.clone()),
     };
     program(&printed)

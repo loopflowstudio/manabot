@@ -1,14 +1,16 @@
 //! Rivals of Ixalan.
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -41,8 +43,10 @@ fn fanatical_firebrand() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::AnyTarget),
@@ -74,7 +78,7 @@ fn thrashing_brontodon() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: artifact_or_enchantment,
@@ -299,7 +303,10 @@ fn etali_primal_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::ExileEachLibraryTopCastFree],
+                effects: vec![Effect::MayCast(CastWindow {
+                    any_number: true,
+                    ..CastWindow::new(CastFrom::EachLibraryTop).free()
+                })],
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
             ..Default::default()

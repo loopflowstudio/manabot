@@ -2,7 +2,7 @@
 // Spell casting, land plays, and activated abilities.
 //
 // Casting is a staged pipeline driven by `PendingChoice`:
-//   X (if any) -> kicker choice (optional) -> spell mode (if any) -> targets
+//   X (if any) -> optional and hybrid costs -> spell mode (if any) -> targets
 //   per clause -> payment.
 // Activations announce X (if any) and choose targets, then pay. Both
 // pipelines end in `PendingChoice::Pay`; every cost, crew and waterbend
@@ -13,6 +13,7 @@
 
 use std::{
     borrow::{Borrow, Cow},
+    collections::{BTreeMap, HashSet},
     sync::Arc,
 };
 
@@ -20,15 +21,15 @@ use crate::{
     agent::action::{Action, AgentError},
     flow::{
         cast_permission::PlayRoute,
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionCastOffer},
+        decision::{CastOffer, Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
-            ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
-            SpellTargeting,
+            ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game,
+            HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
         modes::ModeSelection,
-        payment::{bargain_cost, AnnouncedSpell, Help, Operation, Payment},
+        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -36,12 +37,13 @@ use crate::{
     state::{
         ability::{Effect, EffectValue, TargetRequirement},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, PrintedCharacteristics,
-            SpellProfile, StaticAbility,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, Keyword,
+            PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
+            TargetCostReduction,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
-        mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
+        mana::{Color, ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
@@ -55,6 +57,27 @@ use crate::{
 /// is monotone in X, so the scan stops at the first unpayable value.
 fn payable_x_values(least: u8, can_pay: impl Fn(u8) -> bool) -> Vec<u8> {
     (least..=u8::MAX).take_while(|&x| can_pay(x)).collect()
+}
+
+/// Equal prefixes price alike even when different pip choices produced them.
+fn find_payable_hybrid(
+    cost: &ManaCost,
+    prefix: HybridAnnouncement,
+    visited: &mut HashSet<HybridAnnouncement>,
+    payable: &impl Fn(ManaCost) -> Option<ManaCost>,
+) -> Option<ManaCost> {
+    if !visited.insert(prefix) {
+        return None;
+    }
+    if let Some(options) = cost.hybrid_options(prefix.count()) {
+        return options
+            .into_iter()
+            .find_map(|side| find_payable_hybrid(cost, prefix.choose(side), visited, payable));
+    }
+    payable(
+        cost.clone()
+            .with_announced_hybrid(prefix.count(), prefix.mana),
+    )
 }
 
 /// CR 707.9b acquires the ability as written. Its new source supplies the
@@ -153,10 +176,7 @@ impl CastChoices {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum CastAuthority<'a> {
     Priority(PlayRoute),
-    Resolution {
-        offer: &'a ResolutionCastOffer,
-        paid: bool,
-    },
+    Resolution(&'a CastOffer),
 }
 
 impl Decision {
@@ -164,9 +184,7 @@ impl Decision {
     /// None for every other decision.
     pub(crate) fn cast_authority(&self) -> Option<CastAuthority<'_>> {
         match self {
-            Decision::CastDuringResolution { offer, paid, .. } => {
-                Some(CastAuthority::Resolution { offer, paid: *paid })
-            }
+            Decision::CastDuringResolution { offer, .. } => Some(CastAuthority::Resolution(offer)),
             _ => None,
         }
     }
@@ -184,21 +202,16 @@ impl Game {
     ) -> Option<CastChoices> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = match authority {
-            CastAuthority::Resolution { offer, paid } => {
+            CastAuthority::Resolution(offer) => {
                 // The instruction supplies timing and zone permission for
                 // every resolution cast, paid or free, so no permission
                 // surcharge (flash) is ever bought here.
                 return Some(CastChoices {
                     profile,
-                    free: !paid,
+                    free: offer.free,
                     resolving: true,
-                    exile_instead_of_graveyard: matches!(
-                        offer,
-                        ResolutionCastOffer::Graveyard {
-                            exile_instants_and_sorceries: true,
-                            ..
-                        }
-                    ) && spell.types.is_instant_or_sorcery(),
+                    exile_instead_of_graveyard: offer.exile_instead_of_graveyard
+                        && spell.types.is_instant_or_sorcery(),
                     ..Default::default()
                 });
             }
@@ -297,7 +310,9 @@ impl Game {
         let active = self.active_player() == player;
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Hand) if own => {
-                if self.with_layer_board(|board| board.play_rules[player.0].free_from_hand) {
+                if self
+                    .with_layer_board(|board| !board.play_rules[player.0].free_from_hand.is_empty())
+                {
                     Cow::Borrowed(&[PlayRoute::Hand, PlayRoute::FreeFromHand])
                 } else {
                     Cow::Borrowed(&[PlayRoute::Hand])
@@ -335,7 +350,10 @@ impl Game {
                         && self
                             .granted_flashback_cost(object)
                             .as_ref()
-                            .is_some_and(|cost| Some(cost) != printed)
+                            .is_some_and(|cost| {
+                                printed
+                                    .is_none_or(|(mana, extra)| cost != mana || !extra.is_empty())
+                            })
                     {
                         routes.push(PlayRoute::GrantedFlashback);
                     }
@@ -399,6 +417,40 @@ impl Game {
         }
     }
 
+    /// Split second on the stack, or a static "can't cast spells or activate
+    /// nonmana abilities" applying to `player`. It is the same for every
+    /// object, so an offer scan answers it once.
+    pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
+        if self.state.stack_objects.iter().any(|item| {
+            matches!(item, crate::state::stack_object::StackObject::Spell(spell)
+                if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
+        }) {
+            return true;
+        }
+        if !self.layer_board().static_kinds.nonmana_lock {
+            return false;
+        }
+        self.try_for_each_functioning_static(None, |source, rule| {
+            if matches!(rule, StaticAbility::Prohibit {
+                who, what: ProhibitedAction::CastOrActivateNonmana, condition,
+            } if who.includes(source.controller, player) && self.check_static_condition(condition, source.controller)) {
+                std::ops::ControlFlow::Break(())
+            } else {
+                std::ops::ControlFlow::Continue(())
+            }
+        }).is_break()
+    }
+
+    /// The object's own "can't be cast". The player-wide
+    /// `nonmana_priority_locked` is checked separately, once per offer scan.
+    pub(super) fn cast_source_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.functioning_object_statics(object).any(|ability| {
+            matches!(ability, StaticAbility::Prohibit {
+                who, what: ProhibitedAction::CastSource, condition,
+            } if who.includes(player, player) && self.check_static_condition(condition, player))
+        })
+    }
+
     /// Whether the cast's route permits its selected face: a library or
     /// graveyard permission tests the characteristics of that face.
     pub(super) fn permits_spell(
@@ -426,7 +478,18 @@ impl Game {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
             // "Cast spells without paying" and "cast from the top of your library".
-            PlayRoute::FreeFromHand => !land,
+            PlayRoute::FreeFromHand => {
+                !land
+                    && self.layer_board().play_rules[player.0]
+                        .free_from_hand
+                        .iter()
+                        .any(|limit| {
+                            limit.as_ref().is_none_or(|limit| {
+                                i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
+                                    <= self.controller_value(limit, player)
+                            })
+                        })
+            }
             PlayRoute::LibraryTop => {
                 !land
                     && !self.with_layer_board(|board| {
@@ -573,7 +636,7 @@ impl Game {
             spell.mana_cost.clone()
         } else {
             match cast.route? {
-                PlayRoute::PrintedFlashback => spell.flashback().cloned(),
+                PlayRoute::PrintedFlashback => spell.flashback().map(|(mana, _)| mana.clone()),
                 PlayRoute::GrantedFlashback => self.granted_flashback_cost(object),
                 PlayRoute::Grant(_) => self.grant_base_cost(cast.grant(self, object)?, spell),
                 _ => spell.mana_cost.clone(),
@@ -593,46 +656,53 @@ impl Game {
         }
     }
 
-    /// The total cost to cast `card` right now with the announced `cast`
-    /// choices: its mana cost (none when cast free) with X fixed, plus the
-    /// kicker, less affinity-style reductions (CR 601.2f). `targets` are the
-    /// chosen targets; before they are chosen (`None`), a target-dependent
-    /// reduction applies if some legal target would earn it.
-    pub(crate) fn effective_spell_cost(
+    /// Alternatives are fixed before targeting (CR 601.2b). The printed
+    /// flashback extras apply only to that printed route.
+    pub(crate) fn spell_cost_branches(
         &self,
-        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
-        self.spell_cost_with_additional_mana(player, object, cast, targets, None)
+    ) -> Vec<Vec<CostComponent>> {
+        let spell = cast.spell(&self.state[object]);
+        let extra = if cast.route == Some(PlayRoute::PrintedFlashback) {
+            spell.flashback().map_or(&[][..], |(_, extra)| extra)
+        } else {
+            &[]
+        };
+        let mut costs = spell.payment_costs().chain(extra).peekable();
+        if costs.peek().is_none() {
+            return Vec::new();
+        }
+        CostComponent::alternatives(costs.flat_map(CostComponent::resolving).collect())
     }
 
-    /// Price the mana branch during cast admission when no card can be revealed.
-    pub(super) fn spell_cost_for_admission(
+    pub(crate) fn spell_extra_costs(
         &self,
-        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
-        let card = cast.spell(&self.state[object]);
-        let additional_mana = card.reveal_or().and_then(|(predicate, mana)| {
-            self.reveal_cost_objects(player, object, predicate)
-                .next()
-                .is_none()
-                .then_some(mana)
-        });
-        self.spell_cost_with_additional_mana(player, object, cast, targets, additional_mana)
+    ) -> Vec<CostComponent> {
+        self.spell_cost_branches(object, cast)
+            .into_iter()
+            .nth(cast.additional_cost.unwrap_or(0))
+            .unwrap_or_default()
     }
 
-    pub(super) fn spell_cost_with_additional_mana(
+    /// The obligations whose hybrid symbols the caster announces at CR 601.2b.
+    pub(crate) fn unpriced_spell_cost(
         &self,
-        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        targets: Option<&[Target]>,
-        additional_mana: Option<&ManaCost>,
+    ) -> Option<ManaCost> {
+        self.unpriced_spell_cost_with(object, cast, &self.spell_extra_costs(object, cast))
+    }
+
+    /// [`Game::unpriced_spell_cost`] with `extra`, the selected branch of
+    /// [`Game::spell_cost_branches`], already computed by the caller.
+    fn unpriced_spell_cost_with(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        extra: &[CostComponent],
     ) -> Option<ManaCost> {
         let card_ref = cast.spell(&self.state[object]);
         let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
@@ -640,14 +710,13 @@ impl Game {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
         };
-        if let Some(additional_mana) = additional_mana {
-            cost = cost.plus(&additional_mana.with_x(cast.x));
-        }
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
         }
-        if let Some(additional) = card_ref.required_waterbend() {
-            cost = cost.plus(&additional.with_x(cast.x));
+        for component in extra {
+            if let CostComponent::Mana { cost: extra, .. } = component {
+                cost = cost.plus(&extra.with_x(cast.x));
+            }
         }
         if let Some(replicate) = card_ref.replicate() {
             for _ in 0..cast.x {
@@ -658,6 +727,56 @@ impl Game {
             if let Some(kicker) = card_ref.optional_cost() {
                 cost = cost.plus(kicker);
             }
+        }
+        Some(cost)
+    }
+
+    /// CR 601.2f: price the announced obligations. Before targets are chosen,
+    /// a target-dependent reduction applies if a candidate would earn it.
+    pub(crate) fn effective_spell_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        let cost = self.unpriced_spell_cost(object, cast)?;
+        let hybrid = cast.hybrid.unwrap_or_default();
+        if cost.hybrid_options(hybrid.count()).is_some() {
+            return None;
+        }
+        let cost = if hybrid.count() > 0 {
+            cost.with_announced_hybrid(hybrid.count(), hybrid.mana)
+        } else {
+            cost
+        };
+        Some(self.price_spell_cost(player, object, cast, targets, cost))
+    }
+
+    pub(super) fn price_spell_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+        mut cost: ManaCost,
+    ) -> ManaCost {
+        let card_ref = cast.spell(&self.state[object]);
+        if self.layer_board().static_kinds.spell_cost_increase {
+            self.for_each_functioning_static(None, |source, ability| {
+                if let StaticAbility::SpellsCostMore {
+                    who,
+                    predicate,
+                    mana,
+                } = ability
+                {
+                    if who.includes(source.controller, player)
+                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                    {
+                        cost = cost.plus(mana);
+                    }
+                }
+            });
         }
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
@@ -702,20 +821,22 @@ impl Game {
             cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
         }
         if let Some(reduction) = card_ref.cost_reduction_if_targets() {
-            let earns = |target: &Target| {
-                matches!(target, Target::Permanent(id)
-                    if self.permanent_matches_predicate(*id, &reduction.predicate, Asker::Source(object)))
+            let amount = match targets {
+                Some(targets) => {
+                    self.target_reduction(reduction, Asker::Source(object), targets.iter().copied())
+                }
+                None => self.target_reduction(
+                    reduction,
+                    Asker::Source(object),
+                    card_ref
+                        .target_requirements()
+                        .iter()
+                        .flat_map(|requirement| {
+                            self.legal_spell_targets(player, object, card_ref, requirement)
+                        }),
+                ),
             };
-            let applies = match targets {
-                Some(targets) => targets.iter().any(earns),
-                None => card_ref.target_requirements().iter().any(|requirement| {
-                    self.legal_spell_targets(player, object, card_ref, requirement)
-                        .any(|target| earns(&target))
-                }),
-            };
-            if applies {
-                cost = cost.reduced_generic(reduction.generic);
-            }
+            cost = cost.reduced_generic(amount);
         }
         // CR 601.2h: any-type spending applies to the total cost, once
         // additional costs and reductions are settled (CR 601.2f): Tinybones's
@@ -769,11 +890,11 @@ impl Game {
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });
-        Some(if any_mana {
+        if any_mana {
             cost.pay_with_any_mana()
         } else {
             cost
-        })
+        }
     }
 
     /// The choices of a land play (`land`) or a cast of `profile` through
@@ -880,6 +1001,9 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object) {
+            return Err(AgentError("casting this spell is prohibited".into()));
+        }
         if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty()) {
             let board = self.layer_board();
             self.check_cast_prohibitions(
@@ -936,44 +1060,121 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> bool {
-        self.spell_cost_for_admission(player, object, cast, targets)
-            .is_some_and(|cost| self.can_pay_priced_cast(player, object, cast, &cost))
+        self.payable_spell_cost(player, object, cast, targets)
+            .is_some()
     }
 
-    pub(super) fn can_pay_priced_cast(
+    pub(super) fn payable_spell_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        cost: &ManaCost,
-    ) -> bool {
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        // The alternatives are compiled once per query; each branch is
+        // tried in printed order and passed through affordability and
+        // pricing without being recomputed.
+        let branches = self.spell_cost_branches(object, cast);
+        if cast.additional_cost.is_none() && branches.len() > 1 {
+            return branches.iter().enumerate().find_map(|(index, extra)| {
+                self.payable_spell_branch(
+                    player,
+                    object,
+                    CastChoices {
+                        additional_cost: Some(index),
+                        ..cast
+                    },
+                    targets,
+                    extra,
+                )
+            });
+        }
+        let extra = branches
+            .into_iter()
+            .nth(cast.additional_cost.unwrap_or(0))
+            .unwrap_or_default();
+        self.payable_spell_branch(player, object, cast, targets, &extra)
+    }
+
+    /// [`Game::payable_spell_cost`] for `cast` with its selected additional
+    /// cost branch `extra`.
+    fn payable_spell_branch(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+        extra: &[CostComponent],
+    ) -> Option<ManaCost> {
+        if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
+            return None;
+        }
         if self.uses_exile_alternative(object, cast)
             && self
                 .exile_alternative_objects(player, object, cast)
                 .is_empty()
         {
-            return false;
+            return None;
         }
         let card = cast.spell(&self.state[object]);
-        let life = if cast.kicked {
-            0
-        } else {
-            card.life_alternative().unwrap_or(0)
-        };
-        if card.discard_cost()
-            && self
-                .discard_candidates(player, Some(object))
-                .next()
-                .is_none()
-        {
-            return false;
-        }
+        let life = extra
+            .iter()
+            .map(|part| match part {
+                CostComponent::Life(life) => *life,
+                _ => 0,
+            })
+            .sum();
         if cast.route == Some(PlayRoute::PrintedGraveyard)
             && card
                 .graveyard_counter_cast()
                 .is_some_and(|count| self.removable_counters(player) < u32::from(count))
         {
-            return false;
+            return None;
+        }
+        let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
+        let payable = |announced| {
+            let priced = self.price_spell_cost(player, object, cast, targets, announced);
+            self.can_pay_priced_spell(player, object, cast, &priced, life, extra)
+                .then_some(priced)
+        };
+        let hybrid = cast.hybrid.unwrap_or_default();
+        if cost.hybrid_options(0).is_none() {
+            payable(cost)
+        } else {
+            find_payable_hybrid(&cost, hybrid, &mut HashSet::new(), &payable)
+        }
+    }
+
+    fn can_pay_priced_spell(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        cost: &ManaCost,
+        life: u32,
+        extra: &[CostComponent],
+    ) -> bool {
+        let card = cast.spell(&self.state[object]);
+        // A sacrificed or foraged permanent can still tap for mana first,
+        // but can't also be sacrificed for it.
+        let sacrifice = extra.iter().find_map(|part| match part {
+            CostComponent::Sacrifice(cost, _) => Some(cost),
+            _ => None,
+        });
+        if let Some(additional) = sacrifice {
+            let operation: Operation = Operation::Spell(AnnouncedSpell {
+                object,
+                cast,
+                chosen_modes: Vec::new(),
+                targets: Vec::new(),
+                target_req_indices: Vec::new(),
+                target_divisions: Vec::new(),
+                target_shares: Vec::new(),
+            });
+            return self
+                .payment_candidates(player, &operation, additional)
+                .into_iter()
+                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));
         }
         if cast.kicked && card.bargain() {
             return self
@@ -981,9 +1182,11 @@ impl Game {
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
-        if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, cost, life)
-                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
+        if extra
+            .iter()
+            .any(|part| matches!(part, CostComponent::Forage { .. }))
+        {
+            return self.can_forage(player, object, cost, life);
         }
         let help = self.spell_help(player, object, cast, cost);
         if help != Help::default() {
@@ -1223,15 +1426,17 @@ impl Game {
     /// "waterbending {X}" (Hama).
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: CastChoices) -> u8 {
         let card_ref = cast.spell(&self.state[object]);
-        let waterbend = card_ref
+        let optional = card_ref
             .additional_costs
             .iter()
-            .map(|cost| match cost {
-                AdditionalCost::Waterbend(waterbend) if cast.kicked => waterbend.generic(),
-                AdditionalCost::RequiredWaterbend(cost) => cost.with_x(cast.x).generic(),
-                _ => 0,
-            })
-            .fold(0u8, u8::saturating_add);
+            .filter_map(|cost| match cost {
+                AdditionalCost::Waterbend(waterbend) if cast.kicked => Some(waterbend.generic()),
+                _ => None,
+            });
+        let required = card_ref
+            .required_waterbend()
+            .map(|cost| cost.with_x(cast.x).generic());
+        let waterbend = optional.chain(required).fold(0u8, u8::saturating_add);
         let granted = !cast.free
             && cast
                 .grant(self, object)
@@ -1309,8 +1514,49 @@ impl Game {
         &mut self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        mut cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if cast.additional_cost.is_none() && self.spell_cost_branches(object, cast).len() > 1 {
+            match self.spell_cost_options(player, object, cast).as_slice() {
+                [] => return Err(AgentError("no payable additional cost".into())),
+                [index] => {
+                    return self.begin_mode_selection(
+                        player,
+                        object,
+                        CastChoices {
+                            additional_cost: Some(*index),
+                            ..cast
+                        },
+                    )
+                }
+                _ => {
+                    self.pending_choice = Some(PendingChoice::AdditionalCost {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+            }
+        }
+        while self.hybrid_options(object, cast).is_some() {
+            match self.payable_hybrid_options(player, object, cast) {
+                [false, false] => return Err(AgentError("no payable hybrid cost".into())),
+                [true, true] => {
+                    self.pending_choice = Some(PendingChoice::AnnounceHybrid {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+                [_, second] => {
+                    cast = self
+                        .cast_with_hybrid_side(object, cast, usize::from(second))
+                        .unwrap();
+                }
+            }
+        }
         self.advance_spell_modes(player, object, cast, Vec::new())
     }
 
@@ -1339,6 +1585,114 @@ impl Game {
                 Ok(())
             }
         }
+    }
+
+    pub(crate) fn hybrid_options(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<[(Color, u8); 2]> {
+        self.unpriced_spell_cost(object, cast)?
+            .hybrid_options(cast.hybrid.unwrap_or_default().count())
+    }
+
+    pub(super) fn cast_with_hybrid_side(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        mode: usize,
+    ) -> Option<CastChoices> {
+        let side = *self.hybrid_options(object, cast)?.get(mode)?;
+        Some(CastChoices {
+            hybrid: Some(cast.hybrid.unwrap_or_default().choose(side)),
+            ..cast
+        })
+    }
+
+    pub(super) fn payable_hybrid_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> [bool; 2] {
+        [0, 1].map(|mode| {
+            self.cast_with_hybrid_side(object, cast, mode)
+                .is_some_and(|next| self.can_pay_cast(player, object, next))
+        })
+    }
+
+    pub(super) fn announce_hybrid_action(
+        &mut self,
+        player: PlayerId,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::AnnounceHybrid {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no hybrid announcement is pending".into()));
+        };
+        let Some(next) = self
+            .cast_with_hybrid_side(object, cast, mode)
+            .filter(|&next| chooser == player && self.can_pay_cast(player, object, next))
+        else {
+            return Err(AgentError("illegal hybrid announcement".into()));
+        };
+        self.pending_choice = None;
+        self.begin_mode_selection(player, object, next)
+    }
+
+    pub(crate) fn spell_cost_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<usize> {
+        (0..self.spell_cost_branches(object, cast).len())
+            .filter(|&index| {
+                self.can_pay_cast(
+                    player,
+                    object,
+                    CastChoices {
+                        additional_cost: Some(index),
+                        ..cast
+                    },
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) fn choose_spell_cost(
+        &mut self,
+        player: PlayerId,
+        index: usize,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::AdditionalCost {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no additional cost choice is pending".into()));
+        };
+        if chooser != player
+            || !self
+                .spell_cost_options(player, object, cast)
+                .contains(&index)
+        {
+            return Err(AgentError("illegal additional cost".into()));
+        }
+        self.pending_choice = None;
+        self.begin_mode_selection(
+            player,
+            object,
+            CastChoices {
+                additional_cost: Some(index),
+                ..cast
+            },
+        )
     }
 
     pub(super) fn spell_mode_action(&mut self, action: &Action) -> Result<(), AgentError> {
@@ -1583,6 +1937,32 @@ impl Game {
         }
     }
 
+    pub(crate) fn target_reduction(
+        &self,
+        reduction: &TargetCostReduction,
+        asker: Asker<'_>,
+        targets: impl Iterator<Item = Target>,
+    ) -> u8 {
+        targets
+            .filter_map(|target| match target {
+                Target::Permanent(id)
+                    if self.permanent_matches_predicate(id, &reduction.predicate, asker) =>
+                {
+                    let count = reduction
+                        .per_counter
+                        .map_or(1, |kind| self.live_permanent(id).counters.get(kind));
+                    Some(
+                        reduction
+                            .generic
+                            .saturating_mul(u8::try_from(count).unwrap_or(u8::MAX)),
+                    )
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// With a target-dependent reduction, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
@@ -1597,6 +1977,7 @@ impl Game {
             .spell(&self.state[object])
             .cost_reduction_if_targets()
             .is_none()
+            && cast.additional_cost.is_none()
         {
             return true;
         }
@@ -1845,6 +2226,9 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
+        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+            self.end_until_source_cast_from_exile(object);
+        }
         // CR 601.2i — A cast spell is put onto the stack.
         let object =
             self.push_spell_to_stack(object, player, targets.clone(), target_req_indices, cast);
@@ -1934,7 +2318,8 @@ impl Game {
             ));
         }
         if self.activations_prohibited(permanent_id)
-            || (!ability.is_mana_ability() && self.nonmana_activation_prohibited(permanent.object))
+            || (!ability.is_mana_ability()
+                && self.nonmana_activation_prohibited(player, permanent.object))
         {
             return Err(AgentError(
                 "its activated abilities can't be activated".into(),
@@ -1944,17 +2329,20 @@ impl Game {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_permanent_activation_terms(player, permanent_id, ability)?;
+        if !self.activation_costs_payable(player, permanent.object, ability) {
+            return Err(AgentError("cannot pay activation costs".into()));
+        }
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
         if permanent.activation_used(
             ability_index,
             ability,
-            ability.exhaust && self.exhaust_reuse_available(player),
+            ability.restrictions.exhaust && self.exhaust_reuse_available(player),
         ) {
             return Err(AgentError("ability was already activated".into()));
         }
-        if ability.tap_source && !self.permanent_can_tap(permanent_id) {
+        if ability.taps_source() && !self.permanent_can_tap(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
         if !self.can_tap_grantor(ability) {
@@ -1991,7 +2379,7 @@ impl Game {
                 return Err(AgentError("not enough power to crew or saddle".into()));
             }
             let source = ActivationSource::Permanent(permanent_id);
-            if ability.exhaust
+            if ability.restrictions.exhaust
                 && (!game.activation_payable(player, permanent_id, ability_index, ability, 0)
                     || !game.activation_targets_available(
                         player,
@@ -2021,7 +2409,7 @@ impl Game {
         player: PlayerId,
         ability: &ActivatedAbilityDefinition,
     ) {
-        if ability.exhaust {
+        if ability.restrictions.exhaust {
             self.state
                 .turn_history_mut(player)
                 .exhaust_abilities_activated += 1;
@@ -2041,7 +2429,7 @@ impl Game {
                 .map_or(0, |(_, count)| i32::from(count))
         };
         let additional =
-            source_counters(ability.add_counters) - source_counters(ability.remove_counters);
+            source_counters(ability.add_counters()) - source_counters(ability.remove_counters());
         let ActivationSource::Permanent(source) = source else {
             return additional;
         };
@@ -2068,7 +2456,7 @@ impl Game {
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let adjustment = if ability.loyalty.is_some() {
+        let adjustment = if ability.loyalty_cost().is_some() {
             self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
         } else {
             0
@@ -2085,7 +2473,7 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> std::ops::RangeInclusive<i32> {
         let least = i32::from(ability.x_min);
-        let mut most = if ability.loyalty == Some(crate::state::card::LoyaltyCost::MinusX) {
+        let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
             self.state.permanents[permanent]
                 .as_ref()
                 .expect("activation source")
@@ -2102,8 +2490,8 @@ impl Game {
             most = most.min(i32::from(u8::MAX));
         } else if (ability.mana_cost.mana_value > 0
             || ability.waterbend
-            || ability.life_cost > 0
-            || ability.sacrifice.is_some()
+            || ability.life_cost() > 0
+            || ability.sacrifice().is_some()
             || ability.chosen_tap().is_some())
             && !self.activation_payable(player, permanent, ability_index, ability, 0)
         {
@@ -2220,8 +2608,8 @@ impl Game {
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
         self.check_activation_terms(player, ability)?;
-        if !self.can_pay_activation_discard(player, ActivationSource::Card(card), ability) {
-            return Err(AgentError("no card can pay the discard cost".into()));
+        if !self.activation_costs_payable(player, object, ability) {
+            return Err(AgentError("cannot pay activation costs".into()));
         }
         let copiable_ability = ability
             .effects
@@ -2250,10 +2638,7 @@ impl Game {
         source: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
-        if !self.can_pay_activation_discard(player, ActivationSource::Permanent(source), ability) {
-            return Err(AgentError("no card can pay the discard cost".into()));
-        }
-        if ability.loyalty.is_some() && !self.can_cast_sorceries(player) {
+        if ability.loyalty_cost().is_some() && !self.can_cast_sorceries(player) {
             let instant_timing =
                 self.player_effects(player)
                     .any(|record| match &record.modification {
@@ -2278,18 +2663,18 @@ impl Game {
         player: PlayerId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
-        if ability.own_turn_only && self.active_player() != player {
+        if ability.restrictions.own_turn_only && self.active_player() != player {
             return Err(AgentError("activation requires your turn".into()));
         }
-        if ability.sorcery_timing && !self.can_cast_sorceries(player) {
+        if ability.restrictions.sorcery_timing && !self.can_cast_sorceries(player) {
             return Err(AgentError("activation requires sorcery timing".into()));
         }
-        if ability.before_attackers && !self.before_attackers_declared() {
+        if ability.restrictions.before_attackers && !self.before_attackers_declared() {
             return Err(AgentError(
                 "activation requires a time before attackers".into(),
             ));
         }
-        if let Some(condition) = &ability.condition {
+        if let Some(condition) = &ability.restrictions.condition {
             if !self.check_static_condition(condition, player) {
                 return Err(AgentError("activation condition does not hold".into()));
             }
@@ -2323,7 +2708,7 @@ impl Game {
                 .zones
                 .contains(self.state.object_of(card), ability.zone.zone(), player)
             || (!ability.is_mana_ability()
-                && self.nonmana_activation_prohibited(self.state.object_of(card)))
+                && self.nonmana_activation_prohibited(player, self.state.object_of(card)))
         {
             return None;
         }
@@ -2481,6 +2866,9 @@ impl Game {
             .zip(targeting.chosen.iter().copied())
             .collect();
         let chosen: Vec<Target> = targeting.clause_targets(requirement).collect();
+        let ability = targeting.ability.borrow();
+        let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
+        let mut payable = BTreeMap::new();
         let candidates: Vec<Target> = self
             .legal_clause_targets(clause, player, ability_source)
             .filter(|target| {
@@ -2489,6 +2877,27 @@ impl Game {
                         self.legal_clause_targets(later, player, ability_source)
                             .collect()
                     })
+                    && ability
+                        .target_cost_reduction
+                        .as_ref()
+                        .is_none_or(|reduction| {
+                            let amount = self.target_reduction(
+                                reduction,
+                                Asker::Source(ability_source.object()),
+                                targeting.chosen.iter().copied().chain([*target]),
+                            );
+                            let amount = amount.min(mana.generic());
+                            *payable.entry(amount).or_insert_with(|| {
+                                let operation = Operation::activation(
+                                    source,
+                                    targeting.ability_index,
+                                    ability,
+                                    x,
+                                );
+                                let cost = mana.reduced_generic(amount);
+                                self.can_pay_announced_activation(player, &cost, &operation)
+                            })
+                        })
             })
             .collect();
         if !clause.shares_creature_type {

@@ -124,12 +124,17 @@ test('Precision on the board: cards act, inspecting commits nothing, recovery an
 test('Precision exposes the shared four-mana alternative', async ({ page }) => {
   await start(page, 'precision-mana');
   await choose(page, await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.label === 'Cast Deadly Precision')!.id));
-  // Both Callous Inspectors are indistinguishable, so the target choice folds
-  // to one legal offer and auto-skips straight to the additional-cost prompt.
+  // Paying {4} or sacrificing is announced as a mode before targets (CR 601.2b).
+  const labels = await page.evaluate(() => window.__surface.frame!.offers.map(offer => offer.label));
+  expect(labels).toContain('Pay {4}');
+  await choose(page, await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.label === 'Pay {4}')!.id));
+  // Both Callous Inspectors are indistinguishable, so the target choice may
+  // fold to one legal offer and auto-skip.
   const target = await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.action_type === 'CHOOSE_TARGET')?.id);
   if (target !== undefined) await choose(page, target);
-  const alternative = await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.action_type === 'PAY_COST')!);
-  expect(alternative.label).toContain('{4}');
-  await choose(page, alternative.id);
   await expect(page.getByTestId('game-log')).toContainText('Cast Deadly Precision');
+  // Paying {4} sacrificed nothing: only the destroyed target left play.
+  await expect
+    .poll(() => page.evaluate(() => window.__surface.frame!.projection.agent.battlefield.filter(card => card.name === 'Callous Inspector').length))
+    .toBe(1);
 });

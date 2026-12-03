@@ -360,7 +360,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
                 CompareOp::Eq,
                 0,
             )),
-            effects: vec![Effect::DrawCards { count: 1.into() }],
+            effects: vec![Effect::draw_cards(1.into())],
         },
     );
     let forest = move_to_hand(&mut s, "Forest");
@@ -383,9 +383,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
         Effect::DiscardHand {
             who: PlayerSelector::You,
         },
-        Effect::DrawCards {
-            count: ObjectSelector::CardsThisWay.count(),
-        },
+        Effect::draw_cards(ObjectSelector::CardsThisWay.count()),
     ];
     cast_card(&mut discard, spell);
     spend_colorless(&mut discard);

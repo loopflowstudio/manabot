@@ -2,12 +2,12 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetSpec, TriggerCondition, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -78,9 +78,9 @@ fn lunar_convocation() -> CardDefinition {
                 end_step(Condition::AllOf(vec![gained(), you_did(TurnCount::LifeLost)]), Effect::create_tokens("token.bat", 1)),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
                 mana_cost: ManaCost::parse("{1}{B}"),
-                life_cost: 2,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card.".into(),
@@ -125,9 +125,7 @@ fn diresight() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::Surveil { count: 2 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),
@@ -149,7 +147,10 @@ fn feed_the_cycle() -> CardDefinition {
             name: "Feed the Cycle".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::ForageOr(ManaCost::parse("{B}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Forage,
+                PaymentCost::Mana(ManaCost::parse("{B}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
@@ -182,7 +183,7 @@ power: Some(2),
 toughness: Some(1),
 keywords: Keywords::of(&[Keyword::Changeling]),
 activated_abilities: vec![ActivatedAbilityDefinition {
-once_each_turn: true, mana_cost: ManaCost::parse("{1}"),
+ restrictions: ActivationRestrictions::once_each_turn(), mana_cost: ManaCost::parse("{1}"),
 effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
 ..Default::default()
 }],

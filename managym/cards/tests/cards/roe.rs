@@ -545,7 +545,9 @@ fn nested_mana_nonmana_life_cost_is_reserved_and_paid_once() {
         s.game_mut().create_token("token.treasure", PlayerId(0));
         let treasure = permanent_named(&s, "Treasure Token");
         let source_object = s.game().state.permanents[treasure].as_ref().unwrap().object;
-        s.game_mut().state[source_object].activated_abilities[0].life_cost = 2;
+        s.game_mut().state[source_object].activated_abilities[0]
+            .costs
+            .push(managym::state::ability::PaymentCost::Life(2));
         s.game_mut().state.players[0].life = life;
         s.set_player_mana_pool(0, "0");
         s.game_mut().scenario_refresh_priority().unwrap();

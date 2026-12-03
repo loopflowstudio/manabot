@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
+use crate::state::{
+    ability::{CastFrom, CastWindow, PaymentCost},
+    payment::How,
+};
 use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
@@ -1051,6 +1055,8 @@ fn completed_private_capture(player: PlayerId) -> Game {
         Entry::Triggered,
         player,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1196,6 +1202,8 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         Entry::Triggered,
         player,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1306,6 +1314,8 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
     let mut root = completed_private_capture(player);
     for trigger in &mut root.state.delayed_triggers {
         trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::Remembered,
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -2109,9 +2119,7 @@ fn surveil_kept_order_retains_private_choices_forks_and_suffix() {
             player,
             vec![
                 Effect::Surveil { count: 4 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             vec![],
             vec![],
@@ -2608,6 +2616,8 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
         let mut search = EffectFrame::new(
             viewer,
             vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
                 from: ObjectSelector::TargetPlayersZone {
                     spec: Box::new(TargetSpec::Opponent),
                     zone: ZoneType::Library,
@@ -3255,6 +3265,8 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 CardPredicate::creature(),
             )),
             Effect::SelectCards {
+                may: false,
+                distinct_names: false,
                 from: ObjectSelector::Moved,
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -3288,6 +3300,8 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
         let (mut game, _, _) = fixture(player);
         let milled = game.library_top_objects(player, 3);
         let select = |min, max, effects| Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
             predicate: CardPredicate::default(),
@@ -3737,9 +3751,11 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
     let source_ref = game.permanent_object(source).unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{1}"),
-        life_cost: 2,
-        tap_source: true,
-        sacrifice_source: true,
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+            PaymentCost::Life(2),
+        ],
         effects: vec![Effect::choose_one(vec![
             vec![Effect::add_mana(Mana::parse("U"))],
             vec![Effect::add_mana(Mana::parse("B"))],
@@ -4076,6 +4092,8 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
         player,
         vec![
             Effect::SelectCards {
+                may: false,
+                distinct_names: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
@@ -4431,6 +4449,8 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
         root.run_frame(EffectFrame::new(
             player,
             vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -4863,7 +4883,12 @@ fn determinize_keeps_a_pending_library_top_cast_for_its_chooser() {
     root.state
         .zones
         .reposition(ZoneType::Library, player, castable, usize::MAX);
-    root.run_frame(EffectFrame::new(player, vec![Effect::CastLibraryTopFree]));
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LibraryTop).free(),
+        )],
+    ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
     for seed in 0..16 {
         let mut branch = root.clone();
@@ -5406,7 +5431,6 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
 fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
     use crate::flow::decision::EffectFrame;
     use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
-    use crate::state::ability::DistinctSearchEnd;
     for owner in [PlayerId(0), PlayerId(1)] {
         let viewer = PlayerId(1 - owner.0);
         let (mut game, _, _) = fixture(owner);
@@ -5418,11 +5442,11 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             .insert(0, definition);
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::default(),
-                count: 2,
-                end: DistinctSearchEnd::Hand,
-            }],
+            vec![Effect::search_distinct_names(
+                CardPredicate::default(),
+                EffectValue::Fixed(2),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         for seed in 0..8 {
@@ -5452,27 +5476,13 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
                 object: selected,
             },
         );
-        let error = game.clone().determinize(viewer, 0).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("selected distinct names in a private search"),
-            "unexpected error: {error}"
-        );
-        assert!(matches!(
-            PossibleWorldSpace::for_viewer(&game, viewer).materialize_index(
-                &game,
-                0,
-                7,
-                MaterializeMode::RefreshOpponentCommitment,
-            ),
-            Err(crate::possible_worlds::MaterializeError::UnsupportedActingPrompt)
-        ));
-        for seed in 0..8 {
+        // A private selection in progress is an ordinary library search:
+        // sampling keeps the chosen card and the public top fact.
+        for (seed, perspective) in (0..8).flat_map(|seed| [(seed, viewer), (seed, owner)]) {
             let mut branch = game.clone();
-            branch.determinize(owner, seed).unwrap();
+            branch.determinize(perspective, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, owner).get(&0),
+                branch.library_facts(owner, perspective).get(&0),
                 Some(&definition)
             );
         }
@@ -5807,7 +5817,7 @@ fn snapshot_shuffle_keeps_inspections_and_random_bottom_placements_until_a_rules
 
 #[test]
 fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_new_deal() {
-    use crate::{flow::decision::EffectFrame, state::ability::DistinctSearchEnd};
+    use crate::flow::decision::EffectFrame;
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut game, _, _) = fixture(owner);
@@ -5820,11 +5830,11 @@ fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_n
     game.remember_library_objects(owner, &order(&game, owner));
     game.run_frame(EffectFrame::new(
         viewer,
-        vec![Effect::SearchDistinctNames {
-            predicate: CardPredicate::default(),
-            count: 2,
-            end: DistinctSearchEnd::Hand,
-        }],
+        vec![Effect::search_distinct_names(
+            CardPredicate::default(),
+            EffectValue::Fixed(2),
+            vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+        )],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let searched = order(&game, viewer);
@@ -5917,6 +5927,8 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
     game.run_frame(EffectFrame::new(
         owner,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate {
@@ -5951,11 +5963,45 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
     game.state
         .zones
         .reposition(ZoneType::Library, owner, object, usize::MAX);
-    game.run_frame(EffectFrame::new(owner, vec![Effect::CastLibraryTopFree]));
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LibraryTop).free(),
+        )],
+    ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     checked_command(&mut game, Action::Decline { player: owner });
     game.shuffle_unseen_libraries(12);
     assert_eq!(game.library_top_objects(owner, 1), [object]);
+}
+
+#[test]
+fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let copied = game.copiable_values(game.permanent_object(mountain).unwrap());
+    let nonbasic = CardPredicate::nonbasic();
+    assert!(game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(ogre).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    let basic = CardPredicate::basic_land();
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+    assert!(game.recorded_object_matches_predicate(graveyard, &nonbasic, Asker::Rules));
 }
 
 /// CR 608.2h, 707.8a: a token copy of a departed creature uses the copiable
@@ -6090,6 +6136,8 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
     root.run_frame(EffectFrame::new(
         player,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6187,6 +6235,8 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
     root.run_frame(EffectFrame::new(
         player,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6465,6 +6515,8 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
     root.run_frame(EffectFrame::new(
         owner,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
@@ -6803,7 +6855,7 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
                 .opponent_cards
                 .iter()
                 .all(|card| card.id != game.state[entering].id.0 as i32));
-            assert!(game.pending_public_entries().is_empty());
+            assert!(game.pending_public_objects().is_empty());
             assert_eq!(game.pending_movers(), vec![entering]);
             assert!(!game.pinned_objects(owner).contains(&entering));
             assert!(!game.pinned_objects(viewer).contains(&entering));
@@ -7125,7 +7177,8 @@ fn prepared_seed_sutures() -> (Game, [ObjectId; 2], [ObjectId; 2]) {
         game.move_object(object, ZoneType::Battlefield)
     });
     let id = game.state.id_gen.next_id();
-    let unrelated = game.create_spell_copy(game.state[sources[0]].clone(), id, player);
+    let unrelated =
+        game.create_spell_copy(game.state[sources[0]].clone(), id, player, ZoneType::Stack);
     let unrelated = game.move_object(unrelated, ZoneType::Exile);
     game.finish_action_step().unwrap();
     assert_eq!(game.state.zones.zone_of(unrelated), None);
@@ -7833,7 +7886,10 @@ fn full_board_with_four_of_each_emblem_per_seat() {
     }
     let _scan = game.board_scan();
     for seat in [PlayerId(0), PlayerId(1)] {
-        assert_eq!(game.state.zones.size(ZoneType::Command, seat), 16);
+        assert_eq!(
+            game.state.zones.size(ZoneType::Command, seat),
+            4 * managym_cards::emblem_catalog().len()
+        );
         for id in game.iter_battlefield_permanents(seat) {
             assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
         }

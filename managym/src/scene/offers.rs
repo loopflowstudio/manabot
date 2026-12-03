@@ -18,8 +18,8 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
-            pile_members, Decision, ManaProduction, ManaUpfrontActivation, ResolutionCastOffer,
-            SpendCompletion, SuspendedResolution,
+            pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
+            OfferedCards, SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
@@ -31,7 +31,7 @@ use crate::{
         trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
-        ability::{Effect, LibraryEnd, PaymentCost, TriggerRule},
+        ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
         card::{ActivatedAbilityDefinition, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -94,9 +94,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, AgentError> {
         .iter()
         .map(|component| match component {
             CostComponent::Mana { cost, help } if help.waterbend > 0 => {
-                Ok(PaymentCost::Waterbend {
-                    generic: cost.generic(),
-                })
+                Ok(PaymentCost::waterbend(cost.generic()))
             }
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
@@ -271,60 +269,63 @@ impl<'game> Projection<'game> {
     fn cast_during_resolution(
         &mut self,
         suspended: &SuspendedResolution,
-        offer: &ResolutionCastOffer,
+        offer: &CastOffer,
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
-        let mut decline = OfferRole::Decline.bare();
-        let mut decline_focus = None;
-        match offer {
-            ResolutionCastOffer::Hand { predicate } => {
-                self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&(ZoneType::Hand, predicate))?;
-            }
-            ResolutionCastOffer::Exiled { object, below } => {
-                self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&(ZoneType::Exile, below))?;
-                decline = OfferRole::Decline.text(program(&ZoneType::Hand)?);
-                decline_focus = Some(self.card(*object)?);
-            }
-            ResolutionCastOffer::AmongExiled { objects }
-            | ResolutionCastOffer::ChooseExiled { objects, .. } => {
-                self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program =
-                    if let ResolutionCastOffer::ChooseExiled { if_declined, .. } = offer {
-                        decline = OfferRole::Decline.text(effect_program(if_declined)?);
-                        program(&ZoneType::Exile)?
-                    } else {
-                        program(&Effect::ExileEachLibraryTopCastFree)?
-                    };
+        let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+        let zone = match &offer.cards {
+            OfferedCards::Zone(zone) => *zone,
+            OfferedCards::Exiled(objects) => {
                 for object in objects {
                     if let Some(&card) = self.cards.get(object) {
                         self.prompt_edges.push((EdgeRole::SelectsFrom, card));
                     }
                 }
+                ZoneType::Exile
             }
-            ResolutionCastOffer::LibraryTop { object } => {
-                let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&Effect::CastLibraryTopFree)?;
+            OfferedCards::LibraryTop(object) => {
                 self.inspected_cards(node, std::slice::from_ref(object))?;
+                ZoneType::Library
             }
-            ResolutionCastOffer::Cascade { object, below, .. } => {
-                self.prompt_edges
-                    .push((EdgeRole::About, self.card(*object)?));
-                self.prompt_program = program(&(Effect::Cascade, below))?;
+            OfferedCards::ExiledWith(source) => {
+                if let Some(&creator) = self.cards.get(&source.creator) {
+                    self.prompt_edges.push((EdgeRole::SelectsFrom, creator));
+                }
+                ZoneType::Exile
             }
-            ResolutionCastOffer::Graveyard { predicate, .. } => {
-                self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&(ZoneType::Graveyard, predicate))?;
+        };
+        self.prompt_program = program(&(
+            zone,
+            &offer.predicate,
+            offer.below,
+            offer.budget,
+            offer.remaining,
+            offer.free,
+        ))?;
+        let mut decline = match &offer.leftover {
+            Leftover::Stay => Vec::new(),
+            Leftover::Hand => program(&ZoneType::Hand)?,
+            Leftover::Bottom(objects) => {
+                for object in objects {
+                    if let Some(&card) = self.cards.get(object) {
+                        self.prompt_edges.push((EdgeRole::Selected, card));
+                    }
+                }
+                program(&(LibraryEnd::Bottom, true))?
             }
-            ResolutionCastOffer::ExiledWith { predicate, .. } => {
-                self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&Effect::CastExiledWithSource {
-                    predicate: predicate.clone(),
-                })?;
-            }
+        };
+        if !offer.if_none_cast.is_empty() {
+            decline.extend(effect_program(&offer.if_none_cast)?);
         }
+        let decline = OfferRole::Decline.text(decline);
+        let decline_focus = match (&offer.leftover, &offer.cards) {
+            (Leftover::Hand, OfferedCards::Exiled(objects)) => objects
+                .iter()
+                .filter_map(|object| self.cards.get(object).copied())
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
         let game = self.game;
         let authority = suspended
             .decision
@@ -349,11 +350,8 @@ impl<'game> Projection<'game> {
                 let fixed = (!cast.free
                     && !game.cast_needs_x_announcement(*object, cast)
                     && face.cost_reduction_if_targets().is_none()
-                    && face.reveal_or().is_none()
-                    && face.forage_or().is_none()
-                    && face
-                        .sacrifice_cost()
-                        .is_none_or(|cost| cost.or_mana.is_none()))
+                    && game.spell_cost_branches(*object, cast).len() <= 1
+                    && game.hybrid_options(*object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))
                 .flatten();
                 if let Some(cost) =
@@ -366,9 +364,7 @@ impl<'game> Projection<'game> {
                 }
                 Ok((operands, focus))
             }
-            Action::Decline { .. } => {
-                Ok((vec![decline.clone()], decline_focus.into_iter().collect()))
-            }
+            Action::Decline { .. } => Ok((vec![decline.clone()], decline_focus.clone())),
             _ => Err(unsupported(action)),
         })
     }
@@ -518,14 +514,32 @@ impl<'game> Projection<'game> {
         activation: &ManaUpfrontActivation,
     ) -> Result<usize, AgentError> {
         // Payment can change the source's abilities. Show the terms the engine retained.
+        let mut costs = Vec::new();
+        if let Some(tap) = &activation.tap_cost {
+            costs.push(PaymentCost::Tap(tap.clone(), Toward::Printed));
+        }
+        if activation.tap_source {
+            costs.push(PaymentCost::source(How::Tapped));
+        }
+        if let Some((kind, count)) = activation.remove_counters {
+            costs.push(PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind,
+                count,
+            });
+        }
+        if let Some((kind, count)) = activation.add_counters {
+            costs.push(PaymentCost::AddCounters { kind, count });
+        }
+        if activation.life_cost > 0 {
+            costs.push(PaymentCost::Life(activation.life_cost));
+        }
+        if activation.sacrifice_source {
+            costs.push(PaymentCost::source(How::Sacrificed));
+        }
         let terms = ActivatedAbilityDefinition {
             mana_cost: activation.mana_cost.clone(),
-            tap_cost: activation.tap_cost.clone(),
-            tap_source: activation.tap_source,
-            remove_counters: activation.remove_counters,
-            add_counters: activation.add_counters,
-            life_cost: activation.life_cost,
-            sacrifice_source: activation.sacrifice_source,
+            costs,
             effects: std::iter::once(&activation.output)
                 .chain(&activation.suffix)
                 .cloned()
@@ -866,7 +880,7 @@ impl<'game> Projection<'game> {
         self.scene.prompt_kind = PromptKind::Learn.word();
         let learner = self.target(Target::Player(player));
         self.prompt_edges.push((EdgeRole::SelectsFrom, learner));
-        let draw = effect_program(&[Effect::DrawCards { count: 1.into() }])?;
+        let draw = effect_program(&[Effect::draw_cards(1.into())])?;
         let hand = program(&ZoneType::Hand)?;
         self.offers(actions, |view, action| {
             let (operand, focus) = match action {
@@ -1066,13 +1080,16 @@ impl<'game> Projection<'game> {
                     max,
                     effects,
                     if_declined,
+                    distinct_names,
                     ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     let is_search = from
                         .as_ref()
                         .is_some_and(|from| from.zone == ZoneType::Library);
-                    self.scene.prompt_kind = if is_search {
+                    self.scene.prompt_kind = if *distinct_names {
+                        PromptKind::SearchDistinctNames
+                    } else if is_search {
                         PromptKind::SearchLibrary
                     } else {
                         PromptKind::SelectCards
@@ -1097,7 +1114,7 @@ impl<'game> Projection<'game> {
                         self.prompt_edges.push((EdgeRole::Selected, card));
                     }
                     let take = effect_program(effects)?;
-                    let finish = if selected.is_empty() {
+                    let finish = if selected.is_empty() && !distinct_names {
                         OfferRole::Decline.text(effect_program(if_declined)?)
                     } else {
                         OfferRole::Finish.text(take.clone())
@@ -1219,43 +1236,31 @@ impl<'game> Projection<'game> {
                     self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                 }
-                Decision::SearchDistinctNames {
-                    player,
-                    predicate,
-                    remaining,
-                    selected,
-                    end,
-                } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.scene.prompt_kind = PromptKind::SearchDistinctNames.word();
-                    self.prompt_program = program(&(predicate, remaining, end))?;
-                    let owner = self.target(Target::Player(*player));
-                    self.prompt_edges.push((EdgeRole::Searches, owner));
-                    for &object in selected {
-                        let card = self.card(object)?;
-                        self.prompt_edges.push((EdgeRole::Selected, card));
-                    }
-                    return self.select_cards(
-                        actions,
-                        OfferRole::SelectCard.bare(),
-                        Some(OfferRole::Finish.bare()),
-                    );
-                }
                 Decision::OpponentSplitsRevealed {
                     owner,
                     revealed,
+                    chosen,
                     remaining,
+                    effects,
                     ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.scene.prompt_kind = PromptKind::OpponentSplitsRevealed.word();
-                    self.prompt_program = program(&(*remaining).min(revealed.len()))?;
-                    self.prompt_program.push(EventWord::EntersTapped.word());
+                    self.prompt_program = program(remaining)?;
                     let owner = self.target(Target::Player(*owner));
                     self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
+                    for &object in revealed {
+                        let card = self.card(object)?;
+                        let role = if chosen.contains(&object) {
+                            EdgeRole::Selected
+                        } else {
+                            EdgeRole::SelectsFrom
+                        };
+                        self.prompt_edges.push((role, card));
+                    }
                     return self.select_cards(
                         actions,
-                        OfferRole::SelectCard.text(program(&ZoneType::Graveyard)?),
+                        OfferRole::SelectCard.text(effect_program(effects)?),
                         None,
                     );
                 }
@@ -1560,6 +1565,47 @@ impl<'game> Projection<'game> {
                     Ok((vec![role.text(pips(&mana)?)], vec![]))
                 })
             }
+            (
+                Some(PendingChoice::AdditionalCost {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
+                self.scene.prompt_kind = PromptKind::AdditionalCost.word();
+                self.announce(*object, *player, *cast, &[])?;
+                let branches = game.spell_cost_branches(*object, *cast);
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let branch = branches.get(*mode).ok_or_else(|| unsupported(action))?;
+                    Ok((vec![OfferRole::Pay.text(program(branch)?)], vec![]))
+                })
+            }
+            (
+                Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
+                self.scene.prompt_kind = PromptKind::AnnounceHybrid.word();
+                self.announce(*object, *player, *cast, &[])?;
+                let options = game
+                    .hybrid_options(*object, *cast)
+                    .expect("hybrid announcement");
+                self.prompt_program = program(&options)?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let option = options.get(*mode).ok_or_else(|| unsupported(action))?;
+                    Ok((vec![OfferRole::Pay.text(program(option)?)], vec![]))
+                })
+            }
             (Some(PendingChoice::Pay { player, payment }), _) => {
                 let (power, toward, selected) = match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
@@ -1576,13 +1622,14 @@ impl<'game> Projection<'game> {
                                 vec![OfferRole::Sacrifice.text(after_sacrifice.clone())],
                                 vec![view.card(*object)?],
                             )),
-                            Action::PayCost { .. } => {
-                                let extra =
-                                    cost.or_mana.as_ref().ok_or_else(|| unsupported(action))?;
-                                Ok((vec![OfferRole::Pay.text(pips(&mana.plus(extra))?)], vec![]))
-                            }
                             _ => Err(unsupported(action)),
                         });
+                    }
+                    CostComponent::Tap(cost, toward) => {
+                        self.scene.prompt_kind = PromptKind::TapCost.word();
+                        self.prompt_program = program(&(&cost.predicate, cost.count, toward))?;
+                        self.payment_subject(*player, payment)?;
+                        return self.select_cards(actions, OfferRole::Tap.bare(), None);
                     }
                     CostComponent::TapPower {
                         power,

@@ -390,11 +390,11 @@ impl Game {
             return Err(SemanticError::ViewerOutOfBounds(viewer.0));
         }
         let agent_obs = AgentObservation::for_player(self, viewer);
-        let mut exposed_hand = None;
+        let visible = self.visible_objects(viewer);
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand
-                || exposed_hand
-                    .get_or_insert_with(|| self.exposed_opponent_hand(viewer))
+                || visible
+                    .opponent_hand()
                     .iter()
                     .any(|object| self.state[object].id.0 as i32 == card.id)
         }) {

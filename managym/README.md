@@ -682,34 +682,49 @@ can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
+Hybrid mana symbols are announced one at a time before targeting (CR 601.2b).
+The caster sees each side that leaves a payable completion. A forced side
+advances immediately. The announcement fixes a concrete mana obligation, so
+taxes and reducers price the chosen colors and the two-generic sides of
+monocolored hybrid symbols. Printed mana value and colors follow the card.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
 (`AdditionalCost::AlternativeMana`) replaces the mana cost while its condition
 holds. `PrintedCharacteristics::cast_option` says which of these a card's
 choice is, so the instruction, the offer label and the text observation say
-"bargained" or "cast for its alternative cost" where the flag says `kicked`. "Forage or pay" (`AdditionalCost::ForageOr`) is one `Forage` component
-whose step offers a Food to sacrifice, the graveyard cards to exile (the first
-commits to three) and the mana instead. "Discard a card" as a spell's
-additional cost (`AdditionalCost::Discard`) is the `Discard` component an
-ability's discard cost uses, offering every card in hand but the spell being
-cast. Crew and saddle are the same
-`TapPower` component, toward `Crew` or `Saddle`. Its pending selection
-uses each creature's power before any of them taps. When crew costs are
-complete, each contributing creature can trigger a `Crews` ability above
-the crew activation. Veteran Motorist's bonus takes effect as soon as the
-Vehicle becomes a creature. A saddled Mount carries a
-`Modification::Saddled` record until end of turn.
-
-Station (`ActivatedAbilityDefinition.station`) is a one-creature `Tap`
-component toward `Station` that never offers the source. The resolving
-frame carries the receipt. Its `EffectValue::StationAmount` uses the tapped
-creature's current power, down to zero, or its last known power if it left the
-battlefield. Tapestry Warden makes the station instruction use higher
-toughness while its static ability functions. Both viewers see that amount
-on the stack before replacements. A Spacecraft's "N+" lines are static
-abilities conditioned on its charge counters.
-
+"bargained" or "cast for its alternative cost" where the flag says `kicked`.
+A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
+an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
+is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
+is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and an
+"or" ("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or
+pay {B}") is an `AnyOf` whose way of paying is announced before targets
+(CR 601.2b). The forage branch is one `Forage` component whose step offers
+a Food to sacrifice or the graveyard cards to exile (the first commits to
+three). An activated ability lists its costs in `costs` as `PaymentCost`
+entries, which become these components in a fixed order: {T} is
+`PaymentCost::source(How::Tapped)` and a loyalty symbol is
+`PaymentCost::Loyalty`. Its mana cost stays the separate `mana_cost`, as a
+spell's does, because it carries the spending purpose, {X} and the
+reductions and increases statics apply. Crew and saddle
+(`PaymentCost::crew`, `saddle`) are the same `TapPower` component, toward
+`Crew` or `Saddle`. The payer can finish after meeting the power
+threshold, or keep choosing contributors. The selected creatures tap
+together, using their power before any of them tapped. A contributing
+creature can trigger a `Crews` ability above the crew activation.
+A saddled Mount carries a `Modification::Saddled` record until end of turn.
+Station
+(`PaymentCost::station()`) is a one-creature `Tap` component
+toward `Station` that never offers the source; an activated ability's
+resolving frame carries its receipt, and the station effect reads the tapped
+creature's power from it (`EffectValue::StationAmount`). While the ability
+is on the stack, both viewers see the amount used by the counter instruction
+before replacements. It follows the tapped creature's power, down to zero,
+and uses its last known power if it leaves the battlefield. Tapestry Warden
+uses higher toughness for combat damage and station. A Spacecraft's
+"N+" lines are static abilities conditioned on its charge counters.
 Elvish Refueler lets you reuse a spent exhaust ability during your turn
 until you begin your first exhaust activation. The turn record counts the
 announcement before costs. A previously used exhaust mana ability cannot
@@ -789,7 +804,8 @@ witnesses from `flow/mana.rs`. A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not
-create stack objects. The initial fixed-source witness keeps source order;
+create stack objects. A delayed mana trigger such as Molten Tide joins the
+same planner and production path through cleanup. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
@@ -928,6 +944,11 @@ or waterbend contributions could cover the pool shortfall, conservatively
 ignoring colors and tap competition. The cache and lower bound preserve complete
 choices and first witnesses; neither substitutes a fallback for an infeasible
 payment.
+
+The same cast restriction checks priority offers and casts made during
+resolution. Split second and combat-wide prohibitions leave mana abilities
+and trigger placement available. A free cast still owes cost increases and
+additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
 `SpendPredicate`s naming any subtype a spell must have or an activation's
@@ -1404,6 +1425,20 @@ These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
 
+### Behold and other nonmana costs
+
+When Countersculpt is cast, its caster chooses a payable additional cost
+before choosing the target spell. To behold, choose a Jace you control or
+reveal an eligible Jace card from your hand. The opposing viewer learns only
+the printing you reveal. Theorist's Sanctum offers the same choice during
+entry, with decline leaving it tapped. A land that needs two other lands to
+enter untapped counts lands already on the battlefield under its entering
+controller.
+
+Warrior's Blades offers each creature its controller can afford to equip
+after reading that creature's +1/+1 counters. Twinned Vision's printed
+flashback route requires both the stated mana and a discard.
+
 ### Mana taps at priority and during payment
 
 The seat chooses when to offer mana abilities at priority, including sources
@@ -1662,6 +1697,22 @@ Supported `Decision` kinds and grouped activation thresholds:
   transitions to `ChoosePile` — complete cleanly. Surveil finishes when its
   graveyard picks commit; any following `order_library` is its own decision.
 
+### Resolution choices
+
+Proliferate offers each permanent and player with counters and a finish action.
+Finishing puts one counter of each existing kind on every chosen recipient as
+one batch. Repeated proliferations open separate choices. When an Aura would
+enter without an attachment, its controller chooses a legal permanent already
+on the battlefield. With no legal attachment, an Aura stays in its original
+zone or goes to its owner’s graveyard from the stack.
+
+Owned outside-game copies appear as candidates for Learn and Extrapolate the
+Impossible. Extrapolate keeps the selection private until two differently
+named copies are chosen, then shows both to the opponent for their choice.
+Arc of Fortune collects both players' answers in active-player order before
+any discards or draws. Ancestral Recall and Ancestral Craving each offer both
+players as targets. The chosen player draws three cards when the spell resolves.
+
 ### Combat declaration and damage rules
 
 Each offered block or decline can still complete a legal declaration satisfying
@@ -1676,6 +1727,10 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Yuriko, Blade of the Mighty gives double strike to a creature that is the sole
+attacker at a player. An attacker at that player's planeswalker has a separate
+destination.
+
 Jiang Yanggu, Alone triggers when exactly one creature attacks a particular
 player, even if another creature attacks that player's planeswalker (CR 506.6).
 

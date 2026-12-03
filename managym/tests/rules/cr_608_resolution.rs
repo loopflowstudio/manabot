@@ -247,6 +247,7 @@ fn moved_selector_sacrifices_the_returned_permanent() {
             Effect::exile(ObjectSelector::This),
             Effect::put_onto_battlefield(ObjectSelector::Moved, false),
             Effect::Sacrifice {
+                who: PlayerSelector::You,
                 what: ObjectSelector::Moved,
                 optional: false,
             },

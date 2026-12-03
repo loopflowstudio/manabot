@@ -319,41 +319,54 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
     )
     caster = env.decision_observation().agent.player_index
     choose(env, spell)
-    choose(env, victim)
     names = definition_names(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "SacrificeCost")
-    announcement = about(scene)
-    assert printing(names, scene, announcement) == spell
-    (target,) = [
-        edge.target
-        for edge in scene.edges
-        if edge.source == announcement and edge.role == word("EdgeRole", "Target")
-    ]
-    assert printing(names, scene, target) == victim
+    assert scene.prompt_kind == word("PromptKind", "AdditionalCost")
+    assert printing(names, scene, about(scene)) == spell
+    assert len(scene.offers) == 2
     position = policy.prepare(scene)
     logits, value = policy(position)
-    assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
-    seen: set[str | None] = set()
+    assert logits.shape == (2,) and logits.unique().numel() == 2
+    assert logits.isfinite().all() and value.isfinite()
+
+    cast_branches: dict[str | None, managym.Env] = {}
     for offer in scene.offers:
         (operand,) = offer.operands
-        if offer.focus:
-            (focus,) = offer.focus
-            sacrifice = printing(names, scene, focus)
-            assert operand.role == word("OfferRole", "Sacrifice")
-            paid = 1
-        else:
-            sacrifice = None
-            assert operand.role == word("OfferRole", "Pay")
-            paid = 5
-        seen.add(sacrifice)
-        assert mana_value(operand.program) == paid
-
+        assert operand.role == word("OfferRole", "Pay")
         branch = env.clone_env()
         branch.step(position.actions[offer.action])
+        choose(branch, victim)
+        payment = observe(branch)
+        announcement = about(payment)
+        (target,) = [
+            edge.target
+            for edge in payment.edges
+            if edge.source == announcement and edge.role == word("EdgeRole", "Target")
+        ]
+        assert printing(names, payment, target) == victim
+        if payment.prompt_kind == word("PromptKind", "PayMana"):
+            assert mana_value(payment.nodes[-1].programs[0]) == 5
+            cast_branches[None] = branch
+            continue
+
+        assert payment.prompt_kind == word("PromptKind", "SacrificeCost")
+        position_for_sacrifice = policy.prepare(payment)
+        for sacrifice_offer in payment.offers:
+            (focus,) = sacrifice_offer.focus
+            (cost,) = sacrifice_offer.operands
+            assert cost.role == word("OfferRole", "Sacrifice")
+            assert mana_value(cost.program) == 1
+            sacrifice = printing(names, payment, focus)
+            selected = branch.clone_env()
+            selected.step(position_for_sacrifice.actions[sacrifice_offer.action])
+            cast_branches[sacrifice] = selected
+
+    assert cast_branches.keys() == candidates | {None}
+    for sacrifice, branch in cast_branches.items():
+        paid = 5 if sacrifice is None else 1
         payment = observe(branch)
         assert payment.prompt_kind == word("PromptKind", "PayMana")
-        assert payment.nodes[-1].programs == [operand.program]
+        assert mana_value(payment.nodes[-1].programs[0]) == paid
         announcement = about(payment)
         assert [
             printing(names, payment, edge.target)
@@ -379,7 +392,6 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
             and card.zone == managym.ZoneEnum.GRAVEYARD
             for card in after.opponent_cards
         )
-    assert seen == candidates | {None}
 
 
 @torch.no_grad()

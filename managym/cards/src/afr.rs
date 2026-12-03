@@ -1,9 +1,11 @@
 //! Adventures in the Forgotten Realms.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject,
+    },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics, SacrificeCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
     },
     effect::Modification,
     mana::ManaCost,
@@ -29,18 +31,16 @@ fn deadly_dispute() -> CardDefinition {
             name: "Deadly Dispute".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 },
                 another: false,
-                or_mana: None,
             }))],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),
@@ -122,7 +122,10 @@ fn minsc_beloved_ranger() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.boo", 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{X}"),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
                 effects: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::CreatureYouControl),

@@ -1,3 +1,5 @@
+use managym::state::ability::PaymentCost;
+use managym::state::payment::How;
 use managym::{
     agent::{
         action::ActionType,
@@ -277,11 +279,13 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     force_new_card_in_hand(&mut s, 0, "Plains");
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
-        discard_card: Some(Box::new(CardPredicate {
-            supertype: Some("legendary".into()),
-            ..Default::default()
-        })),
-        effects: vec![Effect::DrawCards { count: 1.into() }],
+        costs: vec![managym::state::ability::PaymentCost::DiscardMatching(
+            Box::new(CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            }),
+        )],
+        effects: vec![Effect::draw_cards(1.into())],
         ..Default::default()
     }];
 
@@ -319,7 +323,7 @@ fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     object.mana_abilities.clear();
     object.activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{2}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -349,7 +353,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition},
             card::{ActivatedAbilityDefinition, ActivationZone},
             effect::Modification,
             game_object::Target,
@@ -360,15 +364,15 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     let mut s = five_color_setup(&["Day of Judgment", "Bear Cub"]);
     let sorcery = move_to_hand(&mut s, "Day of Judgment");
     let definition = &mut s.game_mut().state[sorcery];
-    definition.spell_effects = vec![Effect::DrawCards { count: 2.into() }];
+    definition.spell_effects = vec![Effect::draw_cards(2.into())];
     definition
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             zone: ActivationZone::Hand,
-            discard_source: true,
+            costs: vec![PaymentCost::source(managym::state::payment::How::Discarded)],
             cycling: true,
             mana_cost: ManaCost::parse("{2}"),
-            effects: vec![Effect::DrawCards { count: 1.into() }],
+            effects: vec![Effect::draw_cards(1.into())],
             ..Default::default()
         });
     definition.abilities.push(Ability::Triggered {

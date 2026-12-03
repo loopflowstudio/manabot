@@ -131,7 +131,9 @@ words!(PromptKind {
     SearchNamed,
     SearchDistinctNames,
     OpponentSplitsRevealed,
-    ManifestDread
+    ManifestDread,
+    AdditionalCost,
+    AnnounceHybrid
 });
 words!(OfferRole {
     Cast,

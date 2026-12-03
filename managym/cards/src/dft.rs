@@ -1,12 +1,12 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -45,6 +45,8 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                 effects: vec![Effect::choose_one(vec![
                     vec![
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Zone(ZoneType::Library),
                             predicate: CardPredicate {
                                 subtypes_any: vec!["Mount".into(), "Vehicle".into()],
@@ -106,8 +108,8 @@ fn alacrian_jaguar() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                saddle: Some(1),
-                sorcery_timing: true,
+                costs: vec![PaymentCost::saddle(1)],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::Saddled,
@@ -134,7 +136,7 @@ fn elvish_refueler() -> CardDefinition {
             toughness: Some(3),
             statics: vec![StaticAbility::ReuseExhaustOnceEachTurn],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions { exhaust: true, ..Default::default() },
                 mana_cost: ManaCost::parse("{1}{G}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -152,8 +154,11 @@ fn elvish_refueler() -> CardDefinition {
 
 fn loot_the_pathfinder() -> CardDefinition {
     let exhaust = |cost, effect| ActivatedAbilityDefinition {
-        exhaust: true,
-        tap_source: true,
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..Default::default()
+        },
+        costs: vec![PaymentCost::source(managym_state::payment::How::Tapped)],
         mana_cost: ManaCost::parse(cost),
         effects: vec![effect],
         ..Default::default()
@@ -172,7 +177,7 @@ fn loot_the_pathfinder() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::DoubleStrike, Keyword::Vigilance, Keyword::Haste]),
             activated_abilities: vec![
                 exhaust("G", Effect::mana_choice(["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse))),
-                exhaust("U", Effect::DrawCards { count: 3.into() }),
+                exhaust("U", Effect::draw_cards(3.into())),
                 exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget))),
             ],
             text_box: "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.".into(),

@@ -148,8 +148,8 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
         assert columns(scene, searcher)["is_viewer"] == 1
         (prompt,) = scene.nodes[-1].programs
         assert [value for kind, value in prompt if kind == TOKEN_KINDS["integer"]] == [
+            0,
             4 - len(selected),
-            2,
         ]
         assert {
             printing(names, scene, edge.target)
@@ -175,13 +175,6 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
             partial = observe(branch)
             (finish,) = [offer for offer in partial.offers if not offer.focus]
             branch.step(finish.action)
-            split = observe(branch)
-            assert split.nodes[-1].programs == [
-                [(TOKEN_KINDS["integer"], 1), word("EventWord", "EntersTapped")]
-            ]
-            (only_pick,) = split.offers
-            assert printing(names, split, only_pick.focus[0]) == land
-            branch.step(only_pick.action)
             assert land in zone_printings(
                 names, observe(branch), managym.ZoneEnum.GRAVEYARD
             )
@@ -195,27 +188,32 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
             edge.target
             for edge in scene.edges
             if edge.role == word("EdgeRole", "SelectsFrom")
+            and columns(scene, edge.target).get("is_viewer") is not None
         ]
         assert columns(scene, library_owner)["is_viewer"] == 0
-        assert scene.nodes[-1].programs == [
-            [(TOKEN_KINDS["integer"], count), word("EventWord", "EntersTapped")]
-        ]
+        assert scene.nodes[-1].programs == [[(TOKEN_KINDS["integer"], count)]]
         assert sorted(zone_printings(names, scene, managym.ZoneEnum.LIBRARY)) == sorted(
-            selected
+            lands[:4]
         )
-        if count == 1:
-            assert lands[0] in zone_printings(names, scene, managym.ZoneEnum.GRAVEYARD)
+        expected_draft = {lands[0]} if count == 1 else set()
+        assert {
+            printing(names, scene, edge.target)
+            for edge in scene.edges
+            if edge.role == word("EdgeRole", "Selected")
+        } == expected_draft
+        assert not expected_draft.intersection(
+            zone_printings(names, scene, managym.ZoneEnum.GRAVEYARD)
+        )
         picks = {}
         for offer in scene.offers:
             (target,) = offer.focus
             (operand,) = offer.operands
             assert operand.role == word("OfferRole", "SelectCard")
-            assert operand.program == [
-                (
+            for destination in ("Graveyard", "Battlefield"):
+                assert (
                     TOKEN_KINDS["variant"],
-                    managym.catalog_token_value("ZoneType::Graveyard"),
-                )
-            ]
+                    managym.catalog_token_value(f"ZoneType::{destination}"),
+                ) in operand.program
             picks[printing(names, scene, target)] = offer.action
         assert picks.keys() == selected
         assert len(scene.offers) == len(selected)

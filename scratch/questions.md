@@ -448,3 +448,11 @@ announcement and payment prompts. Bilbo's replacement uses the existing
 graveyard redirect program on both the offer and the spell. The Rioter
 fixture uses two identical sources with different exiled Allies to check
 that only the attacking source's link can be used.
+
+## Sync with the FRA cost and choice changes
+
+Scene uses the shared cast window and visible-card walk. Its offers follow
+the engine's announced cost and hybrid choices. Elemental Teachings marks
+the opponent's picks while the lands remain revealed in the library, then
+the engine moves the complete split together. Academy fixtures are replayed
+from their existing Commands to record the combined engine's digests.

@@ -1,7 +1,7 @@
 //! Core Set 2021.
 use managym_state::ability::Modes;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
 };
 use managym_state::card::{
@@ -10,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -64,7 +65,7 @@ fn sublime_epiphany() -> CardDefinition {
             TargetSpec::Player,
             Effect::ForPlayer {
                 player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             },
         ),
     ];
@@ -122,7 +123,10 @@ fn primal_might() -> CardDefinition {
 
 fn mazemind_tome() -> CardDefinition {
     let text_box = "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.";
-    let page = Some((CounterKind::Page, 1));
+    let page = || PaymentCost::AddCounters {
+        kind: CounterKind::Page,
+        count: 1,
+    };
     CardDefinition {
         key: "m21.mazemind_tome",
         scryfall_id: "9fd761f3-6b43-4150-8595-dc3abd85b06c",
@@ -133,18 +137,14 @@ fn mazemind_tome() -> CardDefinition {
             subtypes: vec!["Book".into()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    add_counters: page,
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
                     effects: vec![Effect::Scry { count: 1 }],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
-                    tap_source: true,
-                    add_counters: page,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
             ],
@@ -252,7 +252,7 @@ fn heartfire_immolator() -> CardDefinition {
             // (CR 608.2h), read through the exact ability source.
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{R}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
                     EffectValue::SourcePower,
                     ObjectSelector::Target(TargetSpec::Permanent {
@@ -276,7 +276,7 @@ fn garruks_uprising() -> CardDefinition {
         min_power: Some(4),
         ..CardPredicate::creature()
     };
-    let draw = Effect::DrawCards { count: 1.into() };
+    let draw = Effect::draw_cards(1.into());
     let text_box = "When this enchantment enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever a creature you control with power 4 or greater enters, draw a card.";
     CardDefinition {
         key: "m21.garruks_uprising",

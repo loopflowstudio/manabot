@@ -1,7 +1,7 @@
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -9,6 +9,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -40,12 +41,10 @@ fn prophetic_prism() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
@@ -91,8 +90,10 @@ fn evolving_wilds() -> CardDefinition {
             name: "Evolving Wilds".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
@@ -154,7 +155,7 @@ fn fleeting_distraction() -> CardDefinition {
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::pump(-1, 0),
                 ),
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -183,7 +184,7 @@ fn pelakka_wurm() -> CardDefinition {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    effects: vec![Effect::draw_cards(1.into())],
                 },
             ],
             text_box: text_box.into(),
@@ -235,7 +236,7 @@ fn wall_of_omens() -> CardDefinition {
             power: Some(0),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
-            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             text_box: text_box.into(),
             ..Default::default()
         },

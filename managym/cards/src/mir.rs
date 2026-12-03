@@ -1,5 +1,6 @@
 //! Mirage.
 
+use managym_state::ability::EffectValue;
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -35,12 +36,12 @@ fn quirion_elves() -> CardDefinition {
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![managym_state::ability::PaymentCost::source(managym_state::payment::How::Tapped)],
                     effects: vec![Effect::add_mana(Mana::parse("G"))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![managym_state::ability::PaymentCost::source(managym_state::payment::How::Tapped)],
                     effects: vec![Effect::AddOneColorManaValue {
                         amount: 1.into(),
                         chosen_color: true,
@@ -79,10 +80,7 @@ fn pacifism() -> CardDefinition {
 }
 
 fn maro() -> CardDefinition {
-    use managym_state::{
-        card::{LayerCount, LayerValue},
-        effect::Modification,
-    };
+    use managym_state::effect::Modification;
 
     CardDefinition {
         key: "mir.maro",
@@ -95,8 +93,8 @@ fn maro() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::count(LayerCount::CardsInHand)),
-                toughness: Some(LayerValue::count(LayerCount::CardsInHand)),
+                power: Some(EffectValue::CardsInHand),
+                toughness: Some(EffectValue::CardsInHand),
             }])],
             text_box:
                 "Maro's power and toughness are each equal to the number of cards in your hand."

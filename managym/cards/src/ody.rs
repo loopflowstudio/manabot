@@ -1,4 +1,6 @@
 //! Odyssey.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
@@ -62,11 +64,9 @@ fn standstill() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::default()),
                 effects: vec![
                     Effect::sacrifice_this(),
-                    Effect::if_you_do(vec![Effect::ForPlayer {
-                        player: PlayerSelector::TriggeringPlayersOpponents,
-                        effects: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(3),
-                        }],
+                    Effect::if_you_do(vec![Effect::DrawCards {
+                        who: PlayerSelector::TriggeringPlayersOpponents,
+                        count: 3.into(),
                     }]),
                 ],
             }],
@@ -90,7 +90,7 @@ fn tarnished_citadel() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::any_color_mana(),
                     Effect::DealDamageToPlayer {
@@ -149,7 +149,10 @@ fn recoup() -> CardDefinition {
                 face_down: false,
                 condition: None,
             }],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

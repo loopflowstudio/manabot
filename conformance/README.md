@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-cr-effects-fra-history.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,8 +19,9 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `cr-effects-fra-history` receipts use match-state hash version 40 and
-bind the rules-example and FRA catalogs together. The completed turn
+The `fra-rules-examples` receipts use match-state hash version 41 and
+bind the rules examples, FRA choices and turn history together. The earlier
+`cr-effects-fra-history` receipts retain version 40. The completed turn
 records its active seat, casts and player histories. The earlier
 `cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain
 version 39. The `cr-effects-token-names` and `cr-effects-pending-copies`
