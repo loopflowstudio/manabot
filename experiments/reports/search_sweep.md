@@ -8,8 +8,8 @@ legs per deal. A score below 55% misses the prediction. A deal-level 95%
 interval whose upper bound is below 55% rules out the predicted gain on this
 sample. A laptop probe p95 of at least one second misses the latency target.
 The total rental cap is USD 5, inclusive of startup and cleanup. Paired
-strength and CUDA throughput are pending checkpoint admission in MTG-681
-(Loopflow Task `2fb07f`).
+strength and CUDA throughput remain unmeasured. The hosted width-64 policy
+has passed admission and is the checkpoint for the next comparison.
 
 ## Laptop result
 
@@ -59,6 +59,52 @@ inference. World materialization is measured separately.
 | 64 | 0.409 s | 6,230 | 5,581–8,099 | 18.3 ms |
 | 128 | 0.862 s | 6,595 | 5,296–7,784 | 35.7 ms |
 | 512 | 3.086 s | 6,723 | 5,948–8,288 | 138.5 ms |
+
+## Rollout phase profile
+
+At `317efd796`, the M4 Max ran the hosted width-64 checkpoint in MLX
+float32 with eight native threads and at most 1,024 rows per forward. Seed
+42 supplied one open-deck position on each of turns 3, 6 and 9 with four,
+two and three legal offers respectively. Search tried every offer in each
+world at depth 12. Each position had a warmup and three timed repeats per
+budget, with rotated budget order. Hidden worlds were uniform physical deals
+consistent with the public state and known decklists, weighted by card copies.
+
+| Worlds | Total root rollouts | Median wall time (range), ms | Native step and load | Encoding | Host preparation and checks | Forward and readback | Other rollout work |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 32–64 | 68 (58–84) | 6.5 | 1.2 | 7.7 | 48.9 | 5.0 |
+| 128 | 256–512 | 329 (218–425) | 26.7 | 8.9 | 46.1 | 211.7 | 34.5 |
+| 512 | 1,024–2,048 | 1,253 (827–1,624) | 63.2 | 33.7 | 173.6 | 820.4 | 155.0 |
+
+Each phase has its own median. Encoding estimates parallel wall time from
+writer timings. Native step and load include observation construction and
+packing outside that estimate. Forward includes graph construction,
+synchronization, readback and masking. Its median share of rollout time across
+samples was 66–70%, depending on budget. The rollout clock excludes the root
+policy read and world materialization.
+Materializing the worlds took a median of 1.9, 13.8 and 54.0 ms at the three
+budgets. Peak process RSS was 3.11 GiB. Caching model projections produced
+inconsistent forward timings across positions. A zero-copy feature conversion
+failed on a prepared fact mask before timing.
+
+Grouping frontier rows by legal-offer count made the softmax bit-identical on
+captured logits and cut normalization time at all three budgets. The full
+rollout comparison interleaved the candidate with `de8406fe8` on the same
+release extension. For each budget it timed nine pairs across the same three
+positions, then compared the sampled Command traces at each position and
+budget. All nine traces matched, forward shapes and simulated Command counts
+matched in every timing pair, and the largest leaf-value difference was
+4.8×10⁻⁷.
+
+| Worlds | Median baseline | Median candidate | Median paired time saved (range) |
+| ---: | ---: | ---: | ---: |
+| 16 | 259 ms | 256 ms | 9.5% (−111.1% to 21.8%) |
+| 128 | 767 ms | 762 ms | 0.5% (−32.7% to 25.6%) |
+| 512 | 2,903 ms | 2,287 ms | 11.5% (−19.5% to 31.9%) |
+
+The candidate was faster in five of nine pairs at each budget. One-minute
+host load climbed from 22.75 to 30.91. The 128-world median fell short of the
+required 3% gain, so the engine retains the existing softmax.
 
 ## Offline prefix sweep
 
@@ -137,11 +183,11 @@ engine before rental:
 | `l4_ceiling_s2/w384l8@40902`, u800, 6×64 | Ambiguous learned-token row `1480` for runtime row `563` |
 
 The Etude launcher responded and quoted a Colab L4 under the USD 5 job cap,
-with price determined on assignment. No run was launched and USD 0 was
-spent. CUDA throughput and the strength prediction are unmeasured. An
-aligned checkpoint must pass the current engine's admission before the
-rental can start. Keep the same paired deals and cap when replacing the pin
-in [the sweep declaration](../search_sweep.py).
+with price determined on assignment. The attempt ended before launch and cost
+USD 0. The hosted width-64 policy can use CUDA float32 once the sweep supports
+that precision. The aligned checkpoint admission failures are tracked in
+MTG-681. The next run keeps the held-out deals and cap, and compares beta 0.02
+with beta 1 in [the sweep declaration](../search_sweep.py).
 
 ## Reproduce the laptop measurements
 
@@ -153,7 +199,8 @@ uv run --python 3.13 --locked --no-default-groups --group play-runtime \
   python -m experiments.search_sweep demo \
   --checkpoint "$checkpoint" --seeds 42 43 44 45 --turns 3 6 9 --repeats 3
 MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep throughput \
-  --checkpoint "$checkpoint" --turns 3 6 9
+  --checkpoint "$checkpoint" --seeds 42 --turns 3 6 9 --depth 12 --threads 8 \
+  --worlds 16 128 512 512 128 16 128 16 512
 MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep record \
   --checkpoint "$checkpoint" --out /tmp/search-prefixes.npz
 uv run python -m experiments.search_sweep score /tmp/search-prefixes.npz
