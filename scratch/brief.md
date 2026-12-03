@@ -113,3 +113,9 @@ TLA seeds 609-616 reach game over through Scene. Steered the build to SMALL self
 ## Collapsing decisions; coupling Scene and Academy (2026-12-03)
 
 Jack: "why is this so card specific" … "i dwonder if these could be collapsed even more" … "i do wonder if having more coupling between Sceen and Academy could actually be a boon in this world because it helps us move out of Rust representation land and into agent mental model land"
+
+## Redesign around what the agent sees (2026-12-03)
+
+Jack Heart (verbatim): "This redesign of the observation encoding scheme is promsing, but we've gone through ~40 updates as it rewrites the exact scheme for each slightly different offer presented by each card. This suggests to me that we haven't abstracted far enough to the high level idea of designing an encoding that represents what an agent "sees" as opposed to how it it is maintaiend in the engine.  Furthermore, in mtg-659 we are talking about putting in card predictions (potentialyl conditioned on deck predictions) as more nodes in this graph in order to make the model steerable with "reads" and support counterfactual strategy ("what if they had X in hand?" "what if we think its 50% likely they have X in hand?")"
+
+Proposal: [redesign.md](redesign.md). Not yet accepted.
