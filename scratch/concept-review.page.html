@@ -1,80 +1,70 @@
-<h1>MTG-675 concept review (built branch): casting order, cost payment, entering face</h1>
+<h1>MTG-675 concept review (after Slice 6): casting order, cost payment, entering face</h1>
 
-<p><strong>Area reviewed:</strong> the whole branch against its base <code>87905b30c</code>, as it stands at <code>32a784517</code> after Slices 1–5. The branch covers casting from CR 601.2a announcement through 601.2g mana abilities, 601.2h costs and 601.2i completion (<code>begin_cast</code>, <code>Payment</code>/<code>CostStage</code>, <code>can_pay_priced_spell</code>, <code>PaymentModel</code>, <code>CoupledSearch</code>), plus the CR 614.12/616.1 entry loop that chooses a daybound card's face. I compared it with current <code>origin/main</code> because this branch has to sync before it lands. <strong>Use served:</strong> a person in Academy, the policy or search casting a spell with interacting costs (delve with a discard, forage, sacrifice or graveyard exile, flashback), and night entries of daybound cards. The previous page reviewed the replan before any code existed. This page replaces it.</p>
-
-<h2>Do the people's concepts and the code's concepts line up?</h2>
-
-<table>
-<tr><th>What a person knows / does</th><th>Code concept at HEAD</th><th>Lines up?</th></tr>
-<tr><td>"I announce a spell; it is on the stack while I choose X, modes and targets" (CR 601.2a)</td><td><code>push_spell_to_stack</code> runs at 601.2a after the fallible checks. Each choice is written onto <code>SpellOnStack</code> when it is made. <code>AnnouncedSpell</code> stays as the <code>PendingChoice</code> carrier.</td><td><b>Yes.</b> The full collapse is still open (Question 2).</td></tr>
-<tr><td>"Where I cast it from"</td><td><code>CastChoices::origin: CastOrigin</code>, read once</td><td><b>Yes</b></td></tr>
-<tr><td>"First mana abilities, then costs" (601.2g → 601.2h)</td><td><code>Payment.stage: CostStage::{ManaAbilities, Costs, ChosenCostsMade}</code>. Help taps and delve move it to <code>Costs</code>. Chosen discards, sacrifices and exiles move the cards together when 601.2g ends.</td><td><b>Yes.</b> The names follow the CR. Choosing a cost early and making it later is a stated, reversible choice (questions.md).</td></tr>
-<tr><td>"Can I pay this at all?"</td><td><code>can_pay_priced_spell</code> is one walk (<code>can_forage</code> is deleted). Live play uses <code>graveyard_arrivals</code> + <code>cost_obligations</code>. <code>CoupledSearch</code> closes on the stage.</td><td><b>Mostly.</b> Both affordability paths share one arrival predicate, <code>joins_graveyard_unreplaced</code>, and each counts arrivals itself (see the note below).</td></tr>
-<tr><td>"What am I paying for right now?" (CR 605.3a)</td><td><code>ManaUpfront.paid</code> + <code>decision_context_from_frames</code> reads the innermost mana frame</td><td><b>Yes</b></td></tr>
-<tr><td>"Which face enters at night" (CR 616.1d after 616.1c)</td><td><code>enters_transformed_at_night</code> is asked in <code>member_question</code> after the copy replacements</td><td><b>Yes</b> on the branch</td></tr>
-<tr><td>"The abilities the permanent will have as it enters" (CR 614.12)</td><td>Branch: <code>LayerBoard::entry_ability_changes</code> + <code>entry_has_keyword</code>'s own keyword toggle. Main: <code>ProspectiveEntry</code>/<code>EnteringPermanent</code>, a full layer evaluation of the entrant.</td><td><b>No.</b> After a sync there would be two CR 614.12 readers (F2)</td></tr>
-<tr><td>"Main's security hardening is still in place"</td><td>The branch diff deletes #719's Academy WebSocket Origin check, website headers and pinned release action SHAs</td><td><b>No.</b> Merging this branch would revert them (F1)</td></tr>
-</table>
+<p><strong>Area reviewed:</strong> the whole branch against <code>origin/main</code> (<code>88a57c219</code>, now the merge base), as it stands at HEAD. HEAD's engine is the tested commit <code>145c3b2d2</code>; only scratch notes changed after it. The area is casting from CR 601.2a announcement through 601.2g mana abilities, 601.2h costs and 601.2i completion (<code>Payment</code>/<code>CostStage</code>/<code>owed</code>, <code>can_pay_priced_spell</code>, <code>sacrifices_payable</code>, <code>CoupledSearch</code>), plus the CR 614.12/616.1d check that picks a daybound card's entering face. <strong>Use served:</strong> a person in Academy, the policy or search casting a spell whose costs interact (delve with a discard or sacrifice, forage, graveyard exile after mana, flashback), and daybound cards entering at night. The previous page reviewed <code>32a784517</code> before the sync. This page replaces it.</p>
 
 <h2>Review targets</h2>
-<p><code>scratch/plan.md</code> has no <code>## Review targets</code> section. The findings from the previous page (F1–F5 in the plan) were all built. F4 was built as <code>entry_ability_changes</code>, which main has since overtaken (F2 below).</p>
+<table>
+<tr><th>#</th><th>Target</th><th>Met?</th><th>What I saw</th></tr>
+<tr><td>1</td><td>#719's eleven files untouched; <code>_is_allowed_ws_origin</code> count is 2</td><td><b>Yes</b></td><td><code>git diff origin/main...HEAD</code> over the eleven paths is empty; the grep count is 2.</td></tr>
+<tr><td>2</td><td>One CR 614.12 reader</td><td><b>Yes</b></td><td>The <code>rg</code> for <code>EntryAbilityChange|entry_has_keyword|entry_covered_by|predicate_for|land_type_overwrites</code> in <code>managym/</code> is empty. <code>enters_transformed_at_night</code> takes a <code>ProspectiveEntry</code> and reads <code>replacement_view().keywords</code>.</td></tr>
+<tr><td>3</td><td>Slice 4 witnesses pass; counter-granted daybound test</td><td><b>Yes</b></td><td>The witnesses are in <code>vow.rs</code>, and <code>an_entry_counter_that_grants_daybound_enters_transformed_at_night</code> was added. The plan records vow 135 passed at <code>145c3b2d2</code>.</td></tr>
+<tr><td>4</td><td>No zero-cost <code>Mana</code> component</td><td><b>Yes</b>, with a follow-up (F1)</td><td><code>complete_announced_payment</code> removes <code>Mana</code> from <code>owed</code>, so the graveyard-exile picks are <code>owed[0]</code> by order alone. Readers of a spent payment get the static <code>NO_MANA</code>. The Kessig Wolfrider witnesses pass.</td></tr>
+<tr><td>5</td><td>One correct doc each on <code>complete_announced_payment</code> and <code>pending_receipt</code></td><td><b>Yes</b></td><td>Each has one doc. <code>fn delve</code> no longer carries a stray one.</td></tr>
+<tr><td>6</td><td>Card roots, rules, flow lib, python check, evidence re-checked with a stated cause</td><td><b>Yes</b></td><td>Handoff Checks Record "After Slice 6": card roots, <code>rules_tests</code> and <code>flow::</code> passed. <code>verify_plan.py run --base origin/main</code> passed. The conformance re-record states its cause (CR 601.2a stack move combined with main's state-trigger boundaries), and the pinned pilot replayed unchanged.</td></tr>
+</table>
 
-<h2>Biggest mismatch: main already replaced the CR 614.12 reader that Slice 4 generalized</h2>
+<h2>Do the people's concepts and the code's concepts line up?</h2>
+<table>
+<tr><th>What a person knows / does</th><th>Code concept at HEAD</th><th>Lines up?</th></tr>
+<tr><td>"I announce a spell; it is on the stack while I choose" (CR 601.2a)</td><td><code>push_spell_to_stack</code> at announcement. <code>AnnouncedSpell</code> remains the <code>PendingChoice</code> carrier.</td><td><b>Yes.</b> The full collapse stays deferred (Question 2).</td></tr>
+<tr><td>"First mana abilities, then costs" (601.2g → 601.2h)</td><td><code>CostStage::{ManaAbilities, Costs, ChosenCostsMade}</code>. Chosen discards, sacrifices and exiles move together when 601.2g ends.</td><td><b>Yes</b></td></tr>
+<tr><td>"What I still owe, in the order I pay it"</td><td><code>Payment.owed</code>: costs before mana, then <code>Mana</code>, then graveyard exiles, then life, loyalty and the source's own costs. <code>Mana</code> leaves once spent.</td><td><b>Yes.</b> The rule "after the mana, exile picks first, then completion" is checked in two functions (F1).</td></tr>
+<tr><td>"Can I pay this, counting what my sacrifices put into the graveyard for delve?"</td><td><code>Game::sacrifices_payable</code> is the single sacrifice gate for priority (<code>activation_payable</code>, help's cost check) and the decision (<code>activation_payment_possible</code>, <code>sacrifice_payment_choices</code>). It splits candidates into delve-feeding and other and tries each fed count.</td><td><b>Yes.</b> The feeding predicate is written twice (F2).</td></tr>
+<tr><td>"Which face enters at night" (CR 616.1d after 616.1c)</td><td><code>member_question</code> asks <code>enters_transformed_at_night(&amp;ProspectiveEntry)</code> after copy choices and after each applied replacement.</td><td><b>Yes</b></td></tr>
+<tr><td>"The abilities it will have as it enters" (CR 614.12)</td><td>Main's <code>ProspectiveEntry</code>/<code>EnteringPermanent</code>, and nothing else.</td><td><b>Yes</b>, resolved by the sync</td></tr>
+</table>
 
-<p>Slice 4 widened <code>land_type_overwrites</code> into <code>entry_ability_changes</code>, a list of (source, controller, scope, change) entries. It then added <code>entry_has_keyword</code>, which recomputes layer 6 for one keyword by replaying that list in order. While this branch was building, main's <code>61f1e79d8</code> (VOW Blood and Vampires) deleted <code>land_type_overwrites</code> and replaced it with a real prospective permanent. <code>member_question</code> rebuilds a <code>ProspectiveEntry</code> each replacement round. <code>EnteringPermanent</code> runs <code>evaluate_board</code> with the entrant on the board (<code>entering_characteristics(.., EntryMoment::Replacement)</code>). The fast path is "no layer effects, so use the unmodified view". <code>own_entry_replacements</code> reads <code>view.abilities_lost</code> from that view. A trial merge (<code>git merge-tree</code>) conflicts in <code>layers.rs</code>, <code>statics.rs</code>, <code>proposed_event.rs</code> and <code>day_night.rs</code>. Keeping both mechanisms would give the engine two answers to "what abilities will it have as it enters", and only one of them is the layer system.</p>
-
-<lf-diff path="managym/src/flow/day_night.rs" lines="114-157"></lf-diff>
-<lf-diff path="managym/src/flow/layers.rs" lines="284-340"></lf-diff>
+<h2>Biggest mismatch: one routing rule, checked in two places</h2>
+<p>No concept is wrong any more. The largest remaining wrinkle is in how the "after the mana" order from R3 is carried out. The spend completion calls <code>complete_announced_payment</code>. That function drops <code>Mana</code>; if an exile pick is first, it hands back to <code>advance_payment</code>. <code>advance_payment</code> then carries its own guard ("no mana owed and the first component is not an exile pick, so complete"), which hands back to <code>complete_announced_payment</code>. The same predicate is written in both functions, and control bounces between them.</p>
+<lf-file path="managym/src/flow/payment.rs" lines="1688-1703"></lf-file>
+<lf-file path="managym/src/flow/payment.rs" lines="2328-2352"></lf-file>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><b>Branch:</b> each layer-4/6 static that changes abilities pushes an <code>EntryAbilityChange</code> on every board rebuild, including every "creatures you control have flying" anthem. That cost is why the plan lists an Engine Budget watch. <code>entry_has_keyword</code> toggles <code>Daybound</code> through the list. <code>printed_entry_replacements</code> scans the same list for <code>LoseAbilities</code>. The scope-to-controller translation (<code>predicate_for</code>, <code>entry_covered_by</code>) is a second copy of the logic for how a static scope reaches an object. Entry counters are not read, so the counter-granted daybound test could not be written.</p>
+<p><b>HEAD:</b> spend completion → <code>complete_announced_payment</code> (record bending, drop <code>Mana</code>, then either route to <code>advance_payment</code> if an exile pick is first, or pay the rest) → <code>advance_payment</code> (guard: no mana and no exile pick, so back to <code>complete_announced_payment</code>). Two owners of one routing rule. Spent readers get the static <code>NO_MANA</code>, whose <code>purpose: Resolving</code> is arbitrary for an announced payment.</p>
 </div>
 <div slot="after">
-<p><b>Recommended at sync:</b> take main's <code>ProspectiveEntry</code>. Keep this branch's CR 616.1d placement in <code>member_question</code>, but make the question read the prospective view:</p>
-<pre>// member_question, after copy_choices is empty and copy counters applied
-if let Some(entering) = &amp;entering {
-    if self.enters_transformed_at_night(entering) {   // night, Front, card, TDFC,
-        entry.face = EntryFace::Transformed;          // and replacement_view().keywords
-        continue;                                     //   has Daybound
-    }
+<p><b>Proposed:</b> the spend completion records the mana, calls one <code>Payment</code> method that records waterbending and drops <code>Mana</code>, then calls <code>advance_payment</code>. <code>advance_payment</code>'s guard is the only router. <code>complete_announced_payment</code> just pays what is left and casts. Give <code>NO_MANA</code> a doc that its purpose is never read, since its cost is zero.</p>
+<pre>SpendCompletion::Announced(mut payment) =&gt; {
+    payment.receipt.record_mana(spent.mana().iter().cloned());
+    if payment.waterbends() { self.record_bending(player, Bending::Water); }
+    payment.owed.retain(|c| !matches!(c, CostComponent::Mana { .. }));
+    self.advance_payment(player, payment)?;   // exile picks, or complete
 }</pre>
-<p>Delete <code>AbilityChange</code>, <code>EntryAbilityChange</code>, <code>record_entry_ability_changes</code>, <code>entry_has_keyword</code>, <code>entry_covered_by</code> and <code>predicate_for</code>. The cost then falls on night entries of transforming cards, which are rare, instead of on every board rebuild, so the anthem perf watch goes away. Main's fast path still applies: with no layer effects, the view is the printed face. <code>EnteringPermanent</code> carries the entry's counters, so the counter-granted case comes for free. Slice 4's five <code>vow.rs</code> tests and <code>cr_614_replacement::an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped</code> stay as the witnesses.</p>
 </div>
 </lf-component>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="F1: the MTG-676 sync merge reverted main's #719 security hardening and four other main files" recommendation="Fix here">
-<p><code>ddabe3e5d</code> ("Merge fe619c490…", the MTG-676 sync) resolved these files to MTG-676's pre-#719 versions: <code>.github/workflows/release.yml</code> (release action SHA pins), <code>managym/academy/server.py</code> (<code>_is_allowed_ws_origin</code>), <code>tests/academy/test_ws_origin.py</code> (deleted), <code>website/main.py</code>, <code>website/Dockerfile</code> and <code>website/.dockerignore</code> (security headers, TLS 1.3), <code>deploy/academy-dns.py</code>, <code>managym/academy/card_art.py</code>, <code>managym/academy/deck_pools.py</code>, <code>manabot/sim/policy_provider.py</code> and <code>tests/academy/test_card_art.py</code>. I checked that MTG-676 changes none of them relative to its own base (<code>d351e71a3</code>), and that none of them changed between <code>87905b30c</code> and <code>origin/main</code>. Restoring them is therefore exact: <code>git checkout origin/main -- &lt;those paths&gt;</code>. Without that, landing this PR silently reverts #719. <b>Reproduction:</b> <code>git show HEAD:managym/academy/server.py | grep -c _is_allowed_ws_origin</code> → 0; on <code>origin/main</code> → 2.</p>
-<lf-diff path="managym/academy/server.py"></lf-diff>
+<lf-component name="decision" id="f1" title="F1: route 'after the mana' in advance_payment alone" recommendation="Fix here">
+<p>The branch added both checks (R3, <code>0fa4e063a</code>), so per the split rule this is fixed here. Move the bending record and the <code>Mana</code> drop to the <code>SpendCompletion::Announced</code> arm in <code>flow/mana.rs</code> (around line 6544), or to a <code>Payment</code> method it calls. Call <code>advance_payment</code> from there, and delete the exile-first branch from <code>complete_announced_payment</code>. Bending must still be recorded before the drop, because <code>waterbends()</code> reads the <code>Mana</code> component's help. <b>Witnesses:</b> <code>vow::kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf</code>, <code>vow::kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana</code>, and the tla waterbend tests (waterbend recorded once).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="F2: one CR 614.12 reader. Rebuild Slice 4's daybound check on main's ProspectiveEntry at sync" recommendation="Fix here">
-<p>See the before/after above. This is a split that the branch extends: it edits the owner (<code>land_type_overwrites</code>), and main has replaced that owner. Do it in the sync step, since the conflict has to be resolved there anyway. Keep: the 616.1d check after copy choices, the re-ask after each applied replacement, <code>battlefield_entry_face</code>'s CR 712.11a/712.14 citation and every Slice 4 test. Add the counter-granted daybound test that was skipped (<code>vow.rs</code>, entering with a +1/+1 counter under a static that grants daybound to creatures with a +1/+1 counter, at night, enters transformed with <code>transforms == 0</code>), if a test static can express that grant.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="F3: graveyard-exile picks reorder owed and zero the Mana component in place" recommendation="Fix here">
-<p><code>cost_components</code> puts <code>ExileFromGraveyard</code> after <code>Mana</code>. <code>complete_announced_payment</code> then finds it, removes it, overwrites the still-present Mana component's cost with zero and reinserts the exile at index 0. <code>Payment</code>'s doc states the invariant "exactly one Mana component: it stays until the mana is spent". A zeroed Mana component that the code skips past is a third state that every reader of <code>mana_component()</code> must tolerate. Smaller: let the advance step drop the Mana component once it is fully spent, so <code>owed[0]</code> becomes whatever follows (the exile picks), and leave <code>complete_announced_payment</code> to pay only what comes after. Then "after the mana" is just order in <code>owed</code>, with no special case. Check <code>advance_payment</code>'s Mana arm and <code>mana_step()</code>'s callers before changing it.</p>
-<lf-file path="managym/src/flow/payment.rs" lines="2285-2302"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="F4: two doc comments lost their functions in payment.rs" recommendation="Fix here">
-<p><code>complete_announced_payment</code>'s doc ("The whole announced cost is paid: …") now sits on <code>fn delve</code>, and <code>complete_announced_payment</code> itself has none. <code>pending_receipt</code> carries the old and new paragraphs stacked together. Move the first back and merge the second into one paragraph.</p>
-<lf-file path="managym/src/flow/payment.rs" lines="1704-1714"></lf-file>
-<lf-file path="managym/src/flow/payment.rs" lines="2206-2214"></lf-file>
+<lf-component name="decision" id="f2" title="F2: one 'feeds delve' predicate for sacrificed permanents" recommendation="Fix here">
+<p><code>sacrifices_payable</code> partitions candidates with <code>permanent_object(id).is_some_and(|o| joins_graveyard_unreplaced(o, Battlefield))</code>. <code>sacrifice_payment_choices</code> repeats that closure to compute <code>fed</code> for the chosen permanent. Both were added by the Slice 6 sync. Name it once (for example <code>Game::sacrifice_feeds_graveyard(PermanentId)</code>) and use it in both places.</p>
+<lf-file path="managym/src/flow/mana.rs" lines="4821-4845"></lf-file>
+<lf-file path="managym/src/flow/mana.rs" lines="4930-4950"></lf-file>
 </lf-component>
 
 <h3>Notes (no fix asked)</h3>
 <ul>
-<li><b>Delve arrivals are counted twice, by one rule.</b> Priority (<code>can_pay_priced_spell</code>) predicts which discards and sacrifices would land in the graveyard. Live play (<code>graveyard_arrivals</code>) reads those that were chosen. Both ask <code>joins_graveyard_unreplaced</code>, so the rule has one owner. Merging the counters would force priority to build a receipt it does not have, so this is left alone.</li>
-<li><b>A chosen-not-made discard sits on the receipt.</b> Between the choice and the end of 601.2g, <code>PaymentReceipt</code> lists a discarded card that is still in hand. Academy's "paid" view could show it as paid while it is still visible in hand. That is truthful if labeled "chosen", and the window is short. Check Academy's paid label if a person reports it.</li>
-<li><b>Engine Budget:</b> F2 removes the per-rebuild anthem cost the plan flags for CI. Without F2, <code>bench_steps</code> on Lessons/Allies boards should be checked.</li>
-<li>The two Slice 1 stack-order notes from the last page (id allocation order and "spells on the stack" counts) were confirmed by the re-recorded evidence in Slice 5, with the cause stated.</li>
+<li><b><code>sacrifices_payable</code> cost:</b> it tries each fed count from <code>count</code> down to 0, and each try is two nested <code>sacrifice_choice_exists</code> searches. Sacrifice counts on real cards are 1–2, so this is bounded. Watch it only if a "sacrifice X" cost with delve is authored.</li>
+<li><b>Chosen-not-made discard on the receipt</b> (carried over): truthful if Academy labels it "chosen". No report yet.</li>
+<li><b>Engine Budget:</b> R2 removed the per-rebuild anthem entries, so the Slice 4 perf watch is gone. CI's <code>bench_steps</code> still runs.</li>
 </ul>
 
 <h2>Questions</h2>
 <ol>
-<li><b>F2 at sync:</b> (a) rebuild the daybound check on main's <code>ProspectiveEntry</code> and delete <code>entry_ability_changes</code> (recommended); (b) keep the branch's list beside main's view. (b) leaves two CR 614.12 readers, and the anthem cost runs on every rebuild.</li>
-<li><b>Collapse <code>AnnouncedSpell</code> into the stack entry</b> (carried over from the last review, still in Deferred findings). This changes the serialized <code>PendingChoice</code>/snapshot shape. It needs a person's decision and its own Task.</li>
+<li><b>F1 placement:</b> (a) the spend completion drops <code>Mana</code> and calls <code>advance_payment</code> (recommended: one router); (b) keep it as is. With (b), both functions must change together whenever another component is ordered after the mana.</li>
+<li><b>Collapse <code>AnnouncedSpell</code> into the stack entry</b> (still deferred): this changes the serialized <code>PendingChoice</code>/snapshot shape. It needs a person's decision and its own Task.</li>
 </ol>
