@@ -481,7 +481,31 @@ A separate CPU-time sampling run reproduced both matched results. Layer-board co
 
 Doubling from 32 to 64 Foods raised casting allocations from 6.13 MB to 19.97 MB and board rebuilds from 73 to 137. Choosing a Food rebuilt the board once at each size, yet allocations grew from 1.69 MB to 5.49 MB. The original seven recipes reproduced both combined digests. Twelve directed debug tests passed, covering ownership and redirection, layer-dependent improvise, cost borrowing, Wolfrider replay, and night entry across copying, ability removal, counters and restore. Full debug, CI Engine Budget and Academy e2e remain deferred to CI.
 
-**Next slice.** Start with Feed's cast-to-forage step in `managym/src/flow/payment.rs::forage_objects` and `managym/src/flow/mana.rs::sacrifice_payment_choices`. Test whether the remaining payment proof can be reused for Foods with equivalent reservations and graveyard arrivals on a fixed-source board. Keep the exact search wherever ownership, a replacement, a mana source or an ability can distinguish the candidate. Measure the 16/32/64 instruction curve, step every offered Food and delve choice against this revision, and compare observations, receipts and witness digests. Recheck the matched curated controls alongside that slice. Attribution of the remaining search overhead and Wolfrider's per-source board work is still open.
+#### Feed the Cycle, Slice 11
+
+The pass began at `a6397c01b`. Sharing a Boolean payment answer across Foods with the same delve credit preserved the player-visible branches, but removed canonical witness requests. At 64 Foods it reduced the cast from 68 plans to five, changed the witness digest and still rebuilt the layer board 137 times. That implementation was discarded.
+
+Commit `4ad81c379` keeps the exact payment question for every Food. The saving comes while testing the additional black mana option. Once the first delve exile fails, the search can reuse that failure for the remaining graveyard cards when only this cost remains and the current board cannot distinguish the cards. The search retains the first successful witness in graveyard order. Debug builds check each skipped exile. A constructed cast costing {1}{R} requires the second card: exiling a Forest leaves the only helper colorless, while exiling a Gray Ogre restores red for convoke.
+
+| Native operation, millions of retired instructions | 16, base / slice | 32, base / slice | 64, base / slice |
+|---|---:|---:|---:|
+| Cast Feed to the forage choice | 5.79 / 2.55 | 15.86 / 5.55 | 50.73 / 15.11 |
+| Select a Food and open delve | 1.74 / 1.74 | 4.35 / 4.34 | 12.96 / 13.04 |
+
+Casting rebuilt the board **11 times** at every size from 4 to 64. The base rebuilt it **17 / 25 / 41 / 73 / 137** times. At 64, cast allocations fell from 19.97 MB to 6.28 MB and both builds requested 68 plans. The size probe used the benchmark feature and counted instructions immediately around the native operation on a fork. Size 32 to 64 still costs 2.72× more to cast. Selecting a Food still revalidates all candidates.
+
+Every canonical Food and every following action was stepped from its own fork at sizes 4, 8, 16, 32 and 64. The 10 Food steps and 140 replies matched on ordered offers, resulting states, acting-player observations and decision captures (combined branch records SHA-256 `4332408cf8adb8c2a767bc6a412dfaca5e27f68c351e53c5fe61325b5410526b`). Expanding the action aliases recovered all N physical Foods at each size and all N graveyard cards plus the sacrificed Food for both choices. All 15 checkpoint observation, continuation and capture records matched byte-for-byte (SHA-256 `a93627589996a024c783db6e77f279b645128cd4fca46d929eb1bbdd3231d5c9`). The seven original recipes matched all 68 ordered witness digests and both combined digests. The five-size Feed curve also retained its combined digest, `3f64fdb013bbb7c7d75a827a62ad4c7f3e9d4c419e81aae472940b8c63eddf54`.
+
+| Default-feature release workload | Base instructions | Slice instructions | Change | Base / slice wall, s |
+|---|---:|---:|---:|---:|
+| Matched 499 games | 35,626,875,138 | 35,299,799,264 | −0.92% | 2.55 / 2.53 |
+| Matched four search decisions | 31,265,402,218 | 30,848,153,471 | −1.33% | 2.22 / 2.20 |
+| All 512 games | 36,490,059,328 | 36,151,375,577 | −0.93% | 2.73 / 2.56 |
+| All 120 search decisions | 693,125,243,062 | 683,258,324,767 | −1.42% | 47.71 / 39.98 |
+
+All curated action counts, digests, simulation counts and cap counts matched the pass base. Compared with the recorded stack-parent controls above, the matched games remain 0.35% higher and the search prefix 3.10% higher. These comparisons do not attribute the residual to forage. Review can use `sacrifice_payment_choices` in `flow/mana.rs` to investigate the remaining per-Food work; any reuse there must preserve the ordered witnesses. Wolfrider and the matched curated search remain open for attribution.
+
+The directed debug run passed 39 coupled-payment, fixed-source and layer-cache tests in 0.94 s, three Feed the Cycle tests in 40.91 s and four benchmark self-tests in 45.93 s, including builds. The pass verifier against `a6397c01b` passed at `4ad81c379` in 182.746 s with 2,386 Rust and 218 Python tests. The full debug suite, CI Engine Budget and Academy end-to-end checks remain with CI.
 
 ---
 
@@ -511,6 +535,9 @@ Doubling from 32 to 64 Foods raised casting allocations from 6.13 MB to 19.97 MB
 ### Slice 9 — done (`35516101d`). Reserve the final sacrifice directly and share the exact delve proof on fixed-source boards. See the Feed measurements above.
 
 ### Slice 10 — done (`06360eab9`). Borrow the priced cost when delve arrivals pay no generic mana. See the matched search and full-game measurements above. This completes the three profiled slices.
+
+### Slice 11 — done (`4ad81c379`). Reuse a failed delve branch on fixed-source boards. Sharing Boolean Food answers broke the witness contract; the alternative and its measurements are recorded above.
+
 
 ---
 

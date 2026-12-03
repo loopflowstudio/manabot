@@ -1,4 +1,4 @@
-at: 06360eab9b2c85528fac76c4b4e281d2fc87333f
+at: 4ad81c3791c04f8d20f4895f8187232932e1931b
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
@@ -11,13 +11,15 @@ first:
   - path: managym/src/flow/mana/help.rs
     why: Delve offers and borrowing costs without arrival credit
   - path: managym/src/flow/mana/coupled.rs
-    why: Payment witnesses and fixed mana source checks
+    why: First payable delve exile in graveyard order
   - path: managym/src/flow/mana.rs
     why: Source offers and automatic payment consumers
   - path: managym/src/flow/proposed_event.rs
     why: Order entry replacements before choosing the face
   - path: managym/src/flow/mana/tests.rs
     why: Borrowed costs and partial or excess delve credit
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Later exile restores the missing convoke color
   - path: managym/cards/tests/cards/blb.rs
     why: Food choices, graveyard destinations, and paid receipts
   - path: managym/cards/tests/cards/vow.rs
