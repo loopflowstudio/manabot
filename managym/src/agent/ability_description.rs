@@ -589,6 +589,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         _ => {}
     }
+    if let Some(text) = counter_threshold_text(triggering, condition) {
+        return text;
+    }
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
@@ -1441,6 +1444,37 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         ),
         EffectValue::TargetDivision => "the divided amount".into(),
     }
+}
+
+/// "this has N or more quest counters" for a counter threshold on one permanent.
+fn counter_threshold_text(triggering: TriggerText, condition: &Condition) -> Option<String> {
+    use crate::state::ability::{Aggregate, ObjectProperty};
+    let Condition::Compare {
+        left,
+        op: CompareOp::Ge,
+        right,
+    } = condition
+    else {
+        return None;
+    };
+    let (
+        EffectValue::Property {
+            of,
+            property: ObjectProperty::Counters(kind),
+            aggregate: Aggregate::Sum,
+        },
+        EffectValue::Fixed(count),
+    ) = (left.as_ref(), right.as_ref())
+    else {
+        return None;
+    };
+    matches!(of.as_ref(), ObjectSelector::This | ObjectSelector::Attached).then(|| {
+        format!(
+            "{} has {count} or more {} counters",
+            describe_selector(triggering, of, false),
+            counter_description(*kind)
+        )
+    })
 }
 
 /// A player quantity in second person for `You`, otherwise naming the player.
@@ -2503,6 +2537,16 @@ mod tests {
             (
                 Condition::at_least(life, 40),
                 "your life total is at least 40",
+            ),
+            (
+                Condition::at_least(
+                    ObjectSelector::This.property(
+                        crate::state::ability::ObjectProperty::Counters(CounterKind::Quest),
+                        crate::state::ability::Aggregate::Sum,
+                    ),
+                    4,
+                ),
+                "this has 4 or more quest counters",
             ),
             (
                 Condition::compare(drawn, CompareOp::Gt, 1),
