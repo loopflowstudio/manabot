@@ -1,0 +1,119 @@
+# MTG-677: High-Throughput Batched Neural Search & Ataraxos Parameter Sweep
+
+## User-visible outcome
+
+Neural local search scales from 4–16 single-threaded CPU worlds (0.9–3.5 s/decision in [`experiments/reports/search-mirror.md`](../experiments/reports/search-mirror.md)) to 64–1,000+ worlds through **one** framework-free rollout loop: parallel Rust branch stepping (`VectorEnv`) plus one batched MLX bf16 / CUDA bf16 forward per ply. Academy and the arena search call the same loop. People see:
+- **Academy Play / Watch (and MTG-373's Belief Lab):** on the M4 Max, search yields a complete 16-world answer in `<1.0 s`, then a refined 64–128-world answer in `~2–4 s`.
+- **Paired-deal evaluation:** search seats run inside Etude's existing `play_pairings` arena, pooling every waiting search root into one forward per ply.
+- **Speed-strength frontier:** [`experiments/reports/search_sweep.md`](../experiments/reports/search_sweep.md) measures laptop latency, scores every smaller budget offline from one largest-budget pass, plays paired deals for two or three finalists on a rented GPU, recommends the Academy laptop preset and a high-budget GPU preset, and answers whether Academy needs remote GPU serving.
+
+## Done when
+
+From [`.lf/wave/belief-and-search/GOAL.md`](../.lf/wave/belief-and-search/GOAL.md) and the MTG-677 brief, corrected by the concept review (2026-12-03):
+1. `managym.search.rollout_values` is the only search rollout loop: parallel `VectorEnv` stepping, one packed `ObservationBatch` and one `evaluate` call per ply, per-ply hashing off the hot path. `search_decision` (Academy) and `LocalUpdateTeacher.search` compact evidence both call it; the scalar `evaluate(view)`/`fork` loop and manabot's copy of `regularized_update` are gone. v3 full-evidence receipts keep `SelectedBranchRuntime(audit=True)` as the one deliberate second path.
+2. Budgeting is `prior_floor` (one action left → play it, no rollouts) and staged worlds (probe, then the rest), as internal function arguments with measured defaults. Each stage yields a complete `SearchDecision`; a deadline after the probe keeps the last finished stage, a deadline before it fails as today. Deterministic tests cover both, and threads=1 vs threads=8 identity.
+3. Worlds go in: the loop takes worlds plus weights from any existing sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`, `hypothesized_worlds` with `DeckSample.weight`). A test feeds `hypothesized_worlds` output through `rollout_values`. A closed-decklist search player kind (`manabot/sim/registration.py:402` refuses it) is MTG-641's outcome, not this Task's.
+4. `BaselineSession` loads on the best device/precision once (MLX bf16 / CUDA bf16 / CPU f32, `MANABOT_EVAL_DEVICE` honoured) and its recorded identity names backend and precision (`runner_identity` today says `torch/<version>` unconditionally). Receipts carry the searched action set, so Watch can show "not searched" for a pruned action.
+5. Cross-game pooling: a search seat in `manabot.eval.vector.play_pairings` passes every waiting root to one `rollout_values` call per ply; paired legs, replay verification and intervals stay Etude's.
+6. `experiments/reports/search_sweep.md` publishes laptop latency/throughput, CUDA throughput, the offline prefix scoring, finalists' paired-deal strength (question, prediction, refutation and cost cap committed before scoring), both presets and the remote-serving answer.
+
+## Demo
+
+```bash
+uv run --extra mlx python -m experiments.search_sweep demo \
+  --checkpoint ~/.cache/manabot/sha256/e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd.safetensors \
+  --probe-worlds 16 --worlds 128 --depth 12 --prior-floor 0.01
+# probe stage: actions, prior, Q ± paired SE, target, elapsed <1 s
+# refined stage: same at 128 worlds, steps/s, phase timings
+# live Env state_digest unchanged; identical result at threads=1 and threads=8
+```
+
+## Acceptance check
+
+```bash
+uv run --extra mlx pytest tests/sim/test_rollout_values.py tests/sim/test_local_update.py \
+  tests/semantic/test_policy_search.py tests/academy/test_search_baseline.py \
+  tests/academy/test_policy_search_play.py tests/env/test_vector_snapshot_slots.py \
+  tests/test_package_boundaries.py tests/test_public_api_contract.py -q
+uv run python scripts/public_api.py check
+```
+
+---
+
+## De-risking findings (measured on M4 Max before coding)
+
+1. **`managym.VectorEnv` already achieves 130k–271k parallel steps/sec with `std::thread::scope` + `PackedWriters` — no `rayon` crate needed.**
+   Probed on this 16-core M4 Max on a real turn-3 TLA game (`ur_lessons` vs `gw_allies`, 4 actions) via `SlotLoad.snapshot` + `RestoreOptions.determinize(..., forced_first_action=...)` + 10 plies of `step_into_buffers`:
+   - `B = 64, threads = 8`: load `1.00 ms`, 10-ply step+encode `4.96 ms` (**129,151 steps/s**)
+   - `B = 256, threads = 8`: load `3.50 ms`, 10-ply step+encode `14.34 ms` (**178,564 steps/s**)
+   - `B = 512, threads = 12`: load `6.41 ms`, 10-ply step+encode `18.87 ms` (**271,279 steps/s**)
+   - `B = 1024, threads = 8`: load `13.50 ms`, 10-ply step+encode `48.56 ms` (**210,880 steps/s**)
+   Slot ordering and packed payloads are already deterministic across thread counts (`tests/env/test_vector_snapshot_slots.py:test_threaded_packed_vector_preserves_slot_order_and_payload`).
+
+2. **Three tiny `VectorEnv` / `GameSnapshot` gaps found by probing:**
+   - Calling `load_slots_into_buffers` on a fresh `VectorEnv` without a prior `reset_all` currently fails with `"vector env must be reset before step"` (`managym/src/agent/vector_env/slots.rs:237` -> `validate_ready_for_step()`). Fix: allow pure `SlotLoad::Snapshot` loads without `player_configs`, checking per-slot `SlotState` in `validate_step` instead of requiring `player_configs` when every stepped slot is `Playing`.
+   - Reading terminal winners from `VectorEnv` currently requires `get_last_info()` (allocating `N` Python dicts per ply). Fix: add `VectorEnv.winner_indices() -> list[int]` (`-1` when unset/non-terminal/draw, `0`/`1` when winner), mirroring `current_agent_indices()`.
+   - `GameSnapshot.compatible()` (`managym/src/agent/env/snapshot.rs:302`) requires exact `(skip_trivial, decision_memory_enabled, decision_memory_include_own)` match, but `PyGameSnapshot` (`managym/src/python/snapshot_bindings.rs`) does not yet expose those booleans. Fix: expose those three read-only getters on `PyGameSnapshot` so the search pool auto-configures a matching `VectorEnv`.
+
+3. **MLX bf16 `evaluate` (logits + critic values) already runs at 4.3k–19.4k rows/s on M4 Max and matches Torch f32 to `1e-7`.**
+   Probed on this M4 Max (`mlx 0.32.4`, `Device(gpu, 0)`), including Rust `prepare()` + MLX `evaluate()` + host readback:
+   - `w64` (cached trained `tla-trophies-tau-x2-1000`, MLX f32): `B=64` `4.87 ms` (13.1k rows/s); `B=512` `26.34 ms` (**19.4k rows/s**). Parity vs Torch CPU f32: max logit diff `9.5e-7`, value diff `8.9e-8`.
+   - `w160l8` 5×32 (MLX bf16): `B=64` `8.67 ms` (7.4k rows/s); `B=256` `25.71 ms` (10.0k rows/s); `B=512` `44.17 ms` (**11.6k rows/s**).
+   - `w384l8` 8×48 (MLX bf16): `B=64` `18.32 ms` (3.5k rows/s); `B=256` `62.25 ms` (4.1k rows/s); `B=512` `120.53 ms` (**4.25k rows/s**).
+   Projection for interactive M4 Max search (4 pruned actions, mid-game tokens ~1.5–2× turn-3): 16w probe depth 12 takes **~0.2–0.4 s**; 64–128w depth 12–20 takes **~1.0–4.0 s** — well inside the Academy Belief Lab target.
+
+4. **Value head admission & CUDA bf16 alignment:**
+   - Every checkpoint exported by `manabot/training/loops/self_play.py:707` writes `bc.value_semantic = "signed_outcome"`, `recent_events = False`, `decision_memory = "none"`, so all standing TLA trophy checkpoints (`tla-trophies-tau-x2-1000` w64, `tla_trophies_colab_500k_v2/w160l8`, `tla_aligned_bf16/screen-ep2`, `tla-v3` `w384l8`) are already search-admissible.
+   - `manabot/eval/agent_loader.py` (`load_with_precision`) currently drops critic `values`, and `ActorCritic.evaluate()` (`manabot/backends/torch/policy.py:614`) runs float32 only without `torch_forward_context(precision, device)`. Both must be paired with a precision-aware `(logits, values)` evaluator.
+   - `tla_trophies_colab_500k_v2/w160l8@40902` has unaligned `8×20` heads (fast on MLX bf16, slow math-SDPA on CUDA bf16 per `experiments/reports/eval_throughput.md`). CUDA bf16 benchmarks must use an 8-aligned trained checkpoint (`tla_aligned_bf16/screen-ep2@40901` 5×32 and/or `w384l8` 6×64).
+
+5. **Package boundary constraints verified in [`tests/test_package_boundaries.py`](../tests/test_package_boundaries.py):**
+   - `manabot/sim/**` must never import `manabot.eval`, `manabot.training`, `manabot.experiment`, or `manabot.reports` (`test_simulation_never_imports_training`).
+   - Library modules in `manabot/sim/search/` must never import `manabot.backends`, `torch`, or `mlx` (`test_only_composition_roots_choose_a_backend`).
+   - `manabot/sim/policy_provider.py` IS in `_BACKEND_ROOTS` and may call `manabot.backends.resolve("mlx" | "torch")` without importing `torch`, `mlx`, or `manabot.eval`.
+   - `managym/search.py` and `managym/policy.py` must never import `manabot`, `torch`, `mlx`, or `etude` (`test_engine_has_no_training_imports`).
+
+---
+
+## Design (after concept review, 2026-12-03)
+
+The review ([`scratch/concept-review.html`](concept-review.html)) found the original plan added a third search engine (`BatchedSearchPool`), a third config (`BatchedSearchConfig`), a `WorldSampler` protocol over four samplers that already return worlds, an optional `evaluate_batch` capability whose fallback only test fakes reach, a second arena (`arena.py`) beside `play_pairings`, and an uncosted seven-parameter paired-deal grid. All six findings were `Fix here`; this plan adopts them.
+
+- **One loop in `managym/search.py`** (framework-free; manabot → managym is the allowed arrow). Sketch:
+  `rollout_values(roots: Sequence[Root], evaluate: Callable[[ObservationBatch], tuple[logits, values]], layout, *, depth, threads, check) -> list[ndarray[worlds, actions]]`, where `Root(viewer, worlds, weights, actions, seed)`. One root = Academy; many roots = cross-game pooling. Returns the full matrix and per-depth leaf values so the sweep can score prefixes.
+- **Search contract is batched only:** `SearchPolicySession` exposes `observation_layout()` + `evaluate(ObservationBatch)`; `evaluate(view)`+`fork(seed)` search path and its isolation check go. *For review:* the alternative was keeping the scalar contract for providers that may come (an LLM session cannot score an `ObservationBatch`); passed over because none exists (Qwen is search-disabled, `managym.policy` is outside `tests/public_api.json`) and the scalar loop would let a lifted `worlds ≤ 1024` cap request ~10 min of batch-1 forwards.
+- **Rust additions unchanged:** `VectorEnv.winner_indices()`, `GameSnapshot.{skip_trivial, decision_memory_enabled, decision_memory_include_own}`, snapshot-only `load_slots_into_buffers` without a prior reset (`managym/src/agent/vector_env/slots.rs:237`). Additive; plain `scripts/public_api.py record`.
+- **`regularized_update`:** manabot imports it from `managym.search`; the copy in `manabot/sim/search/local_update_receipt.py:85` and the equality test go.
+- **Pruning:** actions with prior ≥ `prior_floor` are searched; off-set actions get exact zero weight in the restricted simplex (no synthesized `Q = V_root`). *For review:* brief's separate jace `max(prior) ≥ 0.98` gate, `max_actions`, `sequential_halving` and keep-top-2 are not built; a floor of 0.01 already leaves at most one rival at prior 0.98. Add only if the sweep shows a need.
+- **Stages:** a generator yields one `SearchDecision` per stage (no `on_progress` callback). *For review:* revises today's "deadline discards all estimates" so a finished probe stands; alternative (fail and discard) passed over because it throws away a valid answer exactly where staging exists.
+- **Config surface:** `SearchConfig` stays `worlds / depth / decision_seconds / alpha / beta`; `worlds` cap lifts 64 → 1024 in `managym/search.py`, `academy/ui/src/lib/search.ts`, `SearchControl.svelte`. Floor and probe size become function defaults from the sweep.
+- **Identity:** backend and precision chosen once where `BaselineSession` loads, and recorded in its runner identity.
+- **Kept:** the per-world `mirror_world_mismatch` check (once per world, not per ply); `cheap_worlds`/`full_probability` (a different two-stage budget — docs must not call both "adaptive"); `RolloutPool` (published on 0.3.x).
+- **Sweep shape:** one recorded pass at the largest budget (512w, depth 40) over fixed real decision positions contains every smaller `(worlds, depth, floor, probe, alpha, beta)` setting as a prefix; score them offline for agreement and paired SE, then play paired deals for 2–3 finalists only. Forward cost from measured rows/s (w160l8 MLX bf16): 16w×4×12 ≈ 0.1 s; 128w×4×12 ≈ 0.5 s; 512w×4×40 ≈ 7 s (≈ 19 s w384l8). Cross-game pooling helps only ≤ 16-world arms (≤ 1.6×).
+- **Hosts:** laptop measures Academy latency only; paired-deal strength runs on a rented GPU under `--max-usd`. *For review:* passed over a bounded laptop strength run if the launcher stays unreachable (`~/.etude/server` → `mini-heart.local` failed at kickoff); if no GPU is reachable, Pass 4 publishes latency + offline scoring and marks strength pending.
+
+## Boundaries and errors
+
+- `manabot/sim/**` never imports `manabot.eval`/`training`/`backends`/`torch`/`mlx`; `managym` never imports `manabot`/`torch`/`mlx`/`etude`; `policy_provider.py` is a backend root (`tests/test_package_boundaries.py`).
+- Non-search-capable checkpoints rejected at admission; rollout truncation or nonfinite outputs raise (`mirror_rollout_truncated` / `mirror_numerical_failure`), never fabricate outcomes; empty deck support propagates; the live `Env` is never loaded into the pool.
+- Memory: forwards chunk at a row bound (~1024) so 512w × 6 actions stays under ~2 GiB RSS on the laptop. Laptop local runs follow the RSS rule in CLAUDE.md (measure small first).
+- Exclusions: no Belief Lab UI or streaming wire protocol (MTG-373); no closed-deck search player kind or belief training (MTG-641); no remote GPU server.
+
+## Passes
+
+1. **One rollout loop.** Rust additions; `rollout_values` + staged/floored `search_decision` generator in `managym/search.py`; batched-only `SearchPolicySession`; `BaselineSession` device/precision + identity; precision-aware `(logits, values)` evaluator (`manabot/eval/agent_loader.py` / backends); `LocalUpdateTeacher` compact path and `regularized_update` import moved onto it; searched-action set in receipts; worlds cap lift (Python + TS). Tests: `tests/sim/test_rollout_values.py` (thread identity, float32 parity with the pre-change scalar result on a fixed position, floor, stage + deadline, weights with `hypothesized_worlds`, zero live-env mutation) plus the acceptance list and `SearchControl.svelte.test.ts`. Teaches: real laptop latency for probe/refine.
+2. **Search seats in `play_pairings`.** Batched code-seat hook that pools waiting roots into one `rollout_values` call per ply; replay verification unchanged. Test: G=1 vs G=8 parity on paired deals with full Command replay.
+3. **Sweep and report.** Commit the report's opening (question, prediction, refuting result, cost cap) first; `experiments/search_sweep.py` (`demo`, `throughput`, `record`, `score`, `play`); laptop latency matrix; CUDA throughput on an 8-aligned checkpoint (`tla_aligned_bf16/screen-ep2@40901` or `w384l8`); largest-budget recording + offline prefix scoring; finalists' paired deals on rented GPU; promote winning floor/probe to defaults.
+
+## Review targets
+
+What the next concept-review must find true:
+1. Exactly one Python function steps search branches for compact evidence (`rollout_values`); `rg "def regularized_update"` returns one hit; no `BatchedSearchPool`, `BatchedSearchConfig`, `WorldSampler`, `arena.py` or `on_progress` exists.
+2. `search_decision` yields a probe decision then a refined one; a deadline injected after the probe returns the probe's decision, before it raises `mirror_deadline_exceeded`.
+3. A test passes `hypothesized_worlds` worlds and weights into `rollout_values` and checks pooled values equal `weights @ values`.
+4. A `BaselineSession` loaded on MLX bf16 records an identity naming MLX and bf16; a search receipt distinguishes a pruned action from a zero-prior one.
+5. Same seed gives identical decisions at threads=1 and threads=8; `SearchConfig(worlds=1024)` is accepted in Python and TS.
+
+## Deferred findings
+
+None yet; all six concept-review findings (F1–F6) are scheduled above.

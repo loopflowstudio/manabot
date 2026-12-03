@@ -1,0 +1,11 @@
+# MTG-677 open choices (headless defaults, for ship-review)
+
+Taken from the concept review (2026-12-03); each uses the recommended answer and is reversible until providers are written against it.
+
+1. **Search contract is batched only** (`evaluate(ObservationBatch)` + `observation_layout()`); the scalar `evaluate(view)`/`fork` loop is deleted. Alternative: keep it for future non-tensor providers (LLM sessions). None exists today; `managym.policy` is unpublished. Hardest of these to change once providers exist — confirm at ship-review.
+2. **Confidence-skip is the prior floor leaving one action**; no separate `max(prior) ≥ 0.98` gate, `max_actions`, sequential halving or keep-top-2 unless the sweep earns them.
+3. **A finished probe stage survives a later deadline**; a deadline before the first stage still fails. Revises today's discard-all rule.
+4. **Paired-deal strength runs on a rented GPU only.** If the launcher stays unreachable (`~/.etude/server` → `mini-heart.local` did not resolve at kickoff), the report publishes laptop latency and offline prefix scoring and marks strength pending.
+5. **Cross-game pooling goes through `play_pairings`** as many roots in one `rollout_values` call; no separate arena.
+6. Snapshot-only `VectorEnv` loads use `VectorEnv` (`std::thread::scope`), not `rayon`.
+7. CUDA bf16 measurements use an 8-aligned checkpoint (`tla_aligned_bf16/screen-ep2@40901` 5×32 or `w384l8`); `w160l8@40902` (8×20) is MLX-only.
