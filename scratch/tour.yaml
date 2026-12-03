@@ -1,5 +1,9 @@
-at: f7fd7d8156ae8d73f66f3492c144e64930747698
+at: 03d56cf5f7f4bacf1003add6437993e3fe43e3fb
 first:
+  - path: experiments/reports/search_sweep.md
+    why: Laptop measurements, offline scores and CUDA admission failures
+  - path: experiments/search_sweep.py
+    why: Record shared search prefixes and declare paired finalists
   - path: docs/evaluation.md
     why: Declare and run a pooled search seat
   - path: docs/academy.md
@@ -22,10 +26,12 @@ first:
     why: Shared device selection and precision-aware host forwards
   - path: academy/ui/src/lib/board/replay.ts
     why: Search coverage in retained offer evidence
+  - path: tests/eval/test_search_sweep.py
+    why: Paired uncertainty and matched finalist deal schedules
   - path: tests/eval/test_vector_eval.py
     why: Paired Command replay parity across one and eight slots
   - path: tests/sim/test_rollout_values.py
-    why: Thread parity, scalar reference and weighted deck worlds
+    why: Budget prefix, thread parity and weighted deck worlds
   - path: tests/semantic/test_policy_search.py
     why: Floor, stage timeout and live authority checks
 hide:
