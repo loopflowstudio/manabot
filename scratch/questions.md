@@ -9,3 +9,5 @@
 7. **Instant-tapper wait (Q2):** fold into `EffectContext::window` in Pass 3 only if retained choices reproduce.
 8. **Mana-reserving arm (Q3):** follow-up Task if the census shows most holds die without mana.
 9. **Harness:** arena reuse with a temporary timing suffix on the native heuristic player policy, instead of a direct `RecordedVectorEnv` driver (seed equality verified from `derive_seed`/`register_anchor`).
+10. **Inconclusive shipping outcomes:** The frozen report completes the rule for cases left open in item 4. Choose a sole unrefuted arm, or the only arm beating baseline by point estimate. If both are unrefuted and neither beats baseline, choose the higher paired point estimate and break an exact tie for B.
+11. **Timing census:** The ordinary arena retains canonical games with native heuristic seats. Recover their commitments with the existing walker, then expand forced passes for the census. The mana diagnostic uses visible sources and the printed hand price when the engine offers no cast, so it is an estimate for alternative and reduced costs.

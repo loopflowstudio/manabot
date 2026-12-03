@@ -1,0 +1,19 @@
+at: fa10a14087731f95c33461eb52d008405a8385ff
+first:
+  - path: experiments/reports/instant_removal_timing.md
+    why: Frozen prediction and replay-verified training smoke
+  - path: docs/engine.md
+    why: Draft user-facing timing behavior
+  - path: managym/src/agent/heuristic/impact.rs
+    why: One removal window for cast and target choices
+  - path: managym/src/agent/heuristic/combat.rs
+    why: Active attack triggers and profitable blocker removal
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Compiled attack-trigger profiles
+  - path: managym/src/agent/player_policy.rs
+    why: Temporary policy suffix for native arena seats
+  - path: experiments/instant_removal_timing.py
+    why: Matched arena arms, replay census and score intervals
+  - path: managym/src/agent/heuristic/tests.rs
+    why: Directed timing and target consistency checks
+hide: []

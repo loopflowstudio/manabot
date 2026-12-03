@@ -126,18 +126,15 @@ Combat tricks, counterspells, instant draw, `Removal::Tap|Freeze|CantBlock`, fla
 
 ## Passes
 
-### Pass 1: window, fixes, arena arms, smoke, freeze
-- Record v4 choices on 4 training smoke deals at `664509d7c` (Review target 3).
-- Fix `blocker_relief`; widen `attacks_trigger`, add `ally_attacks_trigger`, `opponent_shown_blue`, `Board::opponent_open_mana`; add `EffectContext::window` with `RemovalTiming::{Immediate, Hold, HoldWithExceptions}` and route `impact_part`, `priority::target`, `cast` and `playable_now` through it.
-- Carry the mode through `Code.config` → `NativeHeuristic` → player-policy suffix; build `experiments/instant_removal_timing.py` on `native_heuristic_v4.py` with an arm loop, seed-equality assertion, three-way census and bootstrap deltas.
-- Directed Rust tests (Review targets 2, 7); update own-main test setups (`heuristic_combines_two_creatures_to_kill_with_allies_at_last`, `heuristic_priority_holds_removal_for_a_threat_or_a_lane`).
-- Smoke on 4 training deals: reproduction count, End-step cast, 0 invalid/divergent, latency. Then commit the report's opening paragraph (question, numeric prediction, refuting result, shipping rule, USD 0 cap) and harness before held-out scoring.
+Pass 1 completed at `fa10a1408`. The frozen report records 48 replay-verified games, equal sampling seeds, 15 opponent end-step casts in hold, and 2 of 4,370 baseline choices changed by blocker valuation. The 45 directed Rust tests passed (0.72 s test time), the public API matched its snapshot, and `verify_plan.py run --base fd282d90a` passed in 90.849 s (331 Rust and 255 Python tests).
 
 ### Pass 2: held-out comparison and report
-- `--split held_out --deals 160 --timing-deals 32` on MLX; fill deltas + CIs (hold−v4, hold+exceptions−v4, hold+exceptions−hold), census, divergent replays, latency, frozen commit and reproduction commands.
+- Score with the frozen code at `fa10a1408` using `experiments/instant_removal_timing.py --split held_out --deals 160 --timing-deals 32 --device mlx`. The corpus is available via `ETUDE_INPUTS_DIR=$PWD/.runs/mtg672/inputs`. Use the checkpoint in the acceptance command and retain the outputs at `.runs/mtg672/held-out-160`.
+- Fill `experiments/reports/instant_removal_timing.md` with the three paired deltas and intervals, timing census, divergent replays, latency, and reproduction commands. The immediate arm is v4 with the shared attack-trigger and blocker fixes.
 
 ### Pass 3: ship `native-v5`
 - Collapse to the winner, delete `RemovalTiming` and the temporary suffix/field; fold the tapper wait into `window` if choices reproduce.
+- Check throughput on the selected policy. The dev repeat met the selector mean target, exceeded the 1 ms CPU maximum for both hold arms, and missed the self-play throughput target even in the immediate arm.
 - Bump `HEURISTIC_VERSION`/`HEURISTIC_COMPUTE_CLASS`; reconcile `docs/engine.md` with the winning policy (and add the Pass 2 held-out result/report link; revert the `native-v5` doc updates in `docs/engine.md`, `docs/evaluation.md`, `docs/experiments.md`, and `manabot/recipes/tla_trophy.md` if both arms are refuted), update tests, rebuild, and run acceptance checks plus a 32-deal latency check.
 
 ## Deferred findings
