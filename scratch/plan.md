@@ -72,19 +72,25 @@ The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals neede
 
 ### Pass 8 — Complete through `0a3aeb247`: five more reviewed games bring coverage to all ten players. [Verification and source anchors](broadcast-review.md#pass-8)
 
-### Concept review 4 (`e46b7d80b`, `scratch/concept-review.html`) — adopted headless, marked for ship-review
-
-Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
-
-1. **The record is one timeline of plays and looks; positions are derived.** Reverses concept decision 1 above. Five of nine games (Pass 8) were written as card-move builders under ignored `.runs/pro-games/pass8/games/*.py` over `build.py`, so their committed "observed" positions are computed and the transition check compares one script with itself. New shape: `timeline[]`, each entry a **play** (text, evidence, card moves: card, from zone, to zone; an unnamed card moves a count) or a **look** (`at_s`, turn, active seat, and only what the frame showed: life, a hand overlay, a board, a count; after a camera cut a look is a full position). `validate` applies the moves and requires every look to agree with the derived position (failure names the look's time); `compile` writes the derived position at each look. Goes: `Play.after_state`, full-zone restatement, `unexplained_changes` and its seat/target bookkeeping, most ambiguous-copy reports. Stays: card names, evidence, hidden counts, gaps, notes, ending, `cards.json`, `decks.json`, writer, Markdown. Headings read the turn of the preceding look (`Turn 5 · Nielsen`). The four hand-written games convert each position to a look with moves read from the existing plays. *Passed over:* (b) keep full positions and mark each seen/computed (edits stay hand edits across many positions); (c) leave as built. Nothing downstream reads transcripts (MTG-665/666 read logs and `cards.json`), so the reversal is local.
-2. **`turn` is the game turn** (Arena `turnNumber`). Pass 8's five games used each player's own count (Neon Dynasty QF G1 is 28 turns, logged as 14). Rule in `validate`: an active-seat change raises the turn; within one turn the active seat cannot change (`validate.py:166-168` checks only monotonicity). Correct `broadcast-review.md`'s "matched the transcript turns" claim.
-3. **A card without Scryfall data records its provenance**: printing (`afr/237`), the id it rebalances (77342) and a source link; `read_cards` rejects a positive id with neither a Scryfall id nor that record. Rows 81189, 81195, 81196; evidence now only in `scratch/broadcast-review.md#pass-8`. `printing_key` (`cards.py:32-36`) uses the recorded printing.
-4. **The catalog owns the video range; the transcript names the video id only** (`validate.py:128-130` demands a byte-equal copy). `report` prints each reviewed game's first look and ending beside its cataloged range (PT Final Fantasy G1: cataloged 179–616 s, ends 443 s). *Passed over:* transcript owns the range (127 unreviewed games need one).
-5. **`ArenaGame.reason` is a small named set the shared writer spells as Arena does**; `compile.py:100` and `export_arena.py` map onto it (logs today say `"concession"`/`"lethal_damage"` beside the engine's own words). Spellings are unverified: read them from the pinned 17Lands parser fixture or an MTG-665 real log, and say so in the commit if neither has them.
+### Concept review 4 (`e46b7d80b`) — built in Pass 9: timeline of plays and looks (reverses decision 1), game turns, Arena card provenance, catalog-owned ranges, named Arena result reasons. Passed over: full positions marked seen/computed; leave as built.
 
 ### Pass 9 — Complete in `69d45574f`: nine timelines, corrected game turns, Arena card provenance, catalog ranges and Arena result reasons. [Byte comparison and broadcast checks](broadcast-review.md#pass-9)
 
 ### Pass 10 — Release check complete: Academy at `67db43774` showed all 163 positions across nine games, including all five corrected turn sequences. The public API, Torch-free imports, and 30 focused checks passed. [Release verification](broadcast-review.md#pass-10)
+
+### Concept review 5 (`5621b604d`, `scratch/concept-review.html`) — adopted headless (Q1 (a), Q2 (a)), marked for ship-review
+
+Finding: `positions()` (`positions.py:104-143`) applies every play but yields only at a `Look`, and `Look` is the only carrier of `turn`/`active_seat`, so 36 of 163 looks saw nothing and exist to mark a turn or force a log position. Watching steps ~3 position-changing plays at once (Karlov QF G4: 21 positions, 69 plays). A throwaway probe erasing each play's moves found 123 of 507 position-changing plays that `validate` would not notice (9%–56% per game; Worlds 2026 SF G4 49/88).
+
+1. **`timeline[]` is `turn | play | look`.** `Turn(entry, at_s, turn, active_seat)`; `Look` loses `turn`/`active_seat` and holds only what was seen. `validate` moves the turn rules onto turn entries (numbers rise; turn 1 belongs to `starting_seat`; active seat changes only at a turn entry) and drops "plays follow the final look" (a game may end on a play). `positions()` yields after every entry that changes or confirms the position, with that entry's `at_s` as the log timestamp; phase/step/tapped/attacking still come only from looks and carry forward. Markdown headings come from turn entries. A play with no moves yields an identical position (Academy folds identical neighbours). *Passed over:* (b) emit after every play in `compile` only, keep empty looks (look keeps three meanings); (c) leave as built.
+2. **`report` prints per game the plays whose erasure `validate` would not notice** (~20 lines over existing functions; no threshold). *Passed over:* requiring a closing full look (broadcasts cut away).
+3. **Delete `ZoneLook.index` and `CardMove.index`** (6 and 62 uses): zones take the writer's order, an arriving card goes last. Existed only for Pass 9's byte comparison.
+4. **`Ending.how` is a `Literal` (`concession`, `lethal_damage`) with one table to `ArenaResultReason`;** `compile.py:101-105` and `managym/export_arena.py:174-178` stop comparing `== "concession"`.
+5. Carried, unchanged: play text in Academy (narrowed: card moves now visible; narration, gaps, VOD links stay with MTG-666), appearance index, 30-game queue — see Deferred findings.
+
+### Pass 11 — next: build concept review 5 on the nine games
+
+Deliver: schema (`Turn`, slimmer `Look`, no indexes, `Ending.how` literal), mechanical conversion of the nine committed timelines (a look whose turn differs from the last emits a turn entry first; a look with nothing else seen is dropped; strip indexes), `positions()` yielding per entry, `validate`/Markdown on turn entries, `report` erasure coverage, result-reason table in both callers, regenerated readable Markdown and `INDEX.md`. Check: the derived position at each former look is unchanged (replaces the byte comparison; logs grow ~4×, ~718 KB → ~3 MB under `.runs/`), pinned parser accepts all nine logs, focused pro-games + `export_arena` tests, Torch-free import, `uv run python scripts/public_api.py check`. Then rerun the Pass 10 Academy check against MTG-666 (it has read at most 29 states in one game; the new logs reach ~80+), recording any reader limit in `broadcast-review.md`. Teaches: whether per-play stepping is watchable in Academy and whether the erasure report changes where reviewers take looks.
 
 ## Scope (Q3 (a))
 
@@ -93,14 +99,14 @@ Land this Task at nine games covering all ten players with the record fixed; the
 ## Done when
 
 - Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection. (Done, `077d58afb`.)
-- Nine reviewed games in the timeline record with readable Markdown; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
+- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown and per-play positions; `report` prints erasure coverage; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings
 
 - **Transcribe the remaining 30 selected games toward ~5 per player** (CR4 Q3 (a)): a separate Task after Pass 9, in the timeline record; queue and per-game cost (~5–13 min each) in `broadcast-review.md`. File at ship-review.
 
-- **Academy shows a pro game's plays between positions and opens it from one choice** (CR4 finding 6: the timeline is the file Academy would show beside a log) (concept-review 3 finding 5; Q2 (a)): Watch shows one position per ~3.7 plays (Kaldheim G1: 17 positions, 90 plays); narration, gaps and VOD links live only in the Markdown, and opening takes two file choices (log + `cards.json`). Would take `compile` writing the game's own cards and its plays keyed by state number beside each log, and the MTG-666 reader showing that file. File under MTG-666 at ship-review. *Passed over:* reviewers recording a position after every play (3–4× review time).
+- **Academy shows a pro game's narration and opens it from one choice** (CR3 finding 5, narrowed by CR5 finding 1): after Pass 11 card moves are visible per step; narration, gaps and VOD links live only in the Markdown, and opening takes two file choices (log + `cards.json`). Would take `compile` writing the game's cards and play text keyed by state beside each log, and the MTG-666 reader showing that file. File under MTG-666 at ship-review.
 
 - **Exhaustive appearance index for the ten players** (concept-review finding 6; carried by CR4 finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
 
@@ -111,7 +117,7 @@ Land this Task at nine games covering all ten players with the record fixed; the
 
 Concept-review 2 (`095a34009`) questions taken headless: Q1 (a) three-style measurement before scaling; Q2 (a) every visible change narrated; Q3 (a) delete the one-shot model draft — *passed over* keeping it as a cache-only `draft` command, since its only measured output was rejected and a reviewer can use any model on `look` output.
 
-Concept review 4 reversed decision 1 (Q1 (a)); decisions 3 and 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: the Pass 1 Sonnet probes cost $0.41; reviewed games since Pass 5 used no separate model calls (reviewer session time only).
+Concept review 4 reversed decision 1 (Q1 (a)); concept review 5 added turn entries and per-play positions (Q1 (a)) and the erasure report (Q2 (a)); decisions 3 and 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: the Pass 1 Sonnet probes cost $0.41; reviewed games since Pass 5 used no separate model calls (reviewer session time only).
 
 ## Pass 1 evidence
 

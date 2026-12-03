@@ -88,3 +88,8 @@ the timeline migration can be compared byte for byte. Moves use
 without repeating the rest of the position. The five builder conversions
 carry forward the earlier review, with specific later looks checked against
 cached frames or captions.
+
+Concept review 5 (`5621b604d`), answered headless with the recommended option:
+
+16. Timeline becomes `turn | play | look`; a position after every entry; looks hold only what was seen. *Passed over:* emit per play in `compile` only, keeping empty looks; leave as built.
+17. Fix findings 2 (erasure coverage in `report`) and 4 (`Ending.how` literal + one reason table) now; 3 (drop `ZoneLook.index`/`CardMove.index`) with 16.
