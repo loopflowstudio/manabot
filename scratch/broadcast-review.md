@@ -236,3 +236,41 @@ The MTG-665 client fixture records `ResultReason_Concede`. It only has
 concessions. Arena's extracted protocol enum and a published Arena
 capture corroborate the game-result label used for lethal damage.
 [Arena protocol](https://github.com/riQQ/MtgaProto/blob/master/messages.proto) · [Captured game result example](https://garden.linusboyle.cn/source/clipped/Everything-We-Know-About-the-MTG-Arena-Log-File-in-2026)
+
+## Pass 10
+
+Offline validation and recompilation reproduced all nine Pass 9 logs byte for
+byte. Comparison against the retained Pass 8 baseline confirmed that the only
+changes were 83 game-turn fields across five games and the two Arena result
+reason fields in each log.
+
+Headless Chromium at 1280 × 800 opened the nine logs through Academy History
+in the MTG-666 checkout at `67db43774886ab145ffbcfc37cd4088336729679` with
+`content/pro_games/cards.json`. Every displayed turn number and active seat
+matched its transcript look, including all five corrected sequences.
+
+| Game | Positions | Displayed turns | Winner | Final life in seat order |
+|---|---:|---:|---|---:|
+| Kaldheim upper final G1 | 17 | 1–14 | Arne Huschenbeth | 19–4 |
+| Neon Dynasty upper quarterfinal G1 | 29 | 1–28 | Eli Kassis | −2 to 4 |
+| Final Fantasy final G1 | 7 | 3–8 | Ken Yukuhiro | 19–4 |
+| Karlov final G4 | 13 | 1–13 | Seth Manfield | 2–16 |
+| Karlov quarterfinal G4 | 21 | 1–20 | Seth Manfield | 3–13 |
+| Phyrexia quarterfinal G5 | 26 | 1–12 | Reid Duke | 20–19 |
+| Worlds 2017 final G2 | 14 | 1–11 | Javier Domínguez | 20–1 |
+| Worlds 2026 quarterfinal G1 | 19 | 1–13 | Arne Huschenbeth | 20–15 |
+| Worlds 2026 semifinal G4 | 17 | 1–16 | Stefan Schütz | 8–16 |
+
+The browser checked opening hand counts and visibility, sampled card names
+and battlefields, and verified that each game reappeared in History. The
+2017 opener showed six and seven backs. Drake's opening six included one
+named card. Kassis's rebalanced Adventurer and Drop resolved by name. Each
+game stayed within the viewport, with zero page or console errors. The API
+process refused imports of manabot, Torch, MLX and Etude, and would fail on
+any call to construct a game through `managym.Env`. The browser results and
+opening and finish screenshots are under `.runs/pro-games/pass10/`.
+
+The public API matched its snapshot. All pro-game modules and both Arena
+export paths imported with Torch and MLX blocked. The 26 focused corpus,
+Arena conformance and package boundary cases passed, as did four Arena Watch
+cases in MTG-666. The tactics tree matches the MTG-535 stack base.

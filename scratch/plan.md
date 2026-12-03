@@ -84,11 +84,7 @@ Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
 
 ### Pass 9 — Complete in `69d45574f`: nine timelines, corrected game turns, Arena card provenance, catalog ranges and Arena result reasons. [Byte comparison and broadcast checks](broadcast-review.md#pass-9)
 
-## Remaining passes
-
-### Pass 10 — Release check
-
-Academy Watch on all nine logs in `.runs/pro-games/pass9/final/` with `content/pro_games/cards.json` from the MTG-666 companion checkout. Check the five corrected turn sequences, the public API snapshot, Torch-free imports, and the focused pro-game and Arena log tests. Then advance to ship-review.
+### Pass 10 — Release check complete: Academy at `67db43774` showed all 163 positions across nine games, including all five corrected turn sequences. The public API, Torch-free imports, and 30 focused checks passed. [Release verification](broadcast-review.md#pass-10)
 
 ## Scope (Q3 (a))
 
