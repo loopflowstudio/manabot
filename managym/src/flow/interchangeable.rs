@@ -443,6 +443,7 @@ impl<'a> ReferenceCensus<'a> {
             player_controls: _,
             active_player: _,
             turn_number: _,
+            turns_completed: _,
             lands_played: _,
             spells_cast,
             history: _,

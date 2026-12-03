@@ -835,6 +835,20 @@ impl VectorEnv {
             .collect()
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_rounds(&self, slots: &[usize]) -> Result<Vec<u32>, AgentError> {
+        slots
+            .iter()
+            .map(|&slot| {
+                self.envs
+                    .get(slot)
+                    .and_then(Env::acting_player_round)
+                    .ok_or_else(|| AgentError(format!("no decision in slot {slot}")))
+            })
+            .collect()
+    }
+
     pub fn current_action_summaries(&self) -> Vec<(usize, String)> {
         self.envs.iter().map(Env::current_action_summary).collect()
     }

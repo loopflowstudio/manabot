@@ -30,6 +30,7 @@ from manabot.training.rollout.actions import ActionRows
 from manabot.training.rollout.collection import (
     Collector,
     RolloutBatch,
+    close_collector,
     collect,
     collect_pair,
     open_collector,
@@ -152,6 +153,9 @@ class CreditGames:
         for request in requests:
             self.positions[request.slot] = 0
             self.episodes[request.slot] += 1
+
+    def _acting_player_rounds(self, slots: list[int]) -> list[int]:
+        return [1 for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [
@@ -506,3 +510,36 @@ def test_damped_learning_materializes_only_selected_rows(
     )
     # Admission reads every row once; minibatches re-read only selected rows.
     assert seen and sum(seen) <= 2 * batch.actions.size
+
+
+@pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
+@pytest.mark.parametrize("policy_rounds", [True, False])
+def test_policy_and_value_choose_independent_clocks(
+    kind: Kind, policy_rounds: bool
+) -> None:
+    agent = TableAgent(kind)
+    collector = collector_for(agent, "both")
+    batch = collect(collector, agent, 1)
+    trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
+    rule = learning(
+        policy_lambda_clock="own-turn" if policy_rounds else "decision",
+        value_lambda_clock="decision" if policy_rounds else "own-turn",
+    )
+    targets = compute_batch_targets(
+        torch_backend, trainer, AdmittedRollout(agent, batch), rule
+    )
+    # The scripted decisions are all in one round. A round-clock estimator
+    # reaches terminal, while a decision-clock estimator retains its bootstraps.
+    ids = markers(batch)
+    terminal = torch.tensor([-1, -1, -1, 1, 1, -1, 1, 1], dtype=torch.float32)
+    expected_actor = (
+        terminal - torch.from_numpy(batch.values[:, 0])
+        if policy_rounds
+        else torch.tensor([ADVANTAGES[i] for i in ids])
+    )
+    expected_critic = (
+        torch.tensor([RETURNS[i] for i in ids]) if policy_rounds else terminal
+    )
+    torch.testing.assert_close(targets.advantages[:, 0], expected_actor)
+    torch.testing.assert_close(targets.expected_targets[:, 0], expected_critic)
+    close_collector(collector)

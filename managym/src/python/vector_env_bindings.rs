@@ -672,6 +672,12 @@ impl PyVectorEnv {
         self.inner.current_agent_indices()
     }
 
+    fn _acting_player_rounds(&self, slots: Vec<usize>) -> PyResult<Vec<u32>> {
+        self.inner
+            .acting_player_rounds(&slots)
+            .map_err(map_agent_err)
+    }
+
     fn set_uniform_roster(&mut self, roster: Vec<PyPlayerConfig>) -> PyResult<()> {
         self.inner
             .set_uniform_roster(roster.into_iter().map(PlayerConfig::from).collect())
