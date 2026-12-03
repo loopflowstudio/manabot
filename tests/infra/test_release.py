@@ -6,6 +6,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
+import subprocess
 import tarfile
 import tomllib
 from types import ModuleType
@@ -13,6 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request
 import zipfile
 
+from packaging.version import Version
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,9 +54,13 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     engine_config = tomllib.loads((engine / "pyproject.toml").read_text())
     assert engine_config["tool"]["maturin"]["module-name"] == "managym._managym"
     assert engine_config["tool"]["maturin"]["python-source"] == "."
+    native_manifest = engine / engine_config["tool"]["maturin"]["manifest-path"]
+    assert (
+        tomllib.loads(native_manifest.read_text())["lib"]["path"] == "src/extension.rs"
+    )
     for name in (
         "Cargo.toml",
-        "extension.rs",
+        "src/extension.rs",
         "src/Cargo.toml",
         "src/lib.rs",
         "src/bin/semantic_conformance.rs",
@@ -101,6 +108,30 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
 
 def test_current_release_metadata_is_consistent() -> None:
     _load("check").check(None)
+
+
+def test_compatibility_removal_deadlines() -> None:
+    version = Version(
+        tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    )
+    markers = subprocess.run(
+        ["git", "grep", "-nIE", r"^[[:space:]]*(#|//) compatibility:"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if markers.returncode != 1:  # git grep returns 1 when no markers remain.
+        markers.check_returncode()
+    expired: list[str] = []
+    for line in markers.stdout.splitlines():
+        marker = line.partition("compatibility:")[2]
+        deadline = re.fullmatch(r" remove in (\d+\.\d+\.\d+) \([^)]+\)", marker)
+        assert deadline, f"Invalid compatibility marker at {line}"
+        if version >= Version(deadline[1]):
+            expired.append(line)
+    assert not expired, (
+        f"Remove expired compatibility code for {version}:\n" + "\n".join(expired)
+    )
 
 
 def test_release_requires_matching_tag_and_notes(
@@ -166,6 +197,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 if project == "managym":
                     archive.writestr("managym/_managym.cpython.so", b"native fixture")
                     archive.writestr("managym/Cargo.lock", "# lockfile fixture\n")
+                    archive.writestr("managym/src/extension.rs", "// fixture\n")
                     archive.writestr(
                         "managym/src/flow/mana/tests/manual_payment.rs", "// fixture\n"
                     )
@@ -189,6 +221,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     contents.append(("academy/__init__.py", ""))
                 contents.extend(
                     [
+                        ("managym/src/extension.rs", "// fixture\n"),
                         (
                             "managym/src/flow/mana/tests/manual_payment.rs",
                             "// fixture\n",
@@ -231,6 +264,7 @@ def test_engine_artifacts_reject_the_top_level_academy_shim(
     ("path", "error"),
     [
         ("managym/Cargo.lock", "provenance lockfile"),
+        ("managym/src/extension.rs", "missing engine sources"),
         ("managym/src/flow/mana/tests/manual_payment.rs", "missing engine sources"),
     ],
 )

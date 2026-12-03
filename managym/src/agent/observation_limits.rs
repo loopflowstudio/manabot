@@ -1,7 +1,7 @@
 //! Row capacities shared by v11 layout resolution and encoding.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CapacityRole {
+pub enum CapacityRole {
     ObjectStride,
     RowLimit,
 }
@@ -27,8 +27,6 @@ macro_rules! observation_limits {
         }
     };
 }
-#[cfg(feature = "python")]
-pub(crate) use observation_limits;
 
 macro_rules! declare_limits {
     ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
@@ -46,7 +44,7 @@ macro_rules! declare_limits {
         }
 
         impl ObservationLimits {
-            pub(crate) fn axis(self, axis: &str) -> Option<(usize, CapacityRole)> {
+            pub fn axis(self, axis: &str) -> Option<(usize, CapacityRole)> {
                 match axis {
                     $($($axis)|+ => Some((self.$field, CapacityRole::$role)),)+
                     _ => None,
@@ -79,4 +77,56 @@ impl ObservationLimits {
             self.decision_members,
         ]
     }
+}
+
+#[cfg(feature = "python")]
+mod python {
+    use super::ObservationLimits;
+    use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
+    use std::{
+        collections::{hash_map::DefaultHasher, BTreeMap},
+        hash::{Hash, Hasher},
+    };
+
+    macro_rules! bind_limits {
+        ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
+            #[pymethods]
+            impl ObservationLimits {
+                #[new]
+                #[pyo3(signature = (*, $($field=$default),+))]
+                #[allow(clippy::too_many_arguments)] // One keyword per native limit.
+                fn new($($field: usize),+) -> PyResult<Self> {
+                    let limits = Self { $($field,)+ };
+                    limits.validate().map_err(PyValueError::new_err)?;
+                    Ok(limits)
+                }
+
+                fn as_dict(&self) -> BTreeMap<&'static str, usize> {
+                    BTreeMap::from([ $((stringify!($field), self.$field),)+ ])
+                }
+
+                fn __eq__(&self, other: &Self) -> bool {
+                    self == other
+                }
+
+                fn __hash__(&self) -> u64 {
+                    let mut hasher = DefaultHasher::new();
+                    self.hash(&mut hasher);
+                    hasher.finish()
+                }
+
+                pub fn __repr__(&self) -> String {
+                    let fields = [ $(format!("{}={}", stringify!($field), self.$field),)+ ];
+                    format!("ObservationLimits({})", fields.join(", "))
+                }
+
+                fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<PyObject> {
+                    let py = slf.py();
+                    let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
+                    Ok((new, (slf.get_type(), PyTuple::empty_bound(py), slf.borrow().as_dict())).into_py(py))
+                }
+            }
+        };
+    }
+    observation_limits!(bind_limits);
 }

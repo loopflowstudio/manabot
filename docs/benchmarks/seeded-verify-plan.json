@@ -1,0 +1,101 @@
+{
+  "revision": "c10b56909d1094ef7029194ba0c31c922fff00cc",
+  "host": "Apple M4 Max",
+  "platform": "macOS-26.7.4-arm64-arm-64bit-Mach-O",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01) (Homebrew)",
+  "cargo_nextest": "cargo-nextest 0.9.138 (fc97e97bb 2026-06-21)",
+  "checkout_command": [
+    "git",
+    "worktree",
+    "add",
+    "--detach",
+    "<worktree>",
+    "c10b56909d1094ef7029194ba0c31c922fff00cc"
+  ],
+  "checkout": {
+    "wall_seconds": 1.3531136250021518,
+    "cpu_seconds": 0.7,
+    "peak_rss_bytes": 130433024,
+    "load_before": [
+      16.2255859375,
+      16.73828125,
+      20.4482421875
+    ],
+    "load_after": [
+      16.2255859375,
+      16.73828125,
+      20.4482421875
+    ]
+  },
+  "seed": {
+    "source": "manabot.mtg-588-turn-comprehensive-rules",
+    "commit": "186c0f405f",
+    "target": "managym/target"
+  },
+  "changed": [
+    "managym/cards/src/tla.rs",
+    "managym/state/src/card.rs"
+  ],
+  "verify_command": [
+    "uv",
+    "run",
+    "--no-sync",
+    "python",
+    "scripts/verify_plan.py",
+    "run",
+    "--base",
+    "HEAD"
+  ],
+  "verify": {
+    "wall_seconds": 232.79790037499333,
+    "cpu_seconds": 943.54,
+    "peak_rss_bytes": 5399347200,
+    "load_before": [
+      16.2255859375,
+      16.73828125,
+      20.4482421875
+    ],
+    "load_after": [
+      60.63623046875,
+      34.86328125,
+      27.0517578125
+    ]
+  },
+  "check_commands": 8,
+  "card_targets": [
+    "a_c",
+    "catalog",
+    "d_g",
+    "fdn",
+    "fin",
+    "fra",
+    "h_l",
+    "hob",
+    "m",
+    "n_r",
+    "observability",
+    "s_z",
+    "sos",
+    "tdm",
+    "tla",
+    "tle"
+  ],
+  "python_files": {
+    "tests/env/test_observation.py": "passed",
+    "tests/env/test_vector_snapshot_slots.py": "passed",
+    "tests/infra/test_ci_selection.py": "passed",
+    "tests/model/test_prepare_rows.py": "passed"
+  },
+  "checkout_to_passing_receipt_seconds": 234.18065516599745,
+  "checkout_and_verifier_cpu_seconds": 944.24,
+  "result": "passed",
+  "development_environment": "prepared CPython 3.13 uv environment",
+  "verifier_receipt_seconds": 232.746,
+  "passed_tests": {
+    "cards": 1602,
+    "conformance": 3,
+    "rules": 235,
+    "vector": 37,
+    "python": 214
+  }
+}

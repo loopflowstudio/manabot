@@ -149,7 +149,7 @@ impl GameSnapshot {
         self.restore_checked(options).map_err(AgentError::from)
     }
 
-    pub(crate) fn restore_checked(&self, options: RestoreOptions) -> Result<Env, DeterminizeError> {
+    pub fn restore_checked(&self, options: RestoreOptions) -> Result<Env, DeterminizeError> {
         let edits = options.game_state_edits.filter(|edits| !edits.is_empty());
         if edits.is_some() && options.forced_first_action.is_some() {
             return Err(AgentError(
@@ -249,6 +249,7 @@ impl GameSnapshot {
             payment_sources: Default::default(),
             statistics: None,
             presentation: None,
+            public_facts: None,
             card_capture: None,
             committed_choices: None,
             capture_originals: Default::default(),

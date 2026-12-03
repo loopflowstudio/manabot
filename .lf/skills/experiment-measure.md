@@ -8,9 +8,8 @@ Measure where training and evaluation spend time, then plan only a software spee
 1. Read [training and evaluation performance](../../docs/workflows.md#training-and-evaluation-performance),
    `experiments/reports/training-update-time.md` and the relevant run
    receipts first. Separate observations from suspected causes. Stay on this
-   Task's workload and model sizes—this is not a campaign and grants no
-   spending authority. Frozen worlds, observation versions and recipes don't
-   change. Never induce load.
+   Task's workload and model sizes. Keep frozen worlds, observation versions
+   and recipes fixed. Never induce load.
 2. Fix the comparison on one machine before running: `TrainingRun.host` (not
    just the GPU label), revisions, build, device, model size, precision,
    input capacities, vocabulary, recipe or checkpoint, seeds, warmup,
@@ -44,5 +43,6 @@ Measure where training and evaluation spend time, then plan only a software spee
 6. Write the bottleneck, slices, **Delete — do not maintain** list, focused
    checks and exact commands into `scratch/plan.md`, with receipt paths and
    limits beside each claim. Plan no slices if no real win is supported.
-   Leave unavailable hardware as a deferred command; don't rent, substitute
-   CPU for CUDA or claim a gain.
+   If the required host is busy, use a Task-authorized rental within its
+   cap and release it after measurement. If no authorized host is available,
+   leave the exact command as a deferred check.

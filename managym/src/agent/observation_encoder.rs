@@ -213,6 +213,59 @@ impl fmt::Display for ObservationEncodeError {
 
 impl std::error::Error for ObservationEncodeError {}
 
+pub(super) fn object_coordinates(
+    obs: &Observation,
+    limits: super::observation_limits::ObservationLimits,
+) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
+    // Every link addresses the checkpoint's configured object coordinates, even
+    // when its destination stores only live rows.
+    let object_capacity = limits
+        .cards_per_player
+        .saturating_add(limits.permanents_per_player)
+        .saturating_mul(2)
+        .saturating_add(2)
+        .saturating_add(limits.stack_objects);
+    check_capacity("object coordinates", object_capacity, i32::MAX as usize)?;
+    let mut objects = HashMap::with_capacity(
+        2 + obs.agent_cards.len()
+            + obs.agent_sideboard.len()
+            + obs.opponent_cards.len()
+            + 2 * (obs.agent_permanents.len()
+                + obs.opponent_permanents.len()
+                + obs.stack_objects.len()),
+    );
+    let permanent_start = 2 + 2 * limits.cards_per_player;
+    let stack_start = permanent_start + 2 * limits.permanents_per_player;
+    let seats = [
+        (&obs.agent, &obs.agent_cards, &obs.agent_permanents),
+        (&obs.opponent, &obs.opponent_cards, &obs.opponent_permanents),
+    ];
+    for (seat, &(player, cards, permanents)) in seats.iter().enumerate() {
+        objects.insert(player.id, seat as i32);
+        for (i, card) in cards.iter().enumerate() {
+            objects.insert(card.id, (2 + seat * limits.cards_per_player + i) as i32);
+        }
+        for (i, permanent) in permanents.iter().enumerate() {
+            let index = (permanent_start + seat * limits.permanents_per_player + i) as i32;
+            objects.insert(permanent.id, index);
+            if let Some(id) = permanent.object_id {
+                objects.insert(id, index);
+            }
+        }
+    }
+    for (i, card) in obs.agent_sideboard.iter().enumerate() {
+        objects.insert(card.candidate_id, (2 + obs.agent_cards.len() + i) as i32);
+    }
+    for (i, object) in obs.stack_objects.iter().enumerate() {
+        let index = (stack_start + i) as i32;
+        objects.insert(object.stack_object_id, index);
+        if let Some(spell) = &object.spell {
+            objects.insert(spell.object_id, index);
+        }
+    }
+    Ok(objects)
+}
+
 pub fn encode_rows(
     obs: &Observation,
     config: &ObservationEncoderConfig,
@@ -320,25 +373,7 @@ pub fn encode_rows(
         super::decision_memory::write(log, out)?;
     }
 
-    // Every link addresses the checkpoint's configured object coordinates, even
-    // when its destination stores only live rows.
-    let object_capacity = limits
-        .cards_per_player
-        .saturating_add(limits.permanents_per_player)
-        .saturating_mul(2)
-        .saturating_add(2)
-        .saturating_add(limits.stack_objects);
-    check_capacity("object coordinates", object_capacity, i32::MAX as usize)?;
-    let mut objects = HashMap::with_capacity(
-        2 + obs.agent_cards.len()
-            + obs.agent_sideboard.len()
-            + obs.opponent_cards.len()
-            + 2 * (obs.agent_permanents.len()
-                + obs.opponent_permanents.len()
-                + obs.stack_objects.len()),
-    );
-    let permanent_start = 2 + 2 * limits.cards_per_player;
-    let stack_start = permanent_start + 2 * limits.permanents_per_player;
+    let objects = object_coordinates(obs, limits)?;
     let seats = [
         (
             &obs.agent,
@@ -357,29 +392,6 @@ pub fn encode_rows(
             Table::OpponentPermanents,
         ),
     ];
-    for (seat, &(player, cards, permanents, ..)) in seats.iter().enumerate() {
-        objects.insert(player.id, seat as i32);
-        for (i, card) in cards.iter().enumerate() {
-            objects.insert(card.id, (2 + seat * limits.cards_per_player + i) as i32);
-        }
-        for (i, permanent) in permanents.iter().enumerate() {
-            let index = (permanent_start + seat * limits.permanents_per_player + i) as i32;
-            objects.insert(permanent.id, index);
-            if let Some(id) = permanent.object_id {
-                objects.insert(id, index);
-            }
-        }
-    }
-    for (i, card) in obs.agent_sideboard.iter().enumerate() {
-        objects.insert(card.candidate_id, (2 + obs.agent_cards.len() + i) as i32);
-    }
-    for (i, object) in obs.stack_objects.iter().enumerate() {
-        let index = (stack_start + i) as i32;
-        objects.insert(object.stack_object_id, index);
-        if let Some(spell) = &object.spell {
-            objects.insert(spell.object_id, index);
-        }
-    }
     let link = |id: Option<i32>| {
         Integer(
             id.and_then(|id| objects.get(&id))
@@ -563,6 +575,15 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
+    row[turn_state::CARDS_DISCARDED] = Integer(i64::from(history.cards_discarded));
+    row[turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD] =
+        Integer(i64::from(history.cards_from_library_to_graveyard));
+    row[turn_state::SCRIED] = flag(history.scried);
+    row[turn_state::SURVEILLED] = flag(history.surveilled);
+    row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
+    row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
+    row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
+        Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
     for class in player
@@ -839,6 +860,7 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
             .is_some_and(|id| id != permanent.controller_id),
     );
     out[permanent::FIRST_STRIKE_PARTICIPANT] = flag(permanent.first_strike_participant);
+    out[permanent::DEALT_COMBAT_DAMAGE] = flag(permanent.dealt_combat_damage);
     out[permanent::FACE_DOWN] = flag(permanent.face_down);
 }
 
@@ -1810,6 +1832,7 @@ mod tests {
                 remaining_sideboard_counts: Default::default(),
                 keeps_red_mana: false,
                 turn_history: Default::default(),
+                noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
                 extra_turns: 0,
                 additional_combats: 0,
@@ -1851,6 +1874,7 @@ mod tests {
                 remaining_sideboard_counts: Default::default(),
                 keeps_red_mana: false,
                 turn_history: Default::default(),
+                noncombat_damage_taken_last_turn: 0,
                 spells_cast: 0,
                 extra_turns: 0,
                 additional_combats: 0,

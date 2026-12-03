@@ -43,12 +43,16 @@ that seat could see. See the
 for options, costs, interrupted games and replay.
 
 Decision memory is also opt-in: construct `Env` or `VectorEnv` with
-`decision_memory=True` to retain viewer-safe past decisions. The training
+`decision_memory=True` to retain past decisions. The training
 wrappers derive this choice from positive observation record capacity; disabling
 it leaves empty logs and skips capture. `decision_memory_include_own=True` enables
 both capture and own-seat records. Search clones retain the existing log without
 recording hypothetical choices. Saved diagnostic inputs retain the setting;
 older inputs with no setting keep their original enabled behavior on replay.
+An opponent's recorded priority pass can disclose that the engine offered a
+decision, which depends on private legality. The internal public fact log
+records both explicit and automatic passes for consumers that need public
+history.
 
 ## Play in the browser
 
@@ -225,10 +229,13 @@ are in the [README](../README.md#contracts-the-code-enforces).
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
-7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
-8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
+7. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
-   and link `managym-cards`
+   and link `managym-cards`. The `python` feature builds the extension and
+   private policy input in place from **`src/python/`** and **`src/policy_input/`**.
+   This preserves wheel source paths under `managym/src/`. PyO3 classes and
+   methods on engine-owned types stay in the engine behind its `python`
+   feature, including **`src/python/deck_bindings.rs`**.
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -260,9 +267,11 @@ tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
+Dependencies flow inside `managym-engine` from agent to flow to state/infra.
 Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
+Editing `src/python/bindings.rs` therefore recompiles `managym` without
+rebuilding `managym-engine` or `managym-cards`.
 The engine uses the catalog as a dev-dependency for its unit tests. Card tests
 link `managym` and share `managym-test-support` with rules tests. The support
 crate depends only on the engine, so card edits leave it fresh.
@@ -330,6 +339,10 @@ effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
 targets still resolve.
+A predicate for a creature that entered this turn reads that exact
+battlefield appearance. A creature that leaves and returns can qualify as
+the new appearance. Gallia and Mabel can target a qualifying creature
+controlled by either player.
 `ObjectSelector::Targets` applies one verb to all eligible slots of that clause
 in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
@@ -358,6 +371,11 @@ A trigger that asks about a spell after it leaves the stack reads the spell
 as cast. After Charring Bite is countered, the waiting trigger still sees a
 red sorcery with mana value two. Its pending description names Charring Bite
 even though Twinmaw Stormbrood is a creature card again.
+
+An activation with a filtered discard cost is offered only when a card in
+hand satisfies the filter. Solitary Cell offers only legendary cards for
+payment. The chosen card moves through the ordinary discard event, so
+Tinybones and a discarded Titanbones trigger from that payment.
 
 Death triggers check whether each permanent was a creature as it left the
 battlefield. High-Society Hunter draws for each other nontoken creature that
@@ -428,17 +446,18 @@ change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is
 [semantic-kernel-w17-v2](../conformance/semantic-kernel-w17-v2/).
 
-After changing Rust, rebuild the Python extension into the uv-managed venv:
+For an edit limited to `src/python/bindings.rs`, type-check the top crate from
+`managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
+if the default `python3` is newer than PyO3 supports):
 
 ```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
+cargo check -p managym --features python
 ```
 
-Run this from the repository root with its CPython 3.13 development environment.
-For a 3.12 compatibility check, use a separate environment and rebuild for that
-interpreter; a `cp313` extension cannot be reused by `cp312`. Follow
-[AGENTS.md](../AGENTS.md#commands) when replacing an already loaded extension.
+After changing Rust, build the Python wheel from `managym/` with the root uv
+project and install the matching extension atomically. For a 3.12 compatibility
+check, build for that interpreter in a separate environment.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -507,20 +526,19 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
-`--no-default-features` to Cargo to select the system allocator instead. For a
-Python build, run the following commands from the repository root to build and
-measure native four-thread collection.
+`--no-default-features` to Cargo to select the system allocator. Build and
+install the matching extension from `managym/`, then measure native four-thread
+collection from the repository root.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 ```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
 ```
 
-For the system comparison, pass `--no-default-features --features python` and
-`--expect-allocator system`. `--no-sync` preserves the local build. The
-benchmark checks the loaded extension's `managym.NATIVE_ALLOCATOR` before
-timing. The separate Cargo feature `benchmark` counts Rust allocation requests
+For the system comparison, pass `--no-default-features --features python` to
+Maturin and `--expect-allocator system` to the benchmark. `--no-sync` preserves
+the local build. The benchmark checks `managym.NATIVE_ALLOCATOR` before timing.
+The separate Cargo feature `benchmark` counts Rust allocation requests
 on either allocator and sets `managym.ALLOCATION_COUNTING` to true. Use it for
 footprint diagnostics. Collection timings require counting to be disabled.
 
@@ -921,8 +939,10 @@ ordinary buffered reset, replacement and step methods. After reset,
 `observation_rows()` returns one `(batch, index)` per stream in slot order,
 with all rows in one owned batch. Masked steps preserve parked slots and
 publish the successful active rows together. Isolated stepping reports the failed slot and keeps every
-successful sibling's observation. A failed snapshot load leaves the prior
-roots and observations available.
+successful sibling's observation. A rejected slot load preserves the prior
+games, packed observations, step outcomes and fresh seed schedules.
+Rust callers using `load_slots_into` own any side effects their write callback
+made before it returned an error.
 
 `observations_for_players(players)` freezes the requested viewers at their
 current decisions. Pass one seat or `None` per stream. The result contains the
@@ -1033,9 +1053,12 @@ pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
 name/value facts, with viewer-safe reference slots in relation kind 10; a frame
-that retains nothing emits no occurrence. Academy's pending-resolution summary
-and LLM text are rendered by the same walk only through `describe_effect_execution`
-(decision context and capture), never by a policy observation.
+that retains nothing emits no occurrence. Each frame that reads a departed
+object carries its last-known snapshot. Catalog-matched copies use a
+definition reference and ordered exceptions. Decision context and capture
+render text with the same projection.
+See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
+for the token and text encodings.
 
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent
@@ -1582,6 +1605,8 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Jiang Yanggu, Alone triggers when exactly one creature attacks a particular
+player, even if another creature attacks that player's planeswalker (CR 506.6).
 
 At the combat damage step, the attacking player assigns damage among the
 remaining blockers. Each choice names the attacker, the current blocker and
@@ -1651,8 +1676,33 @@ cards remain in hand until the replacement choices are complete. Wilt-Leaf
 Liege enters from that hand and still counts as discarded. Discarding the
 Liege to pay for your own spell puts it in the graveyard.
 
+When an instruction or cleanup requires multiple discards, each selection
+remains in hand until the set is complete and the engine resolves its
+replacement choices. Tinybones, Pocket Nuisance triggers once for that
+player's entire discard. Titanbones, Towering Heart can trigger when exile
+replaces its discard destination. Jiang Yanggu counts every committed
+discard by its controller that turn, including payments and replaced moves.
+
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives
 the bonus. Giada and Prime Speaker Zegana likewise count creatures already on
 the battlefield before a simultaneous entry.
+
+### Reading turn and combat damage history
+
+Cruel Calculations draws cards equal to the number of cards that went from
+the target player's library to their graveyard this turn. A card sent to
+exile by a replacement does not count. Scry and surveil count when the
+instruction completes, even if the library is empty or every looked-at card
+stays on top. That history lets Surveillance
+Phantasm attack despite defender, lets Proctor of Potential return from the
+graveyard, and changes Desperate Futurescribe's combat bonus to a counter if
+it holds when the ability resolves.
+
+Darklight Phoenix counts creature deaths under either player's control.
+Grim Repriser looks for positive noncombat damage to an opponent this turn.
+Command the Stage checks the immediately preceding turn at each upkeep.
+Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
+history survives turn changes and starts fresh if Ruric Thar leaves the
+battlefield and returns.
