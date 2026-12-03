@@ -1218,10 +1218,7 @@ impl Game {
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
         let payable = |game: &Game, arrivals: usize, sacrifice: Option<(&[PermanentId], usize)>| {
-            let cost = match help.delve {
-                Some(_) => cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8),
-                None => cost.clone(),
-            };
+            let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
                 player,
                 &pool,

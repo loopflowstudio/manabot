@@ -14,6 +14,21 @@ use super::*;
 use crate::flow::payment::{CostStage, TapPayment};
 use crate::state::payment::Toward;
 
+impl Help {
+    /// Each arriving card that delve can exile pays one generic pip.
+    pub(in crate::flow) fn cost_after_arrivals(
+        self,
+        cost: &ManaCost,
+        arrivals: usize,
+    ) -> Cow<'_, ManaCost> {
+        if arrivals == 0 || self.delve.is_none() || cost.generic() == 0 {
+            return Cow::Borrowed(cost);
+        }
+        let credit = arrivals.min(usize::from(cost.generic())) as u8;
+        Cow::Owned(cost.reduced_generic(credit))
+    }
+}
+
 impl Game {
     /// Mark what each untapped creature or artifact may pay by tapping
     /// under this cost's convoke or improvise permissions.
@@ -62,14 +77,9 @@ impl Game {
         arrivals: usize,
     ) -> Vec<Obligation> {
         let (cost, _) = payment.mana();
-        let cost = cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8);
-        self.cost_obligations(
-            player,
-            &cost,
-            payment.mana_permissions(),
-            payment.life(),
-            coupled,
-        )
+        let permissions = payment.mana_permissions();
+        let cost = permissions.help.cost_after_arrivals(cost, arrivals);
+        self.cost_obligations(player, &cost, permissions, payment.life(), coupled)
     }
 
     /// The cards the payment's chosen sacrifices and discards will put into
@@ -114,15 +124,15 @@ impl Game {
             .help
             .delve
             .map_or(0, |spell| self.delve_arrivals(spell));
-        let cost = &cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8);
+        let cost = permissions.help.cost_after_arrivals(cost, arrivals);
         if coupled && (permissions.help != Help::default() || permissions.waterbend > 0) {
             vec![Obligation::Helped(Box::new(HelpedCost {
-                cost: cost.clone(),
+                cost: cost.into_owned(),
                 permissions,
                 life,
             }))]
         } else {
-            self.help_obligations(player, cost, permissions, life)
+            self.help_obligations(player, &cost, permissions, life)
         }
     }
 
@@ -207,7 +217,7 @@ impl Game {
         }
         let coupled = model.coupled.is_some();
         let payable = |model: &PaymentModel<'_>, arrivals: usize| {
-            let cost = cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8);
+            let cost = permissions.help.cost_after_arrivals(cost, arrivals);
             let obligations = self.cost_obligations(player, &cost, permissions, life, coupled);
             model.payable(pool.clone(), obligations, SourcePolicy::All)
         };

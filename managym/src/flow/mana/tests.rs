@@ -20,6 +20,31 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn delve_borrows_the_cost_unless_arrivals_pay_generic_mana() {
+    use crate::flow::payment::Help;
+
+    let delve = Help {
+        delve: Some(payment_object(0)),
+        ..Help::default()
+    };
+    let priced = ManaCost::parse("2R");
+    let red = ManaCost::parse("R");
+    for (help, cost, arrivals) in [
+        (Help::default(), &priced, 1),
+        (delve, &priced, 0),
+        (delve, &red, 1),
+    ] {
+        let payable = help.cost_after_arrivals(cost, arrivals);
+        assert!(std::ptr::eq(payable.as_ref(), cost));
+    }
+    assert_eq!(
+        *delve.cost_after_arrivals(&priced, 1),
+        ManaCost::parse("1R")
+    );
+    assert_eq!(*delve.cost_after_arrivals(&priced, usize::MAX), red);
+}
+
+#[test]
 fn production_totals_preserve_first_modes_classes_and_trigger_choices() {
     use crate::state::card::TriggeredManaOutput;
 
