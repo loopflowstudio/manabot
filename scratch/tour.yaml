@@ -1,9 +1,11 @@
-at: 4b8751ae8fc0a68e58ac2d70d02c87e697d28306
+at: 1d364628d56a489ca019c44d041e53cb37b4a0b8
 first:
   - path: docs/engine.md
     why: State trigger capture and priority timing
   - path: conformance/README.md
     why: Current replay evidence and retained receipts
+  - path: managym/state/src/ability.rs
+    why: Shared classification of state conditions
   - path: managym/cards/src/uds.rs
     why: Emperor Crocodile's printed state trigger
   - path: managym/src/flow/game.rs
@@ -23,7 +25,7 @@ first:
   - path: managym/cards/tests/cards/uds.rs
     why: Crocodile blinks, type changes, and simultaneous destruction
   - path: managym/cards/tests/cards/vow.rs
-    why: Olivia blinks and granted triggers survive ability loss
+    why: Olivia's granted triggers survive blinks without duplicating
   - path: managym/tests/rules/cr_603_trigger_examples.rs
     why: Transient empty hand triggers once
   - path: managym/tests/rules/cr_704_sba.rs

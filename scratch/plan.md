@@ -141,9 +141,9 @@ Review 3 (`32bae2274`, `scratch/concept-review.html`) found all five earlier tar
 
 `4b8751ae8` refreshes current conformance and Academy fixtures and adds Emperor Crocodile's Scryfall printing and booster rows.
 
-### Pass 4 (next): review 3 finding 1
+### Pass 4 complete
 
-Add `TriggerCondition::is_state` and route the three spellings through it; add the stack/pending assertions to the Olivia blink test. Teaches whether the granted path records its resolving occurrence (it should, since Olivia's grant carries a `GrantKey`). Passed over (review 3): a captured-as-state flag on `PendingTrigger`/`TriggeredAbilityOnStack` (new serialized field for a keyless grant no card makes; do it with the first static ability granting a state trigger), and recording every resolving triggered ability (review 2 passed over).
+`1d364628d` shares state-trigger classification across indexing, capture and resolution, and checks that Olivia's granted trigger resolves exactly once.
 
 ## Pass 1 verification
 
@@ -198,6 +198,24 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
   `10922039126271956452` over 40 decisions, with 2,641,672 index builds in
   56.73 s wall time. CI owns search seeds 2–3 and the same-runner timing
   comparison. The baseline needs no digest update.
+
+## Pass 4 verification
+
+- The pass started at `a548b900d`. Ascension's quest-counter trigger is
+  ordered above the Ogre's trigger and resolves first. The test keeps the
+  ordinary blink and forks a line where Olivia leaves again before the exile
+  trigger resolves. Temporarily disabling tracking of resolving granted
+  triggers left an extra ability on the stack and failed the new assertion.
+- All 35 directed debug checks passed in 246.75 s including build. Olivia,
+  Crocodile, Tome, the mandatory trigger loop and CR 603/704 passed. All 14
+  frozen replay cases matched their trace and final-state digests.
+- `uv run --no-sync python scripts/verify_plan.py run --base a548b900d`
+  passed in 588.619 s. It covered 3 catalog conformance, 293 rules, 2,032
+  card and 38 vector tests, a rebuilt dev extension, and 218 Python tests.
+  `public_api.py check` matched the snapshot in 2.01 s.
+- Workspace rustfmt reports the same existing diffs in seven files as at
+  pass start. CI retains the Engine Budget search seeds 2–3 and same-runner
+  timing checks.
 
 ## Deferred findings
 
