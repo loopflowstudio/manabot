@@ -11,6 +11,15 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `experiments.eval_throughput --deals 4` on that debug build took 4 min
   end to end (22 s measured) and played 16 games with 1,585 checkpoint rows.
 
+- Batched neural search (`managym.search.rollout_values`, staged
+  `search_decision`): `uv run --extra mlx python -m experiments.search_sweep
+  demo --checkpoint ~/.cache/manabot/sha256/e99899b9….safetensors` (the hosted
+  w64) prints one JSON line per stage (probe 16, then refined) with timings,
+  searched actions, evaluator identity and peak RSS in about 2 s. Receipt digests
+  differ between runs and thread counts on MLX; for exact thread parity set
+  `MANABOT_EVAL_DEVICE=cpu` and compare `--threads 1` with `--threads 8`
+  (identical digests in MTG-677 QA). `--prior-floor 0.5` or `1.0` exercises
+  the one-offer skip (`worlds: 0`, `searched_actions: []`).
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
   seconds that receipts still equal main's, field for field. `--reference`

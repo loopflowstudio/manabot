@@ -252,15 +252,16 @@ export class GameStore {
   setDecklists(next: Decklists): void {
     this.decklists = next;
     if (next === 'closed') {
-      // Built-in rollout Search requires open decklists; switch away so the
-      // selection cannot stay on a disabled option. Policy-backed `mirror`
-      // search uses physical-deal belief and remains valid on closed lists.
+      // Built-in rollout Search and policy search both read the opponent's
+      // decklist; switch away so the selection cannot stay on a disabled option.
       if (this.opponentChoice.startsWith('search-')) {
         this.opponentChoice = 'random';
       }
       if (this.watchPlayerChoice.startsWith('search-')) {
         this.watchPlayerChoice = 'random';
       }
+      this.searchConfig = null;
+      this.watchSearchConfig = null;
     }
   }
 

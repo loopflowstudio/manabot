@@ -42,3 +42,7 @@ From concept review 4 (2026-12-03, at `2ae72c761`), no findings; two ship-review
 25. **Publish now with strength pending behind MTG-681** (reaffirms 16). Alternative: hold the PR until the 24 matches run.
 
 26. **Keep the teacher's NumPy hand distribution with the MLX belief backend.** MLX is its only consumer after the arena adopted Academy's physical-deal sampler. The teacher source digest now includes that implementation file.
+
+From QA (2026-12-03):
+
+27. **Closed decklists disable Search in setup and clear a chosen search**, rather than choosing Open automatically when a preset is picked. The server already refuses Search on closed lists. Alternative: switch decklists to Open when Search is chosen. Passed over because that is a hidden side effect on another control.

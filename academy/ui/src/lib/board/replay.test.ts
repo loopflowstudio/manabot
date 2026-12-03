@@ -107,6 +107,18 @@ describe('offerEvidence', () => {
       { score: 0.25, pruned: false }, { score: null, pruned: true }, { score: null, pruned: false },
     ]);
   });
+  it('says search was skipped when the prior floor leaves one offer', () => {
+    const evidence = offerEvidence(frame, {
+      ...outputs, search_scores: [null, null, null],
+      mirror: {
+        algorithm: 'regularized-local-update', worlds: 0, depth: 12, alpha: 0.02, beta: 1,
+        rollouts: 0, decision_seconds: 30, seconds: 0.004, seed: '0000',
+        prior: [0.995, 0.005, 0], receipt_sha256: 'receipt', searched_actions: [],
+      },
+    }, frame.offers[0].id);
+    expect(evidence.summary).toContain('Search skipped · one offer cleared the prior floor · 0.00 s');
+    expect(evidence.search?.slice(0, 2).map(row => row.pruned)).toEqual([true, true]);
+  });
 });
 
 describe('the move list and strip read the index', () => {
