@@ -2,7 +2,13 @@
 
 Stacked on `MTG-572` (PR #708, branch `jack/mtg-572-test-turn-based-lambda-decay-higher`). Implements the Phase 0 offline probe and Phase 1 warm-start fork experiment from `fable-credit-assignment-plan.md`, including Jack Heart's steer promoting low own-turn lambda values (`0.0` and `0.10`) to first-class candidates alongside `0.30`/`0.50` and `phase-segment 0.70`.
 
-**Scope boundary:** Code, experiment declarations, and tests only. Do **not** launch cloud training or evaluation jobs in this Task.
+**Scope boundary:** Code, experiment declarations, tests, and the Phase 0 probe on owned `mini-r2`. Do **not** launch cloud training or evaluation jobs in this Task.
+
+## Before review
+
+Jack Heart directed on 2026-12-03, “Run the probe at full scale before any review.” Use the digest-pinned `tla_fdn_champion/w384l8@65501` raw u400 checkpoint on `mini-r2`, with about 500 roots and 16 paired rollouts per action, plus a full-batch filter replay. Record cast-minus-pass by phase with paired errors, each trace's bias, variance and MSE, and pass versus cast retention for each filter in `scratch/credit-assignment-probe.md`. Say what the results distinguish. The reported 120-root run is preliminary. Its raw outputs were absent from this checkout. Keep PR #722 out of review and leave the fork scales provisional until the full run is read. If it distinguishes the clocks, cut the PR to the probe and changes the evidence supports. Otherwise record the result and stop that work.
+
+The pass-retention telemetry has separate authorization to land on PR #708's stack. Extract the `97557f799` behavior and the **Cast-timing telemetry** docs section to a metrics-only PR, using the final shared classifier in `manabot/policy/cast_timing.py`. Keep the extra clocks, learner knobs, probe and fork declaration on the evidence-gated branch.
 
 ---
 
@@ -70,7 +76,7 @@ Source: `scratch/concept-review.html` (commit 409c53b33). Its verdict: the exper
 
 ## Review targets
 
-All met. The fourth concept review (`scratch/concept-review.html`, commit 6385cc360) confirmed the read-back targets (`actor_advantage_abs_mean` logged in `update_damped_iteration`, charted in `ML`, defined in `docs/experiment-metrics.md`) and found no concept finding left for this branch. The only open item is Decision 1 (where the `clock_readings` rename lands against PR #708), which waits for a person at ship-review.
+The earlier concept review (`scratch/concept-review.html`, commit 6385cc360) confirmed the read-back targets (`actor_advantage_abs_mean` logged in `update_damped_iteration`, charted in `ML`, defined in `docs/experiment-metrics.md`). Decision 1 (where the `clock_readings` rename lands against PR #708) still applies if the evidence-gated PR retains the new clocks.
 
 ## Source of truth & technical design
 
@@ -198,6 +204,9 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 4. **Done in `e27782bf2`.** Nine warm-start arms, balanced training and held-out filter replay, matched-update evaluation and timing KL. The sampler came from `3c10b45b0` and Torch warm-start admission from `81987a823`.
 5. **Done in `09ef8a01a`.** Filter replay reports the scale on retained decision-0.50 rows, and each scaled arm looks up its own trace name. Review targets 1–3.
 6. **Done in `65bb842f5`.** Damped updates report scaled advantage magnitude on retained actor rows, and the ML overview charts it near retention.
+7. **Done in `8dd738dab` and `72034f24f`.** QA exercised the real u400 checkpoint on short filter and branch probes, knob-enabled training, legacy resume, and the Wave 3 warm start. The CLI and docs reflect the verified commands.
+8. **Done in `e274480f0`.** Replayed all four filters and 11 traces on 16,384 held-out u400 rows on `mini-r2`. The global decision-0.50 filter retained 11.9% of passes and 38.4% of casts, and action-type stratification retained 25.0% of each.
+9. **Paired branch evidence.** Run the staged `scripts/credit_assignment_probe.py branch-probe` on `mini-r2` with 500 roots × 16 paired rollouts. Append the phase and trace results and what they distinguish to `scratch/credit-assignment-probe.md` before returning to review.
 
 ### Pass 1 verification
 
@@ -242,6 +251,10 @@ roots and two paired rollouts per action. Filter replay used two streams and
 eight transitions per stream. The focused credit-assignment, timing callback,
 framework-free import, trophy recipe and fork declaration tests passed.
 Offline Etude validation accepted all nine arms.
+
+### Full-batch filter verification
+
+The eight directed probe tests passed in 14.25 seconds. The public API snapshot and offline fork declaration checks passed, and `verify_plan.py` selected no CI jobs for scratch-only edits. The real filter replay took 234.36 seconds on `mini-r2` and recorded a pass/cast rate for every trace and filter. The branch command and exact source, checkpoint and results are in `scratch/credit-assignment-probe.md`.
 
 ## Deferred findings
 

@@ -1,5 +1,7 @@
-at: ed6c6a4923023892a27960ff529b8cbf26786328
+at: e274480f0cf49e79b3268b1e5a04c900fec32fb3
 first:
+  - path: scratch/credit-assignment-probe.md
+    why: Full-batch retention evidence and remaining paired measurement
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork hypotheses, controls and evaluation schedule
   - path: docs/learning.md
