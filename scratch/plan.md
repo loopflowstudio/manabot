@@ -100,10 +100,9 @@ The README explains how a part works; the guide holds constraints an agent would
 
 `cfa0a0c43` moved all 1,134 nonblank source lines verbatim, `b7da0ae8b` fixed relocated links and brought the engine guide to 17,863 B, and `a47990471` wired the guides into skills, verification and release staging. Root is 12,517 B. `uv run --no-sync python scripts/verify_plan.py run --base 4baad2c24f6329bee48fe024bea7891b2075f579` passed 287 tests in 92.108 s with no extension build. Workflow validation compiled all seven repository graphs. Live harness discovery and full CI are deferred.
 
-### Pass 2 — Ledger replaces the index; experiment skills and docs
-- Convert `7b115505fe:experiments/README.md` (`## Index`) rows + levers from reports since 2026-11-14 (incl. the three `tla-v3` PR studies) into `experiments/ledger.tsv` (`## Index` is already removed from `experiments/README.md`).
-- Ledger schema checks in `test_context_docs.py`.
-- Two goals + ledger in `experiment-{design,report,review,measure}.md` and `experiments/AGENTS.md` (`docs/experiments.md` and `experiments/README.md` are already updated; verify consistency with the final `experiments/ledger.tsv` IDs/examples).
+### Pass 2 — Complete
+
+`3999fb2bd` seeded 97 levers in `experiments/ledger.tsv`, checked the schema and live report paths, and wired the experiment and performance workflows into the ledger. `uv run --no-sync python scripts/verify_plan.py run --base 107acc709ca1f6d2cee788718fa08b19adb22b33` passed four tests in 0.506 s without an extension build. Workflow validation compiled seven graphs in 0.83 s using the running Graph's cached `lf` build `9e35958c5` from `~/.lf/bin/`; the older app CLI cannot resolve the current graph definitions.
 
 ### Pass 3 — RESEARCH.md direction + acceptance
 - Rewrite around what the program is learning, what it knows (ledger ids), what is open; link the recipe; keep the five anchors.

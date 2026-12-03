@@ -1,17 +1,29 @@
-at: a4799047199f89fc56f600fb8e5bdfb94f7b09b6
+at: 3999fb2bd0d5e2f0fbdd446d281af924503a931b
 first:
   - path: docs/development.md
     why: How contributors discover and verify the guides
+  - path: docs/experiments.md
+    why: Experiment goals and the ledger's schema
+  - path: experiments/README.md
+    why: Entry point for experiment authors
   - path: AGENTS.md
     why: Repository guidance and routes into subsystems
   - path: managym/AGENTS.md
     why: Engine rules condensed to fit the byte limit
   - path: experiments/AGENTS.md
-    why: Boundaries for experiment authors
+    why: Experiment authoring constraints and ledger ownership
+  - path: experiments/ledger.tsv
+    why: Current standings and evidence for measured levers
+  - path: .lf/skills/experiment-design.md
+    why: Prior evidence informs the next experiment
+  - path: .lf/skills/experiment-report.md
+    why: Reports and ledger rows capture new evidence
+  - path: .lf/skills/experiment-performance-review.md
+    why: Performance reviews also record their conclusions
   - path: .lf/skills/reflect.md
     why: Where to put rules learned during a Task
   - path: scripts/verify_plan.py
-    why: Guide edits select a check without native rebuilds
+    why: Guide and ledger checks skip the native build
   - path: tests/infra/test_context_docs.py
-    why: Byte limits, routing, symlinks and heading checks
+    why: Guide routing, linked headings and ledger validation
 hide: []

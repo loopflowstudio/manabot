@@ -8,3 +8,5 @@ Reversible choices taken in headless realign (2026-12-03), following the concept
 4. Open: is there a session that starts inside a subdirectory (e.g. Codex in `managym/cards/`) often enough to budget for? Assumed no.
 5. Unverified: Codex/Antigravity discovery at the root was not run here; design relies on Codex reading root-down to cwd only (its docs).
 6. Kept documentation verification independent of a native build. The diff verifier skips the build when its selected tests are limited to the four infrastructure files checked in Pass 1.
+7. Seeded the ledger from scored and measured work, including bounded observations from the old index. Used the report's result date when available and the source history to date undated entries. The G4 epoch screen uses the four-slot Colab G4 regime from PR #692.
+8. Exact quota is `kept` because the switch shipped and its learning comparison against complete games is open. CI checks the shape of PR and pinned references and checks that live report files exist in the checkout.
