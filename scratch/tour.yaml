@@ -1,13 +1,13 @@
-at: e2bc8a6ba8e79e3c04d79c21393b67a99acbc573
+at: 970e8258bdb61d5ea083b40adb93afcf212b059e
 first:
   - path: docs/engine.md
-    why: Describes keep offers and when the choices commit
-  - path: managym/src/scene/nodes.rs
-    why: Names the legend prompt and keep operand
+    why: Describes the copy choice and its entry effects
+  - path: managym/src/scene/replacements.rs
+    why: Projects the entrant, active replacement, and paid X
   - path: managym/src/scene/offers.rs
-    why: Projects earlier selections and current keep offers
+    why: Routes the suspended decision to the copy offers
   - path: tests/model/test_scene_permanent_choices.py
-    why: Executes every combination across two players' legend choices
+    why: Scores and executes all six branches
   - path: scratch/plan.md
-    why: Records verification and the next uncovered decision
+    why: Records verification and the attacking entrant fixture
 hide: []
