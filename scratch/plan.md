@@ -642,8 +642,7 @@ F1 player Auras lead the enchanted player's support row with an "enchanting <pla
 
 ## Review targets
 
-- The protection fact's token kind comes from the state crate alongside its leaf; the encoder has no `SourceQuality` match of its own (F1).
-- Observability's protection-subtype fact values and the pinned pilot are unchanged.
+All met: card review at `f29913207` confirmed Slice 12 (protection token kind owned beside its leaf; fact values and pinned pilot unchanged) with no new findings. Next: deliver (ship-review direction item 9, no second ship-review stop).
 
 ## Deferred findings
 
