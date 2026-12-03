@@ -3901,4 +3901,3 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
             return
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
-
