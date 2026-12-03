@@ -46,7 +46,8 @@ words!(ArrowRole {
     MayCast,
     GrantedBy,
     ExileFrom,
-    Affects
+    Affects,
+    TappedForPower
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -85,7 +86,11 @@ words!(PromptKind {
     OpeningEntry,
     SearchLibrary,
     Discard,
-    ExileLinked
+    ExileLinked,
+    CastCost,
+    ResolutionPayment,
+    Crew,
+    Saddle
 });
 words!(OfferRole {
     Cast,
@@ -116,7 +121,10 @@ words!(OfferRole {
     BottomCard,
     BeginOnBattlefield,
     SelectCard,
-    Permission
+    Permission,
+    Waterbend,
+    CounterOnDecline,
+    OnceEachTurn
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
@@ -196,6 +204,7 @@ columns!(Spell {
     stack_depth: RANK,
     is_copy: FLAG,
     from_prepared: FLAG,
+    kicked: FLAG,
     x: COUNT
 });
 columns!(Ability {

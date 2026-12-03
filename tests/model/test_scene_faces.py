@@ -192,7 +192,10 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
         o for o in exile.offers if o.operands[0].role == word("OfferRole", "Cast")
     ]
     assert columns(exile, recast.focus[0])["zone"] == int(managym.ZoneEnum.EXILE) + 1
-    assert [o.program for o in recast.operands] == [creature.operands[0].program]
+    # The adventure's exile grants the creature cast; the offer names that permission.
+    face, permission = recast.operands
+    assert face.program == creature.operands[0].program
+    assert permission.role == word("OfferRole", "Permission")
     env.step(recast.action)
     resolve(env)
     actor = env.current_agent_index()

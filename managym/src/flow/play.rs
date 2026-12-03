@@ -62,6 +62,20 @@ impl CastChoices {
         crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
     }
 
+    pub(crate) fn with_optional_cost(self, object: &Object, pay: bool) -> Self {
+        if self.spell(object).flash_surcharge().is_some() {
+            Self {
+                flash_surcharge: pay,
+                ..self
+            }
+        } else {
+            Self {
+                kicked: pay,
+                ..self
+            }
+        }
+    }
+
     pub(super) fn matches_spell(
         self,
         game: &Game,
@@ -1155,17 +1169,7 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = if cast.spell(&self.state[object]).flash_surcharge().is_some() {
-            CastChoices {
-                flash_surcharge: pay,
-                ..cast
-            }
-        } else {
-            CastChoices {
-                kicked: pay,
-                ..cast
-            }
-        };
+        let cast = cast.with_optional_cost(&self.state[object], pay);
         self.begin_mode_selection(player, object, cast)
     }
 

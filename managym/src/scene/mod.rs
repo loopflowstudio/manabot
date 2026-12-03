@@ -26,13 +26,17 @@ use crate::{
         content_pack::default_content_pack,
         tokens::{name_value, rules_tokens, TokenKind},
     },
-    flow::{cast_permission::PlayGrant, decision::Decision, resolution::stacked_trigger_rule},
+    flow::{
+        cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
+        resolution::stacked_trigger_rule,
+    },
     state::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
         effect::{Affected, Modification},
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
+        payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -185,17 +189,26 @@ impl Projection<'_> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
+        let payer = match decision {
+            Some(Decision::ManaSpend { player, .. }) => Some(*player),
+            Some(Decision::Payment(payment)) => Some(payment.player),
+            None => match game.pending_choice.as_ref() {
+                Some(
+                    PendingChoice::Pay { player, .. } | PendingChoice::KickerChoice { player, .. },
+                ) => Some(*player),
+                _ => None,
+            },
+            _ => None,
+        };
         let opening = game.state.opening();
         for seat in seats {
             let player = &game.state.players[seat.0];
-            let payer =
-                matches!(decision, Some(Decision::ManaSpend { player, .. }) if *player == seat);
             let row = self.row(
                 RowData::Player(Player {
                     life: player.life,
                     is_viewer: (seat == self.viewer).into(),
                     active: (seat == game.active_player()).into(),
-                    payer: payer.into(),
+                    payer: (payer == Some(seat)).into(),
                     library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
                     mulligans: opening.map_or(0, |o| o.mulligans[seat.0].into()),
                     kept_opening_hand: opening.is_some_and(|o| o.kept[seat.0]).into(),
@@ -254,7 +267,10 @@ impl Projection<'_> {
             let Affected::Object(object) = effect.affected else {
                 continue;
             };
-            if effect.modification != Modification::CantBeBlocked {
+            if !matches!(
+                effect.modification,
+                Modification::CantBeBlocked | Modification::BecomeCreature | Modification::Saddled
+            ) {
                 continue;
             }
             if let Some(&creature) = self.cards.get(&object) {
@@ -323,6 +339,7 @@ impl Projection<'_> {
                             stack_depth: pending.stack_depth,
                             is_copy: (!card.is_card()).into(),
                             from_prepared: s.from_prepared.into(),
+                            kicked: s.kicked.into(),
                             x: s.x.into(),
                         },
                         card.definition_id,
@@ -353,12 +370,14 @@ impl Projection<'_> {
                     self.bind(source, &text, &s.targets, &s.target_req_indices)?;
                 }
                 StackObject::TriggeredAbility(t) => {
+                    self.object_arrow(source, t.source_object(), ArrowRole::Source);
                     let rule = stacked_trigger_rule(t);
                     let text = Instructions::new(rule.effects, &t.chosen_modes);
                     self.bind(source, &text, &t.targets, &t.target_req_indices)?;
                 }
                 StackObject::ActivatedAbility(a) => {
                     self.object_arrow(source, a.source_object, ArrowRole::Source);
+                    self.tapped_for_power(source, &a.paid);
                     self.bind(
                         source,
                         &Instructions::whole(&a.effects),
@@ -369,6 +388,14 @@ impl Projection<'_> {
             }
         }
         Ok(())
+    }
+
+    fn tapped_for_power(&mut self, ability: usize, receipt: &PaymentReceipt) {
+        for paid in receipt.contributions() {
+            if paid.how == How::Tapped && matches!(paid.toward, Toward::Crew | Toward::Saddle) {
+                self.object_arrow(ability, paid.object, ArrowRole::TappedForPower);
+            }
+        }
     }
 
     fn zone_card(

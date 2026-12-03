@@ -181,9 +181,11 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     choose(paired, "Target ")
     choose(paired, "(Forest)")
     view = observe(paired)
-    assert [view.rows[a.source].programs[0][slice(*a.span)] for a in view.arrows] == [
-        b[1:-1] for b in bullets
-    ]
+    assert [
+        view.rows[a.source].programs[0][slice(*a.span)]
+        for a in view.arrows
+        if a.span is not None
+    ] == [b[1:-1] for b in bullets]
 
     games: list[SceneInput[Tensor]] = []
     for pump in (False, True):

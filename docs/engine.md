@@ -2191,6 +2191,23 @@ automatic payment alike; no mana ability is offered for it. People and policies 
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
 
+Scene shows the casting terms when Burst Lightning asks about kicker.
+The pay and decline offers each give the mana cost preview before targets
+are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
+The announced spell and the spell on the stack both show whether it was
+kicked, so the responding player can distinguish four damage from two.
+
+During resolution the prompt shows the remaining payment, and each offer
+carries the instructions its branch will execute. For The Fire Nation Drill,
+accepting taps the Drill and creates a reflexive trigger. The controller
+then chooses a creature with power 4 or less, and either player can respond
+to that trigger. Declining leaves the Drill untapped. For a ward payment,
+the decline offer points to the spell or ability that will be countered.
+
+Crew and saddle prompts show the power still owed, and the resulting ability
+points to each creature tapped to pay it. A triggered ability on the stack
+points to its source permanent, like an activated one.
+
 ## Worlds
 
 The engine has no world label. `managym.world_identity()`

@@ -15,13 +15,14 @@ use crate::{
         decision::{Decision, ResolutionCastOffer, SpendCompletion},
         game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::Operation,
+        payment::{CostComponent, Operation, Payment, PaymentProgress},
     },
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::SpellProfile,
         game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
+        payment::Toward,
         zone::ZoneType,
     },
 };
@@ -105,6 +106,7 @@ impl Projection<'_> {
                 stack_depth: 0,
                 is_copy: (!card.is_card()).into(),
                 from_prepared: cast.from_prepared.into(),
+                kicked: cast.kicked.into(),
                 x: cast.x.into(),
             },
             definition,
@@ -148,12 +150,8 @@ impl Projection<'_> {
         Ok((operands, focus))
     }
 
-    fn payment_subject(
-        &mut self,
-        player: PlayerId,
-        operation: &Operation,
-    ) -> Result<(), AgentError> {
-        match operation {
+    fn payment_subject(&mut self, player: PlayerId, payment: &Payment) -> Result<(), AgentError> {
+        let row = match &payment.operation {
             Operation::Spell(s) => {
                 let face = s.cast.spell(&self.game.state[s.object]);
                 let source = self.announce(s.object, player, s.cast, &s.chosen_modes)?;
@@ -163,6 +161,7 @@ impl Projection<'_> {
                     &s.targets,
                     &s.target_req_indices,
                 )?;
+                source
             }
             Operation::Activation {
                 ability,
@@ -179,9 +178,66 @@ impl Projection<'_> {
                     targets,
                     target_req_indices,
                 )?;
+                row
             }
-        }
+        };
+        self.tapped_for_power(row, &payment.receipt);
         Ok(())
+    }
+
+    fn resolution_payment(
+        &mut self,
+        payment: &PaymentProgress,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        // Use the printed payment vocabulary for the parts still owed. Only
+        // these three components can occur during resolution.
+        let costs = payment
+            .owed
+            .iter()
+            .map(|component| match component {
+                CostComponent::Mana { cost, help } if help.waterbend > 0 => {
+                    Ok(PaymentCost::Waterbend {
+                        generic: cost.generic(),
+                    })
+                }
+                CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
+                CostComponent::Discard => Ok(PaymentCost::Discard),
+                CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+                _ => Err(AgentError("unknown resolving Scene cost".into())),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.scene.prompt_kind = PromptKind::ResolutionPayment.word();
+        self.prompt_program = program(&costs)?;
+        let paid = effect_program(&payment.if_paid)?;
+        let declined = effect_program(&payment.if_declined)?;
+        self.offers(actions, |view, action| {
+            let (role, focus) = match action {
+                Action::Decline { .. } => {
+                    let mut operands = vec![OfferRole::Decline.text(declined.clone())];
+                    let mut focus = vec![];
+                    if let Some(target) = payment.counters_on_decline {
+                        operands.push(OfferRole::CounterOnDecline.bare());
+                        focus.push(view.target(target));
+                    }
+                    return Ok((operands, focus));
+                }
+                Action::PayCost { .. } => (OfferRole::Pay, vec![]),
+                Action::SelectCard { object, .. } => {
+                    (OfferRole::SelectCard, vec![view.card(*object)?])
+                }
+                Action::WaterbendTap { permanent, .. } => (
+                    OfferRole::Waterbend,
+                    vec![view.target(Target::Permanent(*permanent))],
+                ),
+                _ => return view.permanent_ability_offer(action),
+            };
+            let mut operands = vec![role.text(paid.clone())];
+            if payment.spends.is_some() {
+                operands.push(OfferRole::OnceEachTurn.bare());
+            }
+            Ok((operands, focus))
+        })
     }
 
     fn permanent_ability_offer(
@@ -400,6 +456,10 @@ impl Projection<'_> {
                         up_to.then(|| OfferRole::Decline.bare()),
                     );
                 }
+                Decision::Payment(payment) => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    return self.resolution_payment(payment, actions);
+                }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
                 }
@@ -415,7 +475,7 @@ impl Projection<'_> {
                     self.scene.prompt_kind = PromptKind::Spend.word();
                     self.prompt_program = pips(cost)?;
                     if let SpendCompletion::Announced(payment) = completion.as_ref() {
-                        self.payment_subject(*player, &payment.operation)?;
+                        self.payment_subject(*player, payment)?;
                     }
                     let choices = game.mana_spend_choices(*player, cost);
                     return self.offers(actions, |_, a| {
@@ -545,14 +605,53 @@ impl Projection<'_> {
                     _ => Err(unsupported(action)),
                 })
             }
+            (
+                Some(PendingChoice::KickerChoice {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
+                let card = &game.state[*object];
+                self.announce(*object, *player, *cast, &[])?;
+                self.scene.prompt_kind = PromptKind::CastCost.word();
+                self.prompt_program = program(&cast.spell(card).additional_costs)?;
+                self.offers(actions, |_, action| {
+                    let (pay, role) = match action {
+                        Action::PayCost { .. } => (true, OfferRole::Pay),
+                        Action::Decline { .. } => (false, OfferRole::Decline),
+                        _ => return Err(unsupported(action)),
+                    };
+                    let choice = cast.with_optional_cost(card, pay);
+                    let mana = game
+                        .effective_spell_cost(*player, *object, choice, None)
+                        .ok_or_else(|| AgentError("missing offered Scene cast cost".into()))?;
+                    Ok((vec![role.text(pips(&mana)?)], vec![]))
+                })
+            }
             (Some(PendingChoice::Pay { player, payment }), _) if payment.paying_mana() => {
                 self.scene.prompt_kind = PromptKind::PayMana.word();
                 self.prompt_program = pips(payment.mana().0)?;
-                self.payment_subject(*player, &payment.operation)?;
+                self.payment_subject(*player, payment)?;
                 self.offers(actions, |view, a| match a {
                     Action::PayCost { .. } => Ok((vec![OfferRole::Pay.bare()], vec![])),
                     _ => view.permanent_ability_offer(a),
                 })
+            }
+            (Some(PendingChoice::Pay { player, payment }), _) => {
+                let Some(CostComponent::TapPower { power, toward }) = payment.owed.first() else {
+                    return Err(AgentError("unsupported announced Scene cost".into()));
+                };
+                self.scene.prompt_kind = match toward {
+                    Toward::Crew => PromptKind::Crew,
+                    Toward::Saddle => PromptKind::Saddle,
+                    _ => return Err(AgentError("unknown Scene tap-for-power cost".into())),
+                }
+                .word();
+                self.prompt_program = program(power)?;
+                self.payment_subject(*player, payment)?;
+                self.select_cards(actions, OfferRole::Tap.bare(), None)
             }
             (
                 Some(PendingChoice::SpellMode {
@@ -591,6 +690,7 @@ impl Projection<'_> {
                     program(&rule.shown(t.final_modes()))?,
                     0,
                 );
+                self.object_arrow(source, t.source_object(), ArrowRole::Source);
                 self.scene.about = Some(source);
                 if kind == ActionSpaceKind::Modal {
                     return self.modes(
