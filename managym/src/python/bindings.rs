@@ -5175,6 +5175,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<super::snapshot_bindings::PyRestoreOptions>()?;
     m.add_class::<super::snapshot_bindings::PySnapshotMetadata>()?;
     m.add_class::<crate::python::heuristic_bindings::PyHeuristic>()?;
+    super::heuristic_bindings::register_experiment(m)?;
     m.add_class::<HandSnapshot>()?;
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;

@@ -346,23 +346,42 @@ class CodeSeat:
 class NativeHeuristic:
     max_actions: int | None
     space: None = None
+    removal_timing: str | None = None
 
     def __post_init__(self) -> None:
         if self.max_actions is not None and (
             type(self.max_actions) is not int or not 0 < self.max_actions < 2**32
         ):
             raise ValueError("heuristic max_actions must be a positive u32")
+        if self.removal_timing is not None and (
+            self.max_actions is None
+            or self.removal_timing not in ("v4", "hold", "hold+exceptions")
+        ):
+            raise ValueError(
+                "removal timing comparison requires a capped heuristic and a known arm"
+            )
 
     def admit(self, match: MatchConfig) -> None:
         pass
 
     @property
     def player_policy(self) -> str:
+        if self.removal_timing is not None:
+            return f"heuristic:{self.max_actions}:{self.removal_timing}"
         return (
             "heuristic" if self.max_actions is None else f"heuristic:{self.max_actions}"
         )
 
     def open_game(self, seed: int) -> GameChoice:
+        if self.removal_timing is not None:
+            native = managym._managym._heuristic_with_timing(
+                self.max_actions, self.removal_timing
+            )
+
+            def choose(env: Env, obs: managym.Observation, seed: int) -> int:
+                return native.select_action(obs)
+
+            return choose
         return code_choice(HeuristicPlayer(max_actions=self.max_actions))
 
 
@@ -400,7 +419,10 @@ def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
     if player.name != "heuristic":
         raise TypeError(f"Code player {player.name} has no Manabot builder")
     require_heuristic_version(player.config.get("version"))
-    return NativeHeuristic(player.config.get("max_actions"))
+    return NativeHeuristic(
+        player.config.get("max_actions"),
+        removal_timing=player.config.get("removal_timing"),
+    )
 
 
 def scalar_players(

@@ -115,6 +115,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         profile: p,
         source: None,
         x: 0,
+        instant_spell: p.printed.types.is_instant(),
     };
     let variable_pips = x_pips + waterbend_x;
     if variable_pips > 0 {
@@ -150,11 +151,8 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
     let (impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
         (ctx.response(effects, top), false)
     } else {
-        if !ctx.playable_now(effects) {
-            return None;
-        }
         let body = development(p, board);
-        let impact = ctx.impact(effects) + body;
+        let impact = ctx.cast_impact(effects)? + body;
         // A second main has the same mana. Only develop before combat
         // when short on creatures or when the play can affect this attack.
         let wait = board.precombat_main() && {
@@ -203,6 +201,7 @@ fn activate(board: &Board<'_>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         profile: p,
         source,
         x: (mana.total - i32::from(cost.mana_value)).max(0) / i32::from(cost.x.max(1)),
+        instant_spell: false,
     };
     Some(Play {
         index,
@@ -303,6 +302,8 @@ fn prompt_context<'a, 'b>(
         profile: p,
         source: source_id.and_then(|id| board.permanent_object(id)),
         x: frame.map_or(0, |f| f.x),
+        instant_spell: p.printed.types.is_instant()
+            && frame.is_some_and(|f| f.kind == kind::ANNOUNCEMENT && f.ability.is_none()),
     };
     Some((ctx, effects, frame))
 }
@@ -364,6 +365,7 @@ pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
                 profile: p,
                 source: None,
                 x: frame.x,
+                instant_spell: false,
             };
             let impact = ctx.impact(p.trigger(frame.ability)?);
             Some((impact, i))

@@ -5,7 +5,7 @@ use super::{
     combat::{self, Change},
     knowledge::{profile, Activation, Boost, Damage, Effects, Polarity, Profile, Removal, Sweep},
     mana::Mana,
-    value, Board,
+    value, Board, RemovalTiming,
 };
 use crate::{
     agent::{
@@ -93,6 +93,28 @@ pub(super) struct EffectContext<'a, 'b> {
     pub(super) profile: &'static Profile,
     pub(super) source: Option<&'a PermanentData>,
     pub(super) x: i32,
+    pub(super) instant_spell: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Impact {
+    score: f32,
+    removes_creature: bool,
+    opens_priority: bool,
+    closed_removal: bool,
+}
+
+impl Impact {
+    fn best(self, other: Self) -> Self {
+        Self {
+            closed_removal: self.closed_removal || other.closed_removal,
+            ..if other.score > self.score {
+                other
+            } else {
+                self
+            }
+        }
+    }
 }
 
 impl EffectContext<'_, '_> {
@@ -169,6 +191,65 @@ impl EffectContext<'_, '_> {
             || self.board.raw.turn.step == StepKind::End
             || self.lethal(effects)
             || self.board.in_combat() && self.combat_play(effects)
+    }
+
+    pub(super) fn cast_impact(&self, effects: &Effects) -> Option<f32> {
+        let timed = self.scored_impact(effects, true);
+        if !(timed.opens_priority || self.playable_now(effects))
+            || timed.closed_removal
+                && !timed.removes_creature
+                && self.scored_impact(effects, false).removes_creature
+        {
+            return None;
+        }
+        Some(timed.score)
+    }
+
+    pub(super) fn removal_opportunity(&self, effects: &Effects) -> (bool, bool) {
+        let ungated = self.scored_impact(effects, false);
+        let timed = self.scored_impact(effects, true);
+        (
+            ungated.removes_creature && ungated.score > 0.65,
+            timed.removes_creature
+                && timed.score > 0.65
+                && (timed.opens_priority || self.playable_now(effects)),
+        )
+    }
+
+    fn window(&self, target: &PermanentData, score: f32) -> Option<bool> {
+        let board = self.board;
+        let exceptions = match board.removal_timing {
+            RemovalTiming::Immediate => return None,
+            RemovalTiming::Hold => false,
+            RemovalTiming::HoldWithExceptions => true,
+        };
+        if !board.raw.stack_objects.is_empty() {
+            return None;
+        }
+        let step = board.raw.turn.step;
+        if !board.own_turn()
+            && match step {
+                StepKind::DeclareAttackers
+                | StepKind::DeclareBlockers
+                | StepKind::FirstStrikeCombatDamage => target.attacking,
+                StepKind::End => score > 0.65,
+                StepKind::BeginningOfCombat if exceptions => {
+                    combat::active_attack_trigger(board, target)
+                }
+                _ => false,
+            }
+        {
+            return Some(true);
+        }
+        Some(
+            exceptions
+                && (board.own_turn()
+                    && step == StepKind::BeginningOfCombat
+                    && combat::blocker_relief(board, target) > 0.0
+                    || score > 0.65
+                        && board.opponent_shown_blue()
+                        && board.opponent_open_mana() == 0),
+        )
     }
 
     fn combat_play(&self, effects: &Effects) -> bool {
@@ -276,19 +357,25 @@ impl EffectContext<'_, '_> {
     }
 
     pub(super) fn impact(&self, effects: &Effects) -> f32 {
-        let selections = effects
-            .modes
-            .iter()
-            .map(|mode| self.impact(mode))
-            .fold(0.0, f32::max);
-        selections
-            + effects
-                .parts()
-                .map(|part| self.impact_part(part))
-                .sum::<f32>()
+        self.scored_impact(effects, true).score
     }
 
-    fn impact_part(&self, effects: &Effects) -> f32 {
+    fn scored_impact(&self, effects: &Effects, apply_window: bool) -> Impact {
+        let apply_window = apply_window && self.instant_spell && !self.lethal(effects);
+        let mut result = effects
+            .modes
+            .iter()
+            .map(|mode| self.scored_impact(mode, apply_window))
+            .fold(Impact::default(), Impact::best);
+        let shared = effects
+            .parts()
+            .map(|part| self.impact_part(part, apply_window, &mut result))
+            .sum::<f32>();
+        result.score += shared;
+        result
+    }
+
+    fn impact_part(&self, effects: &Effects, apply_window: bool, result: &mut Impact) -> f32 {
         let board = self.board;
         let face = self.face_damage(effects);
         let setup = if effects.fetch && !self.source.is_some_and(|p| p.card_types.is_land) {
@@ -388,10 +475,13 @@ impl EffectContext<'_, '_> {
             let viable = board
                 .creatures(false)
                 .filter(|p| !p.keywords.hexproof && !p.keywords.indestructible);
-            return base
-                + viable
-                    .map(|enemy| self.bite_gain(effects, enemy, &[], None))
-                    .fold(0.0, f32::max);
+            let best = viable
+                .map(|enemy| self.bite_target(effects, enemy, &[], None, apply_window))
+                .fold(Impact::default(), Impact::best);
+            result.removes_creature |= best.removes_creature;
+            result.opens_priority |= best.opens_priority;
+            result.closed_removal |= best.closed_removal;
+            return base + best.score;
         }
         if let Some(spec) = effects.target(0) {
             let beneficial = match effects.polarity {
@@ -409,12 +499,21 @@ impl EffectContext<'_, '_> {
                 })
                 .map(|p| {
                     if beneficial {
-                        self.benefit(effects, p)
+                        Impact {
+                            score: self.benefit(effects, p),
+                            ..Impact::default()
+                        }
                     } else {
-                        self.harm(effects, p)
+                        self.opposing_target(effects, p, apply_window)
                     }
                 })
-                .fold(f32::NEG_INFINITY, f32::max);
+                .fold(
+                    Impact {
+                        score: f32::NEG_INFINITY,
+                        ..Impact::default()
+                    },
+                    Impact::best,
+                );
             let graveyard = if matches!(
                 spec,
                 TargetSpec::GraveyardCardYouOwn { .. }
@@ -437,10 +536,15 @@ impl EffectContext<'_, '_> {
             } else {
                 f32::NEG_INFINITY
             };
-            let best = target.max(graveyard);
+            let best = target.score.max(graveyard);
             if beneficial {
                 return base + best.max(0.0);
             }
+            if target.score >= graveyard && (!target_player(spec) || target.score >= face_value) {
+                result.removes_creature |= target.removes_creature;
+                result.opens_priority |= target.opens_priority;
+            }
+            result.closed_removal |= target.closed_removal;
             return base - face_value
                 + if target_player(spec) {
                     best.max(face_value)
@@ -613,6 +717,31 @@ impl EffectContext<'_, '_> {
     }
 
     fn harm(&self, effects: &Effects, p: &PermanentData) -> f32 {
+        self.harm_impact(effects, p).score
+    }
+
+    fn opposing_target(&self, effects: &Effects, p: &PermanentData, apply_window: bool) -> Impact {
+        self.windowed_target(p, self.harm_impact(effects, p), apply_window)
+    }
+
+    fn windowed_target(&self, p: &PermanentData, mut harm: Impact, apply_window: bool) -> Impact {
+        if apply_window && harm.removes_creature {
+            match self.window(p, harm.score) {
+                Some(true) => harm.opens_priority = true,
+                Some(false) => {
+                    return Impact {
+                        score: f32::NEG_INFINITY,
+                        closed_removal: true,
+                        ..Impact::default()
+                    }
+                }
+                None => (),
+            }
+        }
+        harm
+    }
+
+    fn harm_impact(&self, effects: &Effects, p: &PermanentData) -> Impact {
         let board = self.board;
         let damage = self.damage(&effects.damage);
         let v = value::permanent(p);
@@ -701,7 +830,22 @@ impl EffectContext<'_, '_> {
             } else {
                 0.0
             };
-        material + tempo + combat - scarcity - 0.38 * p.ward_cost as f32
+        Impact {
+            score: material + tempo + combat - scarcity - 0.38 * p.ward_cost as f32,
+            removes_creature: value::is_creature(p)
+                && (kills
+                    || matches!(
+                        effects.removal,
+                        Some(
+                            Removal::Bounce
+                                | Removal::Airbend
+                                | Removal::Control
+                                | Removal::Disable
+                        )
+                    )),
+            opens_priority: false,
+            closed_removal: false,
+        }
     }
 
     fn benefit(&self, effects: &Effects, p: &PermanentData) -> f32 {
@@ -839,10 +983,14 @@ impl EffectContext<'_, '_> {
                 board
                     .creatures(false)
                     .filter(|enemy| !enemy.keywords.hexproof)
-                    .map(|enemy| self.bite_gain(effects, enemy, &chosen, Some(p)))
+                    .map(|enemy| {
+                        self.bite_target(effects, enemy, &chosen, Some(p), self.instant_spell)
+                            .score
+                    })
                     .fold(0.0, f32::max)
             } else if !board.own(p) && !chosen.is_empty() {
-                self.bite_gain(effects, p, &chosen, None)
+                self.bite_target(effects, p, &chosen, None, self.instant_spell)
+                    .score
             } else {
                 -10.0
             };
@@ -890,7 +1038,10 @@ impl EffectContext<'_, '_> {
             let material = value::permanent(p);
             return match (polarity, own) {
                 (Polarity::Beneficial, true) => self.benefit(effects, p) + 0.05 * material,
-                (Polarity::Harmful, false) => self.harm(effects, p) + 0.02 * material,
+                (Polarity::Harmful, false) => {
+                    let apply_window = self.instant_spell && !self.lethal(effects);
+                    self.opposing_target(effects, p, apply_window).score + 0.02 * material
+                }
                 (Polarity::Beneficial, false) => -10.0 - self.benefit(effects, p).max(0.0),
                 (Polarity::Harmful, true) => {
                     -10.0 - self.harm(effects, p).max(0.0) - 0.02 * material
@@ -927,6 +1078,26 @@ impl EffectContext<'_, '_> {
             }
         }
         uncertain_target(board, id, known_side)
+    }
+
+    fn bite_target(
+        &self,
+        effects: &Effects,
+        enemy: &PermanentData,
+        chosen: &[&PermanentData],
+        fighter: Option<&PermanentData>,
+        apply_window: bool,
+    ) -> Impact {
+        let score = self.bite_gain(effects, enemy, chosen, fighter);
+        self.windowed_target(
+            enemy,
+            Impact {
+                score,
+                removes_creature: score > 0.0,
+                ..Impact::default()
+            },
+            apply_window,
+        )
     }
 
     fn bite_gain(

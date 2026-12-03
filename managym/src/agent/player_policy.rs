@@ -1,4 +1,6 @@
-use crate::agent::{action::AgentError, env::Env, observation::Observation};
+use crate::agent::{
+    action::AgentError, env::Env, heuristic::RemovalTiming, observation::Observation,
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{fmt, str::FromStr};
 
@@ -7,7 +9,14 @@ use std::{fmt, str::FromStr};
 pub enum PlayerPolicy {
     Agent,
     Random,
-    Heuristic { max_actions: Option<u32> },
+    Heuristic {
+        max_actions: Option<u32>,
+    },
+    #[doc(hidden)]
+    RemovalTiming {
+        max_actions: u32,
+        timing: RemovalTiming,
+    },
 }
 
 impl fmt::Display for PlayerPolicy {
@@ -19,6 +28,12 @@ impl fmt::Display for PlayerPolicy {
             Self::Heuristic {
                 max_actions: Some(max),
             } => write!(f, "heuristic:{max}"),
+            Self::RemovalTiming {
+                max_actions,
+                timing,
+            } => {
+                write!(f, "heuristic:{max_actions}:{}", timing.name())
+            }
         }
     }
 }
@@ -32,11 +47,22 @@ impl FromStr for PlayerPolicy {
             "random" => Ok(Self::Random),
             "heuristic" => Ok(Self::Heuristic { max_actions: None }),
             _ => {
-                let max_actions = name
-                    .strip_prefix("heuristic:")
-                    .and_then(|value| value.parse::<u32>().ok())
+                let invalid = || AgentError(format!("unsupported player policy: {name}"));
+                let value = name.strip_prefix("heuristic:").ok_or_else(invalid)?;
+                let (max, timing) = value
+                    .split_once(':')
+                    .map_or((value, None), |(max, timing)| (max, Some(timing)));
+                let max_actions = max
+                    .parse::<u32>()
+                    .ok()
                     .filter(|&value| value > 0)
-                    .ok_or_else(|| AgentError(format!("unsupported player policy: {name}")))?;
+                    .ok_or_else(invalid)?;
+                if let Some(timing) = timing {
+                    return Ok(Self::RemovalTiming {
+                        max_actions,
+                        timing: RemovalTiming::parse(timing).ok_or_else(invalid)?,
+                    });
+                }
                 Ok(Self::Heuristic {
                     max_actions: Some(max_actions),
                 })
@@ -61,7 +87,7 @@ impl<'de> Deserialize<'de> for PlayerPolicy {
 
 impl PlayerPolicy {
     pub fn is_heuristic(&self) -> bool {
-        matches!(self, Self::Heuristic { .. })
+        matches!(self, Self::Heuristic { .. } | Self::RemovalTiming { .. })
     }
 
     pub fn select_action(self, env: &mut Env, obs: &Observation) -> Result<i64, AgentError> {
@@ -78,10 +104,20 @@ impl PlayerPolicy {
         match self {
             Self::Agent => Err(AgentError("agent requires an external action".into())),
             Self::Random => Ok(env.sample_action_index()? as i64),
-            Self::Heuristic { max_actions } => env.heuristics[obs.agent.player_index as usize]
-                .get_or_insert_with(Default::default)
-                .select_action(obs, max_actions.map(|max| max as usize))
-                .map(|index| index as i64),
+            Self::Heuristic { .. } | Self::RemovalTiming { .. } => {
+                let (max, timing) = match self {
+                    Self::Heuristic { max_actions } => (max_actions, RemovalTiming::Immediate),
+                    Self::RemovalTiming {
+                        max_actions,
+                        timing,
+                    } => (Some(max_actions), timing),
+                    _ => unreachable!(),
+                };
+                env.heuristics[obs.agent.player_index as usize]
+                    .get_or_insert_with(Default::default)
+                    .select_with_timing(obs, max.map(|max| max as usize), timing)
+                    .map(|index| index as i64)
+            }
         }
     }
 }
