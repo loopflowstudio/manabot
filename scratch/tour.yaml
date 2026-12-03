@@ -1,5 +1,17 @@
-at: 573bb35b4c1e2773b441d4657a281e8b56619881
+at: 7723b370838a1eda140ed91ecc69dfb1de03b6ac
 first:
+  - path: managym/README.md
+    why: What each combat damage offer tells the attacker
+  - path: managym/src/flow/combat_actions.rs
+    why: Determines assignments and the next unanswered split
+  - path: managym/src/scene/combat.rs
+    why: Joins each assigned amount to both combatants
+  - path: manabot/scene/input.py
+    why: Shares integer programs between assignment arrows and offers
+  - path: tests/model/test_scene_combat_damage.py
+    why: Swaps earlier amounts and plays the remaining split
+  - path: managym/tests/rules/cr_510_combat_damage.rs
+    why: Checks all five splits in both blocker orders
   - path: docs/engine.md
     why: What Voyage’s target owner sees during resolution
   - path: managym/src/scene/execution.rs
@@ -18,8 +30,6 @@ first:
     why: Locates consuming spans inside effective spell and ability text
   - path: managym/src/scene/mod.rs
     why: Joins target arrows to those source spans
-  - path: manabot/scene/input.py
-    why: Interns visible printed programs and runtime instruction spans
   - path: manabot/backends/torch/scene_policy.py
     why: Pools contextual spans and scores the batched board
   - path: tests/model/test_scene_programs.py
@@ -58,8 +68,6 @@ first:
     why: Which step follows unanimous passes
   - path: manabot/verify/scene_modes.py
     why: Native casts shared by probe and structural tests
-  - path: managym/README.md
-    why: How players announce modes before targets
   - path: managym/cards/src/m21.rs
     why: Five printed bullets with independent target clauses
   - path: tests/model/test_scene_spending.py
