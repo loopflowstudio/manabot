@@ -48,7 +48,7 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ## Module shape (`manabot/pro_games/`, Torch-free, unpublished, no `__all__`)
 
-`schema.py` holds the catalog, card table, and named `GameTranscript`. `sources.py` caches HTTP, captions and keyframes for `look`. `admit.py` validates the reviewer's file, records card printings and registered decklists by source link, and refreshes the Markdown from `readable.py`. `identity.py` matches copies between states, `validate.py` checks the corpus and its narrated changes, and `compile.py` projects states through `managym.arena_log`. `__main__.py` exposes `look`, `admit`, `compile`, `validate`, and `report`.
+`schema.py` holds the catalog, card table and game timeline. `sources.py` caches HTTP, captions and keyframes for `look`. `admit.py` checks the reviewed file, records card printings and registered decklists by source link, and refreshes Markdown from `readable.py`. `positions.py` applies moves and reconciles each look, and `validate.py` checks catalog joins and timeline order. `identity.py` links visible copies across derived positions. `compile.py` projects positions through `managym.arena_log`. `__main__.py` exposes `look`, `admit`, `compile`, `validate`, and `report`.
 
 ## Passes
 
@@ -82,15 +82,13 @@ Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
 4. **The catalog owns the video range; the transcript names the video id only** (`validate.py:128-130` demands a byte-equal copy). `report` prints each reviewed game's first look and ending beside its cataloged range (PT Final Fantasy G1: cataloged 179–616 s, ends 443 s). *Passed over:* transcript owns the range (127 unreviewed games need one).
 5. **`ArenaGame.reason` is a small named set the shared writer spells as Arena does**; `compile.py:100` and `export_arena.py` map onto it (logs today say `"concession"`/`"lethal_damage"` beside the engine's own words). Spellings are unverified: read them from the pinned 17Lands parser fixture or an MTG-665 real log, and say so in the commit if neither has them.
 
+### Pass 9 — Complete in `69d45574f`: nine timelines, corrected game turns, Arena card provenance, catalog ranges and Arena result reasons. [Byte comparison and broadcast checks](broadcast-review.md#pass-9)
+
 ## Remaining passes
-
-### Pass 9 — Record fixes on the nine games (findings 2–5, then 1)
-
-Do finding 2 first and recompile (turn rule + renumber the five Pass 8 games), then 3–5, then the timeline record: schema, `validate`, `identity`, `compile`, `readable`, `admit`; convert the five Pass 8 games from their builders (still on this machine under `.runs/pro-games/pass8/games/`; commit nothing from `.runs/`) and the four hand-written ones. Test that matters: the nine logs are byte-identical to today apart from turn numbers and the result reason; a draw narrated as the wrong card fails at the next hand look with its time; editing one play and `admit <game>` re-checks. Update `docs/` or the package README if they describe states/`after_state`. Teaches: whether a timeline game is shorter to write and review than the builder (the 314-line builder vs. 6,568-line transcript is the baseline).
 
 ### Pass 10 — Release check
 
-Academy Watch on the nine recompiled logs (MTG-666 checkout), public API check, Torch-free import, `tests/` for `pro_games` and `arena_log`; then advance to ship-review.
+Academy Watch on all nine logs in `.runs/pro-games/pass9/final/` with `content/pro_games/cards.json` from the MTG-666 companion checkout. Check the five corrected turn sequences, the public API snapshot, Torch-free imports, and the focused pro-game and Arena log tests. Then advance to ship-review.
 
 ## Scope (Q3 (a))
 
