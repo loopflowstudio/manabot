@@ -285,13 +285,31 @@ impl<'game> Projection<'game> {
                 self.prompt_program = program(&(ZoneType::Exile, below))?;
                 Some(self.card(*object)?)
             }
+            ResolutionCastOffer::AmongExiled { objects } => {
+                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&Effect::ExileEachLibraryTopCastFree)?;
+                for object in objects {
+                    if let Some(&card) = self.cards.get(object) {
+                        self.prompt_edges.push((EdgeRole::SelectsFrom, card));
+                    }
+                }
+                None
+            }
+            ResolutionCastOffer::LibraryTop { object } => {
+                let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&Effect::CastLibraryTopFree)?;
+                self.inspected_cards(node, std::slice::from_ref(object))?;
+                None
+            }
             ResolutionCastOffer::Cascade { object, below, .. } => {
                 self.prompt_edges
                     .push((EdgeRole::About, self.card(*object)?));
                 self.prompt_program = program(&(Effect::Cascade, below))?;
                 None
             }
-            _ => {
+            ResolutionCastOffer::Graveyard { .. }
+            | ResolutionCastOffer::ChooseExiled { .. }
+            | ResolutionCastOffer::ExiledWith { .. } => {
                 return Err(AgentError(
                     "unsupported Scene resolution cast source".into(),
                 ))

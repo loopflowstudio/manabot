@@ -1845,6 +1845,13 @@ Twinmaw Stormbrood asks for its target. Once the cast commits, Etali offers
 the remaining spell before anyone receives priority. The last spell cast
 resolves first.
 
+Scene links each Etali prompt to the resolving trigger and the cards still
+in its exile group. Each cast names its card and spell face. Planetarium's
+prompt links the resolving trigger to the inspected top card for the chooser.
+Passing on that cast keeps the card on top and preserves the use for a later
+scry or surveil that turn. Casting uses it for the turn and makes the spell
+public when it reaches the stack.
+
 When Yue, the Moon Spirit's activated ability resolves, Scene links the
 prompt to Yue and shows the legal free casts from the chooser's hand.
 Declining leaves the hand as it was. Solstice Revelations instead shows the

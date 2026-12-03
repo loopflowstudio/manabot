@@ -1,9 +1,12 @@
 """Follow alternate faces from a legal offer to the zone their spell reaches."""
 
+from dataclasses import fields
+
 import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
@@ -245,6 +248,219 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
     assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == (
         other.opponent.zone_counts[managym.ZoneEnum.LIBRARY] + 1
     )
+
+
+@torch.no_grad()
+def test_etali_scores_remaining_exile_casts_after_charring_bite(
+    policy: ScenePolicy,
+) -> None:
+    etali, dragon, ogre = "Etali, Primal Storm", "Twinmaw Stormbrood", "Gray Ogre"
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("a", {etali: 1, dragon: 32}),
+                managym.PlayerConfig("b", {ogre: 32}),
+            ]
+        ),
+    )
+    env.scenario_force_battlefield(actor, etali, ready=True)
+    env.scenario_refresh()
+    for _ in range(4):
+        choose(env, "Pass priority")
+    choose(env, "Attack with ")
+    resolve(env)
+
+    names = definition_names(env)
+
+    def score_group(remaining: set[str], count: int) -> tuple[_Scene, tuple[int, ...]]:
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+        assert printing(names, scene, about(scene)) == etali
+        assert scene.nodes[-1].programs == [
+            [
+                (
+                    TOKEN_KINDS["variant"],
+                    managym.catalog_token_value("Effect::ExileEachLibraryTopCastFree"),
+                )
+            ]
+        ]
+        group = {
+            edge.target: printing(names, scene, edge.target)
+            for edge in scene.edges
+            if edge.source == len(scene.nodes) - 1
+            and edge.role == word("EdgeRole", "SelectsFrom")
+        }
+        assert set(group.values()) == remaining
+        assert all(
+            columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+            for card in group
+        )
+        prepared = policy.prepare(scene)
+        logits, value = policy(prepared)
+        assert prepared.actions == tuple(range(count))
+        assert logits.shape == (count,) and logits.isfinite().all() and value.isfinite()
+        assert logits.unique().numel() == count
+        labels = choices(env)
+        for offer in scene.offers:
+            if offer.focus:
+                assert offer.operands[0].role == word("OfferRole", "CastFree")
+                (card,) = offer.focus
+                assert group[card] in labels[offer.action]
+        return scene, prepared.actions
+
+    first, first_actions = score_group({ogre, dragon}, 4)
+    (bite,) = [o for o in first.offers if len(o.operands) == 2]
+    assert printing(names, first, bite.focus[0]) == dragon
+    assert bite.operands[1].program == [
+        (TOKEN_KINDS["field"], managym.catalog_token_value("omen"))
+    ]
+    env.step(first_actions[bite.action])
+    target = observe(env)
+    assert target.prompt_kind == word("PromptKind", "Target")
+    assert programs_about(target) == [operand.program for operand in bite.operands]
+    assert printing(names, target, target.offers[0].focus[0]) == etali
+    env.step(policy.prepare(target).actions[0])
+
+    second, second_actions = score_group({ogre}, 2)
+    for offer in second.offers:
+        branch = env.clone_env()
+        branch.step(second_actions[offer.action])
+        raw = branch.observation_for_player(1 - actor)
+        stack = [s.characteristics.name for s in raw.stack_objects if s.characteristics]
+        assert all(spell.mana_spent == 0 for spell in raw.stack_objects)
+        if offer.operands[0].role == word("OfferRole", "Decline"):
+            assert not offer.focus
+            assert stack == ["Charring Bite"]
+            assert any(
+                card.zone == managym.ZoneEnum.EXILE
+                and card.characteristics.name == ogre
+                for card in raw.agent_cards
+            )
+        else:
+            assert stack == [ogre, "Charring Bite"]
+            resolve(branch)
+            assert any(
+                p.characteristics.name == ogre
+                for p in branch.observation_for_player(actor).agent_permanents
+            )
+
+
+@torch.no_grad()
+def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
+    policy: ScenePolicy,
+) -> None:
+    planetarium = "Planetarium of Wan Shi Tong"
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {planetarium: 1, "Island": 1, "Gray Ogre": 20, "Hill Giant": 20}
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")]),
+    )
+    for card in (planetarium, "Island"):
+        env.scenario_force_battlefield(actor, card, ready=True)
+    root = env.scenario_refresh()
+    names = definition_names(env)
+    untap = [
+        managym.GameStateEdit.set_tapped(p.id, False) for p in root.agent_permanents
+    ]
+
+    def scry(branch: managym.Env) -> None:
+        choose(branch, f"({planetarium})")
+        resolve(branch)
+
+    scry(env)
+    top = [names[env.decision_observation().agent.known_library[i]] for i in range(2)]
+    assert top[0] != top[1]
+    concealed = []
+    for final_top, other in (top, top[::-1]):
+        branch = env.clone_env()
+        for name in (final_top, other):
+            choose(
+                branch,
+                next(
+                    label
+                    for label in choices(branch)
+                    if label.startswith("Keep on top") and f"({name})" in label
+                ),
+            )
+        resolve(branch)
+
+        scene = observe(branch)
+        assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+        assert scene.nodes[-1].programs == [
+            [
+                (
+                    TOKEN_KINDS["variant"],
+                    managym.catalog_token_value("Effect::CastLibraryTopFree"),
+                )
+            ]
+        ]
+        subject = about(scene)
+        assert printing(names, scene, subject) == planetarium
+        (card,) = [
+            edge.target
+            for edge in scene.edges
+            if edge.source == subject and edge.role == word("EdgeRole", "Inspected")
+        ]
+        assert printing(names, scene, card) == final_top
+        assert columns(scene, card)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
+        cast, decline = scene.offers
+        assert cast.focus == [card] and cast.operands[0].role == word(
+            "OfferRole", "CastFree"
+        )
+        assert not decline.focus and decline.operands[0].role == word(
+            "OfferRole", "Decline"
+        )
+        rival = branch.observation_for_player(1 - actor)
+        assert branch.decision(1 - actor) is None and not rival.opponent.known_library
+        assert all(c.zone != managym.ZoneEnum.LIBRARY for c in rival.opponent_cards)
+        prepared = policy.prepare(scene)
+        scores, value = policy(prepared)
+        assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()
+        assert scores[0] != scores[1]
+
+        branch.step(prepared.actions[decline.action])
+        own = branch.observation_for_player(actor)
+        assert names[own.agent.known_library[0]] == final_top
+        assert not own.stack_objects
+        rival_priority = branch.clone_env()
+        choose(rival_priority, "Pass priority")
+        assert rival_priority.current_agent_index() == 1 - actor
+        concealed.append(policy.prepare(observe(rival_priority)))
+
+        branch.edit_game_state(untap)
+        scry(branch)
+        for _ in range(2):
+            choose(branch, "Keep on top")
+        resolve(branch)
+        reopened = observe(branch)
+        cast = reopened.offers[0]
+        assert printing(names, reopened, cast.focus[0]) == final_top
+        branch.step(policy.prepare(reopened).actions[cast.action])
+        (spell,) = branch.observation_for_player(1 - actor).stack_objects
+        assert (
+            spell.characteristics is not None
+            and spell.characteristics.name == final_top
+        )
+        assert spell.mana_spent == 0
+        resolve(branch)
+        branch.edit_game_state(untap)
+        scry(branch)
+        for _ in range(2):
+            choose(branch, "Keep on top")
+        if branch.decision_observation().stack_objects:
+            resolve(branch)
+        assert observe(branch).prompt_kind == word("PromptKind", "Priority")
+        own = branch.observation_for_player(actor)
+        assert names[own.agent.known_library[0]] == other
+        assert own.turn.turn_number == root.turn.turn_number
+
+    for field in fields(SceneInput):
+        torch.testing.assert_close(
+            getattr(concealed[0], field.name), getattr(concealed[1], field.name)
+        )
 
 
 def test_paid_omen_announces_x_and_applies_it_on_resolution(
