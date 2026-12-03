@@ -43,42 +43,89 @@ cards.
 
 ---
 
-## Plan contradiction found in build pass 1 (2026-12-03) — M1 must be replanned
+## Review targets (next pass: Slice 1, realigned M1)
 
-Slice 1 was not built. M1 moves the card to `ZoneType::Stack` at CR 601.2a
-but defers `StackObject::Spell` to 601.2i. Two engine contracts break on the
-first announcement pause (`AnnounceX`, `KickerChoice`, `SpellMode`,
-`ChooseTargets`, ...):
+Build pass 1 (2026-12-03, commit `9abea100f`) built nothing: M1 as first written
+(card to `ZoneType::Stack` at 601.2a, `StackObject::Spell` deferred to 601.2i)
+breaks `zones.rs::assert_stack_consistent` (debug, after every action) and the
+v11 focus/row contract (announcement focus indexes no row). The concept review
+(`scratch/concept-review.html`, commit `461718d61`) accepted the push-at-601.2a
+replacement and added F1-F5, all scheduled below. The next pass must make true:
 
-1. **Debug stack invariant.** `zones.rs::assert_stack_consistent` (called from
-   `tick.rs::finish_action_step` after every action and from
-   `state_edit.rs`) asserts the stack-zone objects equal the
-   `StackObject::Spell` objects as multisets. A card in the stack zone with no
-   stack entry panics in debug (CI runs debug).
-2. **v11 focus/row contract.** Announcement action spaces focus the spell
-   (`action.rs:1240,1285,1302,1311,1378`: `focus: vec![self.state[object].id]`).
-   Observation card rows hold cards outside battlefield and stack, and stack
-   rows come only from `state.stack_objects` (`observation.rs:2001`
-   `populate_stack_objects`). A stack-zone card without a stack entry is in
-   no row, so the focus cannot index it and the acting player loses sight of
-   the spell they are casting.
+1. **Spell on the stack from 601.2a.** Casting any spell that pauses in
+   announcement (`AnnounceX`, `KickerChoice`, `SpellMode`, `ChooseTargets`,
+   ...) leaves exactly one `StackObject::Spell` for the card on the stack, the
+   card in `ZoneType::Stack`, and debug `assert_stack_consistent` passes.
+2. **No stale fact on the stack (F1).** Cast an X spell with a target, announce
+   X = 3, pause at `ChooseTargets`: the acting viewer's observation stack row,
+   Academy frame and LLM text read X = 3 (and kicked/mode once chosen). Each
+   announcement step writes its answer onto `SpellOnStack` as it is made;
+   601.2i only records `spent` and emits `SpellCast` / `PermanentTargeted`.
+3. **No orphan entry on abort.** Every fallible legality/timing check in
+   `begin_cast` runs before the push, so `announce`'s `Err` path never leaves a
+   stack entry.
+4. **Origin is recorded, not inferred.** `CastOrigin { object, zone }` on
+   `CastChoices` feeds `casting_mana_cost` (`play.rs:620`), `casting_zone`,
+   `CastChoices::grant` (skipping `grants_naming`'s zone filter),
+   `exile_alternative_objects`, `end_until_source_cast_from_exile` and
+   `SpellOnStack.cast_from`. Think Twice flashback with no other graveyard card
+   cannot delve/exile itself and is not offered; `cast_from == Graveyard` when
+   it is cast. Yue (`cr_401_5_yue_cast`) library-top casting still works.
+5. **CR 111.8 and graveyard payers.** Off-battlefield tokens cannot change
+   zones (`commit_zone_move`); `graveyard_payers` reads `zone_cards`.
+6. Self-targeting stays impossible through the existing
+   `play.rs::legal_spell_targets` filter (no new rule), given the live stack id.
+7. Recorded state digests that move because the stack entry's id is allocated
+   at 601.2a are re-recorded in Slice 5 with that cause; frozen evidence is
+   untouched.
 
-**Proposed replacement for M1 (needs realign):** at 601.2a push the
-`StackObject::Spell` through the existing `push_spell_to_stack` (empty
-targets, no mode, empty receipt) and record `CastOrigin { object, zone }` on
-`CastChoices`; at 601.2i fill `targets`, `target_req_indices`,
-`target_divisions`, `target_shares`, `mode` and `spent` on that entry, then
-emit `SpellCast` / `PermanentTargeted` and record the cast as today. This
-keeps both contracts, shows the announced spell publicly on the stack (CR
-601.2a), and needs one new rule: the announcing spell is excluded from its own
-target candidates (CR 115.5). Origin-dependent reads still move to
-`cast.origin`: `casting_mana_cost` (`play.rs:620` hand check),
-`casting_zone`, `CastChoices::grant` (grants name the pre-move appearance
-and `grants_naming` filters stale appearances, so origin lookups must skip
-that zone filter), `exile_alternative_objects`,
-`end_until_source_cast_from_exile`, and `SpellOnStack.cast_from`.
-Slices 2 (M3 + F6) and 4 (M4) do not depend on M1 and can proceed in either
-plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
+## Review findings (concept review of the replan, 2026-12-03)
+
+- **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
+  (targets 1-3, 6). Keep `AnnouncedSpell` as the PendingChoice carrier and
+  mirror each choice onto `SpellOnStack` when made. *Choice for review:*
+  collapsing `AnnouncedSpell` into the stack entry (`Operation::Spell` names
+  the stack object) changes the serialized PendingChoice/snapshot shape once;
+  passed over here because that shape cannot be undone after snapshots ship.
+  Deferred below as a File Task.
+- **F2 - replace `can_pay_priced_spell`'s early-return chain:** Fix here,
+  Slice 3. Affordability becomes one walk over the branch's `CostComponent`s
+  through the shared 601.2g/h solver, with the `PaymentModel` fast path when
+  nothing interacts. The bargain arm belongs to MTG-676 (open,
+  `manabot.bda61d-bargain-checks-the`): sync it before Slice 3 and leave that
+  arm's semantics to it. Success: Feed the Cycle + Teval + Swamp + nontoken
+  Food offered at priority.
+- **F3 - 601.2g->601.2h boundary:** Checked 2026-12-03: not every 601.2h
+  payment leaves a receipt contribution (discard pays through the
+  `DiscardPayment` frame; counter removal has no `How` variant), so the
+  boundary cannot be derived from the receipt. Store it as a named
+  `PaymentStep::{ManaAbilities, Costs}` on `Payment` (CR wording) in place of
+  the planned `mana_window_open: bool`; every `mana_window_open` mention below
+  means this step. The commutative fixed-tap exception is one predicate shared
+  by live offers and `CoupledSearch`. *Choice for review:* deriving from
+  `owed` advancement was the alternative; passed over because not every
+  601.2h component advances `owed` the same way and a named step reads
+  plainly in snapshots.
+- **F4 - one CR 614.12 "abilities as it enters" reader:** Fix here, Slice 4.
+  Generalize `LayerBoard::land_type_overwrites` into entry ability changes
+  `(source, predicate, change)` covering land-type overwrite,
+  `LoseAllAbilities` and keyword grant/loss; `printed_entry_replacements` and
+  the 616.1d daybound check both read it. Empty list = printed face, zero
+  clones. Replaces the planned `StaticKinds::alters_daybound` (every mention
+  below means this list). Extra directed test: an authored enters-tapped land
+  entering under board-wide `LoseAllAbilities` enters untapped (check CR
+  614.12's example first).
+- **F5 - slice order:** realigned M1 (Slice 1) -> Slice 2 -> Slice 3 (after
+  MTG-676 sync) -> Slice 4 (after MTG-577 sync; it is at deliver/land).
+  Adopted.
+
+## Deferred findings
+
+- **File Task - collapse `AnnouncedSpell` into the stack entry** (review
+  Question 1 / F1 full form): `Operation::Spell` names the stack object and
+  `AnnouncedSpell` is deleted. Changes the serialized PendingChoice and
+  snapshot shape; needs a person to decide whether retained evidence relies on
+  mid-announcement snapshots. Recorded in `scratch/questions.md`.
 
 ## Shared mechanisms
 
@@ -86,12 +133,13 @@ plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
 - **Single engine owner:** `managym/src/flow/play.rs` (`begin_cast`, `commit_spell_payment`, `casting_zone`) and `managym/src/flow/zones.rs` (`push_spell_to_stack`, `commit_zone_move`).
 - **Representation:**
   - Add a compact `Copy` struct `CastOrigin { object: ObjectId, zone: ZoneType }` (`Option<CastOrigin>` on `CastChoices`, `#[serde(skip_serializing_if = "Option::is_none")]`, zero inline `Game` growth because `PendingChoice` is `Option<PendingChoice>`).
-  - In `begin_cast`, after validating legality/timing and inside `self.announce(Announcement::Spell, ...)`, move the card to `ZoneType::Stack` immediately via `move_object_with_entry` (preserving `library_top_departure` for CR 401.5 `library_top_announcement`) and record `cast.origin = Some(CastOrigin { object: origin_object, zone: cast_from })`. Every subsequent announcement `PendingChoice` (`AnnounceX`, `KickerChoice`, `AdditionalCost`, `AnnounceHybrid`, `SpellMode`, `ChooseTargets`, `DivideAmongTargets`, `DivideAmount`, `AnnouncedSpell`) holds the live stack `ObjectId` plus `cast.origin`.
-  - All origin-dependent reads (`casting_zone`, `cast.grant(self, origin)`, `uses_exile_alternative` / `exile_alternative_objects`, `end_until_source_cast_from_exile(origin)`, `SpellOnStack.cast_from`, and MTG-577's `GameEvent::ExiledCardPlayed { player, exiled: origin }`) read `cast.origin` instead of probing `zone_of(object)` at 601.2i.
-  - `StackObject::Spell` is still finalized onto `state.stack_objects` at `commit_spell_payment` (CR 601.2i) once modes, targets, divisions, and `PaymentReceipt` are complete (no half-baked `StackObject` entries on the stack, and CR 115.5 self-targeting stays impossible).
-  - Enforce **CR 111.8** in `zones.rs::commit_zone_move` (a token whose `old_zone` is `Some(z)` with `z != ZoneType::Battlefield` cannot change zones) and switch `payment.rs::graveyard_payers` from `zones.zone_objects` to `state.zone_cards(ZoneType::Graveyard, player)` so pre-SBA tokens in the graveyard are never offered to delve, forage, or graveyard-exile costs.
-- **Wire & observation shapes:** Moving the card to `ZoneType::Stack` at CR 601.2a makes the announced spell publicly visible on the stack (`ZoneType::Stack` is already public in `observation.rs:1280`), matching paper CR 601.2a. No new observation columns, no new token kinds, no `DecisionContextView` schema change, and frozen v11 input layouts remain untouched. Hidden-world resampling (`selection_sampling.rs`) no longer sees the cast spell inside `Hand`/`Library`.
-- **Peer precedent:** Phase (`crates/engine/src/game/engine_casting.rs`, `CastStartBoundary` / `remember_cast_start`) moves the spell to the stack at CR 601.2a and keeps pre-announcement metadata in a boundary record rather than deferring the zone move to 601.2i. **Adopt** immediate 601.2a stack arrival with saved origin metadata; **diverge** from Phase's cast-reversal undo journal because manabot admits only payable casts and never rolls back committed announcements (keeping `Game` compact and search forks fast).
+  - In `begin_cast`, run every fallible legality/timing check first, then inside `self.announce(Announcement::Spell, ...)` push the `StackObject::Spell` through `push_spell_to_stack` (moves the card, preserving `library_top_departure` for CR 401.5) and record `cast.origin = Some(CastOrigin { object: origin_object, zone: cast_from })`. Announcement `PendingChoice`s carry the live stack `ObjectId`.
+  - Each announcement step writes its answer onto the `SpellOnStack` when made (`x` at `AnnounceX`, `kicked` at `KickerChoice`, `mode` at `SpellMode`, targets/req indices/divisions/shares at `ChooseTargets`/`DivideAmongTargets`). `commit_spell_payment` (601.2i) records `spent` and emits `SpellCast` / `PermanentTargeted`.
+  - All origin-dependent reads (`casting_mana_cost`, `casting_zone`, `cast.grant(self, origin)`, `uses_exile_alternative` / `exile_alternative_objects`, `end_until_source_cast_from_exile(origin)`, `SpellOnStack.cast_from`, and MTG-577's `GameEvent::ExiledCardPlayed { player, exiled: origin }`) read `cast.origin`.
+  - CR 115.5: `legal_spell_targets` already filters `Target::StackSpell(object)`; it receives the live stack id.
+  - Enforce **CR 111.8** in `zones.rs::commit_zone_move` (a token whose `old_zone` is `Some(z)` with `z != ZoneType::Battlefield` cannot change zones) and switch `payment.rs::graveyard_payers` from `zones.zone_objects` to `state.zone_cards(ZoneType::Graveyard, player)`.
+- **Wire & observation shapes:** Moving the card to `ZoneType::Stack` at CR 601.2a makes the announced spell publicly visible on the stack (`ZoneType::Stack` is already public in `observation.rs:1280`), matching paper CR 601.2a; the stack row shows each announced choice as soon as it is made. No new observation columns, no new token kinds, no `DecisionContextView` schema change, and frozen v11 input layouts remain untouched. Hidden-world resampling (`selection_sampling.rs`) no longer sees the cast spell inside `Hand`/`Library`.
+- **Peer precedent:** Phase (`crates/engine/src/game/engine_casting.rs`, `CastStartBoundary` / `remember_cast_start`) moves the spell to the stack at CR 601.2a and keeps pre-announcement metadata in a boundary record rather than deferring the zone move to 601.2i. **Adopt** immediate 601.2a stack arrival (stack entry included) with saved origin metadata; **diverge** from Phase's cast-reversal undo journal because manabot admits only payable casts and never rolls back committed announcements (keeping `Game` compact and search forks fast).
 - **Affected workload:** Ordinary spell casting and flashback/exile casts; see [Stress shape S2](#stress-shapes) (ordinary uncoupled casts stay zero-clone).
 - **Directed Rust test:** `think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile` in `managym/cards/tests/cards/tsp.rs` (plus Voltaic Visionary exile-link & cast-from-zone preservation in `vow.rs` once MTG-577 is synced, and CR 111.8 token-in-graveyard witness in `managym/tests/rules/cr_601_casting.rs`). Setup: `Think Twice` in graveyard (sole graveyard card, or +1 card) with a graveyard-exiling/counting mana ability or `Teval, Arbiter of Virtue` + 1 `Island`; assert `Think Twice` flashback is **not** offered, whereas adding the required separate graveyard card offers and casts it with `SpellOnStack.cast_from == ZoneType::Graveyard`.
 
@@ -159,12 +207,13 @@ plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
-### Slice 1 — Baseline witnesses & CR 601.2a spell stack appearance/origin + CR 111.8 token guard (~35–45 min)
+### Slice 1 — Baseline witnesses & CR 601.2a stack entry (choices written as made) + origin + CR 111.8 token guard (~40–50 min)
+- **Review targets:** 1–7 above (F1).
 - **Mechanism:** M1.
 - **Work:**
   1. **Pre-change baseline check (per Task directive):** Run existing saved-Command, viewer-frame, trigger, and fork-witness tests (`conformance_tests`, `cr_601_casting`, `cr_401_5_yue_cast`, `tdm`, `blb`) BEFORE altering move timing, noting current behavior.
   2. Add `CastOrigin { object: ObjectId, zone: ZoneType }` on `CastChoices` (`managym/src/flow/game.rs`).
-  3. Move the spell card to `ZoneType::Stack` inside `play.rs::begin_cast` (CR 601.2a) under `self.announce(Announcement::Spell, ...)`, preserving `library_top_departure` and recording `CastOrigin`. Update `casting_zone`, `cast.grant`, `uses_exile_alternative`, `exile_alternative_objects`, `end_until_source_cast_from_exile`, `push_spell_to_stack` / `commit_spell_payment` (and MTG-577's `ExiledCardPlayed` once synced) to read `CastOrigin`.
+  3. Push the `StackObject::Spell` at CR 601.2a in `play.rs::begin_cast` after all fallible checks, write each announcement choice onto it when made, and record `CastOrigin`. Directed test: X spell with a target paused at `ChooseTargets` after X = 3 shows X = 3 in the acting viewer's stack row. Update `casting_zone`, `cast.grant`, `uses_exile_alternative`, `exile_alternative_objects`, `end_until_source_cast_from_exile`, `push_spell_to_stack` / `commit_spell_payment` (and MTG-577's `ExiledCardPlayed` once synced) to read `CastOrigin`.
   4. Enforce CR 111.8 in `zones.rs::commit_zone_move` (off-battlefield tokens cannot move zones) and switch `payment.rs::graveyard_payers` to `state.zone_cards(ZoneType::Graveyard, player)`.
   5. Add directed tests: `think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile` (`tsp.rs`) and CR 111.8 off-battlefield token guard (`cr_601_casting.rs`). Re-verify saved Commands, viewer frames, triggers, and fork witnesses.
 - **Obsolete symbols deleted:** Ad-hoc `spell: ObjectId` self-exclusion parameter on `Game::graveyard_payers` (and `Help.delve: Option<ObjectId>` -> `bool` once priority probes also exclude/stage the spell cleanly; keep `delve: bool` in Slice 3 if priority probes still need the spell id until coupled search handles 601.2a).
@@ -187,7 +236,7 @@ plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
   - Engine/rules: `cargo test -p managym-engine --lib active_mana_upfront` and `cargo test -p managym-engine --lib flow::mana::tests::manual_payment`
 
 ### Slice 3 — CR 601.2g mana window before CR 601.2h real-transition cost payment, shared by search & live play (~45–50 min)
-- **Mechanism:** M2 (riskiest core engine slice).
+- **Mechanism:** M2 (riskiest core engine slice) + F2 (replace `can_pay_priced_spell`'s early-return chain; sync MTG-676 first and leave the bargain arm to it) + F3 (`PaymentStep`).
 - **Work:**
   1. Add `mana_window_open: bool` to `Payment` (`flow/payment.rs`).
   2. Generalize `FrameCompletion::DiscardPayment` -> `FrameCompletion::CostStep` (`flow/decision.rs`, `flow/payment.rs`) so `Sacrifice`, `Discard`, `Forage`, and `ExileFromGraveyard` commit their actual `EventBatch` immediately in 601.2h (running replacement effects and queuing triggers rather than deferring to `announced_cost_batch`).
@@ -214,7 +263,7 @@ plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
 
 ### Slice 4 — CR 616.1c–d entering face in `member_question` + CR 614.12 prospective ability-removal/counter-grant + citation/comment cleanup (~35–45 min)
 - **Prerequisite:** MTG-577 (`cfd9b86243742625f0a5b369e23298662f045f06`: `day_night.rs`, `vow.rs`) synced into checkout.
-- **Mechanism:** M4.
+- **Mechanism:** M4 + F4 (generalized entry ability changes reader replaces `alters_daybound`; enters-tapped land under `LoseAllAbilities` test).
 - **Work:**
   1. Add `StaticKinds::alters_daybound` on `LayerBoard` (`managym/src/flow/statics.rs`).
   2. Replace `Game::night_entry_face` in `managym/src/flow/day_night.rs` with `should_enter_transformed_at_night(object, entry)` backed by `entry_has_daybound(object, entry)` (O(1) fast path when `!alters_daybound`, exact CR 614.12 prospective layer check when `alters_daybound` or an effect/entrant static alters daybound/abilities).
