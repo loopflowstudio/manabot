@@ -1,15 +1,17 @@
-at: f46fcbf44e7b5dad7428083ad75a74ccd09f048e
+at: 83093da9a7a4781cab228d7bad8be0521199ab04
 first:
   - path: docs/engine.md
-    why: What the player sees when ordering waiting triggers
+    why: What the chooser sees when cycling or discarding
   - path: managym/src/scene/rows.rs
-    why: Words for the ordering prompt and offer
+    why: Words for a card selection and its source zone
   - path: managym/src/scene/offers.rs
-    why: Binds native order offers to occurrences and sources
-  - path: managym/src/flow/trigger.rs
-    why: Occurrence identity and the native placement group
-  - path: tests/model/test_scene_trigger_order.py
-    why: Plays both orders through targeting and resolution
+    why: Projects priced activations and resolves selection branches
+  - path: tests/model/test_scene_activations.py
+    why: Cycles Canyon Crawler and executes the Swamp search
+  - path: tests/model/test_scene_card_selection.py
+    why: Executes both discard choices and decline
+  - path: scratch/walk.py
+    why: Replays selected seeds through Scene and native decisions
   - path: scratch/plan.md
-    why: Completed seed walks and the next unsupported choices
+    why: Records the next payment choices reached by each seed
 hide: []

@@ -226,3 +226,10 @@ Projecting that public event context remains part of pending-operand coverage.
 The next pass starts with the four extra TLA seeds because TLA is the CUDA
 training workload. The wider walk also found Wary Thespian’s surveil in
 Foundations. It remains a separate projection case.
+
+## Hand activation and card selection
+
+I reused the catalog activation program for hand and graveyard offers, with
+the rules engine’s current mana price. A selection from a zone uses the same
+branch projection as a library search. Its prompt adds the zone and the
+player who owns it, and its card joins come from the existing viewer walk.
