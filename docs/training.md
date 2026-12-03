@@ -56,6 +56,11 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
   run.json                the job, seed, config and clocks
   ...                     logged rows and tables
   out/
+    runs/elemental/_training/   records for the elemental run
+      config.json               settings and inputs from the first committed attempt
+      attempts/                 settings, inputs, target and source revision per attempt
+        0.json                  attempt starting at update 0
+    inputs/               content-addressed companions for rosters, policies and inherited saves
     state/                what the next attempt loads
       current.json        names the save to load; written last
       save-00000012/      one save, complete in itself and never changed
@@ -69,9 +74,11 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
 ```
 
 The policy a run trained is its last checkpoint: `out/policies/00003200-ema.safetensors`
-for a recipe that reached update 3200. `state/` reads with `json` and
-safetensors, without Etude or manabot. Read it through `current.json`: a save
-folder it does not name is being written or waiting to be removed.
+for a recipe that reached update 3200. The [run record](#run-record) holds the
+full resolved settings and describes how to retrieve or supply each input.
+
+Read `state/` with `json` and safetensors. `current.json` names the committed
+save. Other save folders may be in progress or waiting to be removed.
 
 | Option | Sets |
 | --- | --- |
@@ -185,6 +192,135 @@ policy (`.safetensors`) and belief sampler (`belief.safetensors`) containers,
 preserve live streams and RNGs across stops between updates in the
 [portable training save](../manabot/backends/mlx.md#tracked-training-and-recovery),
 and verify baseline runs through the selected backend in explicit CPU float32.
+
+### Run record
+
+After validating game roots and before its first checkpoint or update,
+`self_play` writes records under `out/runs/<etude-address>/_training/`. Use the
+stored Etude address verbatim. For example, `local` uses
+`out/runs/local/_training/`. A continued run inherits the parent's
+files under the parent's path and writes its own records under the child's
+path. Standalone `fresh_iteration` writes its records directly under `out/`.
+
+Every active field on `SelfPlay`, `ModelConfig`,
+`ObservationConfig`, `DampedPolicyLearning`, `Learning`, and `Kickstart`
+(including defaults such as `attention_qk_norm`, `logit_z_loss`, and
+`max_stack_objects`) is serialized explicitly so a reader does not have to
+reconstruct defaults from the source commit:
+
+```bash
+uv run etude train manabot/recipes/local.py
+jq '{seed, backend, started_at_update,
+     qk_norm: .settings.model.attention_qk_norm,
+     z_loss: .settings.learning.logit_z_loss,
+     stack: .settings.observation.max_stack_objects}' \
+  ~/.etude/track/local/out/runs/local/_training/config.json
+```
+
+```json
+{
+  "seed": 0,
+  "backend": "torch",
+  "started_at_update": 0,
+  "qk_norm": true,
+  "z_loss": 0.0001,
+  "stack": 32
+}
+```
+
+After validating the game roots, the loop installs the input files and commits
+the attempt with an atomic write. It then writes `config.json` from the first
+committed attempt for this run address. A refused resume or root-replay failure
+leaves previous records intact. A child whose first admission is refused has
+no records under its address.
+The first committed attempt fixes the model, observation settings, learning
+objective, decks, warm-start and teacher policies, policy input contract, and
+rollout behavior even before the first save. `inputs.collection` binds the
+learning seats, batch closure, games per stream and matchup curriculum.
+`inputs.decks` binds their deck source. The policy input contract records the
+named readings and lookup-buffer digests. The attempt and portable save carry
+the same setup. The transition quota, target and compatible execution settings
+can change.
+
+Remote fetch is eventually consistent. A fetched attempt's referenced inputs
+may arrive in a later shipment. Verify each input against its recorded checksum
+or digest before using it.
+
+- **`config.json`** holds the initial admitted `settings` (`SelfPlay` with
+  `run_settings` expanded), the collector's `reward` settings, `backend`,
+  `seed`, `kind`, `recipe`, `etude_run`, `learner_digest`, the configured
+  update `horizon`, and `inputs`. It also carries the initial attempt's
+  target and source revision. `started_at_update` is `0` for a fresh run and
+  the restored update for a run whose earliest attempt starts from a save.
+  On retry, the loop can recover a missing config from the first committed
+  attempt. `fresh_iteration` records `etude_run: null`, runs the configured
+  belief trainers' update, and exports their checkpoints alongside the policy.
+- **`attempts/<start_update>.json`** holds that attempt's full resolved
+  settings and input references, its `target_updates` after applying `--until`,
+  and the producing `source_commit` and `source_dirty` marker. An attempt
+  that restores state records `restored_state_sha256`. A retry at the same
+  starting update keeps earlier attempts of that run in `prior_attempts`, oldest
+  first. Same-run retries follow Etude's rolling save retention.
+- **`out/inputs/`** holds content-addressed companions.
+  - **Deck population.** `inputs.decks` holds the full authored match or a
+    reference to a sampled `UniformDecks` roster. To recreate a fixed match,
+    use `config["settings"] | {"match": config["inputs"]["decks"]}`. A sampled
+    roster (17–31 MB for large pools) is stored by digest at
+    `out/inputs/decks-<digest>.json` before `config.json` names its `path`,
+    `digest`, `deck_count`, `decklists` and `sampling`. At admission the loop
+    validates an existing companion and replaces it from the admitted roster
+    if it is missing or invalid. Rehydrate and verify it with the recorded digest.
+
+    ```python
+    import json
+    from pathlib import Path
+
+    from manabot.training.decks import UniformDecks
+
+    out = Path("~/.etude/track/experiment/job@0/out").expanduser()
+    config = json.loads((out / "runs/experiment/job@0/_training/config.json").read_text())
+    deck_ref = config["inputs"]["decks"]
+    decks = UniformDecks.model_validate(
+        json.loads((out / deck_ref["path"]).read_text())
+    )
+    assert decks.digest == deck_ref["digest"]
+    settings = config["settings"] | {"deck_source": decks}
+    ```
+
+  - **Pretrained and teacher policies.** When a recipe supplies a policy,
+    the saved settings omit its worker path. Read the reference from
+    `inputs.pretrained` or `inputs.teacher`. It records the SHA-256 of the bytes the
+    learner loads, their `path` relative to the consuming run's `out/`
+    (`inputs/policy-<sha256>.safetensors`), and any known producer
+    experiment, run and update. A verified local Etude source also records
+    its exact raw or EMA `Input` in `artifact`.
+
+    To recreate the run, fetch each policy with `etude fetch RUN NAME` using
+    its recorded `path` as `NAME`. Verify the SHA-256 and set `pretrained` or
+    `teacher` to the fetched file. The checksum enters `learner_digest`, so
+    changing the filename preserves learner identity. A retry verifies and loads
+    the first attempt's retained copy even if the recipe path has disappeared.
+    A missing or damaged copy fails admission with its expected SHA-256.
+    A different policy at the recipe path requires a new run.
+  - **Inherited state** is retained once by a continued child after game-root
+    validation. The child's initial attempt and config record `continuation`
+    with Etude's parent source key, clock and value, and the
+    `save` directory under the child's `out/inputs/state-<sha256>/`.
+    Use `etude fetch CHILD NAME` with
+    `NAME` set to `<save>/manifest.json` and then each path in the manifest
+    relative to `<save>`. The `restored_state_sha256` is the SHA-256 of
+    the manifest encoded as compact JSON with sorted keys. Each manifest value
+    is the SHA-256 of a saved file, including the learner and Adam tensors,
+    sampling and replayed roots.
+    A child retry that selects an inherited save checks its manifest against
+    the first attempt's digest. A save written by the child can also resume
+    it at the inherited update, including after a planned stop before its first
+    update. If the selection is missing or the inherited bytes differ, self-play
+    reports the path to the archived inherited save.
+  - **Caller-supplied snapshot components** appear under `inputs.snapshot` by
+    role. The receipt keeps producer names and, for a bank that supplies the
+    initial state, its `state_sha256`. Supply the vector or factory, bank,
+    scorer, and capture predicate again when recreating the attempt.
 
 ### Saved regimes
 
@@ -317,79 +453,12 @@ and learned from. It is not a count of `optimizer.step()` calls, which a run
 logs separately ([costs and counters](#costs-and-counters)).
 `learner_transitions` counts the rows learned from across every update.
 
-`self_play` (`manabot.training.loops.self_play`) is the loop every current
-recipe uses. Read it as the template for your own; its body is the loop you
-would write:
-
-```python
-def self_play(
-    settings: SelfPlay,
-    run: TrainingRun,
-    *,
-    updates: int,
-    kind: str | None = None,
-    recipe: str | None = None,
-    backend: SelfPlayBackend | None = None,
-) -> Path:
-    """Train to the target; log report labels only when the recipe supplies them."""
-    backend = backend or default_backend()
-    state = require_continuation(backend)
-    settings = SelfPlay.model_validate(settings.model_dump())
-    if updates < 1:
-        raise ValueError("updates must be positive")
-    with device_settings(settings, backend=backend):
-        learner, ema = create(settings, seed=run.seed, backend=backend)
-        counts, restored = resume_training(settings, run, backend, learner, ema)
-        rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
-        with self_play_games(
-            settings, run, counts, backend=backend,
-            snapshot=restored.host.collector if restored is not None else None,
-        ) as collector:
-            if counts.updates == 0 or is_checkpoint(settings, counts.updates):
-                publish(settings, run, learner, ema, counts, backend=backend)
-            if counts.updates == 0:
-                log_corpus_setup(
-                    run,
-                    collector,
-                    behavior=settings.behavior,
-                    curriculum=settings.matchup_curriculum,
-                    parent=parent_checkpoint(settings.pretrained, backend)
-                    if settings.pretrained is not None
-                    else None,
-                    updates=0,
-                    **clocks(counts),
-                )
-            if restored is not None:
-                restore_host_rng(restored.host, rng)
-                if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
-
-            def export(folder: Path) -> None:
-                export_continuation(
-                    folder, state=state, learner=learner,
-                    ema=ema, counts=counts, settings=settings, collector=collector, rng=rng,
-                )
-
-            run.save(export=export)
-            first_update = counts.updates + 1
-            for update in run.steps("updates", to=updates):
-                row = step(settings, learner, ema, collector, counts, rng, out=run.out, backend=backend)
-                if update == first_update and restored is not None:
-                    if restored.sampling_reseeded:
-                        row["run/sampling_reseeded"] = 1
-                    if restored.adam_steps_aligned:
-                        row["run/adam_steps_aligned"] = restored.adam_steps_aligned
-                if kind is not None:
-                    row["run/kind"] = kind
-                if recipe is not None:
-                    row["run/recipe"] = recipe
-                run.log(row, **clocks(counts))
-                log_corpus_outcomes(run, collector, **clocks(counts))
-                run.save()
-                if is_checkpoint(settings, update):
-                    publish(settings, run, learner, ema, counts, backend=backend)
-        return publish(settings, run, learner, ema, counts, backend=backend)
-```
+On retry, `self_play` restores the learner, optimizer and game roots before
+recording the attempt. Each step collects one batch and updates the learner.
+Etude saves completed updates, and the loop publishes policies at the
+configured milestones. See the
+[self-play implementation](../manabot/training/loops/self_play.py) and the
+[run record](#run-record) for the inputs that bind a retry.
 
 Report labels are optional: without them or Etude declaration labels, the
 training-time report shows the run as `unclassified`; the local recipe supplies
@@ -615,7 +684,8 @@ A recipe sets it from its own update count
 (`gray_ogre_self_play(horizon=config.updates)`), so the horizon follows a
 config field and resuming under another is refused like any other changed
 config; to train under another horizon, start a new run. Extending a run past
-its horizon is allowed and trains on at the final rates. An unset `horizon` is omitted from serialization. Saved regimes took progress
+its horizon is allowed and trains on at the final rates. `Learning.model_dump()`
+always writes `horizon` explicitly (`null` when unset). Saved regimes took progress
 from each stage's own length and run only from the revision
 [saved regimes](#saved-regimes) names.
 
@@ -1351,16 +1421,16 @@ calls `run.save()` every update through Etude's `run.resume(export=, restore=, e
 API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
-  (updates, transitions, optimizer steps, saved model settings, input readings and
-  snapshot-bank state);
+  (updates, transitions, optimizer steps, saved model settings, learning
+  settings, producing run, admitted-setup digest and snapshot-bank state);
 - `continuation.json` — framework-free host state: global-slot stream roots and
   committed action prefixes, `learned_game_rows`, opponent RNG when
   `behavior="random"`, minibatch RNG and Python/NumPy RNGs;
 - `learner.safetensors` — canonical float32 raw weights, optional EMA weights,
   Adam `step` and moments, and a single integrity manifest (`schema="canonical-v1"`,
   `precision`, `has_ema`, per-parameter `param_steps`, observation
-  config, lookup-buffer digests, and SHA-256 digests binding `Counts`,
-  `continuation.json` and `sampling.safetensors`);
+  config, admitted setup with input readings and lookup-buffer digests, and SHA-256
+  digests binding `Counts`, `continuation.json` and `sampling.safetensors`);
 - `sampling.safetensors` — backend sampling RNG arrays keyed by `sampling_domain`
   (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`).
 
@@ -1373,7 +1443,7 @@ The target backend must support the saved model and precision.
 | lost its machine, reached its deadline or was asked to stop, under a launch | Nothing to do: the launcher calls `train` again as another attempt, with the same `run.out`, until the run finishes or uses up its hours, dollars or attempts. |
 | ended unfinished: it failed and the bug is fixed, ran out of hours, was cancelled, or was interrupted locally | `uv run etude train RECIPE --resume` here, `uv run etude launch FILE --resume` on machines: another attempt of the same run on the current code. |
 | should go further than its target, finished or not | The same commands with `--until updates=N`: another attempt of the same run to a later target. A finished run is unfinished again until it reaches it. |
-| should branch: changed settings (including `backend` or `device`), or further while the first run stays as it is | `uv run etude continue --run RUN --until updates=N`, with `--config JSON` for changed fields: a new run descended from it ([portable learner continuation](#portable-learner-continuation)). |
+| should branch, switch `backend` or `device`, or train further while preserving the parent | `uv run etude continue --run RUN --until updates=N` creates a child. Use `--config JSON` to change compatible execution settings ([portable learner continuation](#portable-learner-continuation)). |
 
 For a file declaring multiple runs, select one with `--job` and `--seed`
 before a launched resume. `etude continue` operates on launched runs; for an
@@ -1400,23 +1470,40 @@ update is the unit, so nothing mid-collection is saved. Under a launch each
 save is uploaded whole and then `current.json`; Etude removes the saves it
 replaces, on the machine and in storage, so storage holds no history of them.
 
+Once an attempt has started past update zero, retries require a selected save
+at that starting update or later. If a save folder or a positive policy
+milestone survives but `out/state/current.json` is missing, self-play stops
+before writing a new attempt and reports the surviving output.
+
 Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`)
 stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
 and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 Before installing the learner tensors, resume validates
-model settings, saved column readings, precision, EMA presence, lookup-buffer
+model settings, learning settings (`Counts.learning`), saved column readings,
+observation settings (compared semantically through
+`ObservationConfig.from_checkpoint` so older saves that omitted default
+observation fields still match), precision, EMA presence, lookup-buffer
 digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `HostContinuation`, and the `Counts`, `continuation.json` and
-`sampling.safetensors` digests. The collector then replays and verifies the
-native game roots before the loop can publish a milestone or advance the saved
-update.
+`sampling.safetensors` digests. A save with `updates > 0` that predates
+`Counts.learning` is refused so a resumed run cannot silently pick up changed
+learning defaults (such as `logit_z_loss`). Resume it from the revision that
+started the run. Older portable saves can carry readings in `Counts` and
+lookup-buffer digests in the learner header. The collector then replays and
+verifies the native game roots before the loop can commit the run record,
+publish a milestone or advance the saved update.
+
+The 0.3.x line is the last to resume portable saves that rely on implicit
+config fields, readings in `Counts`, or lookup-buffer digests in the learner
+header. Before upgrading to 0.4.0, resume a compatible run on 0.3.x and
+write a fresh save with explicit settings and the complete admitted setup.
 
 Etude compares the config and the seed between attempts and nothing else.
 Keeping the code compatible is the recipe author's: an attempt may run a later
 commit, which it records, but settings built in the recipe's body are not
-compared by Etude. Changing model settings, readings, precision or lookup
-buffers fails when the saved state loads.
+compared by Etude. Changing model settings, learning settings, readings,
+precision or lookup buffers fails when the saved state loads.
 
 ### What resume does not promise
 
@@ -1466,8 +1553,14 @@ which must have a worker with the requested device and backend.
 uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx","device":"mps"}'
 ```
 
-The child runs the parent's job and seed, and its config with any `--config JSON`
-overrides applied; `run.steps` counts to the new target. On its first update in
+The child runs the parent's job and seed, and keeps the saved model, learning
+settings, policy input contract, rollout behavior and collection procedure.
+Its inherited save binds the authored match or sampled deck population and identifies retained
+pretrained and teacher policies to load. Saves written before these fields
+were recorded use the recipe settings and verify the fields the save carries.
+Use a fresh run warm-started from a published policy to change the learning
+objective. The child applies compatible `--config JSON`
+overrides and `run.steps` counts to the new target. On its first update in
 the new sampling domain, the child logs `run/sampling_reseeded=1` (and
 `run/adam_steps_aligned` on Torch → MLX if any conditional parameter's step
 needed alignment). Use `etude continue` to branch or switch backend/device. A

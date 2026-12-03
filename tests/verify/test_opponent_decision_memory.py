@@ -285,7 +285,7 @@ def test_own_seat_option_is_default_off_and_rebases_opposing_view_only(
     restored = ObservationConfig.model_validate_json(space.config.model_dump_json())
     assert restored.decision_memory_include_own
     assert not ObservationConfig().decision_memory_include_own
-    assert "decision_memory_include_own" not in ObservationConfig().model_dump()
+    assert ObservationConfig().model_dump()["decision_memory_include_own"] is False
     assert all(
         row.actor == 2
         for seat in range(2)

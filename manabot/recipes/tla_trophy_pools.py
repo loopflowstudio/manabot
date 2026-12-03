@@ -1,6 +1,7 @@
 """TLA trophy pool snapshot and deck construction shared by training and play."""
 
 from functools import cache
+from hashlib import sha256
 import os
 from pathlib import Path
 
@@ -30,13 +31,39 @@ def corpus_path() -> Path:
     return Path(directory) / "pools.json" if directory else ROOT / POOLS
 
 
-@cache
 def playable(split: PoolSplit) -> tuple[Pool, ...]:
+    return read_playable_pools(corpus_path(), corpus_input().sha256, split)
+
+
+@cache
+def read_pools(path: Path, expected_sha256: str, split: PoolSplit) -> tuple[Pool, ...]:
+    """Read a split in its digest-verified corpus order."""
+    data = path.read_bytes()
+    actual_sha256 = sha256(data).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise ValueError(
+            f"TLA trophy corpus SHA-256 mismatch for {path}: "
+            f"expected {expected_sha256}, got {actual_sha256}"
+        )
     return tuple(
-        p
-        for p in PoolCorpus.read(corpus_path()).pools
-        if p.split == split
-        and not managym.unsupported_cards([*p.cards, *p.human_build])
+        pool
+        for pool in PoolCorpus.model_validate_json(data).pools
+        if pool.split == split
+    )
+
+
+def unsupported_pool_cards(pool: Pool) -> list[str]:
+    return managym.unsupported_cards([*pool.cards, *pool.human_build])
+
+
+@cache
+def read_playable_pools(
+    path: Path, expected_sha256: str, split: PoolSplit
+) -> tuple[Pool, ...]:
+    return tuple(
+        pool
+        for pool in read_pools(path, expected_sha256, split)
+        if not unsupported_pool_cards(pool)
     )
 
 

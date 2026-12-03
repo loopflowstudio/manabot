@@ -69,3 +69,12 @@ Realign after concept review 2 (decision pass 2):
 - Olivia's CR 603.8 timing stays deferred to its own Task (review 2 asked for
   it here); alternative was folding an engine-wide trigger-timing change into a
   card Task. Marked for ship-review.
+
+Sync onto main at `b3c40ef4d`:
+
+- Kept main's Academy fixture scenarios and replayed their same Commands.
+  The combined conformance receipt has its own file.
+- VOW's life-gain conditions use main's turn-history counter. Its unrestricted
+  discard costs use the default card predicate.
+- Kept the multi-sacrifice text in main's shared payment projection. The
+  independent policy fact and prompt changes remain in Pass 8.

@@ -405,27 +405,21 @@ impl Game {
                 );
                 super::statics::listed_keywords_found(*listed, found, qualified)
             }
-            EffectValue::LifeTotal(who)
-            | EffectValue::LifeGainedThisTurn(who)
-            | EffectValue::LifeLostThisTurn(who)
-            | EffectValue::LoyaltyActivationsThisTurn(who)
-            | EffectValue::LifeAboveStarting(who) => self
+            EffectValue::LifeTotal(who) | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
                 .into_iter()
-                .map(|player| match value {
-                    EffectValue::LifeTotal(_) => self.state.players[player.0].life,
-                    EffectValue::LifeAboveStarting(_) => {
-                        let player = &self.state.players[player.0];
-                        player.life.saturating_sub(player.starting_life)
+                .map(|player| {
+                    let player = &self.state.players[player.0];
+                    match value {
+                        EffectValue::LifeTotal(_) => player.life,
+                        _ => player.life.saturating_sub(player.starting_life),
                     }
-                    EffectValue::LifeGainedThisTurn(_) => {
-                        self.state.turn.history[player.0].life_gained as i32
-                    }
-                    EffectValue::LoyaltyActivationsThisTurn(_) => {
-                        self.state.turn.history[player.0].loyalty_abilities_activated as i32
-                    }
-                    _ => self.state.turn.history[player.0].life_lost as i32,
                 })
+                .sum(),
+            EffectValue::TurnHistory { who, count } => self
+                .selected_players(who, frame)
+                .into_iter()
+                .map(|player| self.state.turn.history[player.0].count(*count) as i32)
                 .sum(),
             EffectValue::SpellManaSpent(of) | EffectValue::SpellManaValue(of) => {
                 // A chosen or triggering spell keeps its exact identity after a counter.
@@ -538,9 +532,6 @@ impl Game {
                 }
             }
             EffectValue::CardsInHand => self.hand_size(controller),
-            EffectValue::PermanentsSacrificedThisTurn => {
-                self.state.turn.history[controller.0].permanents_sacrificed as i32
-            }
             EffectValue::SpellsCastBeforeTriggering(predicate) => {
                 let Some(Target::StackSpell(spell)) = frame.context else {
                     return 0;
@@ -1540,15 +1531,16 @@ impl Game {
                 }
                 None
             }
-            Effect::DealDamageToPlayer { player, amount } => {
+            Effect::DealDamageToPlayer { player, amount, by } => {
                 let amount = self.effect_value(amount, frame);
+                let source = self.damage_source(by.as_ref(), frame);
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::None,
                         self.selected_players(player, frame)
                             .into_iter()
                             .map(|player| ProposedEvent::Damage {
-                                source: frame.source_ref(),
+                                source,
                                 target: ProposedDamageTarget::Player(player),
                                 amount,
                                 combat: false,
@@ -1736,16 +1728,12 @@ impl Game {
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
                     return None;
                 };
-                (self
-                    .state
-                    .zone_cards(ZoneType::Hand, player)
-                    .next()
-                    .is_some()
-                    && *count > 0)
-                    .then_some(Decision::Discard {
-                        player,
-                        remaining: *count,
-                    })
+                let remaining = (*count).min(self.state.zone_cards(ZoneType::Hand, player).count());
+                (remaining > 0).then_some(Decision::Discard {
+                    player,
+                    remaining,
+                    selected: Vec::new(),
+                })
             }
             Effect::CopyTriggeringObject => {
                 let copy = self.copy_stack_object(frame.context?, frame.controller)?;
@@ -2286,10 +2274,7 @@ impl Game {
                 None
             }
             Effect::DealDamage { amount, what, by } => {
-                let source = match by {
-                    Some(by) => self.damage_source(by, frame),
-                    None => frame.source_ref(),
-                };
+                let source = self.damage_source(by.as_ref(), frame);
                 let events: Vec<ProposedEvent> = if matches!(amount, EffectValue::TargetDivision)
                     && matches!(what, ObjectSelector::Targets(_))
                 {
@@ -2848,6 +2833,14 @@ impl Game {
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
+                    if *count > 0 {
+                        self.record_public_choice(
+                            frame.controller,
+                            crate::agent::public_facts::PublicChoice::Scried,
+                            0,
+                            0,
+                        );
+                    }
                     return None;
                 }
                 self.remember_library_objects(frame.controller, &remaining);
@@ -3184,10 +3177,13 @@ impl Game {
     // -----------------------------------------------------------------------
     // Object selection.
 
-    /// The object a `DealDamage { by }` names as the damage's source: the
-    /// exact current object, else a departed triggering permanent through its
-    /// last known information (CR 608.2h).
-    fn damage_source(&self, by: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+    /// The damage's source defaults to the resolving frame's source. An
+    /// explicit source can use last known information for a departed
+    /// triggering permanent (CR 608.2h).
+    fn damage_source(&self, by: Option<&ObjectSelector>, frame: &EffectFrame) -> Option<ObjectId> {
+        let Some(by) = by else {
+            return frame.source_ref();
+        };
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (by, frame.context) {
             return self
                 .permanent_object(id)
@@ -3443,6 +3439,7 @@ impl Game {
     ) -> impl Iterator<Item = ObjectId> + Clone + 'a {
         let one = match except {
             Some(Except::This) => frame.source_ref(),
+            Some(Except::Triggering) => frame.context.and_then(|target| self.target_object(target)),
             Some(Except::Target) => self
                 .present_primary_target(frame)
                 .and_then(|target| self.target_object(target)),

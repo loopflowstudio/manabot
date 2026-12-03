@@ -2875,6 +2875,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 zone: ActivationZone::Hand,
                 ..Default::default()
             },
+            &Default::default(),
         )
         .unwrap();
     let deck = Deck::new(

@@ -130,6 +130,7 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             effects: vec![Effect::DealDamageToPlayer {
                 player: PlayerSelector::EachOpponent,
                 amount: 1.into(),
+                by: None,
             }],
             ..Default::default()
         }];

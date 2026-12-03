@@ -190,6 +190,7 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub counters: bool,
+    pub history: bool,
 }
 
 impl StateReads {
@@ -199,10 +200,11 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.counters |= other.counters;
+        self.history |= other.history;
     }
 
     pub(super) fn any(self) -> bool {
-        self.mana || self.hand || self.tapped || self.life || self.counters
+        self.mana || self.hand || self.tapped || self.life || self.counters || self.history
     }
 
     pub(super) fn overlaps(self, other: Self) -> bool {
@@ -211,6 +213,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.counters && other.counters)
+            || (self.history && other.history)
     }
 }
 
@@ -414,11 +417,16 @@ impl ReadSet {
         if p.keyword.is_some() {
             self.fields |= KEYWORDS;
         }
-        if p.min_power.is_some() || p.max_power.is_some() || p.min_toughness.is_some() {
+        if p.min_power.is_some()
+            || p.max_power.is_some()
+            || p.min_toughness.is_some()
+            || p.max_toughness.is_some()
+        {
             self.fields |= POWER;
         }
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter;
+        self.state.history |= p.entered_this_turn;
         for child in p.any_of.iter().chain(&p.none_of) {
             self.predicate(child);
         }
@@ -488,10 +496,10 @@ impl ReadSet {
                 self.fields |= KEYWORDS | ABILITIES;
                 self.selector(of);
             }
-            EffectValue::LifeTotal(_)
-            | EffectValue::LifeAboveStarting(_)
-            | EffectValue::LifeGainedThisTurn(_)
-            | EffectValue::LifeLostThisTurn(_) => self.state.life = true,
+            EffectValue::LifeTotal(_) | EffectValue::LifeAboveStarting(_) => self.state.life = true,
+            EffectValue::TurnHistory { .. } | EffectValue::CardsDrawnMinus { .. } => {
+                self.state.history = true
+            }
             _ => {}
         }
     }
@@ -550,10 +558,18 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::AttackedThisTurn
+            | Condition::LandEnteredThisTurn
+            | Condition::BentAllFourThisTurn
+            | Condition::PermanentLeftThisTurn { .. }
+            | Condition::WarpedThisTurn { .. }
+            | Condition::DealtNoncombatDamage { .. }
+            | Condition::PerformedThisTurn { .. }
+            | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::LifeAtLeast { .. }
-            | Condition::AtMostHalfStartingLife
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. } => self.state.life = true,
+            Condition::LifeAtLeast { .. } | Condition::AtMostHalfStartingLife => {
+                self.state.life = true
+            }
             Condition::SourceCountersAtLeast { .. } | Condition::AttachedCountersAtLeast { .. } => {
                 self.state.counters = true
             }
@@ -3211,7 +3227,7 @@ struct CharacteristicView<'a> {
     counters: &'a Counters,
 }
 
-/// Mana value and combat status, which few predicates read: a live
+/// Mana value, combat and arrival status, which few predicates read: a live
 /// permanent computes them only when asked, a departure recorded them.
 enum DerivedStatus<'a> {
     Live {
@@ -3220,7 +3236,10 @@ enum DerivedStatus<'a> {
         object: ObjectId,
         view: &'a Characteristics,
     },
-    Departed(&'a BattlefieldFacts),
+    Departed {
+        facts: &'a BattlefieldFacts,
+        turn: u32,
+    },
 }
 
 impl DerivedStatus<'_> {
@@ -3229,21 +3248,30 @@ impl DerivedStatus<'_> {
             Self::Live {
                 game, object, view, ..
             } => view.has_abilities(statics_present, &game.state[*object]),
-            Self::Departed(facts) => !facts.has_no_abilities,
+            Self::Departed { facts, .. } => !facts.has_no_abilities,
         }
     }
 
     fn mana_value(&self) -> u8 {
         match self {
             Self::Live { game, object, .. } => game.object_mana_value(*object),
-            Self::Departed(facts) => facts.mana_value,
+            Self::Departed { facts, .. } => facts.mana_value,
         }
     }
 
     fn in_combat(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_in_combat(*id),
-            Self::Departed(facts) => facts.in_combat,
+            Self::Departed { facts, .. } => facts.in_combat,
+        }
+    }
+
+    fn entered_this_turn(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game
+                .live_permanent(*id)
+                .entered_this_turn(game.state.turn.turn_number),
+            Self::Departed { facts, turn } => facts.entered_this_turn(*turn),
         }
     }
 }
@@ -3254,6 +3282,7 @@ pub(super) fn matches_departure(
     lki: &ObjectLki,
     p: &CardPredicate,
     source: Option<PredicateSource<'_>>,
+    turn: u32,
 ) -> bool {
     let facts = &lki.battlefield;
     CharacteristicView {
@@ -3271,7 +3300,7 @@ pub(super) fn matches_departure(
         token: facts.token,
         attacking: facts.attacking,
         tapped: facts.tapped,
-        derived: DerivedStatus::Departed(facts),
+        derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
     .matches(p, source)
@@ -3296,6 +3325,7 @@ impl CharacteristicView<'_> {
                 && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
                 && (!p.attacking || self.attacking)
                 && (!p.tapped || self.tapped)
+                && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {
                     if s.eq_ignore_ascii_case("legendary") {
@@ -3315,6 +3345,7 @@ impl CharacteristicView<'_> {
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))
+                && p.max_toughness.is_none_or(|max| self.toughness <= max)
                 && p.max_power.is_none_or(|max| self.power <= max)
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {

@@ -810,6 +810,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 effects: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     },

@@ -10,7 +10,7 @@ use std::{cell::LazyCell, ops::ControlFlow};
 use crate::{
     flow::game::Game,
     state::{
-        ability::TriggerCondition,
+        ability::{TriggerCondition, TriggerSubject},
         card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
@@ -170,11 +170,20 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
     }
 }
 
+/// Whether a triggered ability functions while its card is in a hand.
+pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
+    trigger_condition_zones(condition) == FunctionZones::Hand
+}
+
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::Discards {
+            card: TriggerSubject::This,
+            ..
+        } => FunctionZones::Hand,
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
@@ -182,7 +191,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
-        TriggerCondition::Sacrificed { .. }
+        TriggerCondition::AnyOf(_)
+        | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
@@ -209,6 +219,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LosesLife { .. }
         | TriggerCondition::BeginningOf { .. }
         | TriggerCondition::Performs { .. }
+        | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }

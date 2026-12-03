@@ -47,7 +47,7 @@ Review 2 findings, by substance:
 
 ## 4. Remaining passes
 
-**Sync onto main (`b47534d91` or newer)** — next step. Carry R6/N3 payment meaning through `cbb1bee01`'s continuation builder, replay Academy fixture Commands, record a fresh conformance receipt. Activated-cost migration stays MTG-543's; current main still has `ActivatedAbilityDefinition.sacrifice`.
+**Sync onto main (`b3c40ef4d`) — DONE.** Carried R6's payment text through the shared continuation builder and replayed the Academy fixture Commands. Recorded combined semantic and authored-match evidence. The 14 semantic cases keep their 2,916 Commands. Authored parity checks 174 Commands and 1,050 viewer projections. N3 remains in Pass 8. Activated-cost migration stays MTG-543's.
 
 **Pass 8 — review 2 fixes:** N1–N6 with directed tests; then rebuild extension, refresh Academy fixtures, rerun vow/observability/rules in debug, pinned pilot and Academy choice checks. Teaches whether instruction-scoped reveal evidence and the creation-event binding fit without new execution fields.
 

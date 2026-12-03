@@ -249,8 +249,8 @@ def policy_cache(device: EvalTarget, capacity: int = 4) -> PolicyCache:
 _worker_policies = lru_cache(maxsize=1)(policy_cache)
 
 
-def resident_policies() -> PolicyCache:
-    return _worker_policies(select_device())
+def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
+    return _worker_policies(device if device is not None else select_device())
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:

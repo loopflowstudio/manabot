@@ -863,7 +863,7 @@ impl ActivatedAbilityDefinition {
             || self.exile_source
             || self.return_source
             || self.discard_source
-            || self.discard_card
+            || self.discard_card.is_some()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.station
@@ -980,7 +980,7 @@ impl ActivatedAbilityDefinition {
             || self.source_leaves()
             || self.sacrifice.is_some()
             || self.discard_source
-            || self.discard_card
+            || self.discard_card.is_some()
             || self.tap_cost.is_some()
             || self.tap_power().is_some()
             || self.station
@@ -1113,9 +1113,10 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
-    /// Discard a chosen card from hand as an activation cost.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub discard_card: bool,
+    /// "Discard a [predicate] card" as an activation cost: a chosen card
+    /// from hand matching it (the default predicate is any card).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discard_card: Option<Box<CardPredicate>>,
     /// "Tap an untapped [predicate] you control" as an activation cost; the
     /// source itself qualifies, and summoning sickness doesn't matter (not a
     /// {T} cost, CR 302.6).
@@ -2136,16 +2137,19 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_mode(&self, mode: Option<usize>) -> Vec<Effect> {
+        self.spell_effects_in_mode(mode).cloned().collect()
+    }
+
+    /// The announced spell's program, borrowing its effects for inspection.
+    pub fn spell_effects_in_mode(&self, mode: Option<usize>) -> impl Iterator<Item = &Effect> {
         self.spell_effects
             .iter()
-            .flat_map(|effect| match (effect, mode) {
+            .flat_map(move |effect| match (effect, mode) {
                 (Effect::Modal { modes }, Some(index)) => {
                     modes.get(index).map(Vec::as_slice).unwrap_or_default()
                 }
                 _ => std::slice::from_ref(effect),
             })
-            .cloned()
-            .collect()
     }
 
     pub fn target_requirements_for_mode(&self, mode: Option<usize>) -> Vec<TargetRequirement> {

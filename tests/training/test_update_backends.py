@@ -337,16 +337,30 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
 
 
 @pytest.mark.parametrize("name", sorted(BACKENDS))
-@pytest.mark.parametrize("term", ["reference_forward_kl", "logit_z_loss"])
+# Amplify the nearly zero forward KL so it is measurable in the float32 loss.
+@pytest.mark.parametrize(
+    ("term", "penalty_weight"), [("reference_forward_kl", 100.0), ("logit_z_loss", 1.0)]
+)
 def test_actor_filtered_penalty_matches_its_reported_value(
     name: str,
     term: Literal["reference_forward_kl", "logit_z_loss"],
+    penalty_weight: float,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
     weights, batch = captured
     backend = installed_backend(name)
+    # Fresh policy logits are near uniform. Increase their spread so the
+    # comparison exercises a KL penalty above float32 cancellation noise.
+    policy_readout = "policy_head.2.weight"
+    weights = replace(
+        weights,
+        parameters={
+            **weights.parameters,
+            policy_readout: 200 * weights.parameters[policy_readout],
+        },
+    )
     results: list[UpdateDiagnostics] = []
-    for coefficient in (0.0, 1.0):
+    for coefficient in (0.0, penalty_weight):
         learning = LEARNING.model_copy(
             update={"filter_scope": "actor", term: coefficient}
         )
@@ -361,7 +375,7 @@ def test_actor_filtered_penalty_matches_its_reported_value(
     assert 0 < regularized["actor_exposures"] < regularized["critic_exposures"]
     assert regularized[term] == control[term] > 0
     assert regularized["policy_loss"] - control["policy_loss"] == pytest.approx(
-        regularized[term], rel=1e-2
+        penalty_weight * regularized[term], rel=1e-2
     )
 
 
@@ -373,7 +387,7 @@ def test_damped_update_multi_epoch_scales_steps_and_agrees_across_backends(
     weights, batch = captured
     reference, backend = resolve("torch"), installed_backend(name)
     single_rule = LEARNING
-    assert "epochs" not in single_rule.model_dump()
+    assert single_rule.model_dump()["epochs"] == 1
     multi_rule = LEARNING.model_copy(update={"epochs": 2})
     assert multi_rule.model_dump()["epochs"] == 2
     with pytest.raises(ValueError):

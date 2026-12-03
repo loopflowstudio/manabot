@@ -130,6 +130,7 @@ def play_deals[C: MatchConfig](
     emit: Emit[C],
     spec_for: SpecFor[C],
     *,
+    policies: PolicyCache | None = None,
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
@@ -138,7 +139,7 @@ def play_deals[C: MatchConfig](
     return play_resolved(
         batch,
         emit,
-        policies=resident_policies(),
+        policies=policies if policies is not None else resident_policies(),
         slots=slots,
         replay_workers=replay_workers,
     )

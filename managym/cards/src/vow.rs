@@ -4,7 +4,7 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, Effect, EffectValue, Except, LibraryEnd, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRelation, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
@@ -210,11 +210,11 @@ fn restless_bloodseeker() -> CardDefinition {
         format!("{blood_text}\n{{4}}{{B}}: Each opponent loses 2 life and you gain 2 life.");
     let end_step_blood = Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-        intervening_if: Some(Condition::Compare {
-            left: Box::new(EffectValue::LifeGainedThisTurn(PlayerSelector::You)),
-            op: CompareOp::Gt,
-            right: Box::new(EffectValue::Fixed(0)),
-        }),
+        intervening_if: Some(Condition::this_turn_at_least(
+            PlayerSelector::You,
+            TurnCount::LifeGained,
+            1,
+        )),
         effects: vec![Effect::create_tokens(BLOOD, 1)],
     };
     CardDefinition {
@@ -1418,6 +1418,7 @@ fn voldaren_epicure() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::enters(vec![
                 Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 },
@@ -1715,7 +1716,7 @@ fn bloodsworn_activation(then: Vec<Effect>) -> ActivatedAbilityDefinition {
     effects.extend(then);
     ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{1}{B}"),
-        discard_card: true,
+        discard_card: Some(Box::default()),
         effects,
         ..Default::default()
     }
@@ -1996,10 +1997,10 @@ fn markov_purifier() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::compare(
-                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
-                    CompareOp::Gt,
-                    0,
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LifeGained,
+                    1,
                 )),
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{2}")),
