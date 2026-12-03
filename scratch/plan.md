@@ -257,10 +257,7 @@ F1 player Auras lead the enchanted player's support row with an "enchanting <pla
 
 ## Review targets
 
-- Casting Sinner's Judgment with disturb targeting the opponent, Academy draws the Curse first in the opponent's support row (beside their plate) with an "enchanting" mark; a frontend test fails if the player lookup is removed. Field docs say "permanent or player" in observation.rs, types.ts and the five schemas, and schema tests pass.
-- The heuristic refuses a block by a creature that is a Vampire only through `temp_subtypes`/`creature_types` against Katilda (directed test), using `SubtypeSet` from the observation.
-- `completes_requirement` no longer exists; Militia Rallier lone-attack tests still pass.
-- One `EntersTapped { under: EntersUnder, predicate }` variant; pinned pilot unchanged.
+All met. The concept review at `6d79e0b14` (`scratch/concept-review.html`) confirmed the four Slice 7 targets (player-Aura board mark with `view.test.ts:280`, heuristic `SubtypeSet` block refusal, `completes_requirement` removed, one `EntersTapped { under: EntersUnder, predicate }` with the pinned pilot unchanged) and raised no new finding. No further pass is planned; remaining work is the card-perf and ship-review steps.
 
 ## Deferred findings
 
@@ -268,6 +265,8 @@ F1 player Auras lead the enchanted player's support row with an "enchanting <pla
 - **N2 Drop (File Task later):** `Decision::AttachOnEntry` offers only permanents; an enchant-player Aura entering without a stated attachment is prevented instead of choosing a player (CR 303.4f). No catalog card reaches it.
 - **N3 File Task:** Academy's grouped attack draft falls back to one-at-a-time prompts while a can't-attack-alone creature is undeclared (same as must-attack); fixing needs whole-declaration validation in the grouped Select — a separate outcome.
 - **N4 Drop:** Academy restriction badges omit `CantAttackAlone`; the card text box shows it. Needs schema + UI edits.
+- **N5 ship-review:** the "enchanting" mark on a player Aura has unit coverage only; look at it on a real board (Sinner's Judgment on the opponent) before shipping.
+- **N6 Drop (until a card needs it), reversible choice marked for review:** `EntersUnder::{AnyPlayer, Opponent, EnchantedPlayer}` duplicates two `Actor` values. Kept local because only Radiant Restraints needs an enchanted-player relation; the alternative, `Actor::EnchantedPlayer`, makes every `Actor` read resolve against a source. Fold it into `Actor` with the first Curse whose trigger names the enchanted player.
 
 ---
 
