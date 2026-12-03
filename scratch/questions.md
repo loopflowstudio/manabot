@@ -11,3 +11,4 @@
 - Sync with state-trigger capture uses main's Academy fixtures as the replay input because both sides have identical authored setups and Commands. The `vow-training-exploit` conformance receipts bind the combined catalog.
 - Card performance fixtures use charge counters to keep otherwise equivalent sacrifice and payment choices distinct. S6 uses an attacking six-counter Pummeler blocked by N Ogres under two Gratuitous Violences, the legal many-to-one combat shape. S5 uses two Necrodualities, so each nontoken cast adds one original and two copies.
 - Slice 8 assumes training eligibility can be derived while matching one declaration and discarded when matching ends. This keeps the event and replay formats intact.
+- Compress keeps Hiveheart Shaman's captured exclusions in alphabetical order so the stored selection has the same representation when controlled lands enter in a different order.

@@ -1,21 +1,25 @@
-at: 49d4c1ef762954b286b659eb594e7d74dc3cba95
+at: d43139b66cf4089f1e448d2a763d374af6d57390
 first:
   - path: scratch/plan.md
-    why: Card scope, rules corrections, and declaration performance measurements
+    why: Card scope, rules corrections, measurements and handoff results
   - path: managym/state/src/ability.rs
-    why: Shared training, exploit, targeting and counter rules
+    why: Rules vocabulary shared by the cards
   - path: managym/cards/src/vow.rs
-    why: VOW cards using the shared rules
+    why: Training, exploit, Zombie and counter card definitions
   - path: managym/cards/src/akh.rs
     why: Doomed Dissenter under its first printing
   - path: managym/src/flow/triggers.rs
-    why: Declaration eligibility, trigger occurrences and their ordering
+    why: Training eligibility and simultaneous trigger ordering
+  - path: managym/src/flow/payment.rs
+    why: Counter choices and payment across eligible permanents
   - path: managym/src/flow/proposed_event.rs
-    why: Commits sacrifices, counter placement and damage prevention
+    why: Counter placement, sacrifice and damage prevention
+  - path: managym/src/flow/resolution.rs
+    why: Captured land types and resolving effects
   - path: managym/cards/tests/cards/vow.rs
-    why: Playable scenarios for individual cards and interacting abilities
+    why: Legal choices and outcomes for interacting cards
   - path: managym/examples/bench_states/vow.rs
-    why: Six VOW workloads reached through legal game actions
+    why: Six constructed workloads with checked gameplay outcomes
   - path: conformance/README.md
-    why: Reproduce the headless and Academy replay evidence
+    why: Reproduce headless and Academy replay evidence
 hide: []
