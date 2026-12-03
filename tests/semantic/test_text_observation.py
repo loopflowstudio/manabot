@@ -25,6 +25,7 @@ from manabot.infra.config import ObservationConfig
 from manabot.policy.spans import batch_layout
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
+    _STAGES,
     RepresentationOverflow,
     TextDecision,
     TextEncodingError,
@@ -54,6 +55,17 @@ from tests.fixtures.observation_rows import observation_arrays
 
 def test_every_native_decision_code_has_a_label() -> None:
     assert len(_OBLIGATIONS) == managym.MAX_DECISION_CODE + 1
+
+
+def test_every_native_continuation_stage_is_admitted() -> None:
+    """A stage the engine publishes but the text agent rejects makes that
+    decision unplayable for a model (Theorist's Sanctum's behold did)."""
+    source = (
+        Path(__file__).parents[2] / "managym" / "src" / "decision_context.rs"
+    ).read_text()
+    native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
+    assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
+    assert native <= _STAGES, sorted(native - _STAGES)
 
 
 def test_native_decision_demo_retains_all_alternatives_and_collision(
