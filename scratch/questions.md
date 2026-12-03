@@ -303,3 +303,16 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - Public API check passed and package-boundary tests ran in 32.32 s with
   51 passes and one skip before the local environment was recreated.
   The API snapshot has no branch diff.
+
+### Completed QK score delivery
+
+- Etude verified `scores.json` from `offline_hand_belief/w384l8-qk@0`,
+  SHA256 `38afaa00dafefc4fcefeec7de080ae8b377daf61bf0b2b41eb751a0fe5e8f0f6`.
+  The retry's held-out journal agrees with w160l8 on the starting decks and
+  seed at each of 128 deals. The QK table in the report matches all eight
+  delivered rows. The comparison does not open the commit-board gate.
+- Etude reported approximately USD 4.75 committed against the USD 10 cap
+  after QK finished. Quote the full planted job against the live remaining
+  budget once its direct readouts and fixture checks are ready.
+- `git diff --check` and the API snapshot diff passed. The QK closeout
+  changed report and scratch text. Its integration rerun is deferred to CI.
