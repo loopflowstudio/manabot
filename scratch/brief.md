@@ -109,3 +109,7 @@ implementation and verification in [the plan](plan.md).
 ## Coverage vs. self-play (2026-12-03, Task conversation)
 
 TLA seeds 609-616 reach game over through Scene. Steered the build to SMALL self-play smoke runs next; coverage outside TLA waits until after smoke and L4 optimization, and smoke failures pick the next coverage slices. (Operator decision, reversible.)
+
+## Collapsing decisions; coupling Scene and Academy (2026-12-03)
+
+Jack: "why is this so card specific" … "i dwonder if these could be collapsed even more" … "i do wonder if having more coupling between Sceen and Academy could actually be a boon in this world because it helps us move out of Rust representation land and into agent mental model land"
