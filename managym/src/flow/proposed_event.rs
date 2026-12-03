@@ -2480,16 +2480,11 @@ impl Game {
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 // Damage reduced to zero is no longer dealt (release notes).
                 DamageTransform::Add(additional) if *amount > 0 => {
-                    let mut frame = super::decision::EffectFrame::new(
-                        self.source_controller(candidate.identity.source)
-                            .unwrap_or(PlayerId(0)),
-                        Vec::new(),
-                    );
-                    frame.bind_source(
-                        Some(candidate.identity.source),
-                        Some(candidate.identity.source),
-                    );
-                    let added = self.effect_value(additional, &frame).max(0);
+                    let source = candidate.identity.source;
+                    let controller = self.source_controller(source).unwrap_or(PlayerId(0));
+                    let added = self
+                        .bound_value(additional, controller, Some(source), None)
+                        .max(0);
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}

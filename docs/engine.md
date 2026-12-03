@@ -1409,16 +1409,18 @@ graveyard restores Monica Rambeau.
     `ObjectSelector::Affected` reads the modified object inside continuous
     effects only. An off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
-    Spell discounts and `ActiveIf` conditions can read their source.
+    Spell discounts, damage replacement amounts and `ActiveIf` conditions
+    can read their source.
     Intervening-if conditions can also read the triggering event.
-    The catalog test checks each value and condition against its context's
-    bindings. The evaluator asserts in debug builds when a binding is
-    unavailable and yields zero in release builds. A delayed
-    trigger created after its source has already left freezes the departing
-    source's properties to last known information. Other terms in the expression
-    still read at resolution, as do the source's properties when it stays live. Ability descriptions and learning tokens derive
-    compositionally from one template per piece, so new combinations need no
-    new variant.
+    The catalog test checks the bindings at known value and condition slots
+    and reports unclassified composed value slots by JSON pointer. The
+    evaluator asserts in debug builds when a binding is unavailable and
+    yields zero in release builds. A delayed trigger created after its source
+    has already left freezes the departing source's properties to last known
+    information. Other terms in the expression still read at resolution, as
+    do the source's properties when it stays live. Ability descriptions and
+    learning tokens derive compositionally from one template per piece, so
+    new combinations need no new variant.
 - Learning tokens derive from the same definition
   ([`managym/src/cards/tokens.rs`](../managym/src/cards/tokens.rs)), so the
   policy can read what a card does and a new variant reaches the model without

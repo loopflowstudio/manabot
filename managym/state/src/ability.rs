@@ -444,11 +444,9 @@ pub enum TriggerCondition {
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
-/// of a specific controller ("you"). Statics, `ActiveIf` and intervening-if
-/// clauses ask it of the game state alone; `Effect::If` and `Effect::RepeatWhile` ask it as an
-/// instruction resolves, when the resolution-only questions
-/// ([`Condition::is_resolution_only`]) can also read the resolving spell or
-/// ability.
+/// of a specific controller ("you"). Each evaluation site supplies the roles
+/// listed by [`Condition::needs`]. `Effect::If` and `Effect::RepeatWhile` can
+/// also read the resolving spell or ability.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Condition {
     Compare {
@@ -776,16 +774,6 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::BentAllFourThisTurn => Needs::default(),
         }
-    }
-
-    /// Whether the read refers to the asking ability's source or its triggering event.
-    pub fn reads_source(&self) -> bool {
-        let needs = self.needs();
-        needs.source || needs.triggering
-    }
-
-    pub fn is_resolution_only(&self) -> bool {
-        self.needs().frame
     }
 }
 
@@ -4109,15 +4097,6 @@ impl EffectValue {
             | Self::ManaSpentToCast
             | Self::ColorsSpentToCast => Needs::FRAME,
         }
-    }
-
-    pub fn reads_source(&self) -> bool {
-        let needs = self.needs();
-        needs.source || needs.triggering
-    }
-
-    pub fn is_resolution_only(&self) -> bool {
-        self.needs().frame
     }
 }
 

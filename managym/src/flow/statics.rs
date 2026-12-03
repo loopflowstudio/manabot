@@ -12,7 +12,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost, ValueNeeds},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, PrintedCharacteristics,
             Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope,
@@ -1842,8 +1842,8 @@ impl Game {
         controller: PlayerId,
     ) -> bool {
         debug_assert!(
-            !condition.is_resolution_only() && !condition.reads_source(),
-            "resolution-only or source condition outside Effect::If: {condition:?}"
+            condition.needs().fits(ValueNeeds::default()),
+            "condition needs a binding outside a controller-only check: {condition:?}"
         );
         self.condition_holds(condition, controller, None, None, None)
     }
@@ -1857,9 +1857,7 @@ impl Game {
         source: ObjectId,
     ) -> bool {
         debug_assert!(
-            condition
-                .needs()
-                .fits(crate::state::ability::ValueNeeds::SOURCE),
+            condition.needs().fits(ValueNeeds::SOURCE),
             "condition needs more than its source: {condition:?}"
         );
         self.condition_holds(condition, controller, None, Some(source), None)
@@ -1876,8 +1874,10 @@ impl Game {
         triggering: Option<Target>,
     ) -> bool {
         debug_assert!(
-            !condition.is_resolution_only(),
-            "resolution-only condition outside Effect::If: {condition:?}"
+            condition
+                .needs()
+                .fits(ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)),
+            "intervening-if condition needs more than its source and event: {condition:?}"
         );
         self.condition_holds(
             condition,

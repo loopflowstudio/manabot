@@ -2,8 +2,8 @@
 
 use managym::state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        TriggerCondition, TurnStep, ValueNeeds,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, EntryCounters, ObjectProperty,
+        ObjectSelector, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
     effect::Modification,
@@ -32,6 +32,11 @@ fn walk_values(
     found: &mut Vec<String>,
 ) {
     use ValueNeeds as Needs;
+    let value_needs = |field: &Value| {
+        serde_json::from_value::<EffectValue>(field.clone())
+            .ok()
+            .map(|value| value.needs())
+    };
     match value {
         Value::Array(items) => {
             for (index, item) in items.iter().enumerate() {
@@ -39,6 +44,23 @@ fn walk_values(
             }
         }
         Value::Object(fields) => {
+            // These tagged shapes identify a composed value even in an unknown slot.
+            if fields.len() == 1
+                && fields.keys().any(|key| {
+                    matches!(
+                        key.as_str(),
+                        "Arithmetic"
+                            | "Objects"
+                            | "Player"
+                            | "Property"
+                            | "SpellsCastBeforeTriggering"
+                    )
+                })
+                && serde_json::from_value::<EffectValue>(value.clone()).is_ok()
+            {
+                found.push(format!("unclassified value slot: {path}"));
+                return;
+            }
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
@@ -83,7 +105,7 @@ fn walk_values(
                     }
                     _ => bindings,
                 };
-                let needs = match key.as_str() {
+                let (needs, suffix) = match key.as_str() {
                     "condition"
                     | "intervening_if"
                     | "active_if"
@@ -92,23 +114,26 @@ fn walk_values(
                     | "Condition"
                     | "FlashIf"
                     | "CantBeBlockedIf"
-                    | "AttacksDespiteDefender" => {
+                    | "AttacksDespiteDefender" => (
                         serde_json::from_value::<Condition>(field.clone())
                             .ok()
-                            .map(|condition| condition.needs())
-                    }
+                            .map(|condition| condition.needs()),
+                        "",
+                    ),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "max" | "max_mana_value" | "exact_mana_value" | "max_mv" | "x"
                     | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
-                        serde_json::from_value::<EffectValue>(field.clone())
-                            .ok()
-                            .map(|value| value.needs())
+                        (value_needs(field), "")
                     }
-                    _ => None,
+                    "with_counter" if parent == "Move" => {
+                        // EntryCounters serializes a computed count as (kind, count).
+                        (field.get(1).and_then(value_needs), "/1")
+                    }
+                    _ => (None, ""),
                 };
                 if let Some(needs) = needs {
                     if !needs.fits(bindings) {
-                        found.push(child);
+                        found.push(format!("{child}{suffix}"));
                     }
                 } else {
                     walk_values(field, &child, key, bindings, found);
@@ -461,7 +486,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
 }
 
 #[test]
-fn value_slots_report_unavailable_bindings_at_their_json_pointers() {
+fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_pointers() {
     let affected = ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum);
     let definition = PrintedCharacteristics {
         statics: vec![
@@ -475,16 +500,37 @@ fn value_slots_report_unavailable_bindings_at_their_json_pointers() {
                 }],
             ),
         ],
-        spell_effects: vec![Effect::gain_life(affected)],
+        spell_effects: vec![
+            Effect::gain_life(affected.clone()),
+            Effect::return_to_owner(
+                ObjectSelector::Remembered,
+                false,
+                Some(EntryCounters {
+                    kind: CounterKind::Revival,
+                    count: affected,
+                }),
+            ),
+        ],
         ..Default::default()
     };
     assert_eq!(
         misplaced_value_reads(&definition),
         [
             "/spell_effects/0/GainLife/amount",
+            "/spell_effects/1/Move/with_counter/1",
             "/statics/0/CostsLess/amount",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],
+    );
+
+    let unknown_slot = serde_json::json!({
+        "spell_effects": [{"Fateseal": {"depth": EffectValue::X.plus(1)}}],
+    });
+    let mut found = Vec::new();
+    walk_values(&unknown_slot, "", "", ValueNeeds::default(), &mut found);
+    assert_eq!(
+        found,
+        ["unclassified value slot: /spell_effects/0/Fateseal/depth"]
     );
 }
 

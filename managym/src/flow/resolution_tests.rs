@@ -17,7 +17,7 @@ use crate::{
     state::{
         ability::{
             Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement, TargetSpec,
+            LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement, TargetSpec, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -8088,7 +8088,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
     }
     .count()
     .non_negative();
-    assert!(!count.is_resolution_only());
+    assert!(count.needs().fits(ValueNeeds::default()));
     game.state[reader_object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
         Some(Condition::at_least(count, 1)),
@@ -8227,7 +8227,7 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
 fn effect_value_rejects_a_resolution_only_read_in_a_static_expression() {
     let (game, _, _) = fixture(PlayerId(0));
     let value = EffectValue::X.plus(1);
-    assert!(value.is_resolution_only());
+    assert!(!value.needs().fits(ValueNeeds::default()));
     game.controller_value(&value, PlayerId(0));
 }
 
