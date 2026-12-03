@@ -1,4 +1,4 @@
-at: bd51a02d4897a73e7dfacf0ff2af23fd3f8678ff
+at: 8f97b882b88c80a878a7721e27aa72bfaeade06c
 first:
   - path: docs/engine.md
     why: Card-author examples and the rules for available bindings
@@ -38,6 +38,14 @@ first:
     why: The composed discount token reaches Python
   - path: conformance/README.md
     why: Replay evidence for the composed catalog
+  - path: conformance/authored_match_receipt.py
+    why: Active authority receipt for the seeded terminal match
+  - path: conformance/authored_match_parity.py
+    why: Live, headless, and replay bindings for that match
 hide:
   - path: managym/academy/fixtures/
     why: Original commands with regenerated digests and frame identities
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-composed-values.json
+    why: Generated authority ledger with matching Commands and outcome
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-composed-values.json
+    why: Generated checkpoints with matching presentation and stale proofs
