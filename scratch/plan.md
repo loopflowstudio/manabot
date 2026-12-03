@@ -476,6 +476,27 @@ are in `/private/tmp/mtg543-review.xengJ7P0/`.
 
 Both profiled changes are built. Against the recorded `c3205c05c` base, steps are +1.18% and search is +2.08% (previously +2.51%). Rerunning the same base binary immediately after the candidate gave +1.14% for steps and +2.14% for search. Review the remaining search gap against the 2% budget. The broader trigger-index and payment-model costs remain with `engine-performance`.
 
+### Engine performance review, decision pass 2 (2026-12-02)
+
+**Iterate on default search.** The two planned changes reduced retired instructions by 0.82% in search and 0.40% in steps since `db4a42d21`. The paired comparison below uses the original gate base on the same M4 Max and the uninstrumented package release build with default features. Only scratch files changed between the measured candidate and review.
+
+| Default workload | Paired gate base `c3205c05c` | Candidate `900b85496` | Change |
+| --- | ---: | ---: | ---: |
+| `bench_steps` | 35,793,845,987 | 36,201,518,483 | +1.14% |
+| `bench_search` | 615,471,191,218 | 628,664,482,337 | +2.14% |
+
+Search also exceeded the 2% card gate against the original base reading (+2.08%). The paired search processes had 17,737 and 40,387 involuntary context switches. All 512 games, the 117,146-step digest, all 120 search decisions’ offer counts, per-seed simulation counts and full score digests matched, with zero caps. The timing and behavior receipts are in `/private/tmp/mtg543-zone.2RTsHgBi/paired-base/`.
+
+The 13 mana-classification and 10 zone-predicate debug checks passed in their respective builds. All 195 FRA stress rows and the aggregate digest matched the original gate at sizes 4, 8 and 16. Fiend Artisan's activation built 5, 9 and 17 boards and planned 8, 14 and 26 times. Loot held at five payment calls and three expanded states. Neither shape showed superlinear work. The whole-process Loot counts established no instruction saving for that fixture.
+
+Eleven focused debug checks passed together on the reviewed head, including both Hall copy tests, loyalty mana on the stack, graveyard CDA predicates, direct-payment parity and the three benchmark self-tests.
+
+**Next trial.** In `managym/src/flow/layers.rs`, `live_predicate_view` asks for the copiable printing of every permanent it matches. Only a predicate asking for a supertype other than legendary, such as basic, reads that field. The earlier full-stack search profile had 47 samples in `copiable_printed` below this caller out of 23,463 main-thread samples. The gate base read the object directly. A fresh CPU profile of `900b85496` located 14 of 20,968 sampled program counters in `copiable_printed`, eight with a return address in `live_predicate_view`. All three profiled seeds reproduced their full receipts. These samples identify avoidable work. Its instruction cost still needs a paired measurement.
+
+Read copiable supertypes when the predicate requests them through the existing `DerivedStatus` live/departed context. Preserve the layered legendary flag and the saved supertype list on a departure. Check a copied basic supertype, nested or negated predicates, Hall's copy expiry and both curated digests. If search still exceeds the gate, measure reuse of the caller's layer board in `nonmana_priority_locked` in `managym/src/flow/play.rs`. The preceding stack profile had 25 samples in `layer_board` under that check. Both `compute_player_actions` and `payment_followups` already obtain the board for the same scan. Exercise granted split second and Yuriko's lock before judging that result. The trigger index and payment model remain separate `engine-performance` follow-ups.
+
+The fresh CPU profile and debug log are in `/private/tmp/mtg543-review2.VErsmKhg/` (`current.pc`, `read-pcs.py`, `current-cpu.jsonl`, `debug.log`). The external sampler did not attach on this run. A separate invocation of the same search executable recorded program counters with a process CPU timer. All instruction figures above come from the uninstrumented runs.
+
 ## Deferred findings
 
 - `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename): dropped at `ship-review`.
