@@ -4,27 +4,12 @@ Keep `native-v4`. Both hold policies lost 2.50 percentage points to the
 immediate comparison arm, and both paired 95% intervals fell below zero.
 The frozen rule rejected both arms.
 
-## Comparison
+The [report](../experiments/reports/instant_removal_timing.md) records the
+comparison, limits and reproduction commands. The scoring source is
+`fa10a1408`. Local receipts are in `.runs/mtg672/held-out-160/` and
+`.runs/mtg672/train-4/`.
 
-On matched TLA trophy deals, all three arms faced the same sampled
-`tla_trophies_colab_500k_v2/w160l8@40902` checkpoint at update 2000 in
-float32 on MLX. Each deal crossed decks and seats. The checkpoint's
-sampling seed matched across arms for each leg.
-
-- Hold casts for a declared opposing attacker or a worthy opposing
-  end-step target. Immediate lethal retains its priority.
-- Hold with exceptions adds active opposing attack triggers, a worthy
-  target when the opponent has shown blue and has zero open mana, and
-  profitable blocker removal at the start of own combat.
-- The immediate arm shared the comparison's attack-trigger and blocker
-  valuation changes. These changed two of 4,370 native-v4 smoke choices.
-
-The [report](../experiments/reports/instant_removal_timing.md) records
-the frozen prediction and USD 0 cap, results, timing counts, replay
-examples, and selector cost. Reproduce the comparison at `fa10a1408`.
-Local receipts are in `.runs/mtg672/held-out-160/` and `.runs/mtg672/train-4/`.
-
-## Passes
+## Verification
 
 1. `fa10a1408` froze the prediction after 48 replay-verified games,
    equal sampling seeds, and 15 hold-arm opponent end-step casts.
@@ -53,32 +38,20 @@ Local receipts are in `.runs/mtg672/held-out-160/` and `.runs/mtg672/train-4/`.
 
 ## Review targets
 
-All met by pass 4 (`d2c8830a7`), checked against the 2026-12-02 concept review:
-
-- The report states the verdict right after the frozen paragraph and has a
-  `## Limits` section (no reserved mana, 190 stranded copies; shown-blue
-  exception firing in own upkeep/draw, 208 of 578 casts; one checkpoint).
-- `docs/engine.md` and the `experiments/README.md` index link the report.
-- The report says the shared valuation fixes were removed and `main` keeps
-  the original `native-v4` valuation.
+Pass 4 met the concept review targets for the verdict, limits, original
+valuation and report links.
 
 ## Ship review
 
-Land the report as a refutation of these two selectors and complete the
-Task (concept review decision 1a, taken headless; alternative 1b keeps the
-Task open for a mana-reserving arm). The Task title promised a new
-heuristic version; none ships, so a person confirms 1a at ship review.
-A corrected arm needs its own prediction.
+The Task title promised a new heuristic version. The headless recommendation
+is to land the report and close MTG-672. Ship review decides whether to
+close it or keep it open for another arm.
 
-## Deferred findings
-
-- **File Task:** a hold arm that keeps mana up on its own turn, with the
-  shown-blue exception limited to its own main phase after the land drop.
-  Touches `priority::select`; new prediction. The census meets the
-  pre-scoring follow-up condition (questions item 8). Review question 2
-  recommends filing it.
-- **Drop:** the two shared valuation fixes; no measured gain and they
-  would need a version bump (review question 3a).
-- Before deleting the branch after a squash merge, fetch `fa10a1408` once
-  from a clean clone through the PR head ref so the reproduction commit
-  stays reachable.
+- The recommended follow-up is a separate Task with a new prediction. It
+  would change `priority::select` to reserve mana for held removal and
+  limit the shown-blue exception to its own main phase after the land
+  drop (concept review question 2).
+- The two shared valuation fixes would require a version bump. The
+  comparison showed no gain that warrants carrying them forward.
+- Before deleting the branch after a squash merge, verify from a clean
+  clone that the frozen source `fa10a1408` is fetchable through the PR head.

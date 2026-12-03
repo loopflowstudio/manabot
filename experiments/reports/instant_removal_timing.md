@@ -19,16 +19,17 @@ frozen rule keeps `native-v4`.
 
 ## Design
 
-- **Immediate (v4 + attack-trigger/blocker fixes).** Use the existing
-  priority timing and share the attack-trigger recognition and blocker
-  valuation fixes with both other arms. The archived `native-v4` results use
-  their recorded revision.
+All three arms shared two valuation fixes for recognizing attack triggers
+and choosing which blocker to remove. The fixes were removed with the
+timing arms. `main` keeps the original `native-v4` valuation.
+
+- **Immediate.** Use the existing `native-v4` timing.
 - **Hold (A).** Cast at a declared opposing attacker or at a worthy target
   on the opponent's end step. Immediate lethal keeps its existing priority.
 - **Hold with exceptions (B).** Also cast before an active opposing attack
-  trigger, in an empty-stack window when the opponent has shown blue
-  and has zero open mana, or to clear a blocker for a profitable attack at
-  the start of own combat.
+  trigger, against a worthy target when the stack is empty and the opponent
+  has shown blue and has zero open mana, or to clear a blocker for a
+  profitable attack at the start of own combat.
 
 The opponent is the sampled float32 checkpoint
 `tla_trophies_colab_500k_v2/w160l8@40902` at update 2000 on MLX
@@ -40,20 +41,9 @@ checkpoint seed at every deal and leg. A draw scores half a win. The
 bootstrap resamples whole four-game deals, using the same resamples for all
 three contrasts.
 
-The timing census expands the verified commitments to see forced passes at
-empty-stack priority. A cast is counted when the chooser submits an instant
-whose estimated best play is opposing-creature removal. A mana miss is
-counted at most once per hand copy, turn and step when the window is open
-and visible mana cannot cover the printed price. The printed price is an
-estimate for alternative or reduced costs when the engine offers no cast.
-The census counts a copy as held at game end if it was worth casting and
-had mana during a closed window and was still in hand on the terminal
-position. It attributes that copy to its last such window.
-
 ## Held-out results
 
-Both timing arms scored 31.25%. Both paired upper bounds against immediate
-are below zero. The results refute all three predicted gains.
+The paired intervals refute all three predicted gains.
 
 | Heuristic arm | Wins | Losses | Draws | Score (95% deal interval) |
 | --- | ---: | ---: | ---: | ---: |
@@ -67,15 +57,27 @@ are below zero. The results refute all three predicted gains.
 | B − immediate | −2.50 | −4.53 to −0.47 |
 | B − A | 0.00 | −1.88 to +1.88 |
 
-All 1,920 games across the 160 four-leg deals passed replay at 203,204
-decisions, with zero invalid or divergent games. The 640 checkpoint seeds
-matched by deal and leg across all arms. The coordinate SHA-256 was
+All 1,920 games passed replay across 203,204 decisions. The 640 checkpoint
+seeds matched by deal and leg across all arms. The coordinate SHA-256 was
 `9de730b3a89cfd5876cb13bc529ef5298fb53b1da0153ee59b31b677e821abff`.
+
+Archived `native-v4` won 217 of 640 games on the same split against the
+same checkpoint. Immediate won 216 of 640 here. Deal pairing between
+the two runs remains unverified. [Native heuristic v4 report](native_heuristic_v4.md#against-w160l8)
 
 ### Removal timing
 
-Each cell counts **casts / mana misses / copies held at game end**. Mana
-misses count windows, so a copy can contribute misses on multiple turns.
+Each cell counts **casts / mana misses / copies held at game end**. The
+census includes forced passes at empty-stack priority.
+
+- A **cast** counts when the chooser casts an instant whose estimated best
+  play removes an opposing creature.
+- A **mana miss** counts once per copy, turn and step when timing permits a
+  cast and mana is short. When the engine offers no cast, the census uses
+  visible mana and the printed cost to estimate affordability.
+- A **copy held at game end** must still be in hand. Count it under the
+  last window where it had a worthy target and enough mana but timing
+  prevented the cast.
 
 | Priority window | Immediate | Hold | Hold with exceptions |
 | --- | ---: | ---: | ---: |
@@ -91,10 +93,9 @@ misses count windows, so a copy can contribute misses on multiple turns.
 | Opponent end | 1 / 841 / 0 | 132 / 1,476 / 0 | 45 / 964 / 0 |
 | **Total** | **638 / 7,376 / 12** | **399 / 3,342 / 190** | **578 / 6,226 / 48** |
 
-Hold shifted every counted cast to opposing combat or the opposing end
-step. The exceptions restored much of the cast volume, chiefly in own
-combat opening and other own-turn priority windows. They reduced copies
-held at game end from 190 to 48 while leaving the aggregate score unchanged.
+Hold made all 399 casts during opposing combat or the opponent's end step.
+The exceptions raised the count to 578 and reduced copies held at game end
+from 190 to 48. Both arms won 200 games.
 
 ### Replay examples
 
@@ -152,12 +153,6 @@ turn 12 changed an announced removal target from Fire Navy Trebuchet to Fire
 Sages. Fire Sages could stop the 2-power attackers in a trade, so the new
 blocker comparison removed the extra value of clearing Trebuchet.
 
-The shared attack-trigger recognition and blocker-relief fixes were removed
-with the timing arms. `main` uses the original `native-v4` valuation. The
-immediate arm won 216 of 640 games. The earlier `native-v4` run won 217 of 640
-on the same split against the same checkpoint. Deal pairing between those
-runs remains unverified. [Native heuristic v4 report](native_heuristic_v4.md#against-w160l8)
-
 All 48 games on the four training deals passed replay with zero invalid
 games or divergences. The 16 checkpoint deal/leg seeds matched across all
 three arms (coordinate SHA-256
@@ -176,12 +171,15 @@ cast Firebending Lesson at its turn-5 early priority. Hold won the leg and
 the other two arms lost it. The three traces are indexed together in the
 training summary.
 
-Each arm also played 16 self-play games through the dev Python extension on
-the M4 Max. In a separate repeat, mean selector time was 13.65 µs for immediate,
-27.33 µs for hold and 19.14 µs for hold with exceptions. Maximum thread CPU
-samples were 677, 1,255 and 1,006 µs respectively. The dev runs took 10.11,
-36.36 and 15.63 seconds end to end. Both hold arms exceeded the CPU maximum
-in this dev repeat. All three arms took over five seconds for 16 games.
+In a separate repeat with the dev Python extension on the M4 Max, both hold
+arms exceeded the 1 ms thread CPU budget. All three took over 5 s for
+16 self-play games.
+
+| Arm | Mean selector time (µs) | Max thread CPU (µs) | Self-play (s) |
+| --- | ---: | ---: | ---: |
+| Immediate | 13.65 | 677 | 10.11 |
+| Hold | 27.33 | 1,255 | 36.36 |
+| Hold with exceptions | 19.14 | 1,006 | 15.63 |
 
 ## Reproduction
 
