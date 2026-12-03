@@ -27,8 +27,8 @@ use managym::{
             TargetRequirement, TargetSpec, TriggerCondition,
         },
         card::{
-            BlockRestriction, EntryCopyScope, Keyword, Keywords, ReplacementEffect, StaticAbility,
-            StaticScope,
+            BlockRestriction, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
+            StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -1404,6 +1404,46 @@ fn daybound_granted_after_an_ability_loss_still_enters_transformed() {
         &mut s,
         Modification::AddKeywords(Keywords::of(&[Keyword::Daybound])),
     );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
+}
+
+/// CR 616.1d is asked again after each applied replacement, reading the
+/// entrant with the counters it will enter with (CR 614.12): under a loss
+/// of all abilities, daybound granted to creatures with a +1/+1 counter
+/// reaches Fearful Villager only once another permanent's replacement gives
+/// it one, and then it enters transformed at night.
+#[test]
+fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    let granted = s.force_permanent_on_battlefield(1, "Forest");
+    let granted = card_of(&s, granted);
+    s.game_mut().state[granted]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate {
+                with_counter: true,
+                ..CardPredicate::creature()
+            }),
+            None,
+            vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::Daybound,
+            ]))],
+        ));
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let forest = card_of(&s, forest);
+    s.game_mut().state[forest]
+        .replacement_effects
+        .push(ReplacementEffect::EntersWithCounters {
+            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1.into(),
+            condition: None,
+        });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
     settle(&mut s);
