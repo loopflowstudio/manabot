@@ -164,7 +164,7 @@ def training_jobs(
         seeds=seeds,
         max_hours=12 if stage == "screen" else 22,
         max_usd=Decimal("1.80") if stage == "screen" else Decimal("4.00"),
-        max_attempts=1,
+        max_attempts=3,
     )
     jobs = []
     for name, arm in arms.items():
@@ -249,7 +249,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             setup=machine_setup(" --extra artifacts --extra evaluation"),
             extras=("artifacts", "evaluation"),
             max_hours=2,
-            max_attempts=1,
+            max_attempts=3,
         )
 
     jobs = []
