@@ -1,17 +1,17 @@
-at: d43eaa334853b127d2bcda372ae851490f7c5dae
+at: 89834795fced3901e0f50329d1f9d756d19ef298
 first:
-  - path: experiments/reports/tla-scene-v11-medium.md
-    why: Records matched replay, completion, timing and settled spend
-  - path: experiments/tla_frontier.py
-    why: Declares rental limits and matched training and evaluation
-  - path: manabot/scene/input.py
-    why: Reuses catalog bindings and builds the needed schedule
-  - path: manabot/training/corpus.py
-    why: Records the input family at run start
-  - path: manabot/eval/training_corpus.py
-    why: Reads named and versioned inputs in corpus queries
-  - path: tests/eval/test_experiment_files.py
-    why: Checks matching by seed and checkpoint update
-  - path: tests/model/test_scene_programs.py
-    why: Checks program parity and gradients across encoders
+  - path: docs/training.md
+    why: Explains the unreadable-game allowance and receipt replay
+  - path: manabot/training/state/game_errors.py
+    why: Defines the published outcome, window and diagnostic counts
+  - path: managym/src/scene/mod.rs
+    why: Admits runtime words while decisions own their text
+  - path: manabot/training/rollout/collection.py
+    why: Settles and refills the failed slot before sampling
+  - path: manabot/policy/game_input.py
+    why: Writes the shared settings for all-Scene replay
+  - path: managym/src/agent/record_vocabulary.rs
+    why: Registers hybrid announcements and exercises a full TLA game
+  - path: tests/training/test_scene_self_play.py
+    why: Verifies continued learning, the stop and retained replay
 hide: []

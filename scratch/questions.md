@@ -860,3 +860,32 @@ engine. Name the regenerated conformance receipts `scene-state-triggers`,
 retain main's frozen evidence, and remove the superseded Scene receipts.
 The standalone Rust conformance build exposed a feature gate left on `effects`
 when Scene moved `decision_view`. The engine needs `effects` in all builds.
+
+## R8 unreadable decisions and hybrid payment
+
+The separate Scene allowance is a fraction of the full configured window
+from the first settled game. SMALL stops on its first unreadable decision.
+Scene MEDIUM lets one game in 100 be replaced. The next in that window stops
+with its token key or projection site. The ledger owns the window across
+restart. An unreadable receipt binds the frame after the last committed
+action, so an opening failure has an empty prefix and still has a replay
+target. Both the new all-Scene decision settings and the earlier v11-shaped
+game receipts reopen.
+
+The old debug engine reproduced the two missing hybrid keys in the seeded
+Abandon Attachments game when lands floated both colors before casting. The
+extra floating mana exposes a choice of how to pay the generic pip after
+announcing the hybrid side. The debug regression now finishes the game and
+checks that the v11 input reaches that choice. The registry fix is isolated
+in `08fe66db3` for review.
+
+The two-stream Scene fixture discarded one row at an injected word failure,
+completed the original healthy game and the replacement, and took an Adam
+step. It replayed the rejected frame and matched the error. The zero and
+one-per-100 bounds both stopped at the expected receipt and reopened with the
+same state. The next pass uses the retained checkpoints and paired deals
+under `.runs/mtg-609-r7/`.
+
+Focused verification also passed the pinned v11 pilot, Scene checkpoint
+rebinding, mixed scalar/vector TLA pairing, Foundations offer coverage and
+the public API check. The full Rust debug suite and Engine Budget remain in CI.
