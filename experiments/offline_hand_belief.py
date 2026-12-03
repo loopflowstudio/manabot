@@ -999,7 +999,7 @@ def training_jobs(
             extras=("artifacts",),
             max_hours=hours,
             max_usd=cap,
-            max_attempts=2 if comparison == "w384l8-qk" else 1,
+            max_attempts=2 if comparison in ("w384l8-qk", "planted") else 1,
         )
     ]
 

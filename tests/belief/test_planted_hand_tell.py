@@ -58,8 +58,10 @@ def setup(removal: str = LOST_DAYS) -> tuple[managym.Env, managym.Observation]:
                 managym.PlayerConfig(
                     "blue",
                     {
-                        "Island": 29,
+                        "Island": 26,
                         "Plains": 1,
+                        "Swamp": 2,
+                        "Azula, Cunning Usurper": 1,
                         removal: 6,
                         **({QUENCH: 2} if QUENCH != removal else {}),
                         "Yip Yip!": 2,
@@ -170,6 +172,36 @@ def test_reserves_for_lost_days_even_when_quench_is_cheaper() -> None:
     assert planted_choice(obs, lambda o: cast_index(o, "Gran-Gran")) == cast_index(
         obs, "Gran-Gran"
     )
+
+
+def test_reserve_applies_to_a_cast_from_the_opponents_exile() -> None:
+    env, _ = setup(QUENCH)
+    env.scenario_force_card_in_hand(0, "Azula, Cunning Usurper")
+    env.scenario_force_battlefield(0, "Swamp", ready=True)
+    env.scenario_force_battlefield(0, "Swamp", ready=True)
+    env.scenario_force_battlefield(1, "Gran-Gran", ready=True)
+    obs = env.scenario_refresh()
+    obs, *_ = env.step(cast_index(obs, "Azula, Cunning Usurper"))
+    for _ in range(20):
+        stolen = {
+            card.id
+            for card in obs.opponent_cards
+            if card.characteristics.name == "Gran-Gran"
+        }
+        cast = next(
+            (
+                i
+                for i, action in enumerate(obs.action_space.actions)
+                if int(action.action_type) == ActionEnum.PRIORITY_CAST_SPELL
+                and action.focus[0] in stolen
+            ),
+            None,
+        )
+        if obs.agent.player_index == 0 and cast is not None:
+            assert planted_choice(obs, lambda _: cast) == pass_or_decline(obs)
+            return
+        obs, *_ = env.step(pass_or_decline(obs))
+    raise AssertionError("Azula did not offer the opposing card as a spell")
 
 
 @pytest.mark.parametrize("white_mana", [False, True])

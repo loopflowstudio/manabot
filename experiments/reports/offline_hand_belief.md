@@ -300,3 +300,8 @@ use 64 autoregressive hand draws per root, with exact one-card readouts.
 Late turns and changes in deck composition can raise the Lost Days rate
 alongside the reserve tell. The paired heuristic fixture checks that the
 controls use identical deals.
+
+2026-12-03. The first `offline_hand_belief/planted@0` attempt stopped while
+generating training game 48. The reserve lookup missed a legal cast from
+the opponent's visible exile. The retry keeps the same run address, pool
+schedule, arms, and update count.

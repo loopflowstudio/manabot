@@ -465,7 +465,11 @@ def planted_choice(
         )
         reserve_cost = front_instants()[reserve]["mana_cost"]
         action = actions[choice]
-        card = next(card for card in obs.agent_cards if card.id == action.focus[0])
+        card = next(
+            card
+            for card in obs.agent_cards + obs.opponent_cards
+            if card.id == action.focus[0]
+        )
         price = card.characteristics.mana_cost
         if (
             reserve_cost is not None
