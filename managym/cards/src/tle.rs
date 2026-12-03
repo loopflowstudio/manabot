@@ -888,7 +888,7 @@ fn toph_greatest_earthbender() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::Earthbend {
-                    count: EffectValue::ManaSpentToCast,
+                    count: EffectValue::ManaSpentToCast { color: None },
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 }],
             }],

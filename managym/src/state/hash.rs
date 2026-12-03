@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 37;
+pub const MATCH_STATE_HASH_VERSION: u32 = 41;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -69,6 +69,8 @@ struct CanonicalCard {
     /// shown `definition_id` does not name. Omitted on ordinary objects.
     #[serde(skip_serializing_if = "Option::is_none")]
     backing_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.8). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
@@ -82,7 +84,8 @@ struct CanonicalTurn<'a> {
     active_player: PlayerId,
     turn_number: u32,
     lands_played: u32,
-    spells_cast: [Vec<crate::flow::turn::RecordedCast>; 2],
+    #[serde(flatten)]
+    casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
     #[serde(
@@ -92,8 +95,6 @@ struct CanonicalTurn<'a> {
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    previous_history: Option<&'a [crate::flow::turn::PlayerTurnHistory; 2]>,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
@@ -128,12 +129,11 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             active_player: turn.active_player,
             turn_number: turn.turn_number,
             lands_played: turn.lands_played,
-            spells_cast: turn.spells_cast.clone(),
+            casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
             attacks_this_turn: &turn.attacks_this_turn,
 
             history: turn.history,
-            previous_history: turn.previous_history.as_deref(),
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
             used_trigger_grants: &turn.used_trigger_grants,
             ability_triggers_this_turn: turn
@@ -314,10 +314,14 @@ impl<'a> CanonicalMatchState<'a> {
             .iter()
             .map(|object| CanonicalCard {
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
-                copy: object.copy().cloned(),
+                copy: object
+                    .copy()
+                    .or(object.masked_copy().map(|(_, copy)| copy))
+                    .cloned(),
                 object_id: object.id,
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
+                masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 front_definition_id: object
                     .form_faces()
                     .filter(|faces| faces.back_up)

@@ -153,3 +153,15 @@
   Incoming filtered discard activations use `PaymentCost::DiscardMatching`.
 - Proliferate has a committed turn-history flag appended after main's v11
   columns. The main and branch opening fixture tapes picked the same offers.
+
+## Comprehensive Rules examples sync
+
+- Main keeps decision code 40 for spell-copy order and its three turn-state
+  columns at 23–25. Behold uses 46 and proliferate appends at column 26.
+- Main's prospective copy replacement order, physical faces and retained copy
+  exceptions combine with FRA's temporary layer-one copies. Crew contributors
+  still tap together. Silvergill Adept announces its reveal or mana branch,
+  and Lost Order of Jarkeld counts the linked player's creatures with the
+  layer value expression used by the other static abilities.
+- Academy opening tapes use main's recorded Commands. The regenerated
+  receipts use match-state hash version 41.

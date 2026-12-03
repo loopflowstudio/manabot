@@ -48,7 +48,8 @@ impl Game {
         match self.state.effects.copy_on(object) {
             Some((values, timestamp)) => {
                 let mut copy = printed.clone();
-                copy.become_copy_of_values(values, &[]);
+                let faces = crate::cards::content_pack::default_content_pack().transforming_faces(printed);
+                copy.become_copy_of_values(values.clone(), faces, &[]);
                 (Cow::Owned(copy), Some(timestamp))
             }
             None => (Cow::Borrowed(printed), None),
@@ -593,7 +594,8 @@ impl ReadSet {
             }
             Condition::OpponentControlsMoreCreatures => self.fields |= CARD_TYPES,
             Condition::BattlefieldAtLeast { predicate, .. }
-            | Condition::SourceMatches(predicate) => {
+            | Condition::SourceMatches(predicate)
+            | Condition::AttachedMatches(predicate) => {
                 self.predicate(predicate);
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
@@ -1466,11 +1468,13 @@ fn build_seed(
         .statics
         .iter()
         .enumerate()
-        .map(|(i, ability)| StaticEntry {
-            origin: AbilityOrigin::Own,
-            key: NodeKey::from_2(id.0, i),
-            timestamp,
-            ability: ability.clone(),
+        .filter_map(|(i, ability)| {
+            Some(StaticEntry {
+                origin: AbilityOrigin::Own,
+                key: NodeKey::from_2(id.0, i),
+                timestamp,
+                ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
+            })
         })
         .collect();
     let controller = permanent.entry_controller();
@@ -2208,6 +2212,10 @@ impl Eval<'_, '_, '_> {
                 exact_mana_value,
                 max_mana_value,
             } => {
+                let chosen = source_permanent.and_then(|source| match self.game.live_permanent(source).chosen.as_deref() {
+                    Some(crate::state::permanent::EntryChoice::Opponent(player)) => Some(*player),
+                    _ => None,
+                });
                 let exact = exact_mana_value.as_ref().map(|n| self.value(n, at));
                 let max = max_mana_value.as_ref().map(|n| self.value(n, at));
                 each = Some(self.live.iter().copied().filter(move |&id| {
@@ -2216,6 +2224,7 @@ impl Eval<'_, '_, '_> {
                             Scope::YouControl => self.controller(id) == controller,
                             Scope::OpponentsControl => self.controller(id) != controller,
                             Scope::Battlefield => true,
+                            Scope::ChosenPlayerControls => chosen == Some(self.controller(id)),
                             _ => false,
                         }
                         && !(source_permanent == Some(id) && matches!(except, Some(Except::This)))
@@ -2386,6 +2395,11 @@ impl Eval<'_, '_, '_> {
                     self.view(id).name.as_str()
                 })
             }
+            Condition::AttachedMatches(predicate) => source
+                .permanent
+                .and_then(|id| self.game.attached_permanent(id))
+                .filter(|&id| self.get(id).is_some() && !self.game.is_phased_out(id))
+                .is_some_and(|id| self.matches(id, predicate, Some(source))),
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
                     self.game.off_battlefield_matches(

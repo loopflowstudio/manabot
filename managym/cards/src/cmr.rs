@@ -1,7 +1,10 @@
 //! Commander Legends.
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, Scope, TriggerCondition},
+    ability::{
+        Ability, Aggregate, Effect, EffectValue, HistoryTurn, ObjectSelector, PlayerSelector,
+        Scope, TriggerCondition, TurnCount,
+    },
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
         StateBasedAction, StaticAbility, StaticScope,
@@ -35,9 +38,12 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
             toughness: Some(1),
             statics: vec![no_legend_rule.clone()],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::YouControl,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::YouControl,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -61,7 +67,12 @@ fn volcanic_torrent() -> CardDefinition {
                 effects: vec![Effect::MayCast(CastWindow::new(CastFrom::Cascade).free())],
             }],
             spell_effects: vec![Effect::deal_damage(
-                EffectValue::SpellsCastThisTurn,
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::SpellsCast,
+                    turn: HistoryTurn::ThisTurn,
+                    aggregate: Aggregate::Sum,
+                },
                 ObjectSelector::each(
                     Scope::OpponentsControl,
                     CardPredicate {

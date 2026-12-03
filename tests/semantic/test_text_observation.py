@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import random
 import re
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -34,14 +34,23 @@ from manabot.semantic.text_observation import (
     resolve_action,
     submit_response,
 )
+from manabot.sim.frames import (
+    VIEWER_FRAME_VERSION,
+    command_for_offer,
+    recorded_viewer_frame,
+)
 from manabot.verify.text_observation import (
     collision_branches,
     keep_opening_hands,
     priority_root,
+    reset_to_first_main,
     run_demo,
 )
 import managym
+from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
+from managym.academy.trace import GameConfig
+from managym.bots import passive_policy
 from managym.decision import SemanticContractError
 from managym.decision_capture import DecisionInput
 from managym.decision_memory import DecisionRecord, read_records
@@ -66,6 +75,190 @@ def test_every_native_continuation_stage_is_admitted() -> None:
     native = set(re.findall(r'\(\s*"([a-z_]+)",\s*(?:"|cast_option)', source))
     assert {"behold", "proliferate", "attach_on_entry", "each_player_may"} <= native
     assert native <= _STAGES, sorted(native - _STAGES)
+
+
+def test_crew_finish_is_visible_next_to_further_taps() -> None:
+    env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
+    _choose(env, "Activate ability of")
+    _choose(env, "Tap Hill Giant to crew")
+    actor = env.current_agent_index()
+    decision = env.decision(actor)
+    assert decision is not None
+    assert {offer.label for offer in decision.offers} == {
+        "Finish crewing",
+        "Tap Gray Ogre to crew",
+    }
+    pending = env.observation_for_player(actor)
+    assert all(not p.tapped for p in pending.agent_permanents)
+    assert "Hill Giant will tap when you finish" in capture_text_decision(env).text
+    _choose(env, "Finish crewing")
+    obs = env.observation_for_player(actor)
+    assert len(obs.stack_objects) == 1
+    assert [p.characteristics.name for p in obs.agent_permanents if p.tapped] == [
+        "Hill Giant"
+    ]
+
+
+def test_copy_order_reaches_text_and_packed_policy_input() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Mountain", "Gray Ogre", "Gray Ogre", "Hill Giant"),
+        opponent=("Mirrorwing Dragon",),
+    )
+    _choose(env, "Cast ")
+    _choose(env, "Mirrorwing Dragon")
+    for _ in range(4):
+        decision = capture_text_decision(env)
+        if "Stage: order spell copies." in decision.text:
+            break
+        if any("Pay the cost" in a.description for a in decision.actions):
+            _choose(env, "Pay the cost")
+        else:
+            _choose(env, "Pass priority")
+    else:
+        raise AssertionError("copy order was not offered")
+    assert "order spell copies" in decision.text
+    assert "Resolve the copy targeting Gray Ogre next" in decision.text
+    assert "Resolve the copy targeting Hill Giant next" in decision.text
+    actor = env.current_agent_index()
+    subjects = json.loads(env.decision_offer_subjects_json(actor))
+    ogres = [
+        choices[0]["object"]["display_id"]
+        for choices in subjects
+        if choices[0]["object"]["label"] == "Gray Ogre"
+    ]
+    assert len(ogres) == 2
+
+    def choose_recipient(branch: managym.Env, display_id: int) -> None:
+        subjects = json.loads(branch.decision_offer_subjects_json(actor))
+        index = next(
+            index
+            for index, choices in enumerate(subjects)
+            if choices[0]["object"]["display_id"] == display_id
+        )
+        offer = capture_text_decision(branch)
+        submit_response(branch, offer, offer.actions[index].reference)
+
+    stack = env.observation_for_player(actor).stack_objects
+    results: list[tuple[str, str]] = []
+    frame_hashes: list[str] = []
+    legacy_hashes: list[str] = []
+    for order in (ogres, ogres[::-1]):
+        branch = env.snapshot().restore()
+        for recipient in order:
+            choose_recipient(branch, recipient)
+        branch = branch.snapshot().restore()
+        partial = capture_text_decision(branch)
+        assert render_decision(partial.capture_json).text == partial.text
+        [prefix] = [
+            line
+            for line in partial.text.splitlines()
+            if line.startswith("Ordered copy recipients: ")
+        ]
+        assert len(re.findall(r"P\d+ \(Gray Ogre\)", prefix)) == 2
+        assert len(partial.actions) == 1
+        results.append((prefix, partial.actions[0].description))
+        view = decision_surface_view(branch, actor)["decision_context"]
+        assert [recipient["display_id"] for recipient in view["copy_order"]] == order
+        other = decision_surface_view(branch, 1 - actor)["decision_context"]
+        assert "copy_order" not in other
+        obs = branch.observation_for_player(actor)
+        assert [item.stack_object_id for item in obs.stack_objects] == [
+            item.stack_object_id for item in stack
+        ]
+        current = recorded_viewer_frame(
+            {"match_id": "mirrorwing", "viewer_frame_version": VIEWER_FRAME_VERSION},
+            obs,
+            branch,
+            revision=2,
+        )
+        assert [
+            recipient["subject"]
+            for recipient in current["projection"]["decision_context"]["copy_order"]
+        ] == [recipient["subject"] for recipient in view["copy_order"]]
+        assert current["projection"]["opponent"]["hand"] == []
+        frame_hashes.append(current["frame_hash"])
+        legacy = recorded_viewer_frame(
+            {"match_id": "mirrorwing"}, obs, branch, revision=2
+        )
+        assert "decision_context" not in legacy["projection"]
+        legacy_hashes.append(legacy["frame_hash"])
+    assert frame_hashes[0] != frame_hashes[1]
+    assert legacy_hashes[0] == legacy_hashes[1]
+    assert results[0][0] != results[1][0]
+    assert results[0][1] == results[1][1]
+    batch = managym.encode_observation_batch([obs], managym.ObservationLayout())
+    assert batch.action_counts == [1]
+    assert (
+        managym.ObservationBatch.from_bytes(batch.to_bytes()).tables() == batch.tables()
+    )
+
+
+def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [
+                managym.PlayerConfig(
+                    "viewer", {"Plains": 38, "Telepathy": 1, "Disenchant": 1}
+                ),
+                managym.PlayerConfig("owner", {"Island": 40}),
+            ],
+            decklists="closed",
+        ),
+    )
+    assert actor == 0
+
+    def visible_hand(branch: managym.Env, viewer: int) -> list[int]:
+        return [
+            card.id
+            for card in branch.observation_for_player(viewer).opponent_cards
+            if card.zone == managym.ZoneEnum.HAND
+        ]
+
+    before = env.snapshot()
+    assert visible_hand(before.restore(), actor) == []
+    assert env.known_decklist(actor).known_main == {}
+    env.scenario_force_card_in_hand(actor, "Disenchant")
+    for _ in range(2):
+        env.scenario_force_battlefield(actor, "Plains")
+    env.scenario_force_battlefield(actor, "Telepathy")
+    env.scenario_refresh()
+
+    exposed = visible_hand(env, actor)
+    assert len(exposed) == 7
+    assert visible_hand(env, 1 - actor) == []
+    capture = capture_text_decision(env)
+    payload = json.loads(capture.capture_json)
+    assert payload["opponent_hand"] == exposed
+    assert "Island" in capture.text
+    payload["opponent_hand"] = exposed[:-1]
+    with pytest.raises(TextEncodingError, match="opponent hand identity"):
+        render_decision(_redigest(payload))
+    inspected = decision_surface_view(env, actor)["agent"]["inspected"]
+    assert [card["id"] for card in inspected if card["zone"] == "HAND"] == exposed
+
+    revealed = env.snapshot()
+    final: list[str] = []
+    for branch in (env, revealed.restore()):
+        _choose(branch, "(Disenchant)")
+        _choose(branch, "Telepathy")
+        for _ in range(6):
+            if not visible_hand(branch, actor):
+                break
+            choice = capture_text_decision(branch)
+            if any("Pay the cost" in action.description for action in choice.actions):
+                _choose(branch, "Pay the cost")
+            else:
+                _choose(branch, "Pass priority")
+        assert visible_hand(branch, actor) == []
+        known = branch.known_decklist(actor)
+        assert known.known_main == {"Island": 7}
+        with pytest.raises(managym.AgentError, match="needs 7 copies of Island"):
+            branch.hypothesize_decklist(known, managym.Deck({"Forest": 40}), 42)
+        final.append(branch.state_digest())
+    assert final[0] == final[1]
 
 
 def test_native_decision_demo_retains_all_alternatives_and_collision(
@@ -1135,6 +1328,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities",
         "face_down": "face down",
+        "back_face_up": "double-faced with front or back face up",
         "ability_resolutions": "ability N resolved",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
@@ -1206,6 +1400,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "nonland_permanents_left": "nonland)",
         "warped_this_turn": "cast a spell for warp",
         "loyalty_abilities_activated": "activated N loyalty abilities",
+        "exhaust_abilities_activated": "began N exhaust activations",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",
@@ -1234,6 +1429,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
+        "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
         "restricted_mana": "Restricted mana for",
@@ -1291,6 +1487,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "step": "Step",
         "active_player_id": "active player",
         "agent_player_id": "the viewer's own section",
+        "last_turn_player_id": "Previous turn's active player",
     },
 }
 
@@ -2798,6 +2995,37 @@ def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:
         assert "spent 5 mana casting spells" in capture_text_decision(env).text
 
 
+def test_previous_turn_reaches_policy_text_and_academy() -> None:
+    env = priority_root(("Gray Ogre",), ("Mountain",) * 3)
+    caster = env.current_agent_index()
+    turn = env.observation_for_player(caster).turn.turn_number
+    _choose(env, "Cast")
+    for _ in range(24):
+        if env.observation_for_player(caster).turn.turn_number > turn:
+            break
+        _choose(env, "Pass priority")
+    else:
+        pytest.fail("Next turn did not start")
+
+    space = ObservationSpace()
+    cast_column = column("player_turn_state", "spells_cast_last_turn")
+    active_column = column("player_turn_state", "was_active_last_turn")
+    for viewer in (0, 1):
+        obs = env.observation_for_player(viewer)
+        rows = observation_arrays(space, obs)["player_turn_state"]
+        previous = int(viewer != caster)
+        assert rows[previous, cast_column] == 1
+        assert rows[previous, active_column] == 1
+        assert rows[1 - previous, active_column] == 0
+        side = "agent" if viewer == caster else "opponent"
+        view = decision_surface_view(env, viewer)
+        assert view[side]["spells_cast_last_turn"] == 1
+        assert view["turn"]["last_turn_player_id"] == view[side]["id"]
+    text = capture_text_decision(env).text
+    assert "Previous turn's active player: Opponent." in text
+    assert "Last turn: cast 1 spell." in text
+
+
 def test_second_draw_triggers_share_public_history_in_text_and_policy_input() -> None:
     listeners = ("Erudite Wizard", "Homunculus Horde", "Mischievous Mystic")
     env = priority_root(("Lunar Insight",), listeners + ("Island",) * 3)
@@ -3019,20 +3247,28 @@ def test_retarget_and_each_player_chooses_surface_in_text_and_academy() -> None:
     )
     _choose(env, "Cast ")
     while (
-        decision_surface_view(env, 0)["decision_context"]["stage"] != "each_player_chooses"
+        decision_surface_view(env, 0)["decision_context"]["stage"]
+        != "each_player_chooses"
     ):
         _choose(env, "Pass")
     decision = capture_text_decision(env)
     assert "Stage: each player chooses." in decision.text
     _assert_policy_input_holds_the_decision(env, decision)
     assert (
-        decision_surface_view(env, 0)["decision_context"]["stage"] == "each_player_chooses"
+        decision_surface_view(env, 0)["decision_context"]["stage"]
+        == "each_player_chooses"
     )
 
+
+def test_restored_retarget_assignment_binds_viewer_frames(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     copy_env = priority_root(
         ("Teach by Example", "Biogenic Upgrade"),
-        ("Island", "Mountain") + ("Forest",) * 6 + ("Gray Ogre", "Hill Giant"),
-        opponent=("Wind Drake", "Llanowar Elves"),
+        ("Island", "Mountain")
+        + ("Forest",) * 6
+        + ("Gray Ogre", "Hill Giant", "Llanowar Elves", "Wind Drake"),
+        opponent=("Wind Drake",),
     )
     _choose(copy_env, "(Teach by Example)")
     _choose(copy_env, "Choose {U} for {U/R}")
@@ -3044,23 +3280,501 @@ def test_retarget_and_each_player_chooses_surface_in_text_and_academy() -> None:
     _choose(copy_env, "(Biogenic Upgrade)")
     _choose(copy_env, "(Gray Ogre)")
     _choose(copy_env, "(Hill Giant)")
-    _choose(copy_env, "Decline")
-    _choose(copy_env, "Assign 2 to Gray Ogre")
+    _choose(copy_env, "(Llanowar Elves)")
+    _choose(copy_env, "Assign 1 to Gray Ogre")
     _choose(copy_env, "Assign 1 to Hill Giant")
+    _choose(copy_env, "Assign 1 to Llanowar Elves")
+    _choose(copy_env, "Pay the offered cost")
     while decision_surface_view(copy_env, 0)["decision_context"]["stage"] != "retarget":
         _choose(copy_env, "Pass")
-    fork_a = copy_env.clone_env()
-    fork_b = copy_env.clone_env()
-    _choose(fork_a, "(Wind Drake)")
-    _choose(fork_b, "(Llanowar Elves)")
-    text_a = capture_text_decision(fork_a)
-    text_b = capture_text_decision(fork_b)
-    assert "New targets chosen so far: Wind Drake." in text_a.text
-    assert "New targets chosen so far: Llanowar Elves." in text_b.text
-    assert "new target:" in text_a.text
-    assert text_a.text != text_b.text
-    _assert_policy_input_holds_the_decision(fork_a, text_a)
-    _assert_policy_input_holds_the_decision(fork_b, text_b)
+
+    def target_ref(display_id: int) -> dict[str, object]:
+        return {"kind": "object", "id": {"entity": display_id, "incarnation": 0}}
+
+    # Replay admission binds the native catalog. Supply the fixture's
+    # definition IDs by key so this tests the retained projection across
+    # catalog growth without changing the recorded digest.
+    retained_ids = {
+        "rna.biogenic_upgrade": 126,
+        "lea.forest": 471,
+        "lea.gray_ogre": 535,
+        "lea.hill_giant": 577,
+        "lea.island": 631,
+        "lea.llanowar_elves": 708,
+        "lea.mountain": 786,
+        "stx.teach_by_example": 1090,
+        "por.wind_drake": 1285,
+    }
+    definition_ids = {
+        row["card_def_id"]: retained_ids[row["key"]]
+        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
+        if row["key"] in retained_ids
+    }
+
+    def retained_observation(obs: managym.Observation) -> dict[str, Any]:
+        projection = serialize_observation(obs)
+        for seat in ("agent", "opponent"):
+            player = projection[seat]
+            for field in ("main_counts", "unseen_counts"):
+                player[field] = {
+                    str(definition_ids[int(key)]): count
+                    for key, count in player[field].items()
+                }
+            for zone in ("graveyard", "stack"):
+                for card in player[zone]:
+                    card["registry_key"] = definition_ids[card["registry_key"]]
+        return projection
+
+    current_hashes: set[str] = set()
+    native_digests: set[str] = set()
+    for order, text_order in (
+        ([373, 374], "P12 (Wind Drake), P13 (Wind Drake)"),
+        ([374, 373], "P13 (Wind Drake), P12 (Wind Drake)"),
+    ):
+        branch = copy_env.snapshot().restore()
+        for display_id in order:
+            subjects = json.loads(branch.decision_offer_subjects_json(0))
+            [index] = [
+                i
+                for i, choices in enumerate(subjects)
+                if choices and choices[0]["object"]["subject"] == target_ref(display_id)
+            ]
+            offer = capture_text_decision(branch)
+            submit_response(branch, offer, offer.actions[index].reference)
+        branch = branch.snapshot().restore()
+        native_digests.add(branch.state_digest())
+        decision = capture_text_decision(branch)
+        assert render_decision(decision.capture_json).text == decision.text
+        assert f"New targets chosen so far: {text_order}." in decision.text
+        assert "Choose target 3 for a copy of Biogenic Upgrade" in decision.text
+        assert "Keep P11 (Llanowar Elves)" in decision.text
+        assert "1 assigned to Llanowar Elves" in decision.text
+        _assert_policy_input_holds_the_decision(branch, decision)
+
+        context = decision_surface_view(branch, 0)["decision_context"]
+        retarget = context["retarget"]
+        assert [target["subject"] for target in retarget["chosen"]] == [
+            target_ref(display_id) for display_id in order
+        ]
+        assert retarget["keep"]["target"]["subject"] == target_ref(372)
+        assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
+
+        obs = branch.observation_for_player(0)
+        original = next(
+            entry for entry in obs.stack_objects if entry.characteristics is not None
+        )
+        assert retarget["subject"] == {
+            "kind": "copy",
+            "label": "Biogenic Upgrade",
+            "original": original.stack_object_id,
+        }
+        academy = GameSession(trace_dir=tmp_path)
+        academy.human_seat = 0
+        academy.env = branch
+        academy.obs = obs
+        recovery = academy.current_recovery("reconnect")
+        assert (
+            recovery["frame"]["projection"]["decision_context"]["retarget"] == retarget
+        )
+
+        current = recorded_viewer_frame(
+            {
+                "match_id": "biogenic-upgrade",
+                "viewer_frame_version": VIEWER_FRAME_VERSION,
+            },
+            obs,
+            branch,
+            revision=2,
+        )
+        assert current["projection"]["decision_context"]["retarget"] == retarget
+        current_hashes.add(current["frame_hash"])
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                "manabot.sim.frames.serialize_observation", retained_observation
+            )
+            retained = recorded_viewer_frame(
+                {
+                    "match_id": "biogenic-upgrade",
+                    "viewer_frame_version": "native-decision-context-v1",
+                },
+                obs,
+                branch,
+                revision=2,
+            )
+        assert "retarget" not in retained["projection"]["decision_context"]
+        assert retained["frame_hash"] == (
+            "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
+        )
+
+        _choose(branch, "Keep P11 (Llanowar Elves)")
+        published = branch.observation_for_player(0)
+        copy, original = published.stack_objects
+        assert copy.is_copy
+        assert [target.permanent_id for target in copy.targets] == [*order, 372]
+        assert [target.permanent_id for target in original.targets] == [370, 371, 372]
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        resolved = branch.observation_for_player(0)
+        [remaining] = resolved.stack_objects
+        assert remaining.stack_object_id == original.stack_object_id
+        assert {
+            target.id: target.plus1_counters
+            for target in resolved.agent_permanents + resolved.opponent_permanents
+            if target.plus1_counters
+        } == {target_id: 2 for target_id in [*order, 372]}
+    assert len(native_digests) == len(current_hashes) == 2
+
+
+def _pass_until_retarget(env: managym.Env, viewer: int) -> None:
+    for _ in range(8):
+        context = json.loads(env.decision_context_json(viewer))
+        if context["stage"] == "retarget":
+            return
+        _choose(env, "Pass priority")
+    raise AssertionError("Retarget decision was not offered")
+
+
+def _packed_retarget_reference(
+    space: ObservationSpace, observation: managym.Observation, object_id: int
+) -> int:
+    [(frame_index, references)] = [
+        (index, frame.effect_execution_references)
+        for index, frame in enumerate(observation.continuation, 1)
+        if frame.kind == 6 and frame.decision == 21
+    ]
+    [ordinal] = [
+        index
+        for index, reference in enumerate(references, 1)
+        if reference.object == object_id
+    ]
+    rows = observation_arrays(space, observation)["relations"]
+    [row] = rows[
+        (rows[:, column("relations", "kind")] == 10)
+        & (rows[:, column("relations", "frame")] == frame_index)
+        & (rows[:, column("relations", "ordinal")] == ordinal)
+    ]
+    return int(row[column("relations", "reference")])
+
+
+def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Bolt Bend",),
+        ("Weaponize the Monsters", "Gray Ogre", "Hill Giant") + ("Mountain",) * 8,
+    )
+    for sacrifice in ("Gray Ogre", "Hill Giant"):
+        _choose(root, "Activate ability of")
+        _choose(root, "Target Opponent")
+        _choose(root, f"Sacrifice {sacrifice}")
+    _choose(root, "(Bolt Bend)")
+
+    def session(env: managym.Env) -> GameSession:
+        academy = GameSession(trace_dir=tmp_path)
+        deck = dict.fromkeys(
+            (
+                "Bolt Bend",
+                "Weaponize the Monsters",
+                "Gray Ogre",
+                "Hill Giant",
+                "Mountain",
+            ),
+            20,
+        )
+        config = GameConfig(deck, deck, "passive", seed=23, auto_pass=False)
+        academy.record_players = AttemptStore.players_for_game(config.to_record())
+        academy._begin(
+            config,
+            env,
+            env.observation_for_player(0),
+            passive_policy,
+            match_id=academy.match_id,
+            timestamp="2026-12-02T00:00:00+00:00",
+            played_from=None,
+        )
+        return academy
+
+    initial = session(root)
+    choice = initial.current_recovery("reconnect")["frame"]
+    initial_observation = root.observation_for_player(0)
+    abilities = initial_observation.stack_objects
+    assert len(abilities) == 2
+    assert abilities[0].source_permanent_id == abilities[1].source_permanent_id
+    arena = recorded_viewer_frame(
+        {
+            "match_id": "same-source-abilities",
+            "viewer_frame_version": VIEWER_FRAME_VERSION,
+        },
+        initial_observation,
+        root,
+        revision=1,
+    )
+    for frame in (choice, arena):
+        assert {
+            (offer["subjects"][0]["object"]["subject"]["id"], offer["label"])
+            for offer in frame["offers"]
+        } == {
+            (
+                entry.stack_object_id,
+                f"Target Ability of Weaponize the Monsters · #{entry.stack_object_id}",
+            )
+            for entry in abilities
+        }
+
+    space = ObservationSpace()
+    stack_start = 2 + 2 * (
+        space.config.max_cards_per_player + space.config.max_permanents_per_player
+    )
+    for index, entry in enumerate(abilities):
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target S{index + 1}")
+        _pass_until_retarget(branch, 0)
+        restored = branch.snapshot().restore()
+        academy = session(restored)
+        academy.revision = 1
+        frame = academy.current_recovery("reconnect")["frame"]
+        exact = {"kind": "stack", "id": entry.stack_object_id}
+        context = frame["projection"]["decision_context"]
+        assert context["retarget"]["subject"] == exact | {
+            "label": "Ability of Weaponize the Monsters"
+        }
+        assert context["targets"][0]["object"]["subject"] == exact
+        assert "retarget" not in decision_surface_view(restored, 1)["decision_context"]
+        decision = capture_text_decision(restored)
+        assert f"Choose target 1 for S{index + 2}" in decision.text
+        assert render_decision(decision.capture_json).text == decision.text
+        obs = restored.observation_for_player(0)
+        assert obs.stack_objects[1 + index].stack_object_id == entry.stack_object_id
+        assert obs.continuation[1 + index].source.object == entry.source_permanent_id
+        assert _packed_retarget_reference(space, obs, entry.stack_object_id) == (
+            stack_start + index + 2
+        )
+
+        [offer] = frame["offers"]
+        command = command_for_offer(frame, offer)
+        before = restored.state_digest()
+        for invalid, rejection in (
+            ({"expected_revision": 0}, "stale_revision"),
+            ({"offer_id": offer["id"] + 1}, "unknown_offer"),
+        ):
+            refused = academy.hero_command(
+                command | invalid | {"command_id": rejection}
+            )
+            assert refused["rejection"]["code"] == rejection
+            assert restored.state_digest() == before
+        assert academy.hero_command(command)["status"] == "accepted"
+        targets = {
+            ability.stack_object_id: ability.targets[0].player_id
+            for ability in restored.observation_for_player(0).stack_objects
+        }
+        assert targets == {
+            entry.stack_object_id: obs.agent.id,
+            abilities[1 - index].stack_object_id: obs.opponent.id,
+        }
+
+
+def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Teach by Example", "Lightning Bolt"),
+        ("Island", "Mountain", "Mountain", "Wind Drake"),
+        opponent=("Wind Drake",),
+    )
+    _choose(root, "(Teach by Example)")
+    _choose(root, "Pay the offered cost")
+    for _ in range(2):
+        _choose(root, "Pass priority")
+    _choose(root, "(Lightning Bolt)")
+
+    space = ObservationSpace()
+    permanent_start = 2 + 2 * space.config.max_cards_per_player
+    packed_targets: set[int] = set()
+    for alias, display_id, seat in (("P4", 205, 0), ("P5", 206, 1)):
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target {alias} (Wind Drake)")
+        _pass_until_retarget(branch, 0)
+        branch = branch.snapshot().restore()
+        obs = branch.observation_for_player(0)
+        academy = GameSession(trace_dir=tmp_path)
+        academy.env = branch
+        academy.obs = obs
+        frame = academy.current_recovery("reconnect")["frame"]
+        [keep] = [
+            offer
+            for offer in frame["offers"]
+            if offer["action_type"] == "DECLINE_CHOICE"
+        ]
+        target = frame["projection"]["decision_context"]["retarget"]["keep"]["target"]
+        assert keep["label"] == f"Keep Wind Drake · #{display_id}"
+        assert keep["subjects"] == [{"role": "target", "object": target}]
+        assert target["subject"] == {
+            "kind": "object",
+            "id": {"entity": display_id, "incarnation": 0},
+        }
+        permanents = obs.agent_permanents if seat == 0 else obs.opponent_permanents
+        [index] = [
+            i for i, permanent in enumerate(permanents) if permanent.id == display_id
+        ]
+        packed = _packed_retarget_reference(space, obs, display_id)
+        assert (
+            packed
+            == permanent_start
+            + seat * space.config.max_permanents_per_player
+            + index
+            + 1
+        )
+        packed_targets.add(packed)
+        _choose(branch, f"Keep {alias} (Wind Drake)")
+        copy = branch.observation_for_player(0).stack_objects[0]
+        assert copy.is_copy and copy.targets[0].permanent_id == display_id
+    assert len(packed_targets) == 2
+
+
+def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Lightning Bolt", "Lightning Bolt", "Teach by Example", "Counterspell"),
+        ("Mountain",) * 2 + ("Island",) * 4,
+    )
+    for player in ("You", "Opponent"):
+        decision = capture_text_decision(root)
+        bolt = next(
+            action
+            for action in decision.actions
+            if action.description.startswith("Cast ")
+            and "(Lightning Bolt)" in action.description
+        )
+        submit_response(root, decision, bolt.reference)
+        _choose(root, f"Target {player}")
+    _choose(root, "(Teach by Example)")
+    for _ in range(2):
+        _choose(root, "Pass priority")
+    _choose(root, "(Counterspell)")
+
+    bolts = root.observation_for_player(0).stack_objects
+    assert len(bolts) == 2
+    for keep_at, bolt in enumerate(bolts):
+        other = bolts[1 - keep_at]
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target S{keep_at + 1} (Lightning Bolt)")
+        _pass_until_retarget(branch, 0)
+        branch = branch.snapshot().restore()
+        observation = branch.observation_for_player(0)
+        retarget = decision_surface_view(branch, 0)["decision_context"]["retarget"]
+        counter = next(
+            item
+            for item in observation.stack_objects
+            if item.characteristics is not None
+            and item.characteristics.name == "Counterspell"
+        )
+        assert retarget["subject"] == {
+            "kind": "copy",
+            "label": "Counterspell",
+            "original": counter.stack_object_id,
+        }
+        assert retarget["keep"]["target"]["subject"] == {
+            "kind": "stack",
+            "id": bolt.stack_object_id,
+        }
+        assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
+
+        text = capture_text_decision(branch)
+        assert "Choose target 1 for a copy of Counterspell" in text.text
+        keep_text = f"Keep S{keep_at + 2} (Lightning Bolt)"
+        assert keep_text in text.text
+
+        academy = GameSession(trace_dir=tmp_path)
+        academy.env = branch
+        academy.obs = observation
+        academy.human_seat = 0
+        recovery = academy.current_recovery("reconnect")["frame"]
+        arena = recorded_viewer_frame(
+            {
+                "match_id": "same-name-bolts",
+                "viewer_frame_version": VIEWER_FRAME_VERSION,
+            },
+            observation,
+            branch,
+            revision=2,
+        )
+        for frame in (recovery, arena):
+            projection = frame["projection"]
+            assert projection["decision_context"]["retarget"] == retarget
+            assert {bolt.stack_object_id, other.stack_object_id} <= {
+                entry["id"] for entry in projection["stack_objects"]
+            }
+            [keep] = [
+                offer
+                for offer in frame["offers"]
+                if offer["label"] == f"Keep Lightning Bolt · #{bolt.stack_object_id}"
+            ]
+            assert keep["subjects"] == [
+                {"role": "target", "object": retarget["keep"]["target"]}
+            ]
+            [change] = [
+                offer
+                for offer in frame["offers"]
+                if offer["label"] == f"Target Lightning Bolt · #{other.stack_object_id}"
+            ]
+            assert change["subjects"][0]["object"]["subject"] == {
+                "kind": "stack",
+                "id": other.stack_object_id,
+            }
+
+        _choose(branch, keep_text)
+        copy = branch.observation_for_player(0).stack_objects[0]
+        assert copy.is_copy
+        assert copy.targets[0].stack_object_id == bolt.stack_object_id
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        remaining = {
+            item.stack_object_id
+            for item in branch.observation_for_player(0).stack_objects
+        }
+        assert bolt.stack_object_id not in remaining
+        assert other.stack_object_id in remaining
+
+
+def test_retarget_copy_names_a_countered_original() -> None:
+    env = priority_root(
+        ("Teach by Example", "Lightning Bolt", "Counterspell"),
+        ("Mountain", "Island", "Mountain", "Wind Drake"),
+        opponent=("Island", "Island"),
+    )
+    env.scenario_clear_hand(1)
+    env.scenario_force_card_in_hand(1, "Counterspell")
+    env.scenario_refresh()
+    _choose(env, "(Teach by Example)")
+    _choose(env, "Tap Island for {U}")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    _choose(env, "(Lightning Bolt)")
+    _choose(env, "Target Opponent")
+    _choose(env, "Pass priority")
+    _choose(env, "(Counterspell)")
+    _choose(env, "(Lightning Bolt)")
+    _pass_until_retarget(env, 0)
+    env = env.snapshot().restore()
+
+    assert decision_surface_view(env, 0)["decision_context"]["retarget"]["subject"] == {
+        "kind": "copy",
+        "label": "Lightning Bolt",
+    }
+    assert "retarget" not in decision_surface_view(env, 1)["decision_context"]
+    assert (
+        "Choose target 1 for a copy of Lightning Bolt."
+        in capture_text_decision(env).text
+    )
+    assert not any(
+        item.characteristics is not None
+        and item.characteristics.name == "Lightning Bolt"
+        for item in env.observation_for_player(0).stack_objects
+    )
+    _choose(env, "(Wind Drake)")
+    [copy] = env.observation_for_player(0).stack_objects
+    assert copy.is_copy and copy.characteristics.name == "Lightning Bolt"
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    assert all(
+        permanent.characteristics.name != "Wind Drake"
+        for permanent in env.observation_for_player(0).agent_permanents
+    )
 
 
 def test_savage_ventmaw_end_of_turn_mana_renders_in_text_and_academy() -> None:

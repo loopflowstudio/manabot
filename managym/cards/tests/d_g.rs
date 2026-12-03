@@ -10,6 +10,8 @@ mod dgm;
 mod dis;
 #[path = "cards/dka.rs"]
 mod dka;
+#[path = "cards/dmc.rs"]
+mod dmc;
 #[path = "cards/dmu.rs"]
 mod dmu;
 #[path = "cards/dom.rs"]

@@ -14,6 +14,8 @@ mod inv;
 mod isd;
 #[path = "cards/j22.rs"]
 mod j22;
+#[path = "cards/j25.rs"]
+mod j25;
 #[path = "cards/jmp.rs"]
 mod jmp;
 #[path = "cards/jou.rs"]

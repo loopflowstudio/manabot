@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use crate::{
     flow::{
         game::Game,
+        retarget::Retargeted,
         statics::Asker,
         trigger::{PendingTrigger, TriggerId},
     },
@@ -939,6 +940,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             transformed: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
+            add_type: None,
             linked: None,
         }],
         2,
@@ -1082,7 +1084,8 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap();
     assert_eq!(
-        game.retarget_candidates(stacked.as_target(), 0),
+        game.retarget_offer(&Retargeted::Stack(stacked.as_target()), &[], true)
+            .0,
         [
             Target::StackSpell(ogre_spell),
             land,
@@ -1252,7 +1255,12 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap().as_target();
     assert_eq!(
-        game.retarget_candidates(stacked, 1),
+        game.retarget_offer(
+            &Retargeted::Stack(stacked),
+            &[Target::Permanent(ogre)],
+            true
+        )
+        .0,
         [Target::Permanent(third)]
     );
 }
@@ -1308,24 +1316,38 @@ fn copy_targets_change_as_one_assignment() {
     assert!(game.choose_trigger_target(PlayerId(0), a).is_err());
     game.choose_trigger_target(PlayerId(0), b).unwrap();
     assert!(game.flush_triggers().is_none());
-    let original = game.state.stack_objects.last().unwrap().as_target();
+    let before_copy = game.state.stack_objects.clone();
+    let original = before_copy.last().unwrap().as_target();
+
+    use crate::flow::decision::Decision;
 
     // "Change the target" of one slot: the other slot's object is taken.
-    assert_eq!(game.retarget_offer(original, &[], false), (vec![], false));
+    assert_eq!(
+        game.retarget_offer(&Retargeted::Stack(original), &[], false),
+        (vec![], false)
+    );
 
-    let copy = game.copy_stack_object(original, PlayerId(0)).unwrap();
-    assert_eq!(game.retarget_offer(copy, &[], true), (vec![b], true));
-    assert_eq!(game.retarget_offer(copy, &[b], true), (vec![a], false));
-    assert_eq!(game.retarget_offer(copy, &[a], true), (vec![], true));
+    let Some(Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(original, PlayerId(0), &[])
+    else {
+        panic!("expected pending copy");
+    };
+    assert_eq!(game.state.stack_objects, before_copy);
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![b], true));
+    assert_eq!(game.retarget_offer(&object, &[b], true), (vec![a], false));
+    assert_eq!(game.retarget_offer(&object, &[a], true), (vec![], true));
+    let Some(Decision::Retarget { object, .. }) =
+        game.next_retarget(PlayerId(0), object, vec![b], true)
+    else {
+        panic!("expected second target");
+    };
+    assert_eq!(game.state.stack_objects, before_copy);
     assert!(game
-        .next_retarget(PlayerId(0), copy, vec![b], true)
-        .is_some());
-    // Publishing writes both targets at once.
-    assert!(game
-        .next_retarget(PlayerId(0), copy, vec![b, a], true)
+        .next_retarget(PlayerId(0), object, vec![b, a], true)
         .is_none());
-    let copied = &game.state.stack_objects[game.stack_index_of(copy).unwrap()];
-    assert_eq!(copied.targets(), [b, a]);
+    let (copy, previous) = game.state.stack_objects.split_last().unwrap();
+    assert_eq!(previous, before_copy);
+    assert_eq!(copy.targets(), [b, a]);
 }
 
 #[test]
@@ -1367,17 +1389,20 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();
     assert!(game
-        .next_retarget(player, stack, Vec::new(), true)
+        .next_retarget(player, Retargeted::Stack(stack), Vec::new(), true)
         .is_some());
     assert_eq!(
-        game.retarget_candidates(stack, 0),
+        game.retarget_offer(&Retargeted::Stack(stack), &[], true).0,
         vec![Target::GraveyardCard(second)]
     );
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, -1);
-    assert!(game.retarget_candidates(stack, 0).is_empty());
+    assert!(game
+        .retarget_offer(&Retargeted::Stack(stack), &[], true)
+        .0
+        .is_empty());
     game.resolve_top_of_stack();
     assert_eq!(game.state.zones.zone_of(first), Some(ZoneType::Graveyard));
 }
@@ -1762,7 +1787,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .0;
     game.move_object(first, ZoneType::Graveyard);
     let second = game.push_spell_to_stack(second, caster, vec![], vec![], Default::default());
-    game.state.turn.spells_cast[caster.0] = [first, bolt, second]
+    game.state.turn.casts_mut().this_turn[caster.0] = [first, bolt, second]
         .map(|object| RecordedCast {
             object,
             profile: SpellProfile::Front,

@@ -165,6 +165,8 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
     out.variant("StaticAbility::Protection");
+    out.variant("ChosenOpponent::Viewer");
+    out.variant("ChosenOpponent::OtherPlayer");
     for quality in SourceQuality::ALL {
         out.variant(&quality.token_name());
     }
@@ -341,7 +343,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
             ][..],
         ),
-        ("EntryChoice", &["Color", "CreatureType", "CardName"][..]),
+        (
+            "EntryChoice",
+            &["Color", "CreatureType", "CardName", "Opponent"][..],
+        ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
         (
             "SpendPredicate",

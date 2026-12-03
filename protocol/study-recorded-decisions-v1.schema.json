@@ -733,6 +733,13 @@
         "chosen_mode": {
           "$ref": "#/$defs/RequiredNullable4"
         },
+        "copy_order": {
+          "description": "Targets of committed spell copies, in resolution order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionObjectView"
+          }
+        },
         "instruction": {
           "type": "string"
         },
@@ -740,7 +747,7 @@
           "$ref": "#/$defs/RequiredNullable3"
         },
         "paid": {
-          "description": "What objects have already paid toward the cost being paid, in the\norder paid. Omitted when nothing has and on older frames.",
+          "description": "Contributions paid or reserved for the pending cost, in chosen order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/PaidView"
@@ -761,6 +768,16 @@
         },
         "reserved_sacrifice": {
           "$ref": "#/$defs/RequiredNullable2"
+        },
+        "retarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "source": {
           "$ref": "#/$defs/RequiredNullable2"
@@ -1026,6 +1043,19 @@
         "confirm_label",
         "action_type",
         "focus"
+      ]
+    },
+    "KeepTargetView": {
+      "description": "Present when the next slot has a Keep offer, even if its target has left.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/RequiredNullable2"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target"
       ]
     },
     "KeywordAbilityView": {
@@ -1409,6 +1439,12 @@
         },
         "attacks_despite_defender": {
           "type": "boolean"
+        },
+        "back_face_up": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "base_power": {
           "$ref": "#/$defs/RequiredNullable5"
@@ -1908,6 +1944,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "spells_cast_last_turn": {
+          "description": "Spells this player cast during the preceding turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "spent_graveyard_types": {
           "type": "array",
           "items": {
@@ -2021,6 +2063,14 @@
         },
         "creature_died_this_turn": {
           "type": "boolean"
+        },
+        "last_turn_player_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "phase": {
           "type": "string"
@@ -2202,6 +2252,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "exhaust_abilities_activated": {
+          "description": "Exhaust activations this player has begun this turn (CR 702.177b).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3342,6 +3398,96 @@
       "additionalProperties": false,
       "required": [
         "kind"
+      ]
+    },
+    "RetargetSubjectView": {
+      "description": "The object whose targets are changing. A copy receives its own stack ID\nonly when it is published.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "stack"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "copy"
+            },
+            "label": {
+              "type": "string"
+            },
+            "original": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "label"
+          ]
+        }
+      ]
+    },
+    "RetargetView": {
+      "description": "Slot order comes from the suspended target assignment. A target without a\nvisible live reference still occupies its slot.",
+      "type": "object",
+      "properties": {
+        "chosen": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionObjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeepTargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/RetargetSubjectView"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "chosen"
       ]
     },
     "ScheduleView": {

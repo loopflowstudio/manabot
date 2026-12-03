@@ -1,14 +1,14 @@
 //! Limited Edition Alpha.
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::{
-    ability::{Effect, ObjectSelector, PlayerSelector, Scope, TargetSpec},
+    ability::{CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticRestriction, StaticScope,
     },
-    effect::Modification,
-    mana::{Mana, ManaCost},
+    effect::{CopyException, Modification},
+    mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
 };
 
@@ -39,7 +39,55 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         swamp(),
         wall_of_stone(),
         war_mammoth(),
+        howling_mine(),
+        fork(),
+        copy_artifact(),
     ]
+}
+
+fn fork() -> CardDefinition {
+    CardDefinition {
+        key: "lea.fork",
+        scryfall_id: "e6b43916-fe2d-417a-a550-d7c795023297",
+        printed: PrintedCharacteristics {
+            name: "Fork".into(),
+            mana_cost: Some(ManaCost::parse("{R}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::CopySpell {
+                what: ObjectSelector::Target(TargetSpec::SpellMatching {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                }),
+                exceptions: vec![CopyException::SetColors([Color::Red].into_iter().collect())],
+                targets: CopyTargets::MayChooseNew,
+            }],
+            text_box: "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn copy_artifact() -> CardDefinition {
+    CardDefinition {
+        key: "lea.copy_artifact",
+        scryfall_id: "fd5ed955-1193-4e6a-a3e2-f54c1f9bf063",
+        printed: PrintedCharacteristics {
+            name: "Copy Artifact".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                },
+                exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
+                additional_counters: None,
+            }],
+            text_box: "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ancestral_recall() -> CardDefinition {
@@ -446,9 +494,12 @@ fn clone() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::Battlefield,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -558,6 +609,34 @@ fn juggernaut() -> CardDefinition {
                     CardPredicate::subtype("Wall"),
                 )),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn howling_mine() -> CardDefinition {
+    use managym_state::ability::{
+        Ability, Actor, Condition, PlayerSelector, TriggerCondition, TurnStep,
+    };
+
+    let text_box = "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.";
+    CardDefinition {
+        key: "lea.howling_mine",
+        scryfall_id: "51f8f6e1-a451-4262-90d3-5107caf54175",
+        printed: PrintedCharacteristics {
+            name: "Howling Mine".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
+                intervening_if: Some(Condition::Not(Box::new(Condition::SourceTapped))),
+                effects: vec![Effect::ForPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                }],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

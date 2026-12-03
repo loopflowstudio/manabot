@@ -222,8 +222,7 @@ impl Game {
     ) {
         let viewer = commitments.viewer;
         let slots = commitments.hidden_slots(self, owner);
-        let known_hand = self.shares_information(viewer, owner)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand);
+        let known_hand = self.sees_entire_hand(viewer, owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()

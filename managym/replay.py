@@ -206,7 +206,10 @@ class RecordWalker:
     def run(
         self,
         apply: Callable[[RecordedDecision], None] | None = None,
+        *,
+        before: Callable[[RecordedDecision], None] | None = None,
     ) -> Iterator[RecordedDecision]:
+        """Traverse the record, with an optional observer at each pre-action state."""
         if self._used:
             raise ValueError("a record walker can only be consumed once")
         self._used = True
@@ -295,6 +298,8 @@ class RecordWalker:
                     frame,
                     tuple(operations),
                 )
+                if before is not None:
+                    before(decision)
                 after = (
                     game.digests[index + 1]
                     if index + 1 < count and index + 1 < len(game.digests)

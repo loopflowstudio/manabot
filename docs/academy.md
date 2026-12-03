@@ -955,9 +955,11 @@ keyboard, then press **Confirm** once.
   skipping resolves the final card automatically.
 - **PartitionPiles** (2+ cards, e.g., Curator of Destinies): two buckets,
   **Face-up** (revealed to your opponent) and **Face-down** (hidden count only).
-  Remaining cards start face-down; click any card or press **Swap piles** to
-  adjust the split, and press **Confirm split** once to submit the whole split
-  in one `decision_group_command`.
+  Fact or Fiction reveals both piles and lets the opponent split them. Its
+  buckets are **First** and **Second**, and the library's owner chooses which
+  one to take. Cards start in the second bucket. Click a card or press
+  **Swap piles** to adjust the split, then press **Confirm split** to submit
+  it in one `decision_group_command`.
 
 Combat grouping activates whenever at least one creature can declare, so
 single-creature combat keeps the same drafting and Confirm controls. Scry,

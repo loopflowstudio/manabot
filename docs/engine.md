@@ -276,6 +276,8 @@ breaking across indistinguishable creatures) and `TurnState.graveyard_arrivals`.
 Version 35 stores pending announced mana activations, and version 36 stores
 announced non-mana activated ability definitions and their acquired grant keys
 across X selection, targeting and payment.
+Version 37 includes the preceding turn's cast records and committed
+transformation events.
 Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
@@ -957,7 +959,8 @@ raises `ValueError`.
 `ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
 capacities and native joins once in Rust on load and raises `ValueError` on
 corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
-packed schema and byte order as the writer. Format-1 archives keep their flat
+packed schema and byte order as the writer, with an upcast for the v11 layout
+that predates the rules example fields. Format-1 archives keep their flat
 `max_*` wire keys and record the batch's action overflow mode. Gathering rows
 encoded under either mode records `first-legal` when any selected row came from
 a batch encoded with that mode. Archives written before the relation and
@@ -1268,6 +1271,17 @@ uses Photon’s cost and abilities, then the permanent enters back face up.
 Monica's activated ability turns the same permanent over to Photon. The
 modal permanent uses the mana value of the face it shows. Moving it to the
 graveyard restores Monica Rambeau.
+
+`TriggerCondition::Transforms` can match the permanent's resulting characteristics
+through a `CardPredicate`. Huntmaster of the Fells uses one ability for entry
+and for transforming back into its named front face. Both Werewolf upkeep
+wordings read `EffectValue::TurnHistory` from the same cast records. The front
+checks the sum across players, and the back checks the most spells any one
+player cast during the preceding turn. The cast record also identifies that
+turn's active player, including when an extra turn keeps the same player active.
+Volcanic Torrent reads the current controller's casts this turn through the
+same value. Its program stores only `who` and `count` because `ThisTurn` and
+`Sum` are the serialization defaults.
 
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
@@ -1636,7 +1650,8 @@ The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
 A copy of a kicked permanent spell enters with the original kicker choice and
-X. Only the cast spell has a payment receipt, including when its cost was zero.
+X. A spell copy carries the objects that paid the original cost, so a Fling
+copy uses the original sacrifice. Mana spent belongs to the original spell.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 
@@ -1828,12 +1843,34 @@ Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the
 whole batch has entered and its entry replacements have applied.
 
-An "enters as a copy" choice (CR 614.1c) supplies copiable values before the other entry replacements are considered (CR
-614.12). While those choices are pending, the entering row shows that
-prospective copy to replacements and observations. The pending entry owns it;
-minting consumes those values in place. Without a new copy choice, minting
-uses the retained printing, including any fixture edits, and discards the old
-appearance's copy effect.
+Entry replacements supply instructions for the new object. The entering
+permanent's controller orders applicable copy replacements before other
+entry replacements (CR 614.12, 616.1c). Each accepted copy updates the
+prospective copiable values. The engine uses the resulting face to find
+newly applicable replacements and shows its visible characteristics during
+the next choice. A later copy supersedes any extra counters from a previous
+copy replacement (CR 707.9e).
+For example, Essence of the Wild makes Rusted Sentinel enter untapped as a
+6/6 Avatar, and Altered Ego can copy Clone and then copy another creature
+without its X additional counters. Minting uses the pending entry's final
+copy. A manifested card stays face down over the copy, and the two cards
+in a meld permanent stay joined. An entry without a copy uses the retained
+printing.
+
+A permanent that becomes a copy on the battlefield keeps its object identity
+and the noncopy effects already on it (CR 707.4). Unstable Shapeshifter keeps
+Giant Growth's bonus, and a Clone copying the Shapeshifter inherits its
+retained trigger as a copiable ability. The Ever-Changing 'Dane reads the
+sacrificed creature's last known copiable values. Its retained activation
+keeps its written cost of {1} and another creature. The announcement keeps
+that text alongside the cost payable for this activation. Any reduction on
+the next activation is evaluated from the copy's own circumstances (CR 707.9b).
+
+A double-faced permanent keeps the physical face that is up under a copy
+effect. Insectile Aberration copying Ravager of the Fells has mana value
+zero (CR 202.3b) and keeps the copy effect if it transforms again. A token
+created as a copy of Afflicted Deserter inherits both faces and starts with
+the source's face up (CR 707.8a). Transform triggers see the resulting face.
 
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it
@@ -1997,6 +2034,10 @@ Emeritus of Truce gives the chosen player a flying Inkling before comparing
 creature counts. Its trigger can prepare only the battlefield appearance that
 triggered it. Its prepared Swords to Plowshares exiles the target creature
 and uses its last known power for the life its controller gains.
+
+When Croaking Counterpart's Frog copy of Encouraging Aviator attacks, it
+prepares the original blue Jump instant. The copy exceptions for color,
+creature types, and power and toughness apply to the Frog.
 
 An ordinary token or copy that leaves the battlefield or stack is briefly in another
 zone until state-based actions are checked: a token in any zone but the

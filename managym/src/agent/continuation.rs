@@ -64,12 +64,10 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    // 26 was "choose a permanent to exile" (`ChooseToExile`), now one
-    // `EACH_PLAYER_CHOOSES` walk. Retained rows keep that meaning; nothing
-    // writes it.
+    // Retired code 26 means "choose a permanent to exile" in saved rows.
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
-    pub const BEHOLD: u8 = 40;
+    pub(crate) const ORDER_SPELL_COPIES: u8 = 40;
     pub(crate) const ANNOUNCE_HYBRID: u8 = 41;
     pub(crate) const PROLIFERATE: u8 = 42;
     pub(crate) const EACH_PLAYER_MAY: u8 = 43;
@@ -78,6 +76,7 @@ pub(crate) mod obligation {
     /// what the chosen objects suffer (exile, sacrifice, keep) is the
     /// resolving effect's, not the code's.
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
+    pub const BEHOLD: u8 = 46;
 }
 
 pub(crate) mod opening {
@@ -111,6 +110,13 @@ impl VisibleReference {
             ..Self::default()
         }
     }
+}
+
+/// A target's exact viewer reference. A stack entry carries its own ID;
+/// its source remains available independently through the entry.
+pub(crate) struct VisibleTarget<'a> {
+    pub(crate) reference: VisibleReference,
+    pub(crate) stack: Option<&'a StackObject>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -480,7 +486,17 @@ impl Game {
     }
 
     pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
-        match target {
+        self.visible_target(target, viewer).reference
+    }
+
+    pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
+        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            self.stack_index_of(target)
+                .map(|index| &self.state.stack_objects[index])
+        } else {
+            None
+        };
+        let reference = match target {
             Target::Player(player) => VisibleReference::player(player.0),
             // A departed permanent keeps its public definition (CR 603.10a).
             Target::Permanent(id) => match self.permanent_object(id) {
@@ -490,25 +506,25 @@ impl Game {
                         .map(|lki| lki.definition_id.0),
                 ),
             },
-            // A departed spell keeps its public definition (CR 608.2h).
-            Target::StackSpell(object_id) => {
-                if self.state.zones.zone_of(object_id) == Some(ZoneType::Stack) {
-                    self.object_reference(object_id, viewer)
-                } else {
-                    VisibleReference::definition(
-                        self.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| spell.definition_id.0),
-                    )
-                }
-            }
-            Target::StackAbility(id) => self
-                .stack_ability_source(id)
-                .map(|object_id| self.object_reference(object_id, viewer))
-                .unwrap_or_default(),
+            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
+                Some(entry) => VisibleReference {
+                    object: Some(entry.id().0 as i32),
+                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    player: None,
+                },
+                // A departed spell keeps its public definition (CR 608.2h).
+                None => VisibleReference::definition(match target {
+                    Target::StackSpell(object) => self
+                        .state
+                        .spell_lki
+                        .get(&object)
+                        .map(|spell| spell.definition_id.0),
+                    _ => None,
+                }),
+            },
             Target::GraveyardCard(object) => self.visible_reference(object, viewer),
-        }
+        };
+        VisibleTarget { reference, stack }
     }
 
     fn clause_targets(
@@ -1124,10 +1140,15 @@ impl Game {
                 frame.can_decline = true;
             }
             Decision::SearchNamed {
-                owner, remaining, ..
+                owner,
+                name,
+                remaining,
+                any_number,
+                ..
             } => {
-                frame.can_decline = true;
-                frame.mode = Some(*remaining);
+                frame.can_decline =
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
+                frame.mode = *remaining;
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
             }
             Decision::Behold(progress) => {
@@ -1269,7 +1290,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::EACH_PLAYER_CHOOSES;
+pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1320,6 +1341,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
             end: LibraryEnd::Top,
             ..
         } => obligation::ORDER_LIBRARY_TOP,
+        Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
 
@@ -1629,7 +1651,11 @@ mod tests {
             Decision::ChooseEntryValue {
                 player,
                 question,
-                scope: crate::cards::names::NameScope { start: 0, end: 5 },
+                scope: crate::cards::names::NameScope {
+                    start: 0,
+                    end: 5,
+                    artifact_only: false,
+                },
             },
             Decision::OrderMeldedCards {
                 player,
@@ -1662,8 +1688,9 @@ mod tests {
             Decision::SearchNamed {
                 player,
                 owner: player,
-                name: "Gray Ogre".into(),
-                remaining: 4,
+                name: Some("Gray Ogre".into()),
+                remaining: Some(4),
+                any_number: false,
             },
             Decision::Payment(PaymentProgress::new(
                 player,
@@ -1780,6 +1807,13 @@ mod tests {
                 next: 0,
                 end: LibraryEnd::Top,
             },
+            Decision::OrderSpellCopies {
+                player,
+                spell: Target::StackSpell(game.state.zones.latest().next().unwrap()),
+                exceptions: vec![],
+                recipients: vec![],
+                next: 0,
+            },
             Decision::LookAndSelect {
                 to_battlefield: false,
                 random_order: true,
@@ -1801,12 +1835,14 @@ mod tests {
                 looked: vec![],
                 next: 0,
                 face_up: vec![],
+                public: false,
             },
             Decision::ChoosePile {
                 player,
                 owner: player,
                 looked: vec![],
                 face_up: vec![],
+                public: false,
             },
             Decision::OpponentSplitsRevealed {
                 player,
@@ -1847,7 +1883,7 @@ mod tests {
             },
             Decision::Retarget {
                 player,
-                object: Target::Player(player),
+                object: crate::flow::retarget::Retargeted::Stack(Target::Player(player)),
                 chosen: Vec::new(),
                 may_keep: false,
             },
@@ -1865,6 +1901,7 @@ mod tests {
                 player,
                 object_id: game.state.zones.latest().next().unwrap(),
                 candidates: vec![],
+                replacement_index: 0,
             },
         ];
         let codes: Vec<u8> = decisions.iter().map(decision_code).collect();

@@ -68,6 +68,7 @@ RESOLVING_STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_spell_copies",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
