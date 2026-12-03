@@ -204,12 +204,15 @@ The next concept review passes when:
    `w160l8-journal-diagnostics@0` artifact. Readouts over the current frame
    and the low hand sensitivity of tactical choices leave the board gate closed.
 5. **QK deck-evidence fix and retry.** `f4a7ba28f` fixes seed 54 and adds the regression; the QK-only resume at `5eb0df23e` extracted 9,436 train and 2,011 held-out roots with zero overflows.
-6. **QK scores and recommendation.** Fetch `scores.json` from
-   `offline_hand_belief/w384l8-qk@0` when Etude finishes the second attempt.
-   Compare its pass rate, hand sensitivity and paired contrasts with w160l8
-   in `experiments/reports/offline_hand_belief.md`. Add boards only if the
-   diagnostics support a game-specific public-history gain, then record
-   the PR 3 recommendation.
+6. **QK hand-redraw diagnostics.** `e9c21b9e9` compares logged pass rates and
+   choice changes on admitted redraws, with QK less sensitive on open-mana passes.
+7. **QK scores and recommendation.** Etude started fitting the keyframe arm
+   on the second attempt. Its remaining fits and scoring must finish before
+   `etude fetch offline_hand_belief/w384l8-qk@0 scores.json <dir>` can verify
+   the artifact. Record changed-hand rates and paired NLL contrasts against
+   the w160l8 results in `experiments/reports/offline_hand_belief.md`. Add
+   boards only if the diagnostics support a game-specific public-history
+   gain, then record the PR 3 recommendation.
    Keep the 96/32 heuristic controls deferred. The authorized local controls
    ran at fixture size and the QK retry is the only planned rental.
 
