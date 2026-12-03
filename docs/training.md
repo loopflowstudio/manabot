@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw and EMA policies (plus optional learner files), named by update and never rewritten
+    policies/             raw and EMA policies (plus learner files unless checkpoint_learner=False), named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -861,16 +861,19 @@ accumulate moments before weights move.
 [Schedules and clocks](#schedules-and-clocks)
 
 Every milestone keeps warm Adam for a fork: `SelfPlay.checkpoint_learner`
-(on by default) writes an additional
-`out/policies/NNNNNNNN-learner.safetensors` that remains after the rolling save
-moves on. Set it to `False` only to save disk on a run nobody will fork.
-The learner holds four copies of the parameters (raw, EMA and both Adam
-moments), twice the parameter bytes of its raw and EMA siblings combined, but
-none of their lookup buffers; at the local recipe's size it is smaller than
-one policy file. Evaluation, Academy and
-kickstart teachers use the sibling policy files.
-A fork requires matching model and observation settings, input readings and
-lookup-buffer digests. Belief trainers start fresh.
+(on by default) writes `out/policies/NNNNNNNN-learner.safetensors` beside each
+milestone, and the file stays after the rolling save moves on (a rolling save's
+`state/save-NNNNNNNN/learner.safetensors` resumes only its own run). Pass
+`checkpoint_learner=False` on `SelfPlay` to save disk on a run nobody will
+fork; toggling it does not change training or `learner_digest`, and an older
+run written without learner files still resumes under the default and writes
+learner files on subsequent milestones. Each learner file holds four parameter
+copies (raw, EMA and both Adam moments) with no lookup buffers — smaller than
+one policy file at local size, or about 250 MB per positive milestone at
+`w384l8` (~2–5 GB across a full TLA run). Evaluation, Academy and kickstart
+teachers use the sibling policy files. A fork requires matching model and
+observation settings, input readings and lookup-buffer digests. Belief trainers
+start fresh.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job
