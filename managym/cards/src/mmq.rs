@@ -44,6 +44,7 @@ fn bribery() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: Some(PlayerSelector::You),
                         with_counter: None,
                         add_type: None,

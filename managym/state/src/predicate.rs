@@ -16,12 +16,15 @@ pub enum SourceRelation {
     ChosenColor,
     ChosenSubtype,
     ChosenName,
+    /// Same name as a card the asking ability's set exiled (CR 607.2a).
+    ExiledWithSourceName,
 }
 
 #[derive(Clone, Copy)]
 pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
+    pub has_exiled_name: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 impl SourceRelation {
@@ -39,6 +42,9 @@ impl SourceRelation {
             }
             Self::ChosenSubtype => {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
+            }
+            Self::ExiledWithSourceName => {
+                !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
             }
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
@@ -473,6 +479,7 @@ mod tests {
         let source = Some(PredicateSource {
             name: "",
             chosen: None,
+            has_exiled_name: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -560,6 +567,7 @@ mod tests {
         assert!(predicate.source_available(Some(PredicateSource {
             name: "",
             chosen: None,
+            has_exiled_name: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

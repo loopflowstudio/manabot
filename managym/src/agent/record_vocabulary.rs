@@ -440,6 +440,12 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
                 if let Some(condition) = map
                     .get("GrantPlay")
                     .and_then(|grant| grant.get("condition"))
+                    .or_else(|| {
+                        map.get("ExileLinked")?
+                            .get("grant")?
+                            .get("AnyMana")?
+                            .get("condition")
+                    })
                 {
                     let condition =
                         serde_json::from_value(condition.clone()).expect("serialized condition");
