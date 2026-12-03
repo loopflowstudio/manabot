@@ -1917,9 +1917,13 @@ impl Game {
                         .lki
                         .as_ref()
                         .is_none_or(|lki| lki.counters.get(*kind) == 0),
-                    TriggerCondition::State(condition) => {
-                        self.condition_holds(condition, source.controller, None, object, None)
-                    }
+                    TriggerCondition::State(condition) => self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        object,
+                        Some(super::value::TriggeringContext(None)),
+                    ),
                     _ => continue,
                 };
                 if holds && !self.state_trigger_waiting(object, ability_index) {
@@ -2330,7 +2334,7 @@ impl Game {
                     condition,
                 } => (
                     condition,
-                    self.check_intervening_if(active_if, controller, object, None),
+                    self.check_source_condition(active_if, controller, object),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;

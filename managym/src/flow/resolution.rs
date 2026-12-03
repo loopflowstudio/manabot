@@ -21,7 +21,7 @@ use crate::{
         },
         statics::Asker,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        value::{bind_departed_source, evaluate_value, ValueEnv},
+        value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
     state::{
         ability::{
@@ -29,6 +29,7 @@ use crate::{
             DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
             LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PlayerQuantity,
             PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
+            ValueNeeds,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -202,7 +203,7 @@ struct GameValueEnv<'a> {
     game: &'a Game,
     controller: PlayerId,
     source: Option<ObjectId>,
-    triggering: Option<Target>,
+    triggering: Option<TriggeringContext>,
     frame: Option<&'a EffectFrame>,
     slot: Option<ResolutionTarget>,
     asker: Asker<'a>,
@@ -215,7 +216,7 @@ impl<'a> GameValueEnv<'a> {
             game,
             controller: frame.controller,
             source: frame.source_ref(),
-            triggering: frame.context,
+            triggering: Some(TriggeringContext(frame.context)),
             frame: Some(frame),
             slot: None,
             asker: Asker::Frame(frame),
@@ -258,6 +259,44 @@ impl<'a> GameValueEnv<'a> {
     fn matches(&self, object: ObjectId, predicate: &CardPredicate) -> bool {
         self.game
             .object_matches_predicate(object, predicate, self.asker)
+    }
+
+    /// Departures use their battlefield LKI. An arrival of the same card
+    /// (or either part of a meld) does not supply a second object.
+    fn for_each_moved(
+        &self,
+        of: &ObjectSelector,
+        mut visit: impl FnMut(ObjectId, Option<&ObjectLki>),
+    ) -> Option<()> {
+        let frame = self.frame?;
+        let mut departed_slots = std::collections::BTreeSet::new();
+        for lki in frame
+            .moved_from
+            .iter()
+            .filter_map(|id| self.game.object_lki(*id))
+        {
+            departed_slots.insert(lki.object.slot());
+            if let Some(partner) = lki.meld_partner {
+                departed_slots.insert(partner.slot());
+            }
+            if super::value::matches_selection(of, &|predicate| {
+                self.game.lki_matches_predicate(lki, predicate, self.asker)
+            }) {
+                visit(lki.object, Some(lki));
+            }
+        }
+        for object in frame
+            .moved
+            .iter()
+            .filter_map(|id| self.game.state.live(*id))
+        {
+            if !departed_slots.contains(&object.slot())
+                && super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
+            {
+                visit(object, None);
+            }
+        }
+        Some(())
     }
 
     fn for_each_object(
@@ -305,7 +344,7 @@ impl<'a> GameValueEnv<'a> {
                     .for_each(|object| visit(object, None));
             }
             ObjectSelector::Triggering if frame.is_none() => {
-                game.select_triggering(self.triggering)
+                game.select_triggering(self.triggering.and_then(|context| context.0))
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
@@ -429,6 +468,18 @@ impl<'a> GameValueEnv<'a> {
 }
 
 impl ValueEnv for GameValueEnv<'_> {
+    fn bindings(&self) -> ValueNeeds {
+        if self.frame.is_some() {
+            return ValueNeeds::RESOLUTION;
+        }
+        ValueNeeds {
+            source: self.source.is_some(),
+            triggering: self.triggering.is_some(),
+            affected: self.affected_printing.is_some(),
+            frame: false,
+        }
+    }
+
     fn property(
         &self,
         of: &ObjectSelector,
@@ -455,13 +506,44 @@ impl ValueEnv for GameValueEnv<'_> {
                 ),
             );
         }
+        let property_of = |object| {
+            if let Some(id) = game.state.permanent_of(object) {
+                Some(game.permanent_property(id, property, || game.layer_view(id)))
+            } else {
+                game.spell_on_stack(object)
+                    .and_then(|_| target(Target::StackSpell(object)))
+                    .or_else(|| game.card_property(object, property))
+            }
+        };
+        if *super::value::selector_base(of) == ObjectSelector::Moved {
+            return aggregate.read(|add| {
+                self.for_each_moved(of, |object, lki| {
+                    let value = lki.map_or_else(
+                        || property_of(object),
+                        |lki| Some(Game::departed_property(lki, property)),
+                    );
+                    if let Some(value) = value {
+                        add(value);
+                    }
+                })
+            });
+        }
         match of {
-            ObjectSelector::This => {
-                Some(aggregate.properties(self.source.and_then(live_or_lki).into_iter()))
-            }
-            ObjectSelector::Triggering => {
-                Some(aggregate.properties(self.triggering.and_then(target).into_iter()))
-            }
+            ObjectSelector::This => Some(
+                aggregate.properties(
+                    self.source
+                        .and_then(|source| live_or_lki(source).or_else(|| property_of(source)))
+                        .into_iter(),
+                ),
+            ),
+            ObjectSelector::Triggering => Some(
+                aggregate.properties(
+                    self.triggering
+                        .and_then(|context| context.0)
+                        .and_then(target)
+                        .into_iter(),
+                ),
+            ),
             ObjectSelector::Target(_) => {
                 let frame = self.frame?;
                 let target = self
@@ -474,33 +556,12 @@ impl ValueEnv for GameValueEnv<'_> {
             ObjectSelector::Paid(how) => {
                 Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
             }
-            ObjectSelector::Moved => {
-                let frame = self.frame?;
-                Some(
-                    aggregate.properties(
-                        frame
-                            .moved_from
-                            .iter()
-                            .filter_map(|id| {
-                                game.object_lki(*id)
-                                    .map(|lki| Game::departed_property(lki, property))
-                            })
-                            .chain(game.selected_permanents(of, frame).into_iter().map(|id| {
-                                game.permanent_property(id, property, || game.layer_view(id))
-                            })),
-                    ),
-                )
-            }
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
                         Some(game.permanent_property(id, property, || view))
-                    } else if let Some(id) = game.state.permanent_of(object) {
-                        Some(game.permanent_property(id, property, || game.layer_view(id)))
                     } else {
-                        game.spell_on_stack(object)
-                            .and_then(|_| target(Target::StackSpell(object)))
-                            .or_else(|| game.card_property(object, property))
+                        property_of(object)
                     };
                     if let Some(value) = value {
                         add(value);
@@ -513,6 +574,11 @@ impl ValueEnv for GameValueEnv<'_> {
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.moved.len() as i32);
+        }
+        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+            let mut count = 0;
+            self.for_each_moved(of, |_, _| count += 1)?;
+            return Some(count);
         }
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
             let (printing, mana_value) = self.affected_printing()?;
@@ -544,12 +610,8 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
-        match value {
-            EffectValue::CreaturesDiedThisTurn => Some(self.game.creatures_died_this_turn()),
-            _ => self
-                .game
-                .frame_value_atom(value, self.frame?, self.slot, self.asker),
-        }
+        self.game
+            .frame_value_atom(value, self.frame?, self.slot, self.asker)
     }
 }
 
@@ -835,7 +897,7 @@ impl Game {
         value: &EffectValue,
         controller: PlayerId,
         source: Option<ObjectId>,
-        triggering: Option<Target>,
+        triggering: Option<TriggeringContext>,
     ) -> i32 {
         evaluate_value(
             &GameValueEnv {

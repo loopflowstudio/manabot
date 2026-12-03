@@ -76,3 +76,16 @@
   land in one round. Alternative: finding 1 as its own Task after.
 - **Unavailable reads stay 0 in release**; the catalog test is the guard.
   Alternative: hard error, passed over to keep training runs alive.
+
+## Pass 5 choices
+
+- Both spell discounts bind the object that grants them. The catalog guard
+  permits source reads in their conditions and amounts. `This` reads the live
+  source's card properties during pricing. `ActiveIf` binds its source, as
+  Alacrian Jaguar's saddled condition requires. A retained CDA reads its
+  affected printing.
+- `Moved` filtered counts and property reads use LKI once per departure or
+  the surviving arrival for other moves. Zone-qualified counts keep checking
+  current arrivals.
+- Renamed the lower clamp to `floor_at`. The delayed counter test already
+  used a dynamic lower bound.

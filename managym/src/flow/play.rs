@@ -756,13 +756,12 @@ impl Game {
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
                 StaticAbility::CostsLess { amount, condition } => {
-                    if condition
-                        .as_ref()
-                        .is_some_and(|condition| !self.check_condition(condition, player, None))
-                    {
+                    if condition.as_ref().is_some_and(|condition| {
+                        !self.check_source_condition(condition, player, object)
+                    }) {
                         continue;
                     }
-                    self.controller_value(amount, player).max(0) as usize
+                    self.bound_value(amount, player, Some(object), None).max(0) as usize
                 }
                 _ => continue,
             };
@@ -827,12 +826,10 @@ impl Game {
                 object,
                 &reduction.predicate,
                 Asker::Source(source.object),
-            ) && self.check_static_condition(&reduction.condition, player)
+            ) && self.check_source_condition(&reduction.condition, player, source.object)
             {
-                let generic = source.permanent.map_or_else(
-                    || self.controller_value(&reduction.generic, player),
-                    |permanent| self.static_value(&reduction.generic, permanent, player),
-                );
+                let generic =
+                    self.bound_value(&reduction.generic, player, Some(source.object), None);
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });

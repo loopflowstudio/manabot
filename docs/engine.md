@@ -1360,8 +1360,12 @@ graveyard restores Monica Rambeau.
     objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
     `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
     you own that an opponent controls). `Moved.count()` counts committed
-    moves. `Moved.matching(predicate).count()` counts still-present arrivals
-    with matching current characteristics. `selector.property(property, aggregate)`
+    moves. A filtered `Moved` count and a `Moved` property read both consider
+    battlefield departures using last known information and other live
+    arrivals using their current characteristics. A sacrificed token can
+    count even after it ceases to exist, and a departing card and its successor
+    count once. A count qualified by `in_zone` checks arrivals still in that
+    zone. `selector.property(property, aggregate)`
     (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
     `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
     `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds
@@ -1379,18 +1383,19 @@ graveyard restores Monica Rambeau.
     `StartingLife`, `LifeGainedThisTurn`, `LifeLostThisTurn`,
     `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`,
-    `CreaturesAttackedThisTurn`) over the players
+    `CreaturesAttackedThisTurn`, `CreaturesDiedThisTurn`) over the players
     `who` selects (exact in two-player games for `You` and `EachOpponent`;
     per-graveyard checks such as "if a graveyard has N cards" stay
     `Condition::AnyGraveyardAtLeast`). Resolution-frame and turn-event reads
     (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `ManaSpentToCast`,
-    `ColorsSpentToCast`, `CreaturesDiedThisTurn`,
-    `SpellsCastBeforeTriggering(predicate)`) remain flat variants.
+    `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
+    variants. Morbid compares `CreaturesDiedThisTurn` summed over `EachPlayer`
+    with 1.
   - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
     (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
     `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,
-    `.at_least`, `.non_negative()` and `.at_most` (each taking
+    `.floor_at`, `.non_negative()` and `.at_most` (each taking
     `impl Into<EffectValue>`, so integer literals work directly). Evaluation
     uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
     negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
@@ -1404,8 +1409,11 @@ graveyard restores Monica Rambeau.
     `ObjectSelector::Affected` reads the modified object inside continuous
     effects only. An off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
-    Querying an unavailable read in a layer or static context
-    fails a debug assertion rather than silently yielding zero. A delayed
+    Spell discounts and `ActiveIf` conditions can read their source.
+    Intervening-if conditions can also read the triggering event.
+    The catalog test checks each value and condition against its context's
+    bindings. The evaluator asserts in debug builds when a binding is
+    unavailable and yields zero in release builds. A delayed
     trigger created after its source has already left freezes the departing
     source's properties to last known information. Other terms in the expression
     still read at resolution, as do the source's properties when it stays live. Ability descriptions and learning tokens derive

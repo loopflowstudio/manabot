@@ -1587,7 +1587,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
-        Condition::CreatureDiedThisTurn => "Condition::CreatureDiedThisTurn",
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
@@ -1645,7 +1644,6 @@ fn condition_witnesses() -> Vec<Condition> {
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
-        Condition::CreatureDiedThisTurn,
         Condition::AnyOf(vec![Condition::YourTurn]),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
@@ -6818,7 +6816,9 @@ fn mazes_end_exposes_its_distinct_name_threshold_and_win_instruction() {
         (TokenKind::Field, name_value("count")),
         (TokenKind::Integer, 10),
     ];
-    assert!(maze.windows(threshold.len()).any(|tokens| tokens == threshold));
+    assert!(maze
+        .windows(threshold.len())
+        .any(|tokens| tokens == threshold));
     assert!(!passage.contains(&condition));
     assert!(maze.contains(&(TokenKind::Variant, name_value("Effect::WinGame"))));
 }

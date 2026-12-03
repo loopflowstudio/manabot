@@ -1734,17 +1734,6 @@ impl Game {
             .filter(|&creature| self.with_layer_view(creature, Characteristics::is_creature))
     }
 
-    /// `value` as a static ability of `source` reads it: values relative to
-    /// that permanent, else as its controller's quantity.
-    pub(crate) fn static_value(
-        &self,
-        value: &EffectValue,
-        source: PermanentId,
-        controller: PlayerId,
-    ) -> i32 {
-        self.bound_value(value, controller, self.permanent_object(source), None)
-    }
-
     pub(super) fn blocker_requirements(&self, board: &LayerBoard, target: PermanentId) -> usize {
         self.restriction_sources(board, target, Restriction::BlocksEachCombat)
             .count()
@@ -1846,10 +1835,7 @@ impl Game {
             })
     }
 
-    /// Answer a game-state condition for `controller` ("you"): statics and
-    /// `ActiveIf`. Resolution-only and source questions have no frame or
-    /// source here and answer false; definition checks keep them out of
-    /// these contexts.
+    /// Answer a game-state condition for `controller` ("you") alone.
     pub(crate) fn check_static_condition(
         &self,
         condition: &Condition,
@@ -1860,6 +1846,23 @@ impl Game {
             "resolution-only or source condition outside Effect::If: {condition:?}"
         );
         self.condition_holds(condition, controller, None, None, None)
+    }
+
+    /// Answer a condition asked by the exact source, such as a spell discount
+    /// or a trigger gated by the source's current state.
+    pub(crate) fn check_source_condition(
+        &self,
+        condition: &Condition,
+        controller: PlayerId,
+        source: ObjectId,
+    ) -> bool {
+        debug_assert!(
+            condition
+                .needs()
+                .fits(crate::state::ability::ValueNeeds::SOURCE),
+            "condition needs more than its source: {condition:?}"
+        );
+        self.condition_holds(condition, controller, None, Some(source), None)
     }
 
     /// Answer an intervening "if" (CR 603.4) of the ability of the exact
@@ -1876,7 +1879,13 @@ impl Game {
             !condition.is_resolution_only(),
             "resolution-only condition outside Effect::If: {condition:?}"
         );
-        self.condition_holds(condition, controller, None, Some(source), triggering)
+        self.condition_holds(
+            condition,
+            controller,
+            None,
+            Some(source),
+            Some(super::value::TriggeringContext(triggering)),
+        )
     }
 
     /// Answer `condition` for `controller`, reading `frame` for the
@@ -1892,7 +1901,7 @@ impl Game {
             controller,
             frame,
             frame.and_then(|frame| frame.source_ref()),
-            frame.and_then(|frame| frame.context),
+            frame.map(|frame| super::value::TriggeringContext(frame.context)),
         )
     }
 
@@ -1905,8 +1914,9 @@ impl Game {
         controller: PlayerId,
         frame: Option<&EffectFrame>,
         source: Option<ObjectId>,
-        triggering: Option<Target>,
+        triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
+        let triggering_target = triggering.and_then(|context| context.0);
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let asker = frame
@@ -1971,7 +1981,6 @@ impl Game {
                     .any_history(*who, controller, |history| history.warped_this_turn)
             }
             Condition::BentAllFourThisTurn => self.state.turn.history[controller.0].bent == 0b1111,
-            Condition::CreatureDiedThisTurn => self.state.turn.creature_died_this_turn(),
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
             }),
@@ -2024,14 +2033,16 @@ impl Game {
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),
-            Condition::TriggeringHadCounters => matches!(triggering, Some(Target::Permanent(id))
+            Condition::TriggeringHadCounters => {
+                matches!(triggering_target, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(
                     id,
                     |permanent| permanent.has_counters(),
                     |lki| !lki.counters.is_empty(),
-                ).unwrap_or(false)),
+                ).unwrap_or(false))
+            }
             Condition::TriggeringMatches(predicate) => {
-                matches!(triggering, Some(Target::Permanent(id))
+                matches!(triggering_target, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(
                     id,
                     |_| self.permanent_matches_predicate(id, predicate, asker),
@@ -2067,7 +2078,7 @@ impl Game {
                 })
             }),
             Condition::TriggeringSpellMatches(predicate) => matches!(
-                triggering,
+                triggering_target,
                 Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate, asker)
             ),
             Condition::TargetCardExiled(predicate) => {

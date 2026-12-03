@@ -4,10 +4,10 @@ use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector,
-        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -4875,11 +4875,10 @@ fn bloodline_recollector() -> CardDefinition {
             inset: Some(InsetSpell::Prepared(std::sync::Arc::new(ancestral_craving))),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                intervening_if: Some(Condition::Compare {
-                    left: Box::new(EffectValue::CreaturesDiedThisTurn),
-                    op: CompareOp::Ge,
-                    right: Box::new(3.into()),
-                }),
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::EachPlayer, PlayerQuantity::CreaturesDiedThisTurn),
+                    3,
+                )),
                 effects: vec![Effect::Prepare { what: ObjectSelector::This }],
             }],
             text_box: "At the beginning of each end step, if three or more creatures died this turn, this creature becomes prepared.".into(),

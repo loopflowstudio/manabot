@@ -1,16 +1,9 @@
-//! Definition checks that the type system leaves open: a resolution-only
-//! `Condition` (one that reads the resolving spell or ability) appears only
-//! in resolving `Effect::If` and `Effect::RepeatWhile` instructions. A source
-//! question (one that reads the ability's source permanent) may also be an
-//! intervening-if, a state trigger's condition or the "as long as" of a
-//! static the source projects on itself (a type grant, a land-type
-//! overwrite), never a scoped static's
-//! condition or an `ActiveIf`.
+//! Audit which game bindings authored values and conditions can read.
 
 use managym::state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        TriggerCondition, TurnStep,
+        TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
     effect::Modification,
@@ -22,104 +15,103 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 
-/// A resolving instruction may ask anything. An intervening-if and a
-/// source-projected static's "as long as" may also ask about the source.
-#[derive(Clone, Copy, PartialEq)]
-enum Place {
-    Elsewhere,
-    InterveningIf,
-    SourceStatic,
-    ResolvingCondition,
-}
-
-/// JSON pointers of conditions that ask for an unavailable resolution frame
-/// or source. Layers can ask about the source of battlefield grants.
-fn misplaced_resolution_conditions(definition: &PrintedCharacteristics) -> Vec<String> {
+/// The JSON walk reaches inset spells, nested grants and effect programs. Slots
+/// identify typed nodes so identical spellings such as Moved are unambiguous.
+fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
     let value = serde_json::to_value(definition).expect("definitions serialize");
     let mut found = Vec::new();
-    walk(&value, String::new(), Place::Elsewhere, &mut found);
+    walk_values(&value, "", "", ValueNeeds::default(), &mut found);
     found
 }
 
-fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
-    let source_allowed = place != Place::Elsewhere;
+fn walk_values(
+    value: &Value,
+    path: &str,
+    parent: &str,
+    bindings: ValueNeeds,
+    found: &mut Vec<String>,
+) {
+    use ValueNeeds as Needs;
     match value {
-        Value::String(name) if name == "TargetDealtDamageThisTurn" => {
-            if place != Place::ResolvingCondition {
-                found.push(path);
-            }
-        }
-        Value::String(name)
-            if matches!(name.as_str(), "Kicked" | "SourceTapped") && !source_allowed =>
-        {
-            found.push(path)
-        }
         Value::Array(items) => {
             for (index, item) in items.iter().enumerate() {
-                walk(item, format!("{path}/{index}"), place, found);
+                walk_values(item, &format!("{path}/{index}"), parent, bindings, found);
             }
         }
         Value::Object(fields) => {
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
-                let misplaced = match key.as_str() {
-                    "TargetMatches" => place != Place::ResolvingCondition,
-                    "Compare" => {
-                        let condition: Condition = serde_json::from_value(value.clone())
-                            .expect("serialized comparison condition");
-                        (condition.is_resolution_only() && place != Place::ResolvingCondition)
-                            || (condition.reads_source() && !source_allowed)
-                    }
-                    _ => false,
-                };
-                if misplaced {
-                    found.push(child.clone());
-                }
-                match (key.as_str(), field) {
-                    ("If" | "RepeatWhile", Value::Object(branch)) => {
-                        for (part, inner) in branch {
-                            let place = if part == "condition" {
-                                Place::ResolvingCondition
-                            } else {
-                                place
-                            };
-                            walk(inner, format!("{child}/{part}"), place, found);
-                        }
-                    }
-                    ("EntersWithCounters", Value::Object(entry)) => {
-                        if let Some(condition) = entry.get("condition") {
-                            walk(
-                                condition,
-                                format!("{child}/condition"),
-                                Place::SourceStatic,
-                                found,
-                            );
-                        }
-                    }
-                    ("intervening_if", _) => walk(field, child, Place::InterveningIf, found),
-                    // A state trigger (CR 603.8) asks its condition of its source.
-                    ("State", _) => walk(field, child, Place::SourceStatic, found),
+                let bindings = match (parent, key.as_str()) {
+                    (_, "effects" | "spell_effects") => Needs::RESOLUTION,
                     (
-                        "TypeGrant" | "SetsLandType" | "KeywordGrant" | "Continuous",
-                        Value::Object(ability),
-                    ) => {
-                        // Layers ask a battlefield grant's condition of its
-                        // source; a grant to spells has no source permanent.
-                        let to_spells = matches!(key.as_str(), "KeywordGrant" | "Continuous")
-                            && ability
-                                .get("scope")
-                                .and_then(Value::as_object)
-                                .is_some_and(|scope| scope.contains_key("SpellsYouControl"));
-                        for (part, inner) in ability {
-                            let place = if part == "condition" && !to_spells {
-                                Place::SourceStatic
-                            } else {
-                                place
-                            };
-                            walk(inner, format!("{child}/{part}"), place, found);
+                        _,
+                        "statics"
+                        | "replacement_effects"
+                        | "restrictions"
+                        | "triggered_mana_abilities",
+                    ) => Needs::default(),
+                    (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
+                    (_, "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender")
+                    | (
+                        "AlternativeMana" | "GrantPlay" | "Prohibit" | "CombatRule" | "AnyMana",
+                        "condition",
+                    )
+                    | ("Restriction", "unless")
+                    | ("TriggerModes", "up_to") => Needs::default(),
+                    (
+                        _,
+                        "active_if" | "CostsLess" | "SpellsCostLess" | "TypeGrant" | "SetsLandType",
+                    ) => Needs::SOURCE,
+                    (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
+                    (_, "ModifyDamage") => Needs::SOURCE,
+                    (_, "Continuous" | "KeywordGrant") => {
+                        if field
+                            .get("scope")
+                            .is_some_and(|scope| scope.get("SpellsYouControl").is_some())
+                        {
+                            Needs::default()
+                        } else {
+                            Needs::SOURCE
                         }
                     }
-                    _ => walk(field, child, place, found),
+                    ("Continuous", "modifications") => {
+                        if fields.get("characteristic_defining") == Some(&Value::Bool(true)) {
+                            Needs::AFFECTED
+                        } else {
+                            bindings.union(Needs::AFFECTED)
+                        }
+                    }
+                    _ => bindings,
+                };
+                let needs = match key.as_str() {
+                    "condition"
+                    | "intervening_if"
+                    | "active_if"
+                    | "State"
+                    | "unless"
+                    | "Condition"
+                    | "FlashIf"
+                    | "CantBeBlockedIf"
+                    | "AttacksDespiteDefender" => {
+                        serde_json::from_value::<Condition>(field.clone())
+                            .ok()
+                            .map(|condition| condition.needs())
+                    }
+                    "amount" | "count" | "power" | "toughness" | "generic" | "division"
+                    | "look" | "max" | "max_mana_value" | "exact_mana_value" | "max_mv" | "x"
+                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                        serde_json::from_value::<EffectValue>(field.clone())
+                            .ok()
+                            .map(|value| value.needs())
+                    }
+                    _ => None,
+                };
+                if let Some(needs) = needs {
+                    if !needs.fits(bindings) {
+                        found.push(child);
+                    }
+                } else {
+                    walk_values(field, &child, key, bindings, found);
                 }
             }
         }
@@ -139,10 +131,8 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         // Pending choices read their own predicate when listing or submitting offers.
         ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
-        // These quantities and conditions are evaluated for the controller alone.
-        ("CostsLess", "amount" | "condition")
-        | ("SpellsCostLess", "generic" | "condition")
-        | ("AlternativeMana" | "GrantPlay", "condition")
+        // These conditions are evaluated for the controller alone.
+        ("AlternativeMana" | "GrantPlay", "condition")
         | ("Restriction", "unless")
         | (
             _,
@@ -264,7 +254,7 @@ fn rejects_source_relation_in_stored_loyalty_permission() {
 }
 
 #[test]
-fn rejects_source_relation_in_frameless_cost_reduction() {
+fn cost_reduction_and_resolution_both_bind_the_source() {
     let condition = Condition::not(Condition::at_least(
         ObjectSelector::graveyard(Actor::You, CardPredicate::namesake()).count(),
         1,
@@ -282,13 +272,8 @@ fn rejects_source_relation_in_frameless_cost_reduction() {
         }],
         ..Default::default()
     };
-    assert_eq!(
-        misplaced_source_relations(&definition),
-        [
-            "/statics/0/CostsLess/amount/Property/of/Each/predicate/source_relation",
-            "/statics/0/CostsLess/condition/Not/Compare/left/Objects/of/ZoneMatching/predicate/source_relation",
-        ]
-    );
+    assert!(misplaced_source_relations(&definition).is_empty());
+    assert!(misplaced_value_reads(&definition).is_empty());
 }
 
 #[test]
@@ -355,11 +340,20 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
 }
 
 #[test]
-fn conditions_read_only_the_context_available_to_them() {
-    for definition in authored_definitions() {
-        let misplaced = misplaced_resolution_conditions(definition);
-        assert!(misplaced.is_empty(), "{}: {misplaced:?}", definition.name);
+fn values_and_conditions_read_only_the_context_available_to_them() {
+    let mut misplaced = Vec::new();
+    let mut check = |definition: &PrintedCharacteristics| {
+        misplaced.extend(
+            misplaced_value_reads(definition)
+                .into_iter()
+                .map(|path| format!("{}: {path}", definition.name)),
+        );
+    };
+    authored_definitions().for_each(&mut check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
     }
+    assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
 }
 
 #[test]
@@ -378,7 +372,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert!(misplaced_resolution_conditions(&allowed).is_empty());
+    assert!(misplaced_value_reads(&allowed).is_empty());
 
     let intervening = PrintedCharacteristics {
         name: "Witness".into(),
@@ -389,7 +383,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert_eq!(misplaced_resolution_conditions(&intervening).len(), 1);
+    assert_eq!(misplaced_value_reads(&intervening).len(), 1);
 
     let active = PrintedCharacteristics {
         name: "Witness".into(),
@@ -403,7 +397,10 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert_eq!(misplaced_resolution_conditions(&active).len(), 2);
+    assert_eq!(
+        misplaced_value_reads(&active),
+        ["/abilities/0/Triggered/condition/ActiveIf/active_if"]
+    );
 
     let source_intervening = PrintedCharacteristics {
         name: "Witness".into(),
@@ -414,7 +411,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert!(misplaced_resolution_conditions(&source_intervening).is_empty());
+    assert!(misplaced_value_reads(&source_intervening).is_empty());
 
     let source_active = PrintedCharacteristics {
         name: "Witness".into(),
@@ -428,7 +425,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert_eq!(misplaced_resolution_conditions(&source_active).len(), 1);
+    assert!(misplaced_value_reads(&source_active).is_empty());
 
     let fire = Condition::at_least(
         ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Fire), Aggregate::Sum),
@@ -444,7 +441,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         })],
         ..Default::default()
     };
-    assert!(misplaced_resolution_conditions(&source_type_grant).is_empty());
+    assert!(misplaced_value_reads(&source_type_grant).is_empty());
 
     // Beastmaster Ascension: layers ask a buff's condition of its source.
     let source_buff = PrintedCharacteristics {
@@ -456,16 +453,41 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         )],
         ..Default::default()
     };
-    assert!(misplaced_resolution_conditions(&source_buff).is_empty());
+    assert!(misplaced_value_reads(&source_buff).is_empty());
 
     let source_unblockable = PrintedCharacteristics {
         name: "Witness".into(),
         statics: vec![StaticAbility::CantBeBlockedIf(fire)],
         ..Default::default()
     };
+    assert_eq!(misplaced_value_reads(&source_unblockable).len(), 1);
+}
+
+#[test]
+fn value_slots_report_unavailable_bindings_at_their_json_pointers() {
+    let affected = ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum);
+    let definition = PrintedCharacteristics {
+        statics: vec![
+            StaticAbility::costs_less(affected.clone()),
+            StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: affected.clone(),
+                    toughness: EffectValue::X,
+                }],
+            ),
+        ],
+        spell_effects: vec![Effect::gain_life(affected)],
+        ..Default::default()
+    };
     assert_eq!(
-        misplaced_resolution_conditions(&source_unblockable).len(),
-        1
+        misplaced_value_reads(&definition),
+        [
+            "/spell_effects/0/GainLife/amount",
+            "/statics/0/CostsLess/amount",
+            "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
+        ],
     );
 }
 

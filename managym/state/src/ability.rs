@@ -508,7 +508,6 @@ pub enum Condition {
     /// The condition does not hold ("during an opponent's turn" is not
     /// `YourTurn`).
     Not(Box<Condition>),
-    CreatureDiedThisTurn,
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The entering or resolving spell was cast (not a copy), optionally from
@@ -733,73 +732,60 @@ impl Condition {
             _ => false,
         }
     }
-    /// Whether answering reads the asking ability's source permanent or the
-    /// permanent that triggered it, so the condition is meaningful only in
-    /// resolving instructions and intervening-if clauses.
-    pub fn reads_source(&self) -> bool {
+    pub fn needs(&self) -> ValueNeeds {
+        use ValueNeeds as Needs;
         match self {
-            Condition::Compare { left, right, .. } => left.reads_source() || right.reads_source(),
-            Condition::ObjectsShareColor { of } => of.reads_source(),
-            Condition::Kicked
-            | Condition::OwnsMeldPair { .. }
-            | Condition::SourceUnprepared
-            | Condition::SourceTapped
-            | Condition::SourceSaddled
-            | Condition::SourceMatches(_)
-            | Condition::TriggeringHadCounters
-            | Condition::TriggeringMatches(_) => true,
-            Condition::ControlsDistinctNamesAtLeast { predicate, .. } => predicate.reads_source(),
-            Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
-                conditions.iter().any(Condition::reads_source)
+            Self::Compare { left, right, .. } => left.needs().union(right.needs()),
+            Self::AllOf(conditions) | Self::AnyOf(conditions) => conditions
+                .iter()
+                .map(Self::needs)
+                .fold(Needs::default(), Needs::union),
+            Self::Not(condition) => condition.needs(),
+            Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
+            Self::Kicked
+            | Self::OwnsMeldPair { .. }
+            | Self::SourceUnprepared
+            | Self::SourceTapped
+            | Self::SourceSaddled
+            | Self::SourceMatches(_) => Needs::SOURCE,
+            Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
+            Self::TriggeringHadCounters => Needs::TRIGGERING,
+            Self::TriggeringMatches(predicate) => {
+                Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
-            Condition::Not(condition) => condition.reads_source(),
-            _ => false,
+            Self::TriggeringSpellMatches(predicate) => Needs::FRAME
+                .union(Needs::TRIGGERING)
+                .union(Needs::predicate(predicate)),
+            Self::TargetMatches(predicate)
+            | Self::TargetCardExiled(predicate)
+            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
+            Self::TargetDealtDamageThisTurn | Self::Moved | Self::TargetControlledByYou => {
+                Needs::FRAME
+            }
+            Self::ControlsDistinctNamesAtLeast { predicate, .. }
+            | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
+            Self::YourTurn
+            | Self::Always
+            | Self::DuringCombat
+            | Self::AnyGraveyardAtLeast { .. }
+            | Self::UnspentManaAtLeast { .. }
+            | Self::WasDealtNoncombatDamageThisTurn(_)
+            | Self::AttackedThisTurn
+            | Self::LandEnteredThisTurn
+            | Self::PermanentLeftThisTurn { .. }
+            | Self::WarpedThisTurn { .. }
+            | Self::BentAllFourThisTurn => Needs::default(),
         }
     }
 
-    /// Whether answering needs a resolving spell or ability, so the
-    /// condition is meaningful only while resolving an instruction.
+    /// Whether the read refers to the asking ability's source or its triggering event.
+    pub fn reads_source(&self) -> bool {
+        let needs = self.needs();
+        needs.source || needs.triggering
+    }
+
     pub fn is_resolution_only(&self) -> bool {
-        match self {
-            Condition::Compare { left, right, .. } => {
-                left.is_resolution_only() || right.is_resolution_only()
-            }
-            Condition::CastFrom { .. }
-            | Condition::TargetMatches(_)
-            | Condition::TargetDealtDamageThisTurn
-            | Condition::TargetCardExiled(_)
-            | Condition::CardsThisWayMatch(_)
-            | Condition::ObjectsShareColor { .. }
-            | Condition::TriggeringSpellMatches(_)
-            | Condition::Moved
-            | Condition::TargetControlledByYou => true,
-            Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
-                conditions.iter().any(Condition::is_resolution_only)
-            }
-            Condition::Not(condition) => condition.is_resolution_only(),
-            Condition::Kicked
-            | Condition::OwnsMeldPair { .. }
-            | Condition::SourceUnprepared
-            | Condition::SourceTapped
-            | Condition::SourceSaddled
-            | Condition::SourceMatches(_)
-            | Condition::TriggeringHadCounters
-            | Condition::TriggeringMatches(_)
-            | Condition::YourTurn
-            | Condition::Always
-            | Condition::DuringCombat
-            | Condition::AnyGraveyardAtLeast { .. }
-            | Condition::ControlsDistinctNamesAtLeast { .. }
-            | Condition::UnspentManaAtLeast { .. }
-            | Condition::CreatureDiedThisTurn
-            | Condition::WasDealtNoncombatDamageThisTurn(_)
-            | Condition::AttackedThisTurn
-            | Condition::LandEnteredThisTurn
-            | Condition::PermanentLeftThisTurn { .. }
-            | Condition::WarpedThisTurn { .. }
-            | Condition::CastThisTurn(_)
-            | Condition::BentAllFourThisTurn => false,
-        }
+        self.needs().frame
     }
 }
 
@@ -1240,6 +1226,67 @@ pub enum PlayerQuantity {
     CardsInHand,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
+    /// Creatures that died under this player's control (CR 700.4).
+    CreaturesDiedThisTurn,
+}
+
+/// Bindings an expression can ask for. A bound role can have no subject,
+/// as when the source has no attachment or the triggering event names no object.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ValueNeeds {
+    pub source: bool,
+    pub triggering: bool,
+    pub affected: bool,
+    pub frame: bool,
+}
+
+impl ValueNeeds {
+    const NONE: Self = Self {
+        source: false,
+        triggering: false,
+        affected: false,
+        frame: false,
+    };
+    pub const SOURCE: Self = Self {
+        source: true,
+        ..Self::NONE
+    };
+    pub const TRIGGERING: Self = Self {
+        triggering: true,
+        ..Self::NONE
+    };
+    pub const AFFECTED: Self = Self {
+        affected: true,
+        ..Self::NONE
+    };
+    pub const FRAME: Self = Self {
+        frame: true,
+        ..Self::NONE
+    };
+    pub const RESOLUTION: Self = Self::SOURCE.union(Self::TRIGGERING).union(Self::FRAME);
+
+    pub const fn union(self, other: Self) -> Self {
+        Self {
+            source: self.source || other.source,
+            triggering: self.triggering || other.triggering,
+            affected: self.affected || other.affected,
+            frame: self.frame || other.frame,
+        }
+    }
+
+    pub const fn fits(self, bindings: Self) -> bool {
+        (!self.source || bindings.source)
+            && (!self.triggering || bindings.triggering)
+            && (!self.affected || bindings.affected)
+            && (!self.frame || bindings.frame)
+    }
+
+    fn predicate(predicate: &CardPredicate) -> Self {
+        Self {
+            source: predicate.reads_source(),
+            ..Self::NONE
+        }
+    }
 }
 
 /// A number read from the game in whichever context evaluates it.
@@ -1264,7 +1311,6 @@ pub enum EffectValue {
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
     CardsDrawnThisWay,
-    CreaturesDiedThisTurn,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
     /// Number of objects named by a resolution result or selector.
@@ -2876,50 +2922,32 @@ pub enum TargetRelation {
 }
 
 impl ObjectSelector {
-    fn is_resolution_only(&self) -> bool {
-        let board_exclusion = |except: &Option<Except>| {
-            matches!(except, None | Some(Except::This | Except::Matching { .. }))
-        };
-        match self {
-            Self::This
-            | Self::ExactSource
-            | Self::Attached
-            | Self::Affected
-            | Self::Triggering
-            | Self::Zone(_) => false,
-            Self::Matching { of, .. } => of.is_resolution_only(),
-            Self::ZoneMatching { except, .. } => !matches!(except, None | Some(Except::This)),
-            Self::Each {
-                of:
-                    Scope::YouControl
-                    | Scope::OpponentsControl
-                    | Scope::Battlefield
-                    | Scope::YouOwnOpponentsControl
-                    | Scope::YouControlOpponentsOwn,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                ..
-            } => {
-                !board_exclusion(except)
-                    || [exact_mana_value, max_mana_value]
-                        .into_iter()
-                        .flatten()
-                        .any(|value| value.is_resolution_only())
+    pub fn needs(&self) -> ValueNeeds {
+        use ValueNeeds as Needs;
+        let exclusion = |except: &Option<Except>| match except {
+            None => Needs::default(),
+            Some(Except::This) => Needs::SOURCE,
+            Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
+            Some(Except::Moved | Except::Target | Except::CreatedThisWay | Except::Remembered) => {
+                Needs::FRAME
             }
-            _ => true,
-        }
-    }
-
-    fn reads_source(&self) -> bool {
-        let excepts_source = |except: &Option<Except>| {
-            matches!(except, Some(Except::This))
-                || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
         };
         match self {
-            Self::This | Self::ExactSource | Self::Triggering | Self::Attached => true,
-            Self::Matching { of, predicate } => of.reads_source() || predicate.reads_source(),
-            Self::LibraryTop(count) => count.reads_source(),
+            Self::This | Self::ExactSource | Self::Attached => Needs::SOURCE,
+            Self::Affected => Needs::AFFECTED,
+            Self::Triggering => Needs::TRIGGERING,
+            Self::Zone(_) => Needs::default(),
+            Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
+            Self::ZoneMatching {
+                except, predicate, ..
+            } => {
+                let needs = exclusion(except).union(Needs::predicate(predicate));
+                if matches!(except, Some(Except::Matching { .. })) {
+                    needs.union(Needs::FRAME)
+                } else {
+                    needs
+                }
+            }
             Self::Each {
                 of,
                 except,
@@ -2927,19 +2955,48 @@ impl ObjectSelector {
                 exact_mana_value,
                 max_mana_value,
             } => {
-                matches!(of, Scope::DamagedBySourceInCombat)
-                    || excepts_source(except)
-                    || predicate.reads_source()
-                    || [exact_mana_value, max_mana_value]
-                        .into_iter()
-                        .flatten()
-                        .any(|value| value.reads_source())
+                let scope = match of {
+                    Scope::YouControl
+                    | Scope::OpponentsControl
+                    | Scope::Battlefield
+                    | Scope::YouOwnOpponentsControl
+                    | Scope::YouControlOpponentsOwn => Needs::default(),
+                    Scope::TargetPlayerControls => Needs::FRAME,
+                    Scope::DamagedBySourceInCombat => Needs::FRAME.union(Needs::SOURCE),
+                };
+                [exact_mana_value, max_mana_value]
+                    .into_iter()
+                    .flatten()
+                    .map(|value| value.needs())
+                    .fold(
+                        scope
+                            .union(exclusion(except))
+                            .union(Needs::predicate(predicate)),
+                        Needs::union,
+                    )
             }
-            Self::Chosen { predicate, except }
-            | Self::ZoneMatching {
-                predicate, except, ..
-            } => excepts_source(except) || predicate.reads_source(),
-            _ => false,
+            Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
+            Self::Chosen { predicate, except } => Needs::FRAME
+                .union(exclusion(except))
+                .union(Needs::predicate(predicate)),
+            Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::Target(_)
+            | Self::ClauseTarget(_)
+            | Self::Targets(_)
+            | Self::TargetAndSameName(_)
+            | Self::Remembered
+            | Self::LibraryExceptBottom
+            | Self::CreatedThisWay
+            | Self::Grantor
+            | Self::Moved
+            | Self::CardsThisWay
+            | Self::Selected
+            | Self::Unselected
+            | Self::Paid(_)
+            | Self::OutsideGame
+            | Self::TargetPlayersZone { .. }
+            | Self::You
+            | Self::NextSpellYouCast => Needs::FRAME,
         }
     }
 
@@ -4008,7 +4065,7 @@ impl EffectValue {
         self.arithmetic(ArithmeticOp::DivUp, divisor)
     }
 
-    pub fn at_least(self, minimum: impl Into<Self>) -> Self {
+    pub fn floor_at(self, minimum: impl Into<Self>) -> Self {
         self.arithmetic(ArithmeticOp::Max, minimum)
     }
 
@@ -4021,7 +4078,7 @@ impl EffectValue {
     }
 
     pub fn non_negative(self) -> Self {
-        self.at_least(0)
+        self.floor_at(0)
     }
 
     fn reads(&self, read: ContextRead) -> bool {
@@ -4041,35 +4098,48 @@ impl EffectValue {
         }
     }
 
-    pub fn reads_source(&self) -> bool {
+    pub fn needs(&self) -> ValueNeeds {
+        use ValueNeeds as Needs;
         match self {
-            Self::Arithmetic { left, right, .. } => left.reads_source() || right.reads_source(),
-            Self::Property { of, .. } | Self::Objects { of, .. } => of.reads_source(),
-            _ => false,
-        }
-    }
-    pub fn is_resolution_only(&self) -> bool {
-        match self {
-            Self::Arithmetic { left, right, .. } => {
-                left.is_resolution_only() || right.is_resolution_only()
-            }
-            Self::Player { who, .. } => !matches!(
-                who,
-                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
-            ),
-            Self::Property { of, .. } | Self::Objects { of, .. } => of.is_resolution_only(),
+            Self::Fixed(_) => Needs::default(),
+            Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
+            Self::Player { who, .. } => match who {
+                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
+                    Needs::default()
+                }
+                PlayerSelector::TriggeringPlayer | PlayerSelector::TriggeringPlayersOpponents => {
+                    Needs::FRAME.union(Needs::TRIGGERING)
+                }
+                PlayerSelector::Target(_)
+                | PlayerSelector::TargetClause(_)
+                | PlayerSelector::TargetController
+                | PlayerSelector::TargetOwner
+                | PlayerSelector::Accepting
+                | PlayerSelector::Owner => Needs::FRAME,
+            },
+            Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
+            Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
+                .union(Needs::TRIGGERING)
+                .union(Needs::predicate(predicate)),
+            Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
             Self::X
             | Self::TargetShare
             | Self::TargetDivision
-            | Self::TriggeringAmount
             | Self::ExcessDamage
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::ManaSpentToCast
-            | Self::ColorsSpentToCast
-            | Self::SpellsCastBeforeTriggering(_) => true,
-            _ => false,
+            | Self::ColorsSpentToCast => Needs::FRAME,
         }
+    }
+
+    pub fn reads_source(&self) -> bool {
+        let needs = self.needs();
+        needs.source || needs.triggering
+    }
+
+    pub fn is_resolution_only(&self) -> bool {
+        self.needs().frame
     }
 }
 

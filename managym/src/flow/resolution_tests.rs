@@ -7909,6 +7909,77 @@ fn effect_value_reads_chosen_type_before_entry() {
 }
 
 #[test]
+fn effect_value_respects_resolution_and_static_bindings() {
+    use super::{GameValueEnv, TriggeringContext, ValueNeeds};
+    use crate::flow::value::{assert_read_availability, read_value};
+
+    let controller = PlayerId(0);
+    let (game, source, _) = fixture(controller);
+    let source = game.permanent_object(source).unwrap();
+    let frame = super::EffectFrame::new(controller, vec![]);
+    assert_read_availability(
+        &GameValueEnv::resolving(&game, &frame),
+        ValueNeeds::RESOLUTION,
+    );
+
+    let cost = GameValueEnv {
+        game: &game,
+        controller,
+        source: Some(source),
+        triggering: None,
+        frame: None,
+        slot: None,
+        asker: Asker::Source(source),
+        affected_printing: None,
+    };
+    assert_read_availability(&cost, ValueNeeds::SOURCE);
+    let intervening = GameValueEnv {
+        triggering: Some(TriggeringContext(None)),
+        ..cost
+    };
+    assert_read_availability(
+        &intervening,
+        ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING),
+    );
+    let triggering = ObjectSelector::Triggering.count();
+    assert_eq!(read_value(&cost, &triggering), None);
+    assert_eq!(read_value(&intervening, &triggering), Some(0));
+    assert_eq!(
+        read_value(&cost, &ObjectSelector::Attached.count()),
+        Some(0)
+    );
+}
+
+#[test]
+fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() {
+    let controller = PlayerId(0);
+    let (mut game, _, _) = fixture(controller);
+    let ally = game.create_token("token.ally", controller).unwrap();
+    game.create_token("token.clue", controller).unwrap();
+    game.scenario_force_battlefield(controller, "Gray Ogre", true)
+        .unwrap();
+    let token = game.permanent_object(ally).unwrap();
+    let life = game.state.players[controller.0].life;
+    let creatures = ObjectSelector::Moved.matching(CardPredicate::creature());
+    game.run_frame(super::EffectFrame::new(
+        controller,
+        vec![
+            Effect::Sacrifice {
+                who: crate::state::ability::PlayerSelector::You,
+                what: ObjectSelector::each_you_control(CardPredicate::default()),
+                optional: false,
+            },
+            Effect::gain_life(creatures.clone().count()),
+            Effect::gain_life(creatures.property(ObjectProperty::Toughness, Aggregate::Sum)),
+        ],
+    ));
+
+    assert!(game.state.live(token).is_none());
+    // Two creatures, with toughness 1 and 2. The Clue contributes to neither.
+    assert_eq!(game.state.players[controller.0].life, life + 2 + 3);
+}
+
+#[test]
 fn effect_value_reads_an_attachment_in_static_amounts() {
     use crate::state::ability::{Aggregate, ObjectProperty};
     use crate::state::game_object::AbilitySource;
@@ -7925,14 +7996,14 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
 
-    assert_eq!(game.static_value(&value, source, controller), 0);
+    assert_eq!(game.bound_value(&value, controller, Some(object), None), 0);
     game.attach_source_to(&frame, creature);
-    assert_eq!(game.static_value(&value, source, controller), 2);
+    assert_eq!(game.bound_value(&value, controller, Some(object), None), 2);
     game.move_object(
         game.permanent_object(creature).unwrap(),
         ZoneType::Graveyard,
     );
-    assert_eq!(game.static_value(&value, source, controller), 0);
+    assert_eq!(game.bound_value(&value, controller, Some(object), None), 0);
 }
 
 #[test]
@@ -7949,7 +8020,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         PlayerSelector::EachOpponent,
         PlayerQuantity::LifeGainedThisTurn,
     );
-    let count = source_count.at_least(life_gained.clone());
+    let count = source_count.floor_at(life_gained.clone());
     for departed in [false, true] {
         let (mut game, _, _) = fixture(controller);
         let mut entry = Effect::put_onto_battlefield(ObjectSelector::Remembered, false);
@@ -7990,7 +8061,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             unreachable!()
         };
         let expected = if departed {
-            EffectValue::Fixed(2).at_least(life_gained.clone())
+            EffectValue::Fixed(2).floor_at(life_gained.clone())
         } else {
             count.clone()
         };
@@ -8089,6 +8160,65 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
         EffectDuration::EndOfTurn,
     );
     assert_eq!(price(&game), ManaCost::parse("{7}{G}{G}").cost);
+}
+
+#[test]
+fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
+    use crate::flow::game::CastChoices;
+    use crate::state::{
+        ability::Condition,
+        card::{SpellCostReduction, StaticAbility},
+        mana::ManaCost,
+    };
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let source_value = ObjectSelector::This.property(ObjectProperty::ManaValue, Aggregate::Sum);
+    game.scenario_force_card_in_hand(player, "Lightning Bolt")
+        .unwrap();
+    let spell = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .find(|object| game.state[*object].name == "Lightning Bolt")
+        .unwrap();
+    game.state[spell].mana_cost = Some(ManaCost::parse("{2}{R}"));
+    game.state[spell].statics = vec![StaticAbility::CostsLess {
+        amount: source_value.clone(),
+        condition: Some(Condition::at_least(source_value.clone(), 3)),
+    }];
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ogre = game.permanent_object(ogre).unwrap();
+    game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
+        first_on_own_turn: false,
+        predicate: CardPredicate::creature(),
+        condition: Condition::at_least(source_value.clone(), 3),
+        generic: source_value.minus(2),
+    })];
+
+    let cost = game
+        .effective_spell_cost(player, spell, CastChoices::default(), None)
+        .unwrap();
+    // The Bolt receives only its own discount.
+    assert_eq!(cost.cost, ManaCost::parse("{R}").cost);
+    game.scenario_force_card_in_hand(player, "Gray Ogre")
+        .unwrap();
+    let other = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .find(|object| game.state[*object].name == "Gray Ogre")
+        .unwrap();
+    let cost = game
+        .effective_spell_cost(player, other, CastChoices::default(), None)
+        .unwrap();
+    assert_eq!(cost.cost, ManaCost::parse("{1}{R}").cost);
 }
 
 #[cfg(debug_assertions)]

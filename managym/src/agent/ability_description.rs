@@ -6,10 +6,10 @@ use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
         Ability, Actor, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        Effect, EffectValue, EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile,
-        LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope,
-        SpellTargetFilter, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -619,7 +619,20 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::LandEnteredThisTurn => {
             "a land entered the battlefield under your control this turn".into()
         }
-        Condition::CreatureDiedThisTurn => "a creature died this turn".into(),
+        Condition::Compare {
+            left,
+            op: crate::state::ability::CompareOp::Ge,
+            right,
+        } if matches!(
+            left.as_ref(),
+            EffectValue::Player {
+                who: PlayerSelector::EachPlayer,
+                quantity: PlayerQuantity::CreaturesDiedThisTurn,
+            }
+        ) && **right == EffectValue::Fixed(1) =>
+        {
+            "a creature died this turn".into()
+        }
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
@@ -1299,6 +1312,12 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     "permanents sacrificed this turn by"
                 }
                 PlayerQuantity::SpellsCastThisTurn => "spells cast this turn by",
+                PlayerQuantity::CreaturesDiedThisTurn if *who == PlayerSelector::EachPlayer => {
+                    return "the number of creatures that died this turn".into();
+                }
+                PlayerQuantity::CreaturesDiedThisTurn => {
+                    "creatures that died this turn under the control of"
+                }
                 PlayerQuantity::CardsInHand if *who == PlayerSelector::You => {
                     return "the number of cards in your hand".into();
                 }
@@ -1426,7 +1445,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::TriggeringAmount => {
             "the amount of the triggering event (damage dealt or life lost)".into()
         }
-        EffectValue::CreaturesDiedThisTurn => "the number of creatures that died this turn".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
         EffectValue::ManaSpentToCast => "the amount of mana spent to cast it".into(),
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
@@ -2349,7 +2367,7 @@ fn roman(chapter: u8) -> &'static str {
 }
 
 #[cfg(test)]
-mod value_tests;
+pub(crate) mod value_tests;
 
 #[cfg(test)]
 mod tests {

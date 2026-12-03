@@ -13,7 +13,7 @@ use crate::{
         ability::{
             Ability, AbilityOrigin, Aggregate, Condition, Effect, EffectValue, EffectiveTrigger,
             Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity, PlayerSelector,
-            PropertyValue, Scope,
+            PropertyValue, Scope, ValueNeeds,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -1674,7 +1674,6 @@ impl LayerValueEnv<'_, '_, '_, '_> {
             ObjectSelector::This | ObjectSelector::ExactSource => {
                 source.into_iter().for_each(visit)
             }
-            ObjectSelector::Triggering => {}
             ObjectSelector::Attached => {
                 self.source
                     .and_then(|source| source.permanent)
@@ -1769,6 +1768,14 @@ impl LayerValueEnv<'_, '_, '_, '_> {
 }
 
 impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
+    fn bindings(&self) -> ValueNeeds {
+        ValueNeeds {
+            source: self.source.is_some(),
+            affected: self.affected.is_some(),
+            ..ValueNeeds::default()
+        }
+    }
+
     fn property(
         &self,
         of: &ObjectSelector,
@@ -1816,11 +1823,8 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
         )
     }
 
-    fn atom(&self, value: &EffectValue) -> Option<i32> {
-        match value {
-            EffectValue::CreaturesDiedThisTurn => Some(self.eval.game.creatures_died_this_turn()),
-            _ => None,
-        }
+    fn atom(&self, _: &EffectValue) -> Option<i32> {
+        None
     }
 }
 
@@ -3259,4 +3263,41 @@ impl CharacteristicView<'_> {
                 )
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn effect_value_respects_layer_bindings() {
+    use crate::flow::value::{assert_read_availability, read_value};
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let controller = PlayerId(0);
+    let deck = BTreeMap::from([("Mountain".into(), 40)]);
+    let game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        622,
+        false,
+    );
+    let object = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
+    let eval = Eval {
+        game: &game,
+        seeds: &[],
+        objects: Vec::new(),
+        owned_views: Vec::new(),
+        live: &[],
+        reads: StateReads::default(),
+    };
+    let env = LayerValueEnv {
+        eval: &eval,
+        source: Some(NodeSource::command(object)),
+        affected: Some(object),
+        controller,
+    };
+    assert_read_availability(&env, ValueNeeds::SOURCE.union(ValueNeeds::AFFECTED));
+    assert_eq!(read_value(&env, &ObjectSelector::Affected.count()), Some(1));
+    assert_eq!(read_value(&env, &ObjectSelector::Triggering.count()), None);
 }

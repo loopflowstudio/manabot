@@ -1000,7 +1000,10 @@ fn cackling_prowler() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::CreatureDiedThisTurn),
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::EachPlayer, PlayerQuantity::CreaturesDiedThisTurn),
+                    1,
+                )),
                 effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1)],
             }],
             text_box: "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nMorbid — At the beginning of your end step, if a creature died this turn, put a +1/+1 counter on this creature.".into(),
@@ -1654,7 +1657,13 @@ fn tragic_banshee() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
                     effects: vec![Effect::If {
-                        condition: Condition::CreatureDiedThisTurn,
+                        condition: Condition::at_least(
+                            EffectValue::player(
+                                PlayerSelector::EachPlayer,
+                                PlayerQuantity::CreaturesDiedThisTurn,
+                            ),
+                            1,
+                        ),
                         then: vec![Effect::until_end_of_turn(
                             victim(),
                             Modification::pump(-13, -13),
@@ -1722,7 +1731,13 @@ fn needletooth_pack() -> CardDefinition {
             toughness: Some(5),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::CreatureDiedThisTurn),
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::player(
+                        PlayerSelector::EachPlayer,
+                        PlayerQuantity::CreaturesDiedThisTurn,
+                    ),
+                    1,
+                )),
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
                     effects: vec![Effect::put_counters(
@@ -1758,7 +1773,13 @@ fn slumbering_cerberus() -> CardDefinition {
             })],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                intervening_if: Some(Condition::CreatureDiedThisTurn),
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::player(
+                        PlayerSelector::EachPlayer,
+                        PlayerQuantity::CreaturesDiedThisTurn,
+                    ),
+                    1,
+                )),
                 effects: vec![Effect::untap(ObjectSelector::This)],
             }],
             text_box: text_box.into(),
@@ -1782,7 +1803,13 @@ fn wardens_of_the_cycle() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::CreatureDiedThisTurn),
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::player(
+                        PlayerSelector::EachPlayer,
+                        PlayerQuantity::CreaturesDiedThisTurn,
+                    ),
+                    1,
+                )),
                 effects: vec![Effect::TriggerModes {
                     min: 0,
                     modes: vec![

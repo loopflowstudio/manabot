@@ -47,12 +47,11 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-#[test]
-fn every_effect_value_reaches_tokens_and_description() {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 15] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
-    for (value, token, text) in witnesses!(EffectValue {
+    witnesses!(EffectValue {
         Fixed(..) => Fixed(7), "7";
         X => X, "the announced value of X";
         TargetShare => TargetShare, "the share assigned to that target";
@@ -61,7 +60,6 @@ fn every_effect_value_reaches_tokens_and_description() {
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
-        CreaturesDiedThisTurn => CreaturesDiedThisTurn, "the number of creatures that died this turn";
         ManaSpentToCast => ManaSpentToCast, "the amount of mana spent to cast it";
         ColorsSpentToCast => ColorsSpentToCast, "the number of colors of mana spent to cast it";
         SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(CardPredicate::default()),
@@ -72,7 +70,12 @@ fn every_effect_value_reaches_tokens_and_description() {
         Arithmetic { .. } => X.negated(), "minus the announced value of X";
         Player { .. } => EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
             "the number of cards in your hand";
-    }) {
+    })
+}
+
+#[test]
+fn every_effect_value_reaches_tokens_and_description() {
+    for (value, token, text) in effect_value_witnesses() {
         assert_witness(&value, token, text);
     }
 }
@@ -171,6 +174,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         PermanentsSacrificedThisTurn => PermanentsSacrificedThisTurn, "permanents sacrificed this turn by each opponent";
         SpellsCastThisTurn => SpellsCastThisTurn, "spells cast this turn by each opponent";
         CardsInHand => CardsInHand, "the number of cards in the hand of each opponent";
+        CreaturesDiedThisTurn => CreaturesDiedThisTurn, "creatures that died this turn under the control of each opponent";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

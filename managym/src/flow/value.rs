@@ -5,16 +5,21 @@ use super::game::Game;
 use crate::state::{
     ability::{
         Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
-        PlayerSelector,
+        PlayerSelector, ValueNeeds,
     },
-    game_object::PlayerId,
+    game_object::{PlayerId, Target},
     predicate::CardPredicate,
     zone::ZoneType,
 };
 
+/// An event can bind a triggering context without naming a target.
+#[derive(Clone, Copy)]
+pub(crate) struct TriggeringContext(pub Option<Target>);
+
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.
 pub(super) trait ValueEnv {
+    fn bindings(&self) -> ValueNeeds;
     fn property(
         &self,
         of: &ObjectSelector,
@@ -32,12 +37,19 @@ pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
     result.unwrap_or(0)
 }
 
-fn read_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
+pub(super) fn read_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
+    if !value.needs().fits(env.bindings()) {
+        return None;
+    }
+    read_bound_value(env, value)
+}
+
+fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
     match value {
         EffectValue::Fixed(value) => Some(*value),
         EffectValue::Arithmetic { op, left, right } => {
-            let left = read_value(env, left)?;
-            let right = read_value(env, right)?;
+            let left = read_bound_value(env, left)?;
+            let right = read_bound_value(env, right)?;
             Some(arithmetic(*op, left, right))
         }
         EffectValue::Property {
@@ -98,6 +110,7 @@ impl Game {
                 self.state.turn.spells_cast[player.0].len() as i32
             }
             PlayerQuantity::CardsInHand => self.hand_size(player),
+            PlayerQuantity::CreaturesDiedThisTurn => history.creatures_died as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
                     self.state.turn.attacks_this_turn.len() as i32
@@ -106,15 +119,6 @@ impl Game {
                 }
             }
         }
-    }
-
-    pub(super) fn creatures_died_this_turn(&self) -> i32 {
-        self.state
-            .turn
-            .history
-            .iter()
-            .map(|history| history.creatures_died as i32)
-            .sum()
     }
 }
 
@@ -157,6 +161,44 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds) {
+    use crate::agent::ability_description::value_tests::effect_value_witnesses;
+
+    let each_with_bound = ObjectSelector::Each {
+        of: crate::state::ability::Scope::Battlefield,
+        predicate: CardPredicate::default(),
+        except: None,
+        max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
+        exact_mana_value: None,
+    };
+    let extra = [
+        ObjectSelector::Affected.count(),
+        ObjectSelector::Attached.property(ObjectProperty::Power, Aggregate::Sum),
+        ObjectSelector::Triggering.count(),
+        ObjectSelector::each_you_control(CardPredicate::namesake()).count(),
+        each_with_bound.count(),
+        EffectValue::player(
+            PlayerSelector::TriggeringPlayer,
+            PlayerQuantity::CardsInHand,
+        ),
+        ObjectSelector::Triggering
+            .count()
+            .times(ObjectSelector::Affected.count()),
+    ];
+    for value in effect_value_witnesses()
+        .into_iter()
+        .map(|(value, _, _)| value)
+        .chain(extra)
+    {
+        assert_eq!(
+            read_value(env, &value).is_some(),
+            value.needs().fits(bindings),
+            "{value:?} in {bindings:?}"
+        );
     }
 }
 

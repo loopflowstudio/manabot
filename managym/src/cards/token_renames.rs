@@ -161,6 +161,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/EffectValue::CardsDrawnMinus", None),
     (Variant, "EffectValue::CardsInHand", None),
     (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
+    (Variant, "EffectValue::CreaturesDiedThisTurn", None),
+    (Variant, "Condition::CreatureDiedThisTurn", None),
     (Variant, "EffectValue::Sum", None),
     (Structure, "/EffectValue::Sum", None),
     (Variant, "EffectValue::Min", None),
