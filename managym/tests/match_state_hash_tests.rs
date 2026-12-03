@@ -307,7 +307,9 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat.state.turn.additional_combats[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
-    combat.state.turn.combat_attackers = Some(managym::state::predicate::CardPredicate::creature());
+    combat.state.turn.combat_attackers = Some(Box::new(
+        managym::state::predicate::CardPredicate::creature(),
+    ));
     assert_ne!(combat.state.deterministic_hash(), restricted);
 
     let mut gy_from_bf = baseline.clone();

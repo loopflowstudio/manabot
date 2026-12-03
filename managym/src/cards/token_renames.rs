@@ -216,6 +216,33 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // One `EffectValue::TurnHistory { who, count: TurnCount }` reads every
+    // per-player turn count.
+    (Variant, "EffectValue::LifeGainedThisTurn", None),
+    (Structure, "/EffectValue::LifeGainedThisTurn", None),
+    (Variant, "EffectValue::LifeLostThisTurn", None),
+    (Structure, "/EffectValue::LifeLostThisTurn", None),
+    (Variant, "EffectValue::LoyaltyActivationsThisTurn", None),
+    (Structure, "/EffectValue::LoyaltyActivationsThisTurn", None),
+    // `Condition::this_turn_at_least` compares the same value with a threshold.
+    (Variant, "EffectValue::PermanentsSacrificedThisTurn", None),
+    (
+        Structure,
+        "/EffectValue::PermanentsSacrificedThisTurn",
+        None,
+    ),
+    (Variant, "Condition::CardsDrawnAtLeast", None),
+    (Structure, "/Condition::CardsDrawnAtLeast", None),
+    (Variant, "Condition::SacrificedThisTurnAtLeast", None),
+    (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
+    (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
+    (
+        Structure,
+        "/Condition::OpponentLostLifeThisTurnAtLeast",
+        None,
+    ),
+    (Variant, "Condition::CreatureDiedThisTurn", None),
+    (Structure, "/Condition::CreatureDiedThisTurn", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),

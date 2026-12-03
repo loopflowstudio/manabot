@@ -451,7 +451,7 @@ impl Game {
                     let mut attackers = Vec::with_capacity(declared.len());
                     let mut permanent_defenders = Vec::new();
                     let mut visible_defenders = Vec::new();
-                    self.state.turn.history[active.0].attacked = true;
+                    self.state.turn_history_mut(active).attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
@@ -539,10 +539,12 @@ impl Game {
                     || self.has_functioning_static(Some(player), |_, ability| {
                         matches!(ability, StaticAbility::NoMaximumHandSize)
                     });
-                if !unlimited && self.state.zones.size(ZoneType::Hand, player) > 7 {
+                let hand_size = self.state.zones.size(ZoneType::Hand, player);
+                if !unlimited && hand_size > 7 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: 1,
+                        remaining: hand_size - 7,
+                        selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();
                 }

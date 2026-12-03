@@ -170,7 +170,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
   `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
   `manabot.data fetch` need `doppler run -p manabot -c prd --`. On CPU a
-  one-deal `capture` took about 20 s (315 calls). Replay supports `float32`
+  one-deal `capture` took about 20 s (315 calls). A capture that fails after
+  generating its `--random-width` weights leaves `<batches>.safetensors`
+  behind; delete it before retrying. `--random-width 64 --heads 8 --deals 1
+  --slots 8` then `replay --variant float32 --limit 8 --repeats 1
+  --profile-calls 2` takes under a minute; with QK-normalized weights (the
+  default) `summary.json`'s `profile_estimated_bucket_mean_seconds.attention`
+  must be nonzero and `profile.json` must hold `policy.attention` spans. Replay supports `float32`
   on every device, both bf16 variants on CUDA and MPS, and `tf32` on CUDA.
   Rendering `.runs/eval-precision-profile/l4-a468879a7a` with `render_report`
   must reproduce that directory's `l4-tables.md` byte for byte. A refused

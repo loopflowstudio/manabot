@@ -275,7 +275,7 @@ including semantic-kernel conformance, and focused browser interactions. Also:
   with isolated `ACADEMY_RELEASE_API_PORT` and `ACADEMY_RELEASE_FRONTEND_PORT`.
 
 **Training resume and game errors.**
-`uv run --extra dev --extra artifacts pytest tests/training/test_self_play_loop.py tests/training/test_recipe_etude.py tests/training/test_game_errors.py tests/training/test_training_game_journals.py -q`.
+`uv run --extra dev --extra artifacts pytest tests/training/test_self_play_loop.py tests/training/test_training_run_record.py tests/training/test_recipe_etude.py tests/training/test_game_errors.py tests/training/test_training_game_journals.py -q`.
 Run `uv run --extra dev --extra mlx pytest tests/training/test_cross_backend_continuation.py -q`
 for portable state, sampling-domain changes and historical Torch saves.
 On Apple Silicon, run the Metal subprocess cases serially. Resume restores
@@ -1123,7 +1123,10 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
 - **Renames and replacements** keep the old API working on `0.Y.x` behind a
   `DeprecationWarning` shim targeting `0.(Y+1).0` (decorated with
   `@typing_extensions.deprecated` where applicable) and tag the whole deletable
-  compatibility graph with that version.
+  compatibility graph with that version. Use a standalone source comment
+  of the form `# compatibility: remove in X.Y.Z (graph name)` (`//` in Rust).
+  Use the same graph name at each removal site. The release preflight test
+  lists every remaining marker whose deadline the project version has reached.
 - **Next-minor removals** wait in their own PRs and merge together immediately
   before cutting `0.(Y+1).0`. Do not merge un-shimmed removals of published APIs
   onto `main` while it is still on `0.Y.x`.

@@ -693,9 +693,12 @@ impl PendingChoice {
 ///   stun counter advances `counters`.
 /// - `triggers`: the trigger-source index (`TriggerIndex`): which battlefield
 ///   permanents have triggered abilities, printed or granted.
-/// - `life`: both life totals and this turn's life gain/loss totals, which a
-///   static condition may read ("as long as you have 25 or more life");
-///   compared like `mana_pools`.
+/// - `life`: life totals, which a static condition may read ("as long as
+///   you have 25 or more life"); compared like `mana_pools`.
+/// - `history`: committed turn facts (`PlayerTurnHistory`, written only
+///   through `turn_history_mut`, life gained and lost and noncombat damage
+///   taken included) and combat damage dealt by a battlefield incarnation,
+///   checked by history-dependent layers.
 /// - `hand`: changes to hand sizes, read by effects such as Maro.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
@@ -716,6 +719,7 @@ pub(crate) struct Revisions {
     pub triggers: u32,
     pub life: u32,
     pub counters: u32,
+    pub history: u32,
 }
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
@@ -890,8 +894,8 @@ impl TrackedState {
             .map(|player| &mut player.life)
     }
 
-    /// Record a committed life change in turn history, advancing `life` only.
-    /// Returns the turn's 1-based gain ordinal when life increased.
+    /// Record a committed life change in turn history. Returns the turn's
+    /// 1-based gain ordinal when life increased.
     pub(crate) fn record_life_change(
         &mut self,
         player: PlayerId,
@@ -901,8 +905,7 @@ impl TrackedState {
         if new == old {
             return None;
         }
-        self.revisions.life += 1;
-        let history = &mut self.state.turn.history[player.0];
+        let history = self.turn_history_mut(player);
         if new > old {
             history.life_gained += old.abs_diff(new);
             history.life_gains += 1;
@@ -934,6 +937,7 @@ impl TrackedState {
         if self.state.turn.turn_number != turn_number {
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
+            self.revisions.history += 1;
         }
     }
 
@@ -991,6 +995,24 @@ impl TrackedState {
         }
     }
 
+    /// The one write path for this turn's `PlayerTurnHistory`, advancing
+    /// `history` only. Every reader of these facts declares `history`.
+    pub(crate) fn turn_history_mut(
+        &mut self,
+        player: PlayerId,
+    ) -> &mut super::turn::PlayerTurnHistory {
+        self.revisions.history += 1;
+        &mut self.state.turn.history[player.0]
+    }
+
+    pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.damage_history.record_dealt_combat() {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
@@ -1008,7 +1030,7 @@ impl TrackedState {
 
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.dealt_damage_this_turn = true;
+            permanent.damage_history.record_taken();
         }
     }
 
@@ -1164,6 +1186,7 @@ impl DerefMut for TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.counters += 1;
+        self.revisions.history += 1;
         self.revisions.hand += 1;
         &mut self.state
     }
@@ -1272,9 +1295,10 @@ pub struct Game {
 
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
-// for each occupied row. TrackedState holds seven u32 revision counters
-// beside GameState.
-#[cfg(target_pointer_width = "64")]
+// for each occupied row. TrackedState holds the revision counters beside
+// GameState. Test builds add search counters to the payment cache, so the
+// ceilings measure the shipped layout only.
+#[cfg(all(target_pointer_width = "64", not(test)))]
 const _: () = {
     use crate::state::game_object::Object;
     use std::mem::size_of;

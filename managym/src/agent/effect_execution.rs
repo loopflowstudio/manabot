@@ -206,6 +206,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
+    "discard cost",
     "if none selected",
     "if paid",
     "inherited definition",
@@ -220,6 +221,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known entered this turn",
     "last known attachment",
     "last known definition",
     "last known spell",
@@ -293,6 +295,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "saved decision",
     "selected",
     "selected distinct names",
+    "selected for discard",
     "selected for graveyard",
     "selected so far",
     "selection",
@@ -975,6 +978,9 @@ impl<'a> Projection<'a> {
         if battlefield.tapped {
             self.field("last known tapped", &true);
         }
+        if battlefield.entered_this_turn(self.game.state.turn.turn_number) {
+            self.field("last known entered this turn", &true);
+        }
         if let Some(attached) = attached_to {
             self.reference(
                 "last known attachment",
@@ -1455,14 +1461,24 @@ pub(crate) fn receipt_matters(
 }
 
 /// Project the payment in progress onto its announcement frame: how many
-/// counters a removal cost still owes (Quilled Greatwurm), then what the
-/// payment has already committed. Writes nothing when neither applies.
+/// counters a removal cost still owes (Quilled Greatwurm), a restriction
+/// on a discard cost, and what the payment has already committed.
 fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
-    if let Some(CostComponent::RemoveCounters { remaining, .. }) = payment.owed.first() {
+    let required = payment.owed.first();
+    if let Some(CostComponent::RemoveCounters { remaining, .. }) = required {
         out.field("counters remaining", remaining);
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
+        });
+    }
+    if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
+        out.field("discard cost", cost);
+        out.summary(|| {
+            format!(
+                "Discard a {} to pay.",
+                super::ability_description::predicate_description(predicate, "card")
+            )
         });
     }
     out.announced_receipt(payment);
@@ -2002,7 +2018,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..
         } => out.field("discard from hand", &(owner, predicate)),
-        Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
+        Decision::Discard {
+            remaining,
+            selected,
+            ..
+        } => {
+            out.field("discards remaining", remaining);
+            out.object_ids("selected for discard", selected);
+        }
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
                 crate::flow::decision::KeepLimit::AllBut { count, predicate } => {

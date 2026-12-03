@@ -52,6 +52,7 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         object,
         vec![
             Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(1),
             },

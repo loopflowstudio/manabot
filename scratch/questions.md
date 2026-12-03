@@ -133,3 +133,11 @@ The two Gray Ogres in it have the same printing and characteristics. Swapping
 which Ogre an instruction taps must change its join, even when scoring the
 two equivalent boards gives the same result. Use Uncharted Voyage for the
 separate Torch check, where its target’s owner has two different legal moves.
+
+## Sync with main's FRA turn history
+
+Keep Scene's shared step prediction and printed mode declarations. Advance the
+new previous-turn history at the existing turn boundary, and keep main's
+damage source attribution and shared Morbid count on the affected cards. Bring
+the incoming FRA modes onto the shared declarations. Use main's pinned v11 deal
+and replay the Academy Commands to refresh their digests for the merged catalog.

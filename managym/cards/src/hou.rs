@@ -60,6 +60,7 @@ fn firebrand_archer() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 }],

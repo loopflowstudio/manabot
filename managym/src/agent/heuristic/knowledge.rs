@@ -319,6 +319,7 @@ impl Effects {
                 Effect::DealDamageToPlayer {
                     player: PlayerSelector::EachOpponent,
                     amount,
+                    ..
                 }
                 | Effect::LoseLife {
                     player: PlayerSelector::EachOpponent,
@@ -334,6 +335,7 @@ impl Effects {
                 | Effect::DealDamageToPlayer {
                     player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
                     amount,
+                    ..
                 } => {
                     self.polarity.include(Polarity::Harmful);
                     self.damage.add(amount, repeat);
