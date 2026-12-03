@@ -7,6 +7,7 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
+use crate::state::card::Keyword;
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -23,7 +24,7 @@ use crate::{
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
     state::{
-        card::Keyword,
+        ability::DayNight,
         mana::{ManaCost, ManaRestriction},
     },
 };
@@ -720,6 +721,8 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
+    out[player::IS_DAY] = flag(turn.day_night == Some(DayNight::Day));
+    out[player::IS_NIGHT] = flag(turn.day_night == Some(DayNight::Night));
     // Seat 0 is on the play.
     out[player::SEAT] = Integer(player.player_index as i64);
     out[player::KEEPS_RED_MANA] = flag(player.keeps_red_mana);
@@ -756,18 +759,18 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_ENCHANTMENT] = flag(card.card_types.is_enchantment);
     out[card::IS_PLANESWALKER] = flag(card.card_types.is_planeswalker);
     out[card::IS_BATTLE] = flag(card.card_types.is_battle);
-    out[card::FLYING] = flag(card.keywords.flying);
-    out[card::REACH] = flag(card.keywords.reach);
-    out[card::HASTE] = flag(card.keywords.haste);
-    out[card::VIGILANCE] = flag(card.keywords.vigilance);
-    out[card::TRAMPLE] = flag(card.keywords.trample);
-    out[card::FIRST_STRIKE] = flag(card.keywords.first_strike);
-    out[card::DOUBLE_STRIKE] = flag(card.keywords.double_strike);
-    out[card::DEATHTOUCH] = flag(card.keywords.deathtouch);
-    out[card::LIFELINK] = flag(card.keywords.lifelink);
-    out[card::DEFENDER] = flag(card.keywords.defender);
-    out[card::MENACE] = flag(card.keywords.menace);
-    out[card::FLASH] = flag(card.keywords.flash);
+    out[card::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[card::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[card::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[card::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[card::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[card::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[card::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[card::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[card::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[card::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[card::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[card::FLASH] = flag(card.keywords.has(Keyword::Flash));
     out[card::IS_TOKEN] = flag(card.is_token);
     out[card::IS_ALLY] = flag(card.is_ally);
     out[card::IS_LESSON] = flag(card.is_lesson);
@@ -776,8 +779,8 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::WARD_COST] = Scalar(card.ward_cost as f32 / 10.0);
     out[card::HAS_KICKER] = flag(card.kicker_cost > 0);
     out[card::KICKER_COST] = Scalar(card.kicker_cost as f32 / 10.0);
-    out[card::HEXPROOF] = flag(card.keywords.hexproof);
-    out[card::INDESTRUCTIBLE] = flag(card.keywords.indestructible);
+    out[card::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
+    out[card::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[card::IS_LEGENDARY] = flag(card.is_legendary);
     if let Some(permission) = card.cast_permissions.first() {
         out[card::PERMISSION] = Integer(1);
@@ -824,21 +827,21 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::HAS_EXILE_LINK] = flag(permanent.has_exile_link);
     // Effective keywords (printed + until-EOT grants) — agents see what the
     // permanent can do right now, not just what's printed on the card.
-    out[permanent::FLYING] = flag(permanent.keywords.flying);
-    out[permanent::REACH] = flag(permanent.keywords.reach);
-    out[permanent::HASTE] = flag(permanent.keywords.haste);
-    out[permanent::FLASH] = flag(permanent.keywords.flash);
-    out[permanent::VIGILANCE] = flag(permanent.keywords.vigilance);
-    out[permanent::TRAMPLE] = flag(permanent.keywords.trample);
-    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.first_strike);
-    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.double_strike);
-    out[permanent::DEATHTOUCH] = flag(permanent.keywords.deathtouch);
-    out[permanent::LIFELINK] = flag(permanent.keywords.lifelink);
-    out[permanent::DEFENDER] = flag(permanent.keywords.defender);
-    out[permanent::MENACE] = flag(permanent.keywords.menace);
-    out[permanent::HEXPROOF] = flag(permanent.keywords.hexproof);
+    out[permanent::FLYING] = flag(permanent.keywords.has(Keyword::Flying));
+    out[permanent::REACH] = flag(permanent.keywords.has(Keyword::Reach));
+    out[permanent::HASTE] = flag(permanent.keywords.has(Keyword::Haste));
+    out[permanent::FLASH] = flag(permanent.keywords.has(Keyword::Flash));
+    out[permanent::VIGILANCE] = flag(permanent.keywords.has(Keyword::Vigilance));
+    out[permanent::TRAMPLE] = flag(permanent.keywords.has(Keyword::Trample));
+    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.has(Keyword::FirstStrike));
+    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.has(Keyword::DoubleStrike));
+    out[permanent::DEATHTOUCH] = flag(permanent.keywords.has(Keyword::Deathtouch));
+    out[permanent::LIFELINK] = flag(permanent.keywords.has(Keyword::Lifelink));
+    out[permanent::DEFENDER] = flag(permanent.keywords.has(Keyword::Defender));
+    out[permanent::MENACE] = flag(permanent.keywords.has(Keyword::Menace));
+    out[permanent::HEXPROOF] = flag(permanent.keywords.has(Keyword::Hexproof));
     out[permanent::EXILE_IF_DIES_THIS_TURN] = flag(permanent.exile_if_dies_this_turn);
-    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.indestructible);
+    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.has(Keyword::Indestructible));
     out[permanent::ADDED_AVATAR] = flag(permanent.temp_subtypes.iter().any(|s| s == "Avatar"));
     out[permanent::ATTACKING] = flag(permanent.attacking);
     out[permanent::DEFINITION] = Integer(i64::from(permanent.registry_key) + 1);
@@ -998,24 +1001,26 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     for item in &obs.stack_objects {
-        // A spell's printed and granted keywords are one fact each.
-        let printed = item.spell.as_ref().map(|s| &s.keywords);
-        let granted = item.granted_keywords.as_ref();
-        for keyword in Keyword::FACT_KEYWORDS {
-            if printed.is_some_and(|k| k.has(keyword)) || granted.is_some_and(|k| k.has(keyword)) {
-                push(
-                    item.stack_object_id,
-                    FactKind::Keyword,
-                    name_value(keyword.name()),
-                    1,
-                );
-            }
+        let mut names: Vec<&str> = item
+            .spell
+            .iter()
+            .flat_map(|spell| spell.keywords.open_keywords())
+            .chain(
+                item.granted_keywords
+                    .iter()
+                    .flat_map(|keywords| keywords.open_keywords()),
+            )
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
     }
-    // Counters and open keyword facts on visible cards off the battlefield.
+    // Counters and open keywords on a visible card off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        for keyword in card.keywords.fact_keywords() {
-            push(card.id, FactKind::Keyword, name_value(keyword.name()), 1);
+        for name in card.keywords.open_keywords() {
+            push(card.id, FactKind::Keyword, name_value(name), 1);
         }
         for (kind, count) in &card.counters {
             push(
@@ -1029,8 +1034,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        for keyword in permanent.keywords.fact_keywords() {
-            push(object, FactKind::Keyword, name_value(keyword.name()), 1);
+        for name in permanent.keywords.open_keywords() {
+            push(object, FactKind::Keyword, name_value(name), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -1776,6 +1781,7 @@ mod tests {
             won: false,
             turn: TurnData {
                 creature_died_this_turn: false,
+                day_night: None,
                 turn_number: 1,
                 phase: PhaseKind::Combat,
                 step: StepKind::DeclareAttackers,

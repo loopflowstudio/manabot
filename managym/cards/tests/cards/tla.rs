@@ -30,6 +30,7 @@ use crate::support::{
         settle_targeting_opponent, spend_colorless, spend_named, target_opponent,
     },
 };
+use managym::flow::zones::TransformCause;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -4196,10 +4197,10 @@ fn avatar_state_grants_keywords_and_hexproof_blocks_opponent_targeting() {
         .find(|perm| perm.id == kyoshi_object_id)
         .expect("Kyoshi Warriors permanent should be observable");
     assert!(
-        kyoshi_perm.keywords.flying
-            && kyoshi_perm.keywords.first_strike
-            && kyoshi_perm.keywords.lifelink
-            && kyoshi_perm.keywords.hexproof,
+        kyoshi_perm.keywords.has(Keyword::Flying)
+            && kyoshi_perm.keywords.has(Keyword::FirstStrike)
+            && kyoshi_perm.keywords.has(Keyword::Lifelink)
+            && kyoshi_perm.keywords.has(Keyword::Hexproof),
         "granted keywords (incl. hexproof) must be encoded"
     );
 
@@ -5364,10 +5365,10 @@ fn the_walls_of_ba_sing_se_protect_other_permanents_you_control() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    assert!(observed_keywords(&s, walls).defender);
-    assert!(!observed_keywords(&s, walls).indestructible);
-    assert!(observed_keywords(&s, land).indestructible);
-    assert!(!observed_keywords(&s, theirs).indestructible);
+    assert!(observed_keywords(&s, walls).has(Keyword::Defender));
+    assert!(!observed_keywords(&s, walls).has(Keyword::Indestructible));
+    assert!(observed_keywords(&s, land).has(Keyword::Indestructible));
+    assert!(!observed_keywords(&s, theirs).has(Keyword::Indestructible));
 
     let ogre_card = card_of(&s, ogre);
     let theirs_card = card_of(&s, theirs);
@@ -5435,12 +5436,12 @@ fn badgermole_earthbends_and_grants_trample_to_countered_creatures() {
     let badgermole = permanent_of(&s, object).unwrap();
     assert_eq!(counters(&s, forest), 2);
     assert!(s.game().characteristics(forest).is_animated);
-    assert!(observed_keywords(&s, forest).trample);
-    assert!(observed_keywords(&s, countered).trample);
-    assert!(!observed_keywords(&s, ogre).trample);
-    assert!(!observed_keywords(&s, stunned).trample);
-    assert!(!observed_keywords(&s, badgermole).trample);
-    assert!(!observed_keywords(&s, theirs).trample);
+    assert!(observed_keywords(&s, forest).has(Keyword::Trample));
+    assert!(observed_keywords(&s, countered).has(Keyword::Trample));
+    assert!(!observed_keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!observed_keywords(&s, stunned).has(Keyword::Trample));
+    assert!(!observed_keywords(&s, badgermole).has(Keyword::Trample));
+    assert!(!observed_keywords(&s, theirs).has(Keyword::Trample));
 }
 
 #[test]
@@ -5504,14 +5505,14 @@ fn foggy_swamp_hunters_gain_lifelink_and_menace_after_two_draws() {
     let hunters = s.force_permanent_on_battlefield(0, "Foggy Swamp Hunters");
     s.game_mut().state.turn.history[0].cards_drawn = 1;
     let keywords = observed_keywords(&s, hunters);
-    assert!(!keywords.lifelink && !keywords.menace);
+    assert!(!keywords.has(Keyword::Lifelink) && !keywords.has(Keyword::Menace));
     s.game_mut().state.turn.history[0].cards_drawn = 2;
     let keywords = observed_keywords(&s, hunters);
-    assert!(keywords.lifelink && keywords.menace);
+    assert!(keywords.has(Keyword::Lifelink) && keywords.has(Keyword::Menace));
     s.game_mut().state.turn.history[1].cards_drawn = 5;
     s.game_mut().state.turn.history[0].cards_drawn = 0;
     assert!(
-        !observed_keywords(&s, hunters).lifelink,
+        !observed_keywords(&s, hunters).has(Keyword::Lifelink),
         "only its controller's draws count"
     );
 }
@@ -5546,12 +5547,12 @@ fn rowdy_snowballers_stun_replaces_the_next_untap() {
 fn mai_jaded_edge_exhausts_into_a_double_strike_counter() {
     let mut s = five_color_unfunded_setup(&["Mai, Jaded Edge"]);
     let mai = s.force_permanent_on_battlefield(0, "Mai, Jaded Edge");
-    assert!(!observed_keywords(&s, mai).double_strike);
+    assert!(!observed_keywords(&s, mai).has(Keyword::DoubleStrike));
     s.set_player_mana_pool(0, "3");
     activate(&mut s, mai, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, mai, CounterKind::DoubleStrike), 1);
-    assert!(observed_keywords(&s, mai).double_strike);
+    assert!(observed_keywords(&s, mai).has(Keyword::DoubleStrike));
 
     s.set_player_mana_pool(0, "3");
     assert!(
@@ -5663,17 +5664,17 @@ fn turtle_duck_sets_base_power_and_gains_trample_until_end_of_turn() {
     let mut s = five_color_unfunded_setup(&["Turtle-Duck"]);
     let duck = s.force_permanent_on_battlefield(0, "Turtle-Duck");
     add_counters(&mut s, duck, CounterKind::PlusOnePlusOne, 1);
-    assert!(!observed_keywords(&s, duck).trample);
+    assert!(!observed_keywords(&s, duck).has(Keyword::Trample));
 
     s.set_player_mana_pool(0, "3");
     activate(&mut s, duck, 0);
     settle(&mut s);
     assert_eq!(s.game().characteristics(duck).pt(), (5, 5));
-    assert!(observed_keywords(&s, duck).trample);
+    assert!(observed_keywords(&s, duck).has(Keyword::Trample));
 
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(duck).pt(), (1, 5));
-    assert!(!observed_keywords(&s, duck).trample);
+    assert!(!observed_keywords(&s, duck).has(Keyword::Trample));
 }
 
 fn equip(s: &mut Scenario, equipment: PermanentId, creature: PermanentId) {
@@ -5758,7 +5759,7 @@ fn twin_blades_attaches_on_entry_and_grants_double_strike_this_turn() {
     assert!(s.choose_target(Target::Permanent(ours)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ours).pt(), (3, 3));
-    assert!(observed_keywords(&s, ours).double_strike);
+    assert!(observed_keywords(&s, ours).has(Keyword::DoubleStrike));
 
     s.game_mut().state.permanents[theirs]
         .as_mut()
@@ -5771,7 +5772,7 @@ fn twin_blades_attaches_on_entry_and_grants_double_strike_this_turn() {
 
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(ours).pt(), (3, 3));
-    assert!(!observed_keywords(&s, ours).double_strike);
+    assert!(!observed_keywords(&s, ours).has(Keyword::DoubleStrike));
 }
 
 #[test]
@@ -5793,13 +5794,13 @@ fn glider_staff_airbends_a_creature_and_gives_its_bearer_flying() {
     assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
     let staff = permanent_of(&s, staff).expect("staff entered");
     assert_eq!(s.game().characteristics(ours).pt(), (2, 2));
-    assert!(!observed_keywords(&s, ours).flying);
+    assert!(!observed_keywords(&s, ours).has(Keyword::Flying));
 
     s.set_player_mana_pool(0, "2");
     assert_eq!(observed(&s, staff).attached_to, None);
     equip(&mut s, staff, ours);
     assert_eq!(s.game().characteristics(ours).pt(), (3, 3));
-    assert!(observed_keywords(&s, ours).flying);
+    assert!(observed_keywords(&s, ours).has(Keyword::Flying));
     assert_eq!(observed(&s, staff).attached_to, Some(observed(&s, ours).id));
 
     s.advance_to_active_step(1, StepKind::Main);
@@ -6041,7 +6042,7 @@ fn fire_nation_warship_crews_until_end_of_turn_and_leaves_a_clue() {
         "the policy sees the crewed Vehicle"
     );
     assert_eq!(s.game().characteristics(ship).pt(), (4, 4));
-    assert!(observed_keywords(&s, ship).reach);
+    assert!(observed_keywords(&s, ship).has(Keyword::Reach));
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert!(offered_in_combat(&s, ship));
@@ -6072,7 +6073,7 @@ fn tundra_tank_protects_on_entry_and_firebends_once_crewed() {
     let tank = cast(&mut s, "Tundra Tank");
     settle(&mut s);
     let tank = permanent_of(&s, tank).expect("tank entered");
-    assert!(observed_keywords(&s, ogre).indestructible);
+    assert!(observed_keywords(&s, ogre).has(Keyword::Indestructible));
 
     activate(&mut s, tank, 0);
     crew_with(&mut s, elves);
@@ -6109,7 +6110,7 @@ fn war_balloon_flies_once_it_has_three_fire_counters() {
     }
     assert!(is_creature(&s, balloon));
     assert_eq!(s.game().characteristics(balloon).pt(), (4, 3));
-    assert!(observed_keywords(&s, balloon).flying);
+    assert!(observed_keywords(&s, balloon).has(Keyword::Flying));
     s.advance_to_active_step(1, StepKind::Main);
     assert!(is_creature(&s, balloon), "not limited to this turn");
 }
@@ -6478,7 +6479,7 @@ fn platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard() {
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert!(offered_in_combat(&s, bear));
-    assert!(observed_keywords(&s, bear).defender);
+    assert!(observed_keywords(&s, bear).has(Keyword::Defender));
 }
 
 #[test]
@@ -6554,14 +6555,14 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     assert!(tapped(&s, mechanist));
     assert!(is_creature(&s, clue));
     assert_eq!(s.game().characteristics(clue).pt(), (3, 1));
-    assert!(observed_keywords(&s, clue).flying);
+    assert!(observed_keywords(&s, clue).has(Keyword::Flying));
     assert!(observed(&s, clue)
         .temp_subtypes
         .contains(&"Construct".to_owned()));
 
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!is_creature(&s, clue), "until end of turn");
-    assert!(!observed_keywords(&s, clue).flying);
+    assert!(!observed_keywords(&s, clue).has(Keyword::Flying));
 }
 
 #[test]
@@ -6611,7 +6612,7 @@ fn ozai_keeps_unspent_mana_as_red_and_flies_on_six() {
         &Mana::restricted_to(lesson.clone(), [0, 0, 0, 0, 1, 0]),
         None,
     );
-    assert!(!observed_keywords(&s, ozai).flying);
+    assert!(!observed_keywords(&s, ozai).has(Keyword::Flying));
 
     declare_attackers(&mut s, &[ozai]);
     settle(&mut s);
@@ -6622,7 +6623,10 @@ fn ozai_keeps_unspent_mana_as_red_and_flies_on_six() {
         [0, 0, 0, 4, 0, 0]
     );
     let keywords = observed_keywords(&s, ozai);
-    assert!(keywords.flying && keywords.indestructible, "eight unspent");
+    assert!(
+        keywords.has(Keyword::Flying) && keywords.has(Keyword::Indestructible),
+        "eight unspent"
+    );
     // Firebending's mana names Ozai, the source of the effect that added it.
     let ozai_object = s.game().state.permanents[ozai].as_ref().unwrap().object;
     let from_ozai = |pool: &managym::state::mana::ManaPool,
@@ -6646,10 +6650,13 @@ fn ozai_keeps_unspent_mana_as_red_and_flies_on_six() {
     let regular = &s.game().state.players[0].mana_pool;
     assert_eq!(from_ozai(regular, None), 4);
     assert_eq!(regular.origins(None, Color::Red).flatten().count(), 4);
-    assert!(observed_keywords(&s, ozai).indestructible);
+    assert!(observed_keywords(&s, ozai).has(Keyword::Indestructible));
 
     s.set_player_mana_pool(0, "RRRRR");
-    assert!(!observed_keywords(&s, ozai).flying, "five unspent");
+    assert!(
+        !observed_keywords(&s, ozai).has(Keyword::Flying),
+        "five unspent"
+    );
     let object = card_of(&s, ozai);
     move_card(&mut s, object, ZoneType::Graveyard);
     s.advance_to_active_step(1, StepKind::Main);
@@ -6952,8 +6959,8 @@ fn lo_and_li_tutor_a_lesson_or_noble_and_grant_lifelink() {
     assert_eq!(s.game().state[hand[0]].name, "Uncle Iroh");
 
     let iroh = s.force_permanent_on_battlefield(0, "Uncle Iroh");
-    assert!(observed_keywords(&s, iroh).lifelink);
-    assert!(!observed_keywords(&s, theirs).lifelink);
+    assert!(observed_keywords(&s, iroh).has(Keyword::Lifelink));
+    assert!(!observed_keywords(&s, theirs).has(Keyword::Lifelink));
 
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.set_player_mana_pool(0, "R");
@@ -6962,7 +6969,10 @@ fn lo_and_li_tutor_a_lesson_or_noble_and_grant_lifelink() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     let observation = Observation::for_player(s.game(), PlayerId(1));
     let lesson = observation.stack_objects.last().unwrap();
-    assert!(lesson.granted_keywords.as_ref().is_some_and(|k| k.lifelink));
+    assert!(lesson
+        .granted_keywords
+        .as_ref()
+        .is_some_and(|k| k.has(Keyword::Lifelink)));
     settle(&mut s);
     assert_eq!(
         s.game().state.players[0].life,
@@ -7033,13 +7043,13 @@ fn hakoda_sacrifices_to_fortify_your_creatures() {
     settle(&mut s);
     assert!(s.game().state.permanents[hakoda].is_none());
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 7));
-    assert!(observed_keywords(&s, ogre).indestructible);
+    assert!(observed_keywords(&s, ogre).has(Keyword::Indestructible));
     assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
-    assert!(!observed_keywords(&s, theirs).indestructible);
+    assert!(!observed_keywords(&s, theirs).has(Keyword::Indestructible));
 
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
-    assert!(!observed_keywords(&s, ogre).indestructible);
+    assert!(!observed_keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
 fn observed_ability(s: &mut Scenario, id: PermanentId, index: usize) -> bool {
@@ -7125,7 +7135,7 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
     permanent.change_counters(CounterKind::PlusOnePlusOne, 2);
     permanent.change_counters(CounterKind::Stun, 1);
     assert_eq!(s.game().characteristics(drake).pt(), (4, 4));
-    assert!(observed_keywords(&s, drake).flying);
+    assert!(observed_keywords(&s, drake).has(Keyword::Flying));
     assert_eq!(observed(&s, drake).counters.get("stun"), Some(&1));
     assert_eq!(observed(&s, drake).name, None, "the printed name applies");
 
@@ -7135,7 +7145,7 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
         assert_eq!(counters_of(&s, drake, kind), 0, "{kind:?} removed");
     }
     assert_eq!(s.game().characteristics(drake).pt(), (1, 1));
-    assert!(!observed_keywords(&s, drake).flying);
+    assert!(!observed_keywords(&s, drake).has(Keyword::Flying));
     assert_eq!(s.game().characteristics(drake).name, "Humble Merchant");
     assert!(s.game().characteristics(drake).has_subtype("Citizen"));
     assert!(!s.game().characteristics(drake).has_subtype("Drake"));
@@ -7804,14 +7814,13 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     assert_eq!(counters(&s, ally), 1);
     assert_eq!(counters(&s, land), 1);
     let view = Observation::for_player(s.game(), PlayerId(0));
-    assert!(
-        view.agent_permanents
-            .iter()
-            .find(|p| p.id == s.game().state.permanents[ally].as_ref().unwrap().id.0 as i32)
-            .unwrap()
-            .keywords
-            .haste
-    );
+    assert!(view
+        .agent_permanents
+        .iter()
+        .find(|p| p.id == s.game().state.permanents[ally].as_ref().unwrap().id.0 as i32)
+        .unwrap()
+        .keywords
+        .has(Keyword::Haste));
 }
 
 #[test]
@@ -9150,7 +9159,7 @@ fn phoenix_fleet_airship_crews_with_one_power() {
     settle(&mut s);
     assert!(tapped(&s, elves));
     assert!(observed(&s, airship).is_animated);
-    assert!(observed_keywords(&s, airship).flying);
+    assert!(observed_keywords(&s, airship).has(Keyword::Flying));
 }
 
 #[test]
@@ -11129,16 +11138,16 @@ fn yip_yip_buffs_and_grants_flying_to_allies_only() {
         .find(|perm| perm.id == kyoshi_object_id)
         .expect("Kyoshi Warriors permanent should be observable");
     assert!(
-        kyoshi_perm.keywords.flying,
+        kyoshi_perm.keywords.has(Keyword::Flying),
         "granted flying must be encoded"
     );
-    assert!(!kyoshi_perm.keywords.hexproof);
+    assert!(!kyoshi_perm.keywords.has(Keyword::Hexproof));
     let kyoshi_card = obs
         .object_records()
         .find(|object| object.name == "Kyoshi Warriors")
         .expect("Kyoshi Warriors card should be observable");
     assert!(
-        kyoshi_card.keywords.flying,
+        kyoshi_card.keywords.has(Keyword::Flying),
         "battlefield card entry reads layered keywords"
     );
 
@@ -12608,7 +12617,7 @@ fn earth_rumble_wrestlers_grow_with_a_land_creature_or_a_land_entry_this_turn() 
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     assert!(keywords(&s, wrestlers).has(Keyword::Reach));
     assert_eq!(s.game().characteristics(wrestlers).pt(), (3, 4));
-    assert!(!observed_keywords(&s, wrestlers).trample);
+    assert!(!observed_keywords(&s, wrestlers).has(Keyword::Trample));
 
     cast(&mut s, "Earthbending Lesson");
     assert!(s.choose_target(Target::Permanent(forest)));
@@ -12618,7 +12627,7 @@ fn earth_rumble_wrestlers_grow_with_a_land_creature_or_a_land_entry_this_turn() 
         (4, 4),
         "a land creature"
     );
-    assert!(observed_keywords(&s, wrestlers).trample);
+    assert!(observed_keywords(&s, wrestlers).has(Keyword::Trample));
 
     let mut s = five_color_setup(&["Earth Rumble Wrestlers", "Forest"]);
     let wrestlers = s.force_permanent_on_battlefield(0, "Earth Rumble Wrestlers");
@@ -12628,14 +12637,14 @@ fn earth_rumble_wrestlers_grow_with_a_land_creature_or_a_land_entry_this_turn() 
         (4, 4),
         "a land entered"
     );
-    assert!(observed_keywords(&s, wrestlers).trample);
+    assert!(observed_keywords(&s, wrestlers).has(Keyword::Trample));
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(
         s.game().characteristics(wrestlers).pt(),
         (3, 4),
         "a new turn"
     );
-    assert!(!observed_keywords(&s, wrestlers).trample);
+    assert!(!observed_keywords(&s, wrestlers).has(Keyword::Trample));
 }
 
 /// Attack with player 0's `attackers`, let player 1 decline to block, and
@@ -16690,8 +16699,10 @@ fn aang_swift_savior_does_not_transform_again_after_an_intervening_round_trip() 
     s.set_player_mana_pool(0, "8");
     activate(&mut s, aang, 0);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    s.game_mut().transform_permanent(aang);
-    s.game_mut().transform_permanent(aang);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     assert_eq!(s.game().state[object].name, "Aang, Swift Savior");
     settle(&mut s);
     assert_eq!(
@@ -17940,7 +17951,8 @@ fn sozins_comet_foretell_spending_choices_preserve_color_and_private_identity() 
 fn aang_returning_to_library_cannot_remember_its_departed_back_face() {
     let mut s = five_color_setup(&["Aang, at the Crossroads"]);
     let permanent = s.force_permanent_on_battlefield(0, "Aang, at the Crossroads");
-    s.game_mut().transform_permanent(permanent);
+    s.game_mut()
+        .transform_permanent(permanent, TransformCause::Instruction);
     let object = s.game().permanent_object(permanent).unwrap();
     assert_eq!(s.game().state[object].name, "Aang, Destined Savior");
     let moved = s.game_mut().move_object(object, ZoneType::Library);
@@ -18210,7 +18222,7 @@ fn permanent_details_follow_public_board_and_layer_six_grants() {
     );
     let hunters = s.force_permanent_on_battlefield(0, "Foggy Swamp Hunters");
     s.game_mut().state.turn.history[0].cards_drawn = 2;
-    assert!(observed_keywords(&s, hunters).lifelink);
+    assert!(observed_keywords(&s, hunters).has(Keyword::Lifelink));
     assert!(details(&s, hunters).keyword_grants.unwrap().is_empty());
     add_counters(&mut s, mai, CounterKind::DoubleStrike, 1);
     assert!(details(&s, mai).keyword_grants.unwrap()["double_strike"].counter);

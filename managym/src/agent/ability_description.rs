@@ -6,11 +6,11 @@ use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
-        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction,
-        LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule,
-        TriggerSubject, TurnCount, TurnStep,
+        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
+        DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn,
+        KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per,
+        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -475,6 +475,21 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 subject_phrase(source, ["a", "another"], "source", attached)
             )
         }
+        TriggerCondition::IsDealtDamage { subject, kind } => {
+            let kind = match kind {
+                DamageKind::Any => "",
+                DamageKind::Combat => "combat ",
+                DamageKind::Noncombat => "noncombat ",
+            };
+            format!(
+                "Whenever {} is dealt {kind}damage",
+                subject_phrase(subject, ["a", "another"], "permanent", attached)
+            )
+        }
+        TriggerCondition::PlaysExiledWithThis { who } => format!(
+            "Whenever {} a card exiled with this",
+            actor_does(*who, "play", "plays")
+        ),
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",
@@ -722,6 +737,8 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
+        Condition::DayNight(DayNight::Day) => "it's day".into(),
+        Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
         Condition::AnyGraveyardAtLeast { count } => {
@@ -1296,6 +1313,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::Grantor => "the permanent granting this ability".into(),
         ObjectSelector::Moved => "it".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
+        ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
         ObjectSelector::LibraryTop(count) => format!(
@@ -1867,6 +1885,12 @@ fn payment_description(cost: &PaymentCost) -> String {
             format!("waterbend {}", cost.waterbend_symbols().unwrap_or_default())
         }
         PaymentCost::Forage => "foraging".into(),
+        PaymentCost::ExileFromGraveyard { predicate, count } => {
+            format!(
+                "{count} {} exiled from your graveyard",
+                predicate_description(predicate, "card")
+            )
+        }
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::Reveal(predicate) => {
@@ -2256,6 +2280,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         TransformSource => "Transform this".into(),
+        SetDayNight(DayNight::Day) => "It becomes day".into(),
+        SetDayNight(DayNight::Night) => "It becomes night".into(),
         ControlPlayer { what, duration } => format!("You control {} during their next {}", selector_description(triggering, what), match duration {
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
@@ -2366,7 +2392,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => "into your hand",
             }
         ),
-        RevealHandDiscardChosen { target, predicate } => format!("{} reveals their hand. You choose a {} from it; that player discards it", target_description(target), predicate_description(predicate, "card")),
+        RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
         PlaceTargetInLibrary { second_from_top: true } => "Put it into its owner's library second from the top".into(),

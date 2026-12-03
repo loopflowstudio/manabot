@@ -2691,6 +2691,7 @@ fn dai_li_indoctrination() -> CardDefinition {
                             ],
                             ..Default::default()
                         },
+                        optional: false,
                     }],
                     vec![Effect::Earthbend {
                         count: EffectValue::Fixed(2),

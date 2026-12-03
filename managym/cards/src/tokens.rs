@@ -85,6 +85,36 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         rat(),
         jace(),
         token(
+            "token.wolf_2_2_g",
+            "d5f1e139-3054-4273-8a4d-faaaa9c383a8",
+            creature(
+                face([CardType::Creature], &["Wolf"], ""),
+                2,
+                2,
+                [Color::Green],
+            ),
+        ),
+        token(
+            "token.wolf_3_2_r",
+            "001cc57e-f3fc-4790-a9e5-171b2e3e8739",
+            creature(
+                face([CardType::Creature], &["Wolf"], ""),
+                3,
+                2,
+                [Color::Red],
+            ),
+        ),
+        token(
+            "token.insect_1_1_g",
+            "f3ac66f8-4bb2-42bd-9a18-7da9c3839c8b",
+            creature(
+                face([CardType::Creature], &["Insect"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
+        ),
+        token(
             "token.ninja_2_1_u",
             "aeec04b1-475c-4e55-b72f-327ea5258146",
             creature(
@@ -149,16 +179,6 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 1,
                 [Color::White, Color::Black],
-            ),
-        ),
-        token(
-            "token.insect_1_1_g",
-            "aa47df37-f246-4f80-a944-008cdf347dad",
-            creature(
-                face([CardType::Creature], &["Insect"], ""),
-                1,
-                1,
-                [Color::Green],
             ),
         ),
     ]

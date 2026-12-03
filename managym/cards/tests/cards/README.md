@@ -24,7 +24,7 @@ target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
-| `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle` | That set's test file (`<set>.rs`) |
+| `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle`, `vow` | That set's test file (`<set>.rs`) |
 | `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
 | `catalog` | `definitions.rs` and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |

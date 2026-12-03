@@ -1294,7 +1294,7 @@ fn build(recipe: &Recipe) -> Env {
         for (index, (squire, aura)) in pairs.enumerate() {
             let id = game.lookup_current_permanent(squire).unwrap();
             if index == 0 {
-                game.transform_permanent(id);
+                game.transform_permanent(id, managym::flow::zones::TransformCause::Instruction);
             }
             let affected = game.affected_permanent(id).unwrap();
             game.apply_continuous(
@@ -1321,7 +1321,10 @@ fn build(recipe: &Recipe) -> Env {
             .find(|p| game.state[p.object].name == "Runo Stromkirk")
             .unwrap()
             .object;
-        game.transform_permanent(game.lookup_current_permanent(runo).unwrap());
+        game.transform_permanent(
+            game.lookup_current_permanent(runo).unwrap(),
+            managym::flow::zones::TransformCause::Instruction,
+        );
     }
     if matches!(
         recipe.state.as_str(),
@@ -2760,6 +2763,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use managym::state::card::Keyword;
 
     #[test]
     fn authority_taps_every_ogre_returned_together() {
@@ -2842,7 +2846,7 @@ mod tests {
                 assert!(view
                     .agent_permanents
                     .iter()
-                    .all(|p| p.characteristics.keywords.deathtouch));
+                    .all(|p| p.characteristics.keywords.has(Keyword::Deathtouch)));
             }
         }
         for size in [10, 12] {

@@ -14,6 +14,7 @@ use crate::{
     },
     flow::turn::{PhaseKind, StepKind},
     state::{
+        ability::DayNight,
         mana::{Color, ManaCost},
         zone::ZoneType,
     },
@@ -97,6 +98,9 @@ impl Serialize for TurnJson<'_> {
         map.serialize_entry("step", value.step.name())?;
         if value.creature_died_this_turn {
             map.serialize_entry("creature_died_this_turn", &true)?;
+        }
+        if let Some(day_night) = value.day_night {
+            map.serialize_entry("day_night", day_night.name())?;
         }
         if let Some(id) = value.last_turn_player_id {
             map.serialize_entry("last_turn_player_id", &id)?;
@@ -505,6 +509,15 @@ impl TurnField {
 
 pub fn phase<'de, D: Deserializer<'de>>(de: D) -> Result<PhaseKind, D::Error> {
     TurnField::deserialize(de)?.decode(PhaseKind::from_name, PhaseKind::from_legacy_code)
+}
+
+pub fn day_night<'de, D: Deserializer<'de>>(de: D) -> Result<Option<DayNight>, D::Error> {
+    Option::<String>::deserialize(de)?
+        .map(|name| {
+            DayNight::from_name(&name)
+                .ok_or_else(|| serde::de::Error::custom(format!("unknown day_night {name:?}")))
+        })
+        .transpose()
 }
 
 pub fn step<'de, D: Deserializer<'de>>(de: D) -> Result<StepKind, D::Error> {

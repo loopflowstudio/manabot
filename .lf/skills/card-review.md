@@ -15,9 +15,9 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    spends (auto spends the most restricted applicable pooled mana first, manual
    keeps meaningful choices, receipt separates committed contributions from
    floating mana).
-2. **Inward composability.** Trace at least two cards through each new or
-   changed mechanism. Identify who owns its caches and where work grows with
-   board size. Check that the plan names stress shapes for `card-perf` to measure.
+2. **Inward composability.** Trace an authored card through each changed
+   mechanism and a second caller where one exists. Identify who owns its caches
+   and where work grows with board size. Check the plan's stress shapes for `card-perf`.
    Flag card-specific engine dispatch, duplicated rules state, adapters,
    fused multi-axis variants and obsolete predecessors. For each new option,
    identify a card or required rules interaction that needs it. If none does,
@@ -36,7 +36,9 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    and run only the missing or stale checks from that list. Run the affected
    [card test roots](../../managym/cards/tests/cards/README.md) together with
    `CARGO_BUILD_JOBS=2`. For engine or state changes, run the relevant rules,
-   conformance or scenario filters. CI runs the full debug suite.
+   conformance or scenario filters. If frozen conformance fails, replay the
+   recorded choices and compare outcomes before refreshing evidence. Identify
+   the first changed behavior or explain which recorded identities moved.
 
    Also check `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
    `uv run python scripts/public_api.py check` when those surfaces changed.

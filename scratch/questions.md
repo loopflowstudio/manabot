@@ -210,3 +210,11 @@ Publication sync
   Bloodsworn Knight counts matching graveyard cards through ZoneMatching.
 - Keep main's Academy Command traces and refresh their derived fields. Give
   combined FRA and VOW conformance evidence its own receipt filenames.
+
+Day/night sync
+
+- Keep main's VOW catalog order and append the Blood batch. Both batches
+  create the same green 1/1 Insect, so share main's token printing.
+- Keep main's transform authority and match Blood triggers against it.
+  Replay main's Academy fixture Commands and give the combined catalog
+  its own conformance receipts.

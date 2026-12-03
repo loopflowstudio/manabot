@@ -456,6 +456,7 @@ impl<'a> ReferenceCensus<'a> {
             resume_with: _,
             additional_combats: _,
             combat_attackers: _,
+            day_night: _,
             current_phase: _,
             current_step: _,
             step_initialized: _,
@@ -838,6 +839,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }
+            | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }
             | GameEvent::BlockersDeclared { .. }
@@ -971,6 +973,12 @@ impl<'a> ReferenceCensus<'a> {
                 amount: _,
                 combat: _,
             } => self.mark_object(*source),
+            GameEvent::PermanentDealtDamage {
+                object,
+                amount: _,
+                combat: _,
+            } => self.mark_object(*object),
+            GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1147,6 +1155,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }
+            | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
@@ -1234,6 +1243,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             this_way,
+            damaged,
             selected,
             unselected,
             selected_from: _,
@@ -1282,7 +1292,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(source.object());
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for &object in this_way {
+        for &object in this_way.iter().chain(damaged) {
             self.mark_object(object);
         }
         for &object in selected {

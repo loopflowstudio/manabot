@@ -100,7 +100,10 @@ pub fn prepare_kuruk(game: &mut crate::Game) {
     };
     let kuruk = find("The Legend of Kuruk").unwrap();
     let ty_lee = find("Ty Lee, Chi Blocker");
-    game.transform_permanent(game.lookup_current_permanent(kuruk).unwrap());
+    game.transform_permanent(
+        game.lookup_current_permanent(kuruk).unwrap(),
+        crate::flow::zones::TransformCause::Instruction,
+    );
     if let Some(source) = ty_lee {
         let [target] = *game.state.zones.battlefield_objects(PlayerId(1)) else {
             panic!("Kuruk recipe needs one opposing creature");

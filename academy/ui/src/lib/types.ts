@@ -412,6 +412,7 @@ export interface Observation {
   turn: {
     turn_number: number;
     creature_died_this_turn?: boolean;
+    day_night?: 'day' | 'night';
     phase: string;
     step: string;
     active_player_id: number;
@@ -621,6 +622,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'day_night',
   'token_created',
   'pt_changed',
   'control_changed',
@@ -777,6 +779,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      /** It became day or night (CR 732.2). */
+      kind: 'day_night';
+      to: 'day' | 'night';
     }
   | {
       kind: 'token_created';

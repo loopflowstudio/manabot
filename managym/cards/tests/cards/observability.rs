@@ -28,6 +28,7 @@ use crate::support::{
 use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
+use managym::flow::zones::TransformCause;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -73,11 +74,11 @@ use managym::{
     state::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
-            DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
-            ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope,
-            SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
-            TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+            DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
+            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
+            PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -122,10 +123,13 @@ enum Seen {
     Identity,
 }
 
-/// Evergreen keywords have fixed columns. Changeling uses a keyword fact.
+/// Evergreen keywords have fixed columns. Changeling, daybound and nightbound
+/// use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
-        Keyword::Changeling | Keyword::SplitSecond => return None,
+        Keyword::Changeling | Keyword::SplitSecond | Keyword::Daybound | Keyword::Nightbound => {
+            return None
+        }
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -556,6 +560,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
+        ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
@@ -572,7 +577,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 30] {
+fn selector_witnesses() -> [ObjectSelector; 31] {
     [
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
@@ -591,6 +596,7 @@ fn selector_witnesses() -> [ObjectSelector; 30] {
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
         ObjectSelector::CardsThisWay,
+        ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
@@ -683,7 +689,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 11] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 45] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -701,6 +707,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 45] {
         resume_with: _,
         additional_combats: _,
         combat_attackers: _,
+        day_night: _,
         current_phase: _,
         current_step: _,
         step_initialized: _,
@@ -754,6 +761,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 45] {
         (
             "lands_played",
             Seen::Via("the land-play action is offered only while one remains"),
+        ),
+        (
+            "day_night",
+            Seen::Player(player::IS_DAY, player::IS_NIGHT + 1),
         ),
         (
             "casts.this_turn",
@@ -887,6 +898,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
         Effect::MeldExiled { .. } => "Effect::MeldExiled",
         Effect::TransformSource => "Effect::TransformSource",
+        Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
         Effect::TakeExtraTurn => "Effect::TakeExtraTurn",
         Effect::WinGame => "Effect::WinGame",
@@ -995,7 +1007,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1290,6 +1302,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 ],
                 ..Default::default()
             },
+            optional: true,
         },
         Effect::PlaceTargetInLibrary {
             second_from_top: true,
@@ -1352,6 +1365,7 @@ fn effect_witnesses() -> Vec<Effect> {
             result: "Ragnarok, Divine Deliverance".into(),
         },
         Effect::TransformSource,
+        Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
             what: ObjectSelector::Target(TargetSpec::Opponent),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
@@ -1471,6 +1485,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
+        TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
+        TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::WhileSourceAttacking { .. } => "TriggerCondition::WhileSourceAttacking",
     }
 }
@@ -1600,6 +1616,15 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 ..Default::default()
             }))),
         },
+        TriggerCondition::PlaysExiledWithThis { who: Actor::You },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::This,
+            kind: DamageKind::Any,
+        },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::you_control(CardPredicate::permanent()),
+            kind: DamageKind::Combat,
+        },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
         },
@@ -1691,6 +1716,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::Always => "Condition::Always",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
@@ -1744,6 +1770,8 @@ fn condition_token(condition: &Condition) -> &'static str {
 fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
+        Condition::DayNight(DayNight::Day),
+        Condition::DuringCombat,
         Condition::Always,
         Condition::GraveyardAtLeast {
             count: 1,
@@ -3271,7 +3299,7 @@ fn turn_history_moves_each_players_named_column() {
         let Seen::Player(start, end) = seen else {
             continue;
         };
-        if start < player::KEEPS_RED_MANA && field != "turn_number" {
+        if start < player::KEEPS_RED_MANA && field != "turn_number" && field != "day_night" {
             continue; // Phase, step and the active player: the turn structure itself.
         }
         let mut game = base_game.clone();
@@ -3279,6 +3307,7 @@ fn turn_history_moves_each_players_named_column() {
         let history = &mut turn.history[0];
         match field {
             "turn_number" => turn.turn_number += 1,
+            "day_night" => turn.day_night = Some(DayNight::Night),
             "history.cards_drawn" => history.cards_drawn += 1,
             "history.bent" => history.bent = 0b0101,
             "history.attacked" => history.attacked = true,
@@ -3296,7 +3325,7 @@ fn turn_history_moves_each_players_named_column() {
             moved.iter().any(|column| (start..end).contains(column)),
             "{field} moved {moved:?}, expected {start}..{end}"
         );
-        if field != "turn_number" {
+        if field != "turn_number" && field != "day_night" {
             // Player 0's history is not the opponent's.
             assert!(
                 changed(
@@ -3887,6 +3916,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     }));
     fields.extend(encoding!(TurnData {
         creature_died_this_turn => [column(PlayerTurnState, turn_state::CREATURES_DIED)],
+        day_night => [Columns(Player, player::IS_DAY, 2)],
         turn_number => [column(Player, player::TURN)],
         phase => [Columns(Player, player::PHASE_BEGINNING, 5)],
         step => [
@@ -6534,7 +6564,7 @@ fn a_later_record_has_a_later_order_than_an_earlier_one() {
         managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
             .opponent_permanents[0]
             .keywords
-            .flying
+            .has(Keyword::Flying)
     );
 }
 
@@ -6543,8 +6573,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
     let baseline = encoded(&s, 0);
-    s.game_mut().transform_permanent(aang);
-    s.game_mut().transform_permanent(aang);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     let flipped = encoded(&s, 0);
     assert_ne!(
         baseline.rows("facts"),
@@ -7204,6 +7236,29 @@ fn foundations_piles_and_target_shares_are_in_the_card_programs() {
     }
     assert!(tokens_of(&card_definition("Biogenic Upgrade"))
         .contains(&(TokenKind::Field, name_value("division"))));
+}
+
+#[test]
+fn daybound_and_nightbound_are_keyword_facts_for_both_viewers() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("daybound"));
+    }
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("nightbound"));
+        let encoded = encoded(&s, viewer);
+        for row in ["agent_player", "opponent_player"] {
+            let player = encoded.row(row, 0);
+            assert_eq!(
+                (player[player::IS_DAY], player[player::IS_NIGHT]),
+                (0.0, 1.0)
+            );
+        }
+    }
 }
 
 #[test]
