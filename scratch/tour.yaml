@@ -1,51 +1,51 @@
-at: 8f97b882b88c80a878a7721e27aa72bfaeade06c
+at: 7e7396830bb3bd8fb88fe6ecb83615700a5a283c
 first:
   - path: docs/engine.md
-    why: Card-author examples and the rules for available bindings
+    why: Card-author examples and available bindings
   - path: managym/state/src/ability.rs
-    why: Composed values, selectors, and their binding requirements
+    why: Composed values, selectors, and binding requirements
   - path: managym/state/src/card.rs
-    why: Shared values in continuous effects and spell discounts
+    why: Continuous effects and discounts carry composed values
   - path: managym/cards/src/eld.rs
-    why: The Great Henge and Fabled Passage in composed form
-  - path: managym/cards/src/mid.rs
-    why: Search Party Captain prices declared attackers
+    why: The Great Henge and Fabled Passage as programs
   - path: managym/src/flow/value.rs
-    why: Shared arithmetic, aggregation, and binding checks
-  - path: managym/src/flow/resolution.rs
-    why: Resolution reads and last known information for departures
+    why: Evaluate expressions over bound objects and selected players
   - path: managym/src/flow/layers.rs
-    why: Continuous effects read the intermediate board
+    why: Count controlled permanents on the intermediate board
+  - path: managym/src/flow/resolution.rs
+    why: Bind frame reads, departures, and off-battlefield printings
   - path: managym/src/flow/play.rs
-    why: Spell discounts bind the source that grants them
+    why: Discounts bind their granting source
   - path: managym/src/flow/proposed_event.rs
-    why: Damage replacement binds its own source
+    why: Damage replacements bind their source
   - path: managym/src/flow/statics.rs
-    why: Condition checks declare the bindings they supply
+    why: Conditions declare their available bindings
   - path: managym/src/agent/ability_description.rs
-    why: Composed quantities and comparisons render in prose
+    why: Render thresholds, player quantities, and turn history
   - path: managym/src/cards/token_renames.rs
-    why: Retired program tokens and stored policy bindings
+    why: Retired tokens and stored policy bindings
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog audit checks bindings and reports unclassified slots
+    why: Catalog audit for unclassified reads and missing bindings
   - path: managym/src/flow/resolution_tests.rs
-    why: Pricing, delayed timing, and sacrificed-token tests
+    why: Pricing, delayed timing, and sacrificed-token regressions
+  - path: managym/cards/tests/cards/tla.rs
+    why: Suki counts across control changes, phasing, and zones
   - path: managym/src/agent/ability_description/value_tests.rs
-    why: Tests connect numeric value forms to tokens and descriptions
+    why: Value tokens and their displayed wording
   - path: managym/cards/tests/cards/observability.rs
-    why: Card program tokens and Station stack text
+    why: Catalog token and stack description witnesses
   - path: tests/semantic/test_static_ability_tokens.py
-    why: The composed discount token reaches Python
+    why: Composed discount tokens reach Python
   - path: conformance/README.md
-    why: Replay evidence for the composed catalog
+    why: Authored-match authority and parity evidence
   - path: conformance/authored_match_receipt.py
-    why: Active authority receipt for the seeded terminal match
+    why: Authority for the seeded terminal match
   - path: conformance/authored_match_parity.py
-    why: Live, headless, and replay bindings for that match
+    why: Compare live, headless, and persisted replay
 hide:
   - path: managym/academy/fixtures/
-    why: Original commands with regenerated digests and frame identities
+    why: Recorded commands with regenerated digests and frame identities
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-composed-values.json
-    why: Generated authority ledger with matching Commands and outcome
+    why: Generated authority ledger with matching commands and outcome
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-composed-values.json
-    why: Generated checkpoints with matching presentation and stale proofs
+    why: Generated viewer checkpoints and stale-command evidence
