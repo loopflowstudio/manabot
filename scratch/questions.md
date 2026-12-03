@@ -57,3 +57,9 @@ Pass 6 used the MTG-666 companion checkout at `b673b27ee`. The classic game's
 last two log snapshots differ only in timestamp and log sequence number.
 Keep both source snapshots and accept the viewer's single terminal stop for
 the unchanged board. [Browser verification](broadcast-review.md#verification)
+
+Concept review 3 (`faa6dac97`), answered headless with the recommended option:
+
+10. Which file is the game: the reviewer's file with card names, committed; ids and decks derived (not integer transcripts plus an export; not tracks committed beside them).
+11. Watch with plays in a separate Markdown is enough for this Task; the plays-in-Academy outcome goes under MTG-666 as a deferred finding.
+12. Fix the record (findings 1–4) before reviewing the five zero-coverage games.

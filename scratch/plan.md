@@ -62,15 +62,30 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals needed structured references to the cards already named in the narration, including explicit Shark and Treasure targets. The 105,636-byte log is byte-identical to Pass 1 and passed the pinned parser. Twenty focused tests passed, including native exports and the Torch-free check. The public API matched its snapshot. The MTG-666 checkout read all 26 states and resolved their card objects with the migrated sidecar. MTG-665 received the writer and raw-envelope guidance.
 
-### Pass 5 — Complete in `db9ffe940`. Three broadcasts admitted in roughly 5–13 minutes each with $0 in separate model calls. [Measurements and queue proposal](broadcast-review.md)
+### Pass 5 — Complete in `db9ffe940`: three broadcasts (Arena, modern tabletop, classic) admitted in ~5–13 min each, $0 in separate model calls. [Measurements and queue](broadcast-review.md)
 
-Four transcripts cover six roster credits. Review the five proposed games
-covering the six players still at zero before working through the other
-selections. At the observed pace the remaining 35 selections represent about
-three to eight hours of review. Ship-review can decide how to schedule the queue
-with the measured cost and the Academy result in hand.
+### Pass 6 — Complete in `4fbf964c8`: Academy Watch (MTG-666 at `b673b27ee`) verified all three new logs with the sidecar. [Browser results](broadcast-review.md#verification)
 
-### Pass 6 — Complete: Academy Watch verified all three new logs with the sidecar. [Browser results and display limits](broadcast-review.md#verification)
+### Concept review 3 (`faa6dac97`, `scratch/concept-review.html`) — adopted headless, marked for ship-review
+
+Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
+
+1. **The committed transcript is the game the reviewer wrote.** Card names as written, not ids; the `[CardId]` type parameter, the id-rewriting half of `transcript_from_track` (`admit.py:51-87`), `GameTranscript.game_id` (the path is the id) and the per-transcript deck copies go. Each registered list is stored once under the corpus, keyed by its link. `admit <game> [file]` validates, extends `cards.json`, writes the transcript (when given a file), the Markdown and the index; with no file it re-checks the committed game in place. `compile` maps names → ids through `cards.json`. *Passed over:* committing tracks beside transcripts (two records, an equality test) and an export back to tracks (a round trip).
+2. **A card reference may be a name or a Scryfall `set/number`** (e.g. `tfra/4`). `cards.json` allows two entries sharing a name; a bare name matching two entries is an admission error listing both (`cards.py:117-140` today maps a name to its first identity forever). *Passed over:* per-game alias maps.
+3. **Delete the `turn` play kind and its check** (`validate.py:166-167`); `Observation.turn`/`active_seat` are the record (45 of 282 plays are restatements). An extra turn shows as the same `active_seat` twice.
+4. **The ending is its own record** beside `result`/`winner_seat`: `at_s`, how, text, evidence. The compiler passes the reason to the writer (all four logs say `"WinningReason": null` today); the classic game's repeated terminal state goes. Lethal on camera stays an ordinary damage play that the ending names.
+
+## Next passes
+
+### Pass 7 — Make the committed transcript the reviewed record (findings 1–4)
+
+Deliver: the schema, `admit`, `validate`, `compile`, `readable` and docs changes above; the four games re-admitted from their cached tracks (`.runs/pro-games/cache/review/{duke-steuer-g5,MqZT1s-tyuQ,EbJLZGhmmNQ,y-qJV5NtaUc}.track.json`, still present 2026-12-02) into named committed transcripts.
+Order the proof: first convert to names with ids unchanged and show all four compiled logs byte-identical to the current build; then apply the ending record and show the only log differences are `WinningReason` and the classic game's dropped duplicate snapshot. Tests: a fix-in-place round trip (edit committed transcript → `admit <game>` → outputs rewritten); an unexplained change rejected with nothing written; an ambiguous token name rejected listing both printings, and `set/number` resolving it. Pinned parser and `scripts/public_api.py check` clean; update the pro-games doc for the new `admit` form.
+Teaches: whether one record holds for every game before the queue grows.
+
+### Pass 8 — Review the five games covering the six roster players at zero
+
+Karlov QF Depraz–Manfield G4, Karlov final Manfield–Nielsen G4, Final Fantasy final Robb–Yukuhiro G1, Worlds 2026 SF Drake–Schütz G4, Neon Dynasty upper QF Davis–Kassis G1. Confirm source ranges first; write named transcripts directly; compile, pinned parser, open each in Academy History. Teaches: whether the 5–13 min/game rate holds; leaves every player with ≥ 1 game and the measured cost for ship-review to schedule the remaining ~30 selections (≈ 3–8 h).
 
 ## Done when
 
@@ -79,6 +94,8 @@ with the measured cost and the Academy result in hand.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings
+
+- **Academy shows a pro game's plays between positions and opens it from one choice** (concept-review 3 finding 5; Q2 (a)): Watch shows one position per ~3.7 plays (Kaldheim G1: 17 positions, 90 plays); narration, gaps and VOD links live only in the Markdown, and opening takes two file choices (log + `cards.json`). Would take `compile` writing the game's own cards and its plays keyed by state number beside each log, and the MTG-666 reader showing that file. File under MTG-666 at ship-review. *Passed over:* reviewers recording a position after every play (3–4× review time).
 
 - **Exhaustive appearance index for the ten players** (concept-review finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
 
