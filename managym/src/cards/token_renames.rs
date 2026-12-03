@@ -15,6 +15,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Counter removal costs use the existing RemoveCounters token.
+    (Variant, "CostComponent::Remove", None),
+    (Structure, "/CostComponent::Remove", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),

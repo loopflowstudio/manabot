@@ -312,7 +312,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Life",
                 "AnyOf",
                 "Sacrifice",
-                "Remove",
+                "RemoveCounters",
                 "Exile",
                 "Behold",
                 "DiscardMatching",
@@ -416,6 +416,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "face_down",
         "play_lands",
         "condition",
+        "choosing_from",
+        "training",
     ] {
         add(TokenKind::Field, field);
     }
@@ -524,7 +526,12 @@ mod tests {
                 proposed_event::{CounterProvenance, EventBinding, EventCause},
                 turn::Bending,
             },
-            state::{ability::LibraryEnd, game_object::PlayerId},
+            state::{
+                ability::{LibraryEnd, ObjectSelector},
+                game_object::PlayerId,
+                permanent::CounterKind,
+                predicate::CardPredicate,
+            },
         };
         fn check(value: &impl serde::Serialize) {
             let tokens = rules_tokens(value, default_content_pack()).unwrap();
@@ -602,14 +609,22 @@ mod tests {
         for cause in [EventCause::Effect, EventCause::Cost, EventCause::TurnAction] {
             check(&CounterProvenance::new(cause));
         }
+        check(&CounterProvenance {
+            training: true,
+            ..CounterProvenance::new(EventCause::Effect)
+        });
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
-        check(&CostComponent::DiscardMatching(Box::new(
-            crate::state::predicate::CardPredicate {
-                supertype: Some("legendary".into()),
-                ..Default::default()
-            },
-        )));
+        check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
+            supertype: Some("legendary".into()),
+            ..Default::default()
+        })));
+        check(&CostComponent::RemoveCounters {
+            from: ObjectSelector::chosen(CardPredicate::creature()),
+            kind: Some(CounterKind::PlusOnePlusOne),
+            remaining: 2,
+            choosing_from: None,
+        });
         check(&crate::state::subtype::CreatureTypes::All);
     }
 
