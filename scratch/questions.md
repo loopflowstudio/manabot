@@ -1,0 +1,7 @@
+# Resolved choices
+
+- Use mean loss after 60 full-batch Adam updates at `lr=3e-4`. The 60-seed
+  sweep confirmed the three-seed cutoffs of 0.8 for `focus_film` and 0.65
+  for `focus_film` plus `stream_norm`, relative to the additive head.
+- Keep `test_a_stat_dependent_attack_rule_fits_sooner`. Lower loss at the
+  same update budget measures the learning advantage.
