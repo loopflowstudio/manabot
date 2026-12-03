@@ -1,4 +1,4 @@
-at: 62abc7a95d1aa2b5a3182e9fa5d3d8937d16c6d3
+at: 8f75ad77c
 first:
   - path: docs/engine.md
     why: Card author examples and rules for available bindings
@@ -7,9 +7,9 @@ first:
   - path: managym/state/src/card.rs
     why: Composed values in continuous effects and spell discounts
   - path: managym/src/flow/value.rs
-    why: Shared evaluation and player turn history
+    why: Shared evaluation; player values read players_for_selector
   - path: managym/src/flow/resolution.rs
-    why: Live values and last known characteristics for moves
+    why: One player selector for values and effects; frame reads; LKI for moves
   - path: managym/src/flow/play.rs
     why: Both spell discount forms bind their source
   - path: managym/src/flow/proposed_event.rs
@@ -21,7 +21,7 @@ first:
   - path: managym/cards/src/fdn.rs
     why: Morbid uses the shared creature-death quantity
   - path: managym/cards/src/fra.rs
-    why: Bloodline Recollector uses that quantity with threshold three
+    why: Bloodline Recollector uses that quantity; Threshold is a shared helper
   - path: managym/src/agent/ability_description.rs
     why: Composed values preserve grouping and Morbid wording
   - path: managym/src/cards/token_renames.rs
