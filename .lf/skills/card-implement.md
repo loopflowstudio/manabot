@@ -38,6 +38,8 @@ the slice's directed interaction tests alongside the affected card roots. Defer
 `scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until
 the final build slice or review-fix pass.
 
-**Run handoff checks before review.** On the last build slice or review-fix pass,
-run the [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
-and record the results with the tested commit in `scratch/plan.md`.
+**Run the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
+on the final build slice or review-fix pass.**
+If the release extension was already built from the current native sources and
+imports in this checkout, resume at the fixture refresh. Record the results
+and tested commit in `scratch/plan.md`.
