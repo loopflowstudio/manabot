@@ -127,3 +127,7 @@ The next concept review checks these first:
 - `#[ignore = "MTG-611: ..."]` on the two CR tests.
 - `Game::settle_day_night` and the `FrameCompletion::Decision` duplicate call.
 - Must survive: `mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome`, `a_state_trigger_loop_draws_while_its_condition_stays_true`, `maro_survives_the_discard_then_draw_of_one_resolving_spell`, all CR 603/704 and semantic conformance tests.
+
+## Docs
+
+- `docs/engine.md` (`## Cards as programs` state-trigger example & CR 603.8 contract; `## Resolution contracts` `Game::settle_event_boundary` contract).

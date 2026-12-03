@@ -1334,10 +1334,32 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
-  A state trigger (CR 603.8) is `State(Condition)` ("when there are four or
-  more page counters on this artifact"): it is asked of its source whenever a
-  player would receive priority, never of an event, and doesn't trigger again
-  while its occurrence waits or is on the stack. The ability
+  A state trigger (CR 603.8) is `State(Condition)` — for example, Emperor
+  Crocodile's "When you control no other creatures, sacrifice this creature":
+
+  ```rust
+  condition: TriggerCondition::State(Condition::compare(
+      ObjectSelector::each_other_you_control(CardPredicate::creature()).count(),
+      CompareOp::Eq,
+      0,
+  )),
+  ```
+
+  State triggers are checked at every committed event boundary inside a
+  resolution, event batch or cost payment as well as before priority, never
+  only at priority. Blinking the only other creature beside Emperor Crocodile
+  inside an Airbender Ascension resolution captures Crocodile's sacrifice
+  trigger while Crocodile is alone; blinking Olivia, Crimson Bride captures her
+  reanimated creature's granted exile trigger while Olivia is in exile; and
+  discarding a hand before drawing back up in one resolving spell captures an
+  empty-hand state trigger while state-based actions still wait for priority
+  (CR 704.4: Maro survives at 7/7). In each case the captured occurrence waits
+  without opening an early priority window, survives mid-resolution choices,
+  exact `GameSnapshot::restore` and later ability or grant loss before priority
+  (CR 113.7a), and goes on the stack at the next priority window even though
+  the condition is no longer true. Departing together with the watched permanent
+  in one simultaneous batch does not fire it, and an ability does not trigger
+  again while an occurrence of it is already waiting or on the stack. The ability
   description ("Whenever an opponent draws their second card each turn, ...")
   and the learning tokens come from one template per event, so a card that
   needs a new actor or count needs no new variant.
@@ -2092,7 +2114,7 @@ zone.
 
 ## Resolution contracts
 
-Three boundaries inside a transition have fixed contracts.
+Four boundaries inside a transition have fixed contracts.
 
 **Pre-priority stabilization.** `Game::stabilize_before_priority` is the sole
 authority before priority is published: collect triggers from committed events,
@@ -2141,6 +2163,18 @@ chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
+
+**Event boundaries.** After a proposed event batch commits and between
+instructions or before completion inside a resolution or cost-payment frame,
+`Game::settle_event_boundary` syncs day/night (CR 603.2) and checks state
+triggers (CR 603.8). Captured state triggers wait in `pending_triggers` —
+invisible to viewers mid-resolution, like waiting event triggers — until
+`stabilize_before_priority` puts them on the stack in APNAP order; state-based
+actions and stack placement stay at priority (CR 704.3). Payment rollback
+restores triggers captured inside a cancelled payment frame. A single
+instruction that mutates twice without an intervening event batch does not
+expose a boundary between those mutations, and the untap step has no mid-step
+boundary.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
