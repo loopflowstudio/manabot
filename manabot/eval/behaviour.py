@@ -7,9 +7,10 @@ counts before dividing so games contribute in proportion to opportunities.
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 
+from manabot.policy.cast_timing import cast_timing
 from managym import ActionSpaceEnum as Space
 from managym.card_capture import CapturedCards, TurnMana
-from managym.enums import ActionEnum as Action, PhaseEnum as Phase
+from managym.enums import ActionEnum as Action
 from managym.recording import PlayerSetup
 from managym.replay import RecordedDecision, ReplayStop
 from managym.statistics import Reducer
@@ -119,20 +120,23 @@ class Play(Reducer[PlayCounts]):
             row.casts += 1
             row.casts_off_turn += int(not obs.agent.is_active)
         offers = {int(action.action_type) for action in actions}
-        if (
-            Action.PRIORITY_CAST_SPELL in offers
-            and Action.PRIORITY_PASS_PRIORITY in offers
-        ):
+        bucket = cast_timing(
+            obs.agent.is_active,
+            obs.turn.phase,
+            Action.PRIORITY_CAST_SPELL in offers,
+            Action.PRIORITY_PASS_PRIORITY in offers,
+        )
+        if bucket is not None:
             timing = row.cast_timing
             assert timing is not None
             cast = int(chosen == Action.PRIORITY_CAST_SPELL)
-            if not obs.agent.is_active:
+            if bucket == "opponent_turn":
                 timing.opponent_turn_offers += 1
                 timing.opponent_turn_casts += cast
-            elif obs.turn.phase == Phase.PRECOMBAT_MAIN:
+            elif bucket == "main1":
                 timing.main1_offers += 1
                 timing.main1_casts += cast
-            elif obs.turn.phase == Phase.POSTCOMBAT_MAIN:
+            else:
                 timing.main2_offers += 1
                 timing.main2_casts += cast
         if not obs.agent.is_active:

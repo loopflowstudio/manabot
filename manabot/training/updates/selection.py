@@ -1,7 +1,8 @@
 """Censored rollout diagnostics of the player's advantage selection.
 
 Each source applies the backend's magnitude filter to its eligible rows.
-Host diagnostics group the result by source, action type and terminal distance.
+Host diagnostics group the result by source, action type, terminal distance and
+the timing of passes with a castable spell.
 
 Distances count same-viewer transitions to a terminal observed in this batch.
 Unfinished tails are unknown, never labeled distant or terminal. Residuals are
@@ -9,15 +10,23 @@ lambda-target minus collection prediction, not independent ground-truth error.
 """
 
 from dataclasses import dataclass
-from typing import Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
 
+from manabot.policy.cast_timing import (
+    CAST_TIMING_BUCKETS,
+    CastTimingBucket,
+    sampled_pass_timing,
+)
 from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.backend import Array, Device, UpdateBackend
 from manabot.training.updates.health import NumericalHealth
+
+if TYPE_CHECKING:
+    from manabot.training.rollout.collection import RolloutBatch
 
 _QUARTILES = (0.0, 0.25, 0.5, 0.75, 1.0)
 
@@ -168,6 +177,36 @@ def selection_diagnostics(
     return result
 
 
+class CastTimingDiagnostics(TypedDict):
+    rows: int
+    retained: int
+    retention_rate: NotRequired[float]
+    advantage_mean: NotRequired[float]
+    retained_advantage_mean: NotRequired[float]
+
+
+def cast_timing_diagnostics(
+    batch: "RolloutBatch",
+    advantages: np.ndarray,
+    selected: np.ndarray,
+    action_types: np.ndarray,
+) -> dict[CastTimingBucket, CastTimingDiagnostics]:
+    """Summarize raw signed policy credit and actor retention for sampled passes."""
+    buckets = sampled_pass_timing(batch.observation_selection, action_types)
+    result: dict[CastTimingBucket, CastTimingDiagnostics] = {}
+    for bucket in CAST_TIMING_BUCKETS:
+        mask = buckets == bucket
+        retained = mask & selected.ravel()
+        row = CastTimingDiagnostics(rows=int(mask.sum()), retained=int(retained.sum()))
+        if row["rows"]:
+            row["retention_rate"] = row["retained"] / row["rows"]
+            row["advantage_mean"] = float(advantages.ravel()[mask].mean())
+        if row["retained"]:
+            row["retained_advantage_mean"] = float(advantages.ravel()[retained].mean())
+        result[bucket] = row
+    return result
+
+
 class ValueScale(TypedDict):
     """Critic and advantage scale over every collected row [T,E] of one batch.
 
@@ -273,6 +312,7 @@ class UpdateDiagnostics(TypedDict, total=False):
     selected_action_types: list[int]
     source_selection: dict[str, SourceDiagnostics]
     selection_groups: list[SelectionGroup]
+    cast_timing: dict[CastTimingBucket, CastTimingDiagnostics]
     value_scale: ValueScale
     skipped: str
     loss: float
