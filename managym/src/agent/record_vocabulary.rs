@@ -229,6 +229,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     }
     add(TokenKind::Variant, "CostComponent::Discard");
     add(TokenKind::Field, "additional_cost");
+    add(TokenKind::Field, "route");
+    add(TokenKind::Variant, "PlayRoute::Hand");
     // Variable loyalty costs are supported before a printed ability uses one.
     add(TokenKind::Variant, "LoyaltyCost::MinusX");
     // These modifications are record names. Their bodies also emit closing tokens.
@@ -252,6 +254,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "ZoneSelection",
         "CounterProvenance",
         "CastChoices",
+        "HybridAnnouncement",
         "CopyEffect",
         "EffectiveTrigger",
         "ManaSpent",
@@ -517,8 +520,9 @@ mod tests {
         use crate::{
             cards::tokens::rules_tokens,
             flow::{
+                cast_permission::PlayRoute,
                 event::GameEvent,
-                game::CastChoices,
+                game::{CastChoices, HybridAnnouncement},
                 payment::CostComponent,
                 proposed_event::{CounterProvenance, EventBinding, EventCause},
                 turn::Bending,
@@ -581,14 +585,17 @@ mod tests {
         check(&CastChoices {
             profile: SpellProfile::Adventure,
             exile_instead_of_graveyard: true,
-            route: None,
+            route: Some(PlayRoute::Hand),
             kicked: true,
             flash_surcharge: true,
             flashback: true,
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
-            hybrid: None,
+            hybrid: Some(HybridAnnouncement {
+                count: 1,
+                mana: [1, 0, 0, 0, 0, 0, 0],
+            }),
             free: true,
             resolving: true,
         });
@@ -610,6 +617,80 @@ mod tests {
             },
         )));
         check(&crate::state::subtype::CreatureTypes::All);
+    }
+
+    #[test]
+    fn seeded_tla_game_encodes_hybrid_payments() {
+        use crate::{
+            agent::{
+                action::Action, observation::Observation,
+                observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            },
+            state::player::{GameSetup, ManaFloats, PlayerConfig},
+            Game,
+        };
+
+        let deck = [
+            ("Island".to_owned(), 12),
+            ("Mountain".to_owned(), 12),
+            ("Abandon Attachments".to_owned(), 8),
+        ]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("first", deck.clone()),
+            PlayerConfig::new("second", deck),
+        ]);
+        setup.mana_floats = [ManaFloats::All; 2];
+        let mut game = Game::new(setup, 609, true);
+        let hybrid = (
+            TokenKind::Structure as u16,
+            name_value("HybridAnnouncement"),
+        );
+        let mut saw_hybrid_payment = false;
+        for _ in 0..2_000 {
+            if game.is_game_over() {
+                break;
+            }
+            let obs = Observation::new(&game, []);
+            InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+            saw_hybrid_payment |= obs
+                .continuation
+                .iter()
+                .any(|frame| frame.effect_execution.contains(&hybrid));
+            let actions = &game.action_space().unwrap().actions;
+            let slot = if let Some(land) = actions
+                .iter()
+                .position(|action| matches!(action, Action::PlayLand { .. }))
+            {
+                land
+            } else if let Some(cast) = actions
+                .iter()
+                .position(|action| matches!(action, Action::CastSpell { .. }))
+            {
+                // Float extra mana while the spell is legal so generic mana
+                // can be spent from either color after the hybrid choice.
+                if game.pooled_mana(game.agent_player()).total() < 6 {
+                    actions
+                        .iter()
+                        .position(|action| matches!(action, Action::TapForMana { .. }))
+                        .unwrap_or(cast)
+                } else {
+                    cast
+                }
+            } else {
+                actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PayCost { .. }))
+                    .unwrap_or(0)
+            };
+            game.step(slot).unwrap();
+        }
+        assert!(game.is_game_over(), "the seeded game must finish");
+        assert!(
+            saw_hybrid_payment,
+            "v11 must encode a paid hybrid announcement"
+        );
     }
 
     #[test]
