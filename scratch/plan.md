@@ -106,21 +106,21 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 2. **Search seats in `play_pairings`.** Complete in `f7fd7d815` (8 legs replay-identical at 1 and 8 slots; MLX 8 slots 156 forwards vs 792).
 3. **Sweep and report.** Complete in `6691508d5`/`03d56cf5f`, prediction and USD 5 cap frozen in `b9e6081c0`. Laptop: 16×12 p95 0.247 s, 128×12 p95 1.738 s (w64 MLX f32); 1,008 prefix cells from one 512×40 tape per position (6.29 GiB RSS, above the 2 GiB estimate). GPU run blocked: `screen-ep2@40901` and `tla_turn_lambda/value-050@40902` fail admission on record-token key `5219941014`; `l4_ceiling_s2/w384l8@40902` on ambiguous learned row `1480` → runtime `563`. Etude accepted the 24-match declaration and quoted an L4; no rental started.
 4. **Align Academy and the paired arena.** Complete in `3ec9cf3de` from `5a5aa960e`. The 2,240-cell rescore supports Quick 16×12 and Thorough 128×12 at α 0.02, β 1. The locked Play runtime selected MLX float32 and measured p95 0.260 s and 1.777 s on the hosted checkpoint. The arena shares Academy's physical draws, `prior_floor` lives in `LocalSearchConfig`, and analysis reads next choosers in one batch. Scoped verification passed in 125.929 s (325 Python and 332 Rust tests). Four frontend tests, 70 semantic, boundary and artifact tests, Ruff and the public API check passed.
-5. **Deferred strength.** After MTG-681 (`2fb07f`) lands, sync onto its admission fix and run the declared 24 matches under `--max-usd 5`. Report CUDA throughput, paired strength and a GPU preset. The current report publishes with those measurements pending.
+5. **Name the arena sampler truthfully and pin Academy parity.** From concept review 3 (at `bc25c4cad`, all six pass-4 targets met). Add `"physical_deal"` to `LocalSearchConfig.sampling`; the pooled seat requires it (`manabot/eval/agents.py:512`, `manabot/sim/registration.py:194`), the teacher refuses it as it refuses a floor, the default stays `compatible_prior` so stored configs and v1–v4 receipts keep their bytes. Update the sweep's `seatings()`, the `docs/evaluation.md` example and the pooled test config. Add one CPU test: a constructed position searched by `search_decision(SearchConfig(worlds=16, depth=12))` and by the arena's `prepare_search` + `search_actions` with the sweep's Quick finalist config and the same seed gives the same target and action. Must land before any rental records registrations (frozen evidence).
+6. **Deferred strength.** After MTG-681 (`2fb07f`, unstarted at 2026-12-03) lands, sync onto its admission fix and run the declared 24 matches under `--max-usd 5`. Report CUDA throughput, paired strength and a GPU preset. The current report publishes with those measurements pending.
 
 ## Review targets
 
-What the next concept-review must find true (pass-3 targets 1–5 were all met at `d04f3f6b1` and stay as regressions):
-1. `BETA_GRID` includes 0.01 and 0.02 and `ALPHA_GRID` 0.002; the report's rescored table covers them and its result paragraph names the α, β of its recommendation.
-2. Academy's Search presets equal settings the report measured (worlds×depth and α, β), and the control test pins them.
-3. `./scripts/play`'s environment on Apple Silicon has MLX; with MLX absent Academy selects CPU, not MPS (test on the selection function).
-4. `rg prior_floor manabot/eval manabot/sim` shows it only as a `LocalSearchConfig` field and its readers; a stored `LocalSearchConfig` with floor 0 keeps its prior digest; the arena seat calls `physical_search_worlds` and `SearchSeat.hands` is gone.
-5. Offer analysis calls `evaluate(ObservationBatch)` once per decision; no `getattr(..., "read")` in Academy.
-6. The report's opening paragraph states strength/CUDA pending on the admission Task.
+What the next concept-review must find true (pass-4 targets were all met at `bc25c4cad` and stay as regressions: measured grids and presets, MLX-or-CPU selection, floor only on `LocalSearchConfig` with floor-0 digest kept, batched offer analysis, report states strength pending):
+1. A pooled `local_update` seat's stored registration says `"sampling": "physical_deal"`; a pooled seat with `compatible_prior` is refused with an error naming `physical_deal`; the teacher refuses `physical_deal`; an existing `compatible_prior` config keeps its digest.
+2. A CPU test fails if Academy's `search_decision` and the arena seat's search diverge in floor, world source, reference or draw on the same position and seed.
 
 ## Deferred findings
 
 - **Checkpoint admission, MTG-681 (`2fb07f`).** Recently trained checkpoints fail on orphaned record-token key `5219941014` or ambiguous row `1480`→`563`. Admission blocks Done-when 6's CUDA throughput, paired strength and GPU preset. The comparison and rental cap are already declared.
+- **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as `d6e1ed` (pending Linear sync).
+- **Drop — teacher refuses `prior_floor`:** honouring it means teaching v3/v4 receipt validators a restricted support nobody uses.
+- **Watch on rental — arena wall-clock deadline:** a timeout drops that deal's four legs; check here first if the rental reports dropped deals. Also `local_world_count` and branch seeds share `seed ^ 0x98BCDA` (unused at `full_probability=1`).
 - **Drop — arena seat keeps no search evidence:** replay-verified Commands suffice for a strength number.
 - **Drop — `:auto` precision in hosted descriptors:** deliberate (questions 9); `SearchSummary.evaluator` records the loaded one.
 - **Drop — MLX receipts not bit-reproducible:** no verifier ships; any future receipt check runs on CPU.

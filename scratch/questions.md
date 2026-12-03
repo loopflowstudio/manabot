@@ -27,3 +27,9 @@ Pass 4 choices from the rescore and implementation:
 17. **Show Quick (16×12) and Thorough (128×12)** at alpha 0.02 and beta 1. Both matched the deep target's mode at every sampled position and use the regularization frozen for strength evaluation. The 64-world arm remains a GPU finalist.
 18. **Use the registered Etude compute class to identify pooled seats.** Default-zero floor settings serialize exactly as they did before. Arena action draws share Academy's sampler, and the audited teacher keeps its historical draw stream.
 19. **Share complete-offer encoding between raw choice and offer analysis.** A single widened action capacity per analysis batch preserves the next choosers' legal offers.
+
+From concept review 3 (2026-12-03, at `bc25c4cad`), headless defaults for pass 5:
+
+20. **Pooled arena seat records `sampling: "physical_deal"`** (new literal value, required for pooled seats, refused by the teacher; default stays `compatible_prior`). Alternative: keep `compatible_prior` and rely on the source digest — passed over because the stored name would then mean two samplers. Frozen once the GPU run records registrations — confirm at ship-review.
+21. **Pin Academy/arena equivalence with one parity test**, not a shared helper or a `SearchConfig.prior_floor` field.
+22. **Built-in "Search N" random-playout bot rename filed as its own Task** (`d6e1ed`).
