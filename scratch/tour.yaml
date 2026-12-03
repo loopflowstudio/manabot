@@ -1,9 +1,13 @@
-at: 3c072a0bef36b58606126edcdcaba212c61c7006
+at: 7106af1aba52da0235b5bd155926bf20c5291bbc
 first:
   - path: experiments/reports/tla_scene_parity.md
-    why: States the prediction, cost cap and paired scoring
-  - path: experiments/reports/tla-scene-v11-medium-rerun.md
-    why: Records control completion and the billing prerequisite
+    why: Records the frozen comparison and failed CUDA gate
+  - path: scratch/plan.md
+    why: Specifies the cache repair and remaining comparison
+  - path: manabot/backends/torch/scene_policy.py
+    why: Caches encoded printings using tensor version counters
+  - path: manabot/backends/torch/learner.py
+    why: Chooses fused Adam on CUDA
   - path: experiments/tla_scene_parity.py
     why: Pins controls and declares smoke, training and evaluation
   - path: tests/training/test_scene_self_play.py
