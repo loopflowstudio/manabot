@@ -200,7 +200,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 ## Passes
 
 1. **Done in `b6110e6ab`.** Native clock readings, learner controls, and legacy-save resume. Probe code imports the clock table from `manabot/policy/credit_clock.py`.
-2. **Cast timing everywhere it is defined now.** Extract `cast_timing`, call it from `behaviour.py`, add training telemetry + panel, with the reducer-vs-tensor agreement test. Target 3.
+2. **Done in `97557f799`.** Shared cast timing, per-update pass diagnostics and the Main-1 Etude panel. Filter replay can reuse `cast_timing_rows` on sampled pass indices. Native priority puts spell casts before pass, preserving all casts on these rows under first-legal truncation.
 3. **Probe + drift.** `credit_assignment_probe.py` (`branch-probe`, `filter-replay`), `timing_drift.py`, CLI demo on a test checkpoint on CPU. Target 6.
 4. **Fork experiment + acceptance.** `experiments/credit_assignment_forks.py` with `fork-segment-070` and scale constants, registration in `tests/eval/test_experiment_files.py`, then the full acceptance check. Target 7.
 
@@ -209,6 +209,11 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 - `scripts/verify_plan.py run --base 5d4413fc3` passed at `973c4dd3e` in 171.842 seconds. The scoped run passed 2,049 Rust tests and 520 Python tests. The Python suite skipped seven tests.
 - The two directed engine phase-segment tests passed after a 40.05-second test build. The public API and package-boundary checks passed. The native snapshot smoke preserved clock readings under exact, shuffled-library and replay restoration.
 - The existing `tla_turn_lambda` experiment passed offline `etude check` in 1.12 seconds. The new fork declaration and its offline check belong to Pass 4.
+
+### Pass 2 verification
+
+- `uv run --no-sync python scripts/verify_plan.py run --base 2bee42d21` passed in 55.452 seconds, with a dev extension build, 296 passing Python tests and three skips.
+- Replay counts, the matched rollout fixture, the real Etude update metrics, the ML panel and package boundaries passed in the directed run (57 passing tests and one skip in 15.82 seconds). The public API snapshot and scoped Ruff check passed.
 
 ## Deferred findings
 
