@@ -1832,6 +1832,32 @@ fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
 
+#[test]
+fn training_uses_layered_power_and_only_declared_attackers() {
+    let mut s = five_color_setup(&[
+        "Hopeful Initiate",
+        "Parish-Blade Trainee",
+        "Savior of Ollenbock",
+    ]);
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    set_counters(&mut s, initiate, CounterKind::PlusOnePlusOne, 1);
+    attack(&mut s, &[initiate, trainee]);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, trainee),
+        1,
+        "a counter made the Initiate stronger"
+    );
+    assert_eq!(
+        counters(&s, initiate),
+        1,
+        "the strongest attacker did not train"
+    );
+    assert_eq!(counters(&s, savior), 0, "Savior stayed home");
+}
+
 /// Savior of Ollenbock's one clause also reaches creature cards in any
 /// graveyard; a creature that dies before its training resolves gets no
 /// counter and so does not train (CR 702.149c).
