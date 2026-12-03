@@ -416,6 +416,7 @@ impl Game {
         let zone = self.state.zones.zone_of(object);
         // Ordinary visibility needs no walk of retained event batches. Only
         // otherwise hidden objects need the prospective-entry permission.
+        let objects = self.visible_objects(viewer);
         let visible = matches!(
             zone,
             Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
@@ -423,20 +424,12 @@ impl Game {
             Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
             Some(ZoneType::Hand) => {
                 self.shares_information(viewer, record.owner)
-                    || self.exposed_opponent_hand(viewer).contains(&object)
+                    || objects.opponent_hand().contains(&object)
             }
-            Some(ZoneType::Library) => self
-                .exposed_library(viewer, record.owner)
-                .binary_search(&object)
-                .is_ok(),
+            Some(ZoneType::Library) => objects.library(record.owner).binary_search(&object).is_ok(),
             _ => false,
         };
-        if !visible
-            && self
-                .pending_public_objects()
-                .binary_search(&object)
-                .is_err()
-        {
+        if !visible && objects.public().binary_search(&object).is_err() {
             return VisibleReference::default();
         }
         let permanent = self

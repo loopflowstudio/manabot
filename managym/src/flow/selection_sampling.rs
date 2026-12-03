@@ -6,7 +6,7 @@
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
-use std::{collections::BTreeMap, ops::Range};
+use std::{cell::OnceCell, collections::BTreeMap, ops::Range};
 
 use rand::{seq::SliceRandom, Rng};
 use rand_chacha::ChaCha8Rng;
@@ -32,6 +32,113 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// Exact objects exposed in otherwise hidden zones. The immutable game borrow
+/// limits sharing to one position; individual zone reads need only their own evidence.
+pub(crate) struct VisibleObjects<'a> {
+    game: &'a Game,
+    pub(crate) viewer: PlayerId,
+    public: OnceCell<Vec<ObjectId>>,
+    opponent_hand: OnceCell<Vec<ObjectId>>,
+    pinned: OnceCell<Vec<ObjectId>>,
+}
+
+impl VisibleObjects<'_> {
+    pub(crate) fn public(&self) -> &[ObjectId] {
+        self.public
+            .get_or_init(|| self.game.pending_public_objects())
+    }
+
+    pub(crate) fn opponent_hand(&self) -> &[ObjectId] {
+        self.opponent_hand.get_or_init(|| self.read_opponent_hand())
+    }
+
+    /// Exact opponent hand objects the viewer can see at this decision.
+    /// A remembered name alone gives no permission to identify a hand slot.
+    fn read_opponent_hand(&self) -> Vec<ObjectId> {
+        let game = self.game;
+        let viewer = self.viewer;
+        let owner = PlayerId(1 - viewer.0);
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+        if game.sees_entire_hand(viewer, owner) {
+            return hand.to_vec();
+        }
+        let mut exposed = self.public().to_vec();
+        let decisions = game
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions());
+        for decision in decisions {
+            if !game.shares_information(viewer, decision.player()) {
+                continue;
+            }
+            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
+            {
+                exposed.extend(game.revealed_hand_objects(decision));
+            } else {
+                exposed.extend(decision.revealed_objects());
+            }
+        }
+        exposed.retain(|object| hand.contains(*object));
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
+    }
+
+    /// Exact library objects visible now. Remembered positions provide a
+    /// definition, while a current inspection exposes the object itself.
+    pub(crate) fn library(&self, owner: PlayerId) -> Vec<ObjectId> {
+        let game = self.game;
+        let viewer = self.viewer;
+        let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+        if game.inspects_zone(viewer, owner, ZoneType::Library) {
+            let mut exposed = library.to_vec();
+            exposed.sort_unstable();
+            return exposed;
+        }
+
+        let mut exposed = Vec::new();
+        if game.sees_library_top(viewer, owner) {
+            exposed.extend(library.last().copied());
+        }
+        if let Some(suspended) = &game.state.suspended_decision {
+            exposed.extend_from_slice(self.public());
+            for decision in suspended.decisions() {
+                exposed.extend(decision.public_pile_objects());
+                if game.shares_information(viewer, decision.player()) {
+                    exposed.extend(decision.revealed_objects());
+                }
+                if let Some((inspector, objects)) = decision.library_inspection() {
+                    if game.shares_information(viewer, inspector) {
+                        exposed.extend(objects);
+                    }
+                }
+            }
+            exposed.retain(|object| library.contains(*object));
+        }
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
+    }
+
+    fn collect_pins(&self) -> Vec<ObjectId> {
+        let mut pinned = self.public().to_vec();
+        pinned.extend(self.game.known_captures(self.viewer));
+        pinned.extend_from_slice(self.opponent_hand());
+        for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
+            pinned.extend(self.library(owner));
+        }
+        pinned.sort_unstable();
+        pinned.dedup();
+        pinned
+    }
+
+    pub(crate) fn unseen_objects(&self, owner: PlayerId) -> Vec<ObjectId> {
+        let pins = self.pinned.get_or_init(|| self.collect_pins());
+        unseen_objects(self.game, owner, self.viewer, pins)
+    }
+}
 
 /// What a sampled world must honor for one viewer, read from the root once.
 pub(crate) struct HiddenCommitments {
@@ -409,71 +516,6 @@ impl Game {
             || self.inspects_zone(viewer, owner, ZoneType::Hand)
     }
 
-    /// Exact opponent hand objects the viewer can see at this decision.
-    /// A remembered name alone gives no permission to identify a hand slot.
-    pub(crate) fn exposed_opponent_hand(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let owner = PlayerId(1 - viewer.0);
-        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
-        if self.sees_entire_hand(viewer, owner) {
-            return hand.to_vec();
-        }
-        let mut exposed = self.pending_public_objects();
-        let decisions = self
-            .state
-            .suspended_decision
-            .iter()
-            .flat_map(|suspended| suspended.decisions());
-        for decision in decisions {
-            if !self.shares_information(viewer, decision.player()) {
-                continue;
-            }
-            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
-            {
-                exposed.extend(self.revealed_hand_objects(decision));
-            } else {
-                exposed.extend(decision.revealed_objects());
-            }
-        }
-        exposed.retain(|object| hand.contains(*object));
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
-    }
-
-    /// Exact library objects visible now. Remembered positions provide a
-    /// definition, while a current inspection exposes the object itself.
-    pub(crate) fn exposed_library(&self, viewer: PlayerId, owner: PlayerId) -> Vec<ObjectId> {
-        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
-        if self.inspects_zone(viewer, owner, ZoneType::Library) {
-            let mut exposed = library.to_vec();
-            exposed.sort_unstable();
-            return exposed;
-        }
-
-        let mut exposed = Vec::new();
-        if self.sees_library_top(viewer, owner) {
-            exposed.extend(library.last().copied());
-        }
-        if let Some(suspended) = &self.state.suspended_decision {
-            exposed.extend(self.pending_public_objects());
-            for decision in suspended.decisions() {
-                exposed.extend(decision.public_pile_objects());
-                if self.shares_information(viewer, decision.player()) {
-                    exposed.extend(decision.revealed_objects());
-                }
-                if let Some((inspector, objects)) = decision.library_inspection() {
-                    if self.shares_information(viewer, inspector) {
-                        exposed.extend(objects);
-                    }
-                }
-            }
-            exposed.retain(|object| library.contains(*object));
-        }
-        exposed.sort_unstable();
-        exposed.dedup();
-        exposed
-    }
-
     pub(super) fn hidden_manifests(
         &self,
         owner: PlayerId,
@@ -733,18 +775,20 @@ impl Game {
             .map(|binding| binding.object)
     }
 
+    pub(crate) fn visible_objects(&self, viewer: PlayerId) -> VisibleObjects<'_> {
+        VisibleObjects {
+            game: self,
+            viewer,
+            public: OnceCell::new(),
+            opponent_hand: OnceCell::new(),
+            pinned: OnceCell::new(),
+        }
+    }
+
     /// Exact objects already known to this viewer must not be exchanged for a
     /// same-definition copy. Departed incarnations impose no current-zone slot.
     pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let mut pinned = self.pending_public_objects();
-        pinned.extend(self.known_captures(viewer));
-        pinned.extend(self.exposed_opponent_hand(viewer));
-        for owner in [viewer, PlayerId(1 - viewer.0)] {
-            pinned.extend(self.exposed_library(viewer, owner));
-        }
-        pinned.sort_unstable();
-        pinned.dedup();
-        pinned
+        self.visible_objects(viewer).collect_pins()
     }
 
     /// `owner`'s cards that `viewer` cannot see: the library, face-down
@@ -752,7 +796,7 @@ impl Game {
     /// cards. Pinned library cards stay in place. Face-down objects contribute
     /// their retained printings.
     pub fn unseen_objects(&self, owner: PlayerId, viewer: PlayerId) -> Vec<ObjectId> {
-        unseen_objects(self, owner, viewer, &self.pinned_objects(viewer))
+        self.visible_objects(viewer).unseen_objects(owner)
     }
 
     /// The event batches of the suspended continuation, outermost first.
