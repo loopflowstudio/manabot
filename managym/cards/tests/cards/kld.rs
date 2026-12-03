@@ -705,3 +705,38 @@ fn crew_reserves_each_same_named_contributor_by_exact_object() {
     }
     assert_ne!(phrases[0], phrases[1]);
 }
+
+/// The eighth Airship is absent from the count for Authority's replacement
+/// (CR 614.12), then present for its triggered ability (CR 603.6a).
+#[test]
+fn authority_checks_airship_type_before_entry_for_tap_and_after_entry_for_life() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::permanent_of,
+        play::enter_and_settle,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    for (others, enters_tapped, creature) in [(6, false, false), (7, false, true), (8, true, true)]
+    {
+        let deck = deck(&[
+            ("Swamp", 40),
+            ("Authority of the Consuls", 1),
+            ("Phoenix Fleet Airship", 12),
+        ]);
+        let mut s = Scenario::new(deck.clone(), deck, 7);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_clear_hand(PlayerId(0));
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        for _ in 0..others {
+            s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        }
+        let life = s.life(1);
+        let entered = enter_and_settle(&mut s, "Phoenix Fleet Airship");
+        let id = permanent_of(&s, entered).expect("the Airship entered");
+        assert_eq!(s.game().characteristics(id).types.is_creature(), creature);
+        assert_eq!(tapped(&s, id), enters_tapped);
+        assert_eq!(s.life(1), life + i32::from(creature));
+    }
+}

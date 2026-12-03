@@ -47,7 +47,6 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         flying_spirit(),
         spirit_4_4_w_flying(),
         spirit_cleric(),
-        blood(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -169,6 +168,20 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             "token.tarmogoyf",
             "f26e1f55-284c-4540-bf5c-ebc7ab9687ab",
             tarmogoyf_printed(),
+        ),
+        blood(),
+        token(
+            "token.vampire_1_1_wb_lifelink",
+            "7eee78d3-c65f-4454-bd3c-1c55388422f5",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face([CardType::Creature], &["Vampire"], "Lifelink")
+                },
+                1,
+                1,
+                [Color::White, Color::Black],
+            ),
         ),
     ]
 }
@@ -422,6 +435,32 @@ fn clue() -> TokenDefinition {
                 [CardType::Artifact],
                 &["Clue"],
                 "{2}, Sacrifice this token: Draw a card.",
+            )
+        },
+    )
+}
+
+/// Blood (CR 111.10g): "{1}, {T}, Discard a card, Sacrifice this token:
+/// Draw a card."
+fn blood() -> TokenDefinition {
+    token(
+        "token.blood",
+        "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Discard,
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            ..face(
+                [CardType::Artifact],
+                &["Blood"],
+                "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
             )
         },
     )
@@ -937,31 +976,6 @@ fn spirit_cleric() -> TokenDefinition {
                 [CardType::Creature],
                 &["Spirit", "Cleric"],
                 "This creature's power and toughness are each equal to the number of Spirits you control.",
-            )
-        },
-    )
-}
-
-/// Sigarda's Imprisonment's token (first token printing, VOW).
-fn blood() -> TokenDefinition {
-    token(
-        "token.blood",
-        "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
-        PrintedCharacteristics {
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}"),
-                costs: vec![
-                    PaymentCost::source(How::Tapped),
-                    PaymentCost::Discard,
-                    PaymentCost::source(How::Sacrificed),
-                ],
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
-                ..Default::default()
-            }],
-            ..face(
-                [CardType::Artifact],
-                &["Blood"],
-                "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
             )
         },
     )

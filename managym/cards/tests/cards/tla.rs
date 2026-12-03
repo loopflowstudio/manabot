@@ -14822,6 +14822,43 @@ fn zhao_removes_dark_depths_ice_counter_ability_before_entry() {
     }
 }
 
+/// CR 614.12 and 613.1f: a static ability that removes every creature's
+/// abilities (Humility style) also removes an entering creature's own
+/// "enters with a counter" replacement, so a 0/0 enters with none and dies.
+#[test]
+fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
+    use managym::state::{
+        card::{CardType, StaticContinuous, StaticScope},
+        predicate::CardPredicate,
+    };
+    for loses_abilities in [false, true] {
+        let mut s = five_color_setup(&["Gray Ogre", "Mossborn Hydra"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if loses_abilities {
+            let ogre = card_of(&s, ogre);
+            s.game_mut().state[ogre]
+                .statics
+                .push(StaticAbility::Continuous(StaticContinuous {
+                    scope: StaticScope::All(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    }),
+                    condition: None,
+                    characteristic_defining: false,
+                    modifications: vec![Modification::LoseAllAbilities],
+                }));
+        }
+        let hydra = play_and_settle(&mut s, "Mossborn Hydra");
+        if loses_abilities {
+            assert_eq!(zone_of(&s, hydra), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(zone_of(&s, hydra), Some(ZoneType::Battlefield));
+            let hydra = permanent_of(&s, hydra).expect("hydra on the battlefield");
+            assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
+        }
+    }
+}
+
 #[test]
 fn zhao_taps_a_modal_land_played_on_its_back_face() {
     let mut s = five_color_unfunded_setup(&["Zhao, the Moon Slayer", "Tidal Errand"]);

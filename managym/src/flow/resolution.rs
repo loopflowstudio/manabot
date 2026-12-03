@@ -31,8 +31,8 @@ use crate::{
             PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
-            CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
-            StaticAbility,
+            CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+            SourceQuality, StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -163,7 +163,11 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
-            event: None,
+            event: super::triggers::granted_event(
+                trigger.source_lki.as_ref(),
+                trigger.acquired,
+                trigger.ability_index,
+            ),
             effects,
             intervening_if: trigger.intervening_if.as_deref(),
         },
@@ -471,6 +475,15 @@ impl Game {
                         })
                 })
                 .count() as i32,
+            EffectValue::DistinctKeywords { of, listed } => {
+                let mut found = Keywords::default();
+                for id in self.selected_permanents(of, frame) {
+                    self.with_layer_view(id, |view| {
+                        found = found.union(view.keyword_abilities(&view.static_abilities));
+                    });
+                }
+                found.count_listed(*listed)
+            }
             EffectValue::LifeTotal(who) | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
                 .into_iter()
@@ -1570,6 +1583,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
+                        attacking: false,
                     }
                 } else {
                     EventBinding::OwnSacrifices
@@ -1585,6 +1599,7 @@ impl Game {
                 to,
                 tapped,
                 transformed,
+                attacking,
                 under,
                 with_counter,
                 add_type,
@@ -1715,6 +1730,7 @@ impl Game {
                         shuffle: *to == ZoneType::Library && library_end.is_none(),
                         library_end: *library_end,
                         reveal: *to == ZoneType::Hand && !unrevealed,
+                        attacking: *attacking && *to == ZoneType::Battlefield,
                     },
                     events,
                 ));
@@ -1743,9 +1759,13 @@ impl Game {
                 }
                 None
             }
-            Effect::RemoveAllCounters { from } => {
+            Effect::RemoveAllCounters { from, kind } => {
+                let kinds = match kind {
+                    Some(kind) => std::slice::from_ref(kind),
+                    None => &CounterKind::ALL[..],
+                };
                 for id in self.selected_permanents(from, frame) {
-                    for kind in CounterKind::ALL {
+                    for &kind in kinds {
                         let count = self.state.permanents[id]
                             .as_ref()
                             .map_or(0, |permanent| permanent.counter_count(kind));
@@ -2220,6 +2240,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -2407,16 +2428,32 @@ impl Game {
                 )))
             }
             Effect::Reveal { what } => {
+                let objects = self.select(what, frame);
                 if let Some((owner, ZoneType::Hand)) = self.selection_zone(what, frame) {
                     self.reveal_hand(owner);
-                    return None;
+                } else {
+                    self.reveal_cards(&objects);
                 }
-                let objects = self.select(what, frame);
-                self.reveal_cards(&objects);
-                if matches!(what, ObjectSelector::LibraryTop(_)) {
-                    self.reveal_library_objects(frame.controller, &objects);
+                // Revealing shows identity (CR 701.20a). Its library position
+                // becomes public only where the instruction names one: the top
+                // cards, or what a selection of exactly the top card chose.
+                // A card chosen from several looked-at cards, even through a
+                // nested one-card selection, keeps its offset private.
+                match (what, objects.as_slice()) {
+                    (ObjectSelector::LibraryTop(_), top) if !top.is_empty() => {
+                        self.reveal_library_objects(frame.controller, top);
+                    }
+                    (ObjectSelector::Selected, [object])
+                        if frame.selected_library_top
+                            && self.state.zones.zone_of(*object) == Some(ZoneType::Library) =>
+                    {
+                        self.reveal_library_objects(self.state[*object].owner, &objects);
+                    }
+                    _ => {}
                 }
                 frame.selected_revealed |= *what == ObjectSelector::Selected;
+                // "If a [card] is revealed this way" reads what was revealed.
+                frame.this_way = objects;
                 None
             }
             Effect::RevealUntil { predicate, to } => {
@@ -2752,6 +2789,7 @@ impl Game {
                 of,
                 count,
                 exceptions,
+                tapped_and_attacking,
             } => {
                 let count = self.effect_value(count, frame);
                 let exceptions = self.resolve_copy_exceptions(exceptions, frame);
@@ -2791,10 +2829,17 @@ impl Game {
                         }),
                         controller: frame.controller,
                         count,
-                        entry: ZoneEntry::default(),
+                        entry: ZoneEntry {
+                            tapped: *tapped_and_attacking,
+                            ..Default::default()
+                        },
                     });
-                frame.batch =
-                    Some(self.event_batch(EventBinding::Created { attacking: false }, events));
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created {
+                        attacking: *tapped_and_attacking,
+                    },
+                    events,
+                ));
                 None
             }
             Effect::OptionalPayment {
@@ -3527,6 +3572,7 @@ impl Game {
                             to: ZoneType::Battlefield,
                             tapped: true,
                             transformed: false,
+                            attacking: false,
                             under: Some(PlayerSelector::Owner),
                             with_counter: None,
                             add_type: None,
@@ -4351,8 +4397,23 @@ impl Game {
         }
     }
 
-    /// Target legality shared by trigger modes, placement, changes of target
-    /// and the resolution-start check (CR 608.2b).
+    pub(super) fn targets_for_characteristics<'a>(
+        &'a self,
+        requirement: &'a TargetRequirement,
+        source: AbilitySource,
+        targeting: TargetingSource,
+    ) -> impl Iterator<Item = Target> + 'a {
+        self.target_candidates(&requirement.spec, targeting.controller)
+            .into_iter()
+            .filter(self.target_clause_filter(
+                requirement,
+                targeting,
+                Asker::Source(source.object()),
+                Some(source),
+            ))
+    }
+
+    /// Check a single target against the current board, including at resolution (CR 608.2b).
     pub(crate) fn target_fits_clause(
         &self,
         target: Target,
@@ -4360,13 +4421,12 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
     ) -> bool {
-        self.target_fits_clause_from(
-            target,
+        self.target_clause_filter(
             requirement,
-            targeting,
+            *targeting,
             Asker::Source(source.object()),
             Some(source),
-        )
+        )(&target)
     }
 
     pub(super) fn target_fits_pending_spell_clause(
@@ -4376,46 +4436,60 @@ impl Game {
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
     ) -> bool {
-        self.target_fits_clause_from(
-            target,
-            requirement,
-            targeting,
-            Asker::PendingSpell(face),
-            None,
-        )
+        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None)(&target)
     }
 
-    fn target_fits_clause_from(
-        &self,
-        target: Target,
-        requirement: &TargetRequirement,
-        targeting: &TargetingSource,
-        asker: Asker<'_>,
+    fn target_clause_filter<'a>(
+        &'a self,
+        requirement: &'a TargetRequirement,
+        targeting: TargetingSource,
+        asker: Asker<'a>,
         source: Option<AbilitySource>,
-    ) -> bool {
-        if !self.target_is_legal(target, &requirement.spec, targeting, asker)
-            || (requirement.another
-                && source.is_some_and(|source| self.target_is_source(target, source)))
-        {
-            return false;
-        }
-        if let TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } = requirement.spec {
-            let Target::GraveyardCard(card) = target else {
+    ) -> impl FnMut(&Target) -> bool + 'a {
+        // Every candidate sees the same board. A later target choice or resolution
+        // creates its own filter and reads the limit from that position.
+        let mut mana_value_limit = None;
+        move |&target| {
+            if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
+                || (requirement.another
+                    && source.is_some_and(|source| self.target_is_source(target, source)))
+            {
                 return false;
-            };
-            let power = match asker {
-                Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
-                _ => {
-                    let source = source.expect("live targeting source");
-                    source
-                        .reference()
-                        .and_then(|object| self.permanent_power_or_lki(object))
-                        .unwrap_or_else(|| self.object_pt(source.object()).0)
-                }
-            };
-            return i32::from(self.object_mana_value(card)) <= power;
+            }
+            if let TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } = requirement.spec {
+                let Target::GraveyardCard(card) = target else {
+                    return false;
+                };
+                let power = match asker {
+                    Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
+                    _ => {
+                        let source = source.expect("live targeting source");
+                        source
+                            .reference()
+                            .and_then(|object| self.permanent_power_or_lki(object))
+                            .unwrap_or_else(|| self.object_pt(source.object()).0)
+                    }
+                };
+                return i32::from(self.object_mana_value(card)) <= power;
+            }
+            if let Some(max) = &requirement.max_mana_value {
+                let mana_value = match target {
+                    Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
+                        self.target_mana_value(target)
+                    }
+                    Target::Player(_) | Target::StackAbility(_) => return false,
+                };
+                let limit = mana_value_limit.get_or_insert_with(|| {
+                    let frame = EffectFrame {
+                        source_identity: source,
+                        ..EffectFrame::new(targeting.controller, Vec::new())
+                    };
+                    self.effect_value(max, &frame)
+                });
+                return i64::from(mana_value) <= i64::from(*limit);
+            }
+            true
         }
-        true
     }
 
     fn target_is_source(&self, target: Target, source: AbilitySource) -> bool {
