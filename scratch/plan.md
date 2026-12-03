@@ -121,6 +121,19 @@ cards.
   - Two `EXECUTION_TEXT` names appended ("resume payment after its costs",
     "delve"): run `tests/model/test_pinned_pilot.py` in Slice 5.
 
+- **Slice 3b — done** in `66ffe3054`: `ExileFromGraveyard` follows `Mana`
+  in `owed`; `complete_announced_payment` zeroes the paid mana and offers
+  the picks first (CR 601.2g-h). Priority no longer counts the graveyard in
+  `nonmana_parts_payable`; `Game::graveyard_shortfall` puts a
+  `GraveyardExile` on `CoupledPayment` when the graveyard is short now, which
+  makes sacrificing mana abilities mutators and checks the fork's graveyard
+  at each success point (`expand`, `pure_finish`). Witness:
+  `vow::kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana`; the
+  existing Wolfrider test now pays mana before picking. `vow` (48),
+  `managym-engine --lib flow::mana` (106), `rules_tests` (293) green.
+  - *F6 superseded:* receipt + `CostStage` stays the one representation of
+    chosen-not-made costs (questions.md).
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
@@ -254,18 +267,9 @@ cards.
 
 ### Slice 3a — done (`b4955add0`); see Build progress.
 
-### Slice 3b — finish M2: graveyard picks after mana, help taps close 601.2g, coupled 601.2a fork (~45 min)
-- **F6:** in-flight graveyard picks as `selected: Vec<ObjectId>` on `Forage` /
-  `ExileFromGraveyard` (and `Sacrifice`), read through one
-  `Game::reserved_graveyard_picks`; delete `reserved_graveyard_exiles` and
-  the receipt reservations, so `PaymentReceipt` holds committed payments only.
-- **Graveyard exile after mana:** `ExileFromGraveyard`/forage-exile
-  availability must count cards a 601.2g mana ability puts into the
-  graveyard (Kessig Wolfrider + ready `Clone` copying `token.sculpture_treasure`
-  + 2 graveyard cards in `vow.rs`). Today their picks precede the Mana step;
-  either move the pick after mana abilities or count the mana sacrifice's
-  arrival. MTG-577 is synced (`d351e71a3`); `can_pay_activation_graveyard_exile`
-  no longer exists by that name, so find the current pre-mana count first.
+### Slice 3b — done (`66ffe3054`): graveyard-exile picks after the mana; see Build progress. F6 superseded (questions.md).
+
+### Slice 3c — help taps and delve close 601.2g; coupled 601.2a fork (~45 min)
 - **Close 601.2g on 601.2h actions:** a delve of an existing card or a
   convoke/improvise/waterbend tap is a 601.2h payment; after it (and after a
   `CostStep`) offer only commuting fixed taps. Reconcile
@@ -275,9 +279,9 @@ cards.
   discarded card (find or define the mana ability's card).
 - **CoupledSearch:** absorb `payable_spell_cost`'s 601.2a pricing fork;
   count chosen arrivals for stateful-delve candidates exactly instead of the
-  current "graveyard candidates bypass the coupled filter while an arrival is
-  offered" shortcut (`delve_payment_objects`).
-- **Tests:** `--test a_c --test d_g --test h_l --test tdm --test tla --test s_z --test vow`,
+  "graveyard candidates bypass the coupled filter while an arrival is
+  offered" shortcut (`delve_payment_objects`, `mana/help.rs:242`).
+- **Tests:** `--test a_c --test d_g --test h_l --test tdm --test tla --test s_z`,
   `managym-engine --lib flow::mana`, `rules_tests cr_601 cr_602`.
 
 ### Slice 4 — CR 616.1c–d entering face in `member_question` + CR 614.12 prospective ability-removal/counter-grant + citation/comment cleanup (~35–45 min)
