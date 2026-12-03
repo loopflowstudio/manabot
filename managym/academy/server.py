@@ -110,6 +110,7 @@ from .analysis import (
 from .append_json import encode_list, splice
 from .attempts import (
     CLOSED_DECK,
+    HUMAN_PLAYER_ID,
     AttemptStore,
     RecordedPlayer,
     RetainedAttempt,
@@ -1408,7 +1409,10 @@ class GameSession:
         metadata = store.metadata(game)
         if not metadata:
             raise ValueError("game_not_found: That game is not saved here.")
-        if not any(player["kind"] == "human" for player in metadata["players"]):
+        if not any(
+            player["kind"] == "human" and player["player_id"] == HUMAN_PLAYER_ID
+            for player in metadata["players"]
+        ):
             raise ValueError("game_is_watch: A watched game has no seat of yours.")
         if metadata["status"] == "completed":
             raise ValueError("game_finished: That game is over.")
@@ -5065,12 +5069,13 @@ class ImportedArenaLog(TypedDict):
 
 @app.post("/api/watch/import/arena")
 def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
-    from managym.arena_log_reader import state_messages
+    from managym.arena_card_table import read_card_table
+    from managym.arena_log_reader import read_arena_games
 
-    from .arena_watch import game_digest, persist_game, read_card_table
+    from .arena_watch import game_digest, persist_game
 
     try:
-        games = state_messages(payload.log)
+        games = read_arena_games(payload.log)
         if payload.game is None and len(games) > 1:
             return {"games": [game.players for game in games]}
         index = 0 if payload.game is None else payload.game

@@ -132,7 +132,8 @@ never as a list row and a button together. Ring, lift or outline a card only
 for a live offer on it. Hold the next choices until the walk has caught up to
 the position they belong to. Draw hidden cards as card backs deep enough to
 read as cards. In Play your hand stays out and no strip, chart or tray covers
-it.
+it. Arena log boards omit unobserved sizes from `zone_counts` and preserve
+counts of zero when the log records an empty zone.
 
 ## Style
 

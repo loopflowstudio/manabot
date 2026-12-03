@@ -113,6 +113,9 @@ test('steps through a broadcast Arena log from History at 1280 × 800', async ({
   const bottomHand = page.locator('[data-testid="hand-ribbon"][data-ribbon="bottom"]');
   await expect(counter).toHaveText('Position 1 / 26');
   await expect(board).toHaveAttribute('data-turn', '1');
+  const plate = page.locator('[data-plate-side="you"]');
+  await expect(plate.getByText('Library', {exact: true}).locator('..')).toHaveText('Library');
+  await expect(plate.getByText('Graveyard', {exact: true}).locator('..')).toHaveText('Graveyard0');
   await expect(reveal).toBeChecked();
   await expect(topHand.getByTestId('board-card')).toHaveCount(5);
   await expect(bottomHand.getByTestId('board-card')).toHaveCount(7);
@@ -142,6 +145,13 @@ test('steps through a broadcast Arena log from History at 1280 × 800', async ({
   expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]))
     .toEqual([1280, 800]);
   expect(errors).toEqual([]);
+
+  await page.goto('/games');
+  const history = page.getByTestId('game-history-row').filter({hasText: 'Nathan Steuer'});
+  await expect(history.getByText('MTG Arena log', {exact: true})).toBeVisible();
+  await expect(history.getByText('Human', {exact: true})).toHaveCount(2);
+  await expect(history).not.toContainText(/Bot|Unknown/);
+  await expect(page.locator('select[name="bot"] option[value^="arena-log:"]')).toHaveCount(0);
 });
 
 test('opens a gzipped 17Lands log with the recorded viewer at the bottom', async ({page}) => {

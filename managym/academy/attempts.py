@@ -28,12 +28,14 @@ from .card_faces import NameMatch, save_imported_faces
 
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
+MTG_ARENA_LOG = "mtg_arena_log"
 ORIGINS = {
     "unknown",
     "human_exploratory",
     "automated_validation",
     "bot_evaluation",
     "training",
+    MTG_ARENA_LOG,
 }
 # Endings of a record import that stopped before game over (`watch.import_record`).
 CLOSED_RECORD_ENDINGS = frozenset({"record_interrupted", "record_diverged"})

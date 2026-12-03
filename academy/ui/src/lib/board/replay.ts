@@ -82,7 +82,7 @@ export function perspectiveOf(near: string | null, index: Pick<RecordingIndex, '
   if (near === '0' || near === '1') return Number(near) as 0 | 1;
   if (near === 'chooser') return 'chooser';
   if (index.seat_swaps?.length) return 'chooser';
-  const seat = index.players.find(player => player.kind === 'human')?.seat ?? index.starting_human_seat;
+  const seat = index.starting_human_seat ?? index.players.find(player => player.kind === 'human')?.seat;
   return seat === 1 ? 1 : 0;
 }
 

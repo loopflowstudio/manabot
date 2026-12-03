@@ -157,7 +157,7 @@
         <tbody>
           {#each games as game (game.id)}
             <tr class="border-b border-line align-top" data-testid="game-history-row">
-              <td class="p-4"><time datetime={game.timestamp ?? undefined}>{game.timestamp ? new Date(game.timestamp).toLocaleString() : 'Unknown date'}</time><div class="mt-1 text-xs text-ink-2">{game.origin.replaceAll('_', ' ')}</div></td>
+              <td class="p-4"><time datetime={game.timestamp ?? undefined}>{game.timestamp ? new Date(game.timestamp).toLocaleString() : 'Unknown date'}</time><div class="mt-1 text-xs text-ink-2">{game.origin === 'mtg_arena_log' ? 'MTG Arena log' : game.origin.replaceAll('_', ' ')}</div></td>
               {#each [0, 1] as seat (seat)}
                 {@const player = game.players.find(candidate => candidate.seat === seat)}
                 <td class="p-4">
@@ -165,7 +165,7 @@
                     {#if player.kind === 'bot'}
                       <a href={filterUrl('bot', player.player_id)} class="font-semibold underline decoration-line underline-offset-4"><PlayerName identity={recordedIdentity(player)} chip={false} /></a>
                     {:else}<span class="font-semibold"><PlayerName identity={recordedIdentity(player)} chip={false} /></span>{/if}
-                    <div class="mt-1 text-sm text-ink-2">{player.kind === 'human' ? 'Human' : 'Bot'} · {recordedDeckLabel(player.deck)}</div>
+                    <div class="mt-1 text-sm text-ink-2">{player.kind === 'human' ? 'Human' : 'Bot'}{player.deck ? ` · ${recordedDeckLabel(player.deck)}` : ''}</div>
                     {#if player.version}<span title={player.version} class="mt-1 block font-mono text-xs text-ink-2">{shortHash(player.version)}</span>{/if}
                   {:else}<span class="text-ink-2">Unknown player</span>{/if}
                 </td>

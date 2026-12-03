@@ -51,7 +51,7 @@ class ArenaLogGame:
         return next((s.viewer_seats[0] for s in self.states if s.viewer_seats), 1)
 
 
-def state_messages(source: str) -> list[ArenaLogGame]:
+def read_arena_games(source: str) -> list[ArenaLogGame]:
     """Read Unity entries in file order, including an interrupted final game."""
     decoder = json.JSONDecoder()
     games: list[ArenaLogGame] = []

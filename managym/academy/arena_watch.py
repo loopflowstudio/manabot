@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import datetime, timezone
-from functools import cache
 import hashlib
 import json
-from pathlib import Path
 import re
 from typing import Any
-from uuid import UUID
 
-from pydantic import BaseModel, TypeAdapter
-
+from managym.arena_card_table import ArenaCard, ArenaCardCatalog
 from managym.arena_log_reader import ArenaLogGame, ArenaLogState
 from managym.experience import (
     LegacyCardTypesView,
@@ -27,10 +22,9 @@ from managym.experience import (
     StackEntryView,
 )
 
-from .attempts import AttemptStore, RecordedPlayer
-from .card_faces import CardFace, NameMatch, definitions_by_label
+from .attempts import MTG_ARENA_LOG, AttemptStore, RecordedPlayer
+from .card_faces import CardFace, NameMatch, definitions_by_label, save_imported_faces
 
-SOURCE_KIND = "mtg_arena_log"
 MAIN_PHASES = {"Main1": "PRECOMBAT_MAIN", "Main2": "POSTCOMBAT_MAIN"}
 TURN_STEPS = {
     "Untap": "BEGINNING_UNTAP",
@@ -48,6 +42,8 @@ TURN_STEPS = {
     "Cleanup": "ENDING_CLEANUP",
 }
 ZONES = ("Hand", "Library", "Battlefield", "Graveyard", "Exile", "Command", "Stack")
+# GRE numbers observed in the client and 17Lands fixtures.
+COUNTER_NAMES = {1: "+1/+1", 2: "-1/-1", 7: "Loyalty", 156: "Void"}
 CARD_TYPES = {
     "is_creature": {"Creature"},
     "is_land": {"Land"},
@@ -59,74 +55,17 @@ CARD_TYPES = {
 }
 
 
-class ArenaCard(BaseModel):
-    name: str
-    cost: str | None = None
-    colors: list[str] | None = None
-    type_line: str | None = None
-    keywords: list[str] | None = None
-    power: int | None = None
-    toughness: int | None = None
-    oracle_text: str = ""
-    scryfall_id: str | None = None
-
-    def match(self) -> NameMatch:
-        face = CardFace(
-            cost=self.cost,
-            colors=self.colors,
-            type_line=self.type_line,
-            keywords=self.keywords,
-            power=self.power,
-            toughness=self.toughness,
-        )
-        try:
-            printing = str(UUID(self.scryfall_id)) if self.scryfall_id else None
-        except ValueError:
-            printing = None
-        return NameMatch(face, printing)
-
-
-@cache
-def arena_cards() -> dict[int, ArenaCard]:
-    rows = json.loads(Path(__file__).parents[1].joinpath("arena_ids.json").read_text())
-    return {
-        row["arena_id"]: ArenaCard(name=row["name"])
-        for row in rows.values()
-        if row["arena_id"]
-    }
-
-
-@dataclass(frozen=True)
-class ArenaCardCatalog:
-    imported: dict[int, ArenaCard] | None = None
-
-    def identify(self, obj: dict[str, Any]) -> ArenaCard:
-        group = obj.get("overlayGrpId") or obj.get("grpId") or 0
-        identities = (group, obj.get("grpId") or group) if group > 0 else (group,)
-        for table in (self.imported or {}, arena_cards()):
-            for identity in identities:
-                if identity in table:
-                    return table[identity]
-        # Zero is the Arena exporter's explicit placeholder for an unmapped printing.
-        if group < 0 or (self.imported is not None and group != 0):
-            raise ValueError(
-                f"Card #{group} is missing from cards.json and the bundled Arena ids"
-            )
-        return ArenaCard(name=f"Card #{group}")
-
-
-def read_card_table(source: str | bytes) -> ArenaCardCatalog:
-    return ArenaCardCatalog(TypeAdapter(dict[int, ArenaCard]).validate_json(source))
-
-
-def find_card_table(log: Path) -> Path | None:
-    return next(
-        (
-            path
-            for parent in log.expanduser().resolve().parents
-            if (path := parent / "cards.json").is_file()
+def card_match(card: ArenaCard) -> NameMatch:
+    return NameMatch(
+        CardFace(
+            cost=card.cost,
+            colors=card.colors,
+            type_line=card.type_line,
+            keywords=card.keywords,
+            power=card.power,
+            toughness=card.toughness,
         ),
-        None,
+        card.scryfall_id,
     )
 
 
@@ -180,8 +119,9 @@ def counter_and_attachment_records(
             count = details.get("count", ())
             kind = details.get("counter_type", ())
             if count and kind and count[0] > 0:
+                name = COUNTER_NAMES.get(kind[0], f"Counter #{kind[0]}")
                 for instance in affected:
-                    counters[instance][f"Counter #{kind[0]}"] = count[0]
+                    counters[instance][name] = count[0]
     return counters, attached
 
 
@@ -212,7 +152,7 @@ def project_board(
             is_active=seat == active,
             is_agent=seat == viewer,
             life=20,
-            zone_counts={zone.upper(): 0 for zone in ZONES},
+            zone_counts={},
             library_count=0,
             hand=[],
             graveyard=[],
@@ -243,13 +183,17 @@ def project_board(
         name = zone["type"].removeprefix("ZoneType_")
         if name not in ZONES:
             continue
+        key = name.upper()
         ids = zone.get("objectInstanceIds", ())
         zone_owner = zone.get("ownerSeatId")
-        if zone_owner in players:
-            count = zone.get("objectCount", len(ids))
-            players[zone_owner].zone_counts[name.upper()] += count
-            if name == "Library":
-                players[zone_owner].library_count += count
+        # Client logs carry full membership lists. Sampled broadcasts can
+        # leave the count and membership unobserved.
+        count = zone.get(
+            "objectCount", len(ids) if "objectInstanceIds" in zone else None
+        )
+        if zone_owner in players and count is not None:
+            counts = players[zone_owner].zone_counts
+            counts[key] = counts.get(key, 0) + count
         if name == "Library":
             continue
         for instance in ids:
@@ -267,7 +211,7 @@ def project_board(
                 continue
             player = players[seat]
             if zone_owner not in players:
-                player.zone_counts[name.upper()] += 1
+                player.zone_counts[key] = player.zone_counts.get(key, 0) + 1
             if name == "Stack" and obj.get("type") == "GameObjectType_Ability":
                 source = obj.get("parentId")
                 source_card = objects.get(source)
@@ -309,10 +253,13 @@ def project_board(
                         toughness=toughness,
                         base_power=None,
                         base_toughness=None,
-                        plus1_counters=0,
-                        counters=marks
-                        if loyalty is None
-                        else {**marks, "Loyalty": loyalty},
+                        plus1_counters=marks.get("+1/+1", 0),
+                        counters={
+                            kind: count
+                            for kind, count in marks.items()
+                            if kind != "+1/+1"
+                        }
+                        | ({"Loyalty": loyalty} if loyalty is not None else {}),
                         attached_to=attached.get(instance),
                         types=types,
                         is_token=obj.get("type") == "GameObjectType_Token",
@@ -357,7 +304,10 @@ def project_board(
                     )
                 )
     for player in players.values():
-        hidden = player.zone_counts["HAND"] - len(player.hand)
+        # The legacy board keeps a numeric library_count. The zone map
+        # distinguishes an empty library from an unobserved one.
+        player.library_count = player.zone_counts.get("LIBRARY", 0)
+        hidden = player.zone_counts.get("HAND", 0) - len(player.hand)
         if hidden > 0:
             player.hand_hidden_count = hidden
     return LegacyHeroObservation(
@@ -381,6 +331,7 @@ def presentation(
     after: LegacyHeroObservation,
     revision: int,
     sequence: int,
+    player_names: tuple[str, str],
 ) -> tuple[str | None, list[dict[str, Any]]]:
     """Narrate observable changes without assigning causes to unrecorded acts."""
     events: list[dict[str, Any]] = []
@@ -442,7 +393,7 @@ def presentation(
         if old.life != new.life:
             change = new.life - old.life
             emit("life", player=new.player_index, amount=change, total=new.life)
-            phrases.append(f"Seat {new.player_index + 1} {change:+} life")
+            phrases.append(f"{player_names[new.player_index]} {change:+} life")
         old_cards = {card.id: card for card in old.battlefield}
         for card in new.battlefield:
             previous = old_cards.get(card.id)
@@ -463,9 +414,11 @@ def presentation(
                     target={"kind": "object", "id": ref},
                     amount=card.damage - previous.damage,
                 )
-            for kind in previous.counters.keys() | card.counters.keys():
-                total = card.counters.get(kind, 0)
-                delta = total - previous.counters.get(kind, 0)
+            previous_counters = {**previous.counters, "+1/+1": previous.plus1_counters}
+            counters = {**card.counters, "+1/+1": card.plus1_counters}
+            for kind in sorted(previous_counters.keys() | counters.keys()):
+                total = counters.get(kind, 0)
+                delta = total - previous_counters.get(kind, 0)
                 if delta:
                     emit("counters", object=ref, counter=kind, count=delta, total=total)
             if card.attacking and not previous.attacking:
@@ -536,21 +489,24 @@ def persist_game(
 ) -> str:
     """Save a finished or interrupted recording with no legal decisions."""
     cards = cards or ArenaCardCatalog()
+    used_cards = cards.imported_for(game)
     definitions = definitions_by_label()
     faces = {
-        card.name: card.match()
-        for card in (cards.imported or {}).values()
+        card.name: card_match(card)
+        for _, card in sorted(used_cards.items())
         if card.name not in definitions
     }
     if cards.imported is not None:
-        # A bare import and any corpus-specific projections can coexist.
         source = json.dumps(
-            {key: card.model_dump(mode="json") for key, card in cards.imported.items()},
+            {key: card.model_dump(mode="json") for key, card in used_cards.items()},
             sort_keys=True,
         )
         digest = hashlib.sha256((digest + source).encode()).hexdigest()
     attempt = f"arena-log-{digest}"
-    if not faces and store.has_attempt(attempt):
+    if store.has_attempt(attempt):
+        if faces:
+            with store.connect() as db:
+                save_imported_faces(db, faces)
         return attempt
     seat = game.viewer
     viewer = seat - 1
@@ -563,7 +519,9 @@ def persist_game(
         after, next_analysis = project_state(next_state, seat, cards)
         if before == after and analysis == next_analysis:
             continue
-        description, history = presentation(before, after, len(events), sequence)
+        description, history = presentation(
+            before, after, len(events), sequence, game.players
+        )
         events.append(
             {
                 "observation": before.model_dump(mode="json"),
@@ -579,7 +537,7 @@ def persist_game(
     before.game_over = game.complete
     before.won = winner == viewer
     trace = {
-        "source_kind": SOURCE_KIND,
+        "source_kind": MTG_ARENA_LOG,
         "config": {
             "human_seat": viewer,
             "watch_players": list(game.players),
@@ -603,9 +561,10 @@ def persist_game(
         trace,
         trace_json=json.dumps(trace, ensure_ascii=False),
         finished=True,
+        origin=MTG_ARENA_LOG,
         ended_at=recorded_time(game.states[-1].timestamp),
         players=[
-            RecordedPlayer(i, f"arena-log:seat:{i}", "bot", name, "Unknown")
+            RecordedPlayer(i, f"arena-log:{name}", "human", name, "")
             for i, name in enumerate(game.players)
         ],
         imported_faces=faces,

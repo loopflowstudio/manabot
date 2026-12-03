@@ -98,7 +98,7 @@
   const saidAt = (seat: 0 | 1, hero: 0 | 1 = currentHero): string => saidOf(pilotAt(seat, hero));
   const deckOf = (seat: number): string | null => {
     const player = index?.players.find(candidate => candidate.seat === seat);
-    return player ? recordedDeckLabel(player.deck, player.deck_name) : null;
+    return player?.deck ? recordedDeckLabel(player.deck, player.deck_name) : null;
   };
 
   // ———————————————— What the board draws

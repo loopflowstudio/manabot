@@ -332,9 +332,11 @@ a pro-game log compiled into Arena format, or an `export_arena` log) open
 without executing the engine, even when the engine defines none of the cards in
 the game. They step from `start` through each state change with no choice
 positions, no **Try another line** (Study) and no policy panels; a log cut off
-mid-game imports as interrupted with no winner. For logs that reference cards
-outside the engine or use corpus-local negative ids, Academy reads `cards.json`
-beside the log or in a parent directory, or the file passed with `--cards`.
+mid-game imports as interrupted with no winner. The board leaves zone counts
+blank when the log omits both the count and the object list. For logs that
+reference cards outside the engine or use corpus-local negative ids, Academy
+reads `cards.json` beside the log or in a parent directory, or the file passed
+with `--cards`.
 See [Watching Arena logs in Academy](arena-export.md#watching-arena-logs-in-academy)
 for the card table and orientation rules.
 
@@ -2508,7 +2510,7 @@ an older binary can still open the file.
 
 Fresh databases create `attempts`, `attempt_players` (both seats: public
 `player_id`, `kind` human/bot, name, deck, `version` = exact checkpoint digest
-for bots; the human seat is recorded as `"You"`, `human:local`), `analyses`,
+for bots; your Play seat is recorded as `"You"`, `human:local`), `analyses`,
 and `analysed_decisions`. `deal_seed` is hexadecimal text to keep all 64 bits.
 The file holds private seeds and canonical Commands: keep it private and query
 it with `sqlite3 -readonly`, never a public endpoint.
@@ -2517,6 +2519,9 @@ it with `sqlite3 -readonly`, never a public endpoint.
 `automated_validation`, `bot_evaluation` or `training` (default `unknown`). It
 is operator-supplied, not detection; never run automated proofs against a
 human-labelled server.
+
+Imported Arena logs use the `mtg_arena_log` origin. History shows the recorded
+player names and leaves deck labels blank.
 
 `/games` lists every game in `traces_dir`, newest first, with search and
 filters for pairing (`human-bot`, `bot-bot`), status (In progress, Completed,

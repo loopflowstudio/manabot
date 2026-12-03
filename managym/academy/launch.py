@@ -33,7 +33,8 @@ from managym.academy.deck_pools import (
     resolve_deck_pool,
     set_deck_pools,
 )
-from managym.arena_log_reader import ArenaLogGame, state_messages
+from managym.arena_card_table import find_card_table, read_card_table
+from managym.arena_log_reader import ArenaLogGame, read_arena_games
 from managym.disclosure import DecklistDisclosure
 from managym.policy import (
     Policy,
@@ -138,7 +139,7 @@ def read_games(path: Path) -> list[RecordedGame]:
                     digest=game_digest(game),
                     _record=game,
                 )
-                for index, game in enumerate(state_messages(source))
+                for index, game in enumerate(read_arena_games(source))
             ]
         try:
             value = json.loads(source)
@@ -549,11 +550,7 @@ class Academy:
         if isinstance(source, Path):
             selected = _select_game(source, game)
             if isinstance(selected._record, ArenaLogGame):
-                from managym.academy.arena_watch import (
-                    find_card_table,
-                    persist_game,
-                    read_card_table,
-                )
+                from managym.academy.arena_watch import persist_game
 
                 table = (
                     cards.expanduser() if cards is not None else find_card_table(source)
