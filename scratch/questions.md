@@ -18,3 +18,8 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
 7. History keeps a multi-game log in the browser until a game is chosen.
    Opening the selection sends the log again, so listing games creates no
    recording and the server has no pending upload to clean up.
+8. Imported log players are stored as kind `human` (as-built review finding 1).
+   Alternative: a new `recorded` kind, which needs a players-table rebuild that
+   older builds cannot open. 17Lands' "Opponent" and Arena's Sparky also read Human.
+9. Merging `arena_log_reader.py` with MTG-539's `arena_log.py` and settling
+   `ArenaLogGame`/`ArenaGame` names: whichever Task lands second.

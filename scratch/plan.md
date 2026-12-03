@@ -106,7 +106,9 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
    check the cut file for any remaining identifier before committing.
    *Passed over:* waiting for `MTG-665`'s 17Lands log (blocks Pass 1).
 3. **Typed record:** start on plain dicts; sync `MTG-539` when its record lands.
-4. **Academy stays local-only**, so the 50 MiB cap, gzip-bomb accounting,
+4. **Imported players are `human`** (review finding 1); alternative a new
+   `recorded` kind with a table rebuild.
+5. **Academy stays local-only**, so the 50 MiB cap, gzip-bomb accounting,
    cross-game disclosure rules and mandatory security review are dropped
    (finding 7). Reverses if Academy ever takes uploads from others.
 
@@ -127,6 +129,53 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
 2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
 3. **Browser and docs.** Complete in `bfbbc9a9f`: import Arena logs with optional card tables from History, select individual games, and verify the client, 17Lands, and final Duke–Steuer fixtures in Chromium.
+4. **Fit the edges (from the as-built concept review, 2026-12-02).** One
+   30–50 minute pass over `managym/academy/arena_watch.py`, the History row and
+   the reader module; targets below. Teaches whether `human` rows touch any
+   Play path the review only read (`server.py` ~1707, `_recorded_mirrors`).
+
+## Review targets
+
+The as-built review (`scratch/concept-review.html`) found the earlier seven
+findings met and raised five `Fix here` findings. Pass 4 must make true:
+
+1. **Players are people, History names the source.** An imported log's
+   `RecordedPlayer`s have kind `human`, a per-name id (`arena-log:<name>`),
+   and an empty deck; `mtg_arena_log` is in `ORIGINS` and passed to `save`.
+   History shows the source, "Human", no " · Unknown", and the Bot filter gains
+   no entry from a log. `perspectiveOf` reads `starting_human_seat` before the
+   first human seat. One History assertion in the existing Arena Playwright
+   spec. *Chosen over a new `recorded` kind* (honest, but needs a players-table
+   rebuild that older builds cannot open); 17Lands' "Opponent" and Sparky read
+   "Human", the lesser untruth. Mark for ship-review.
+2. **Stable recording id.** The id hashes the game plus only the card-table
+   rows for ids that game names (equivalently the resolved names), so
+   reopening game 5 after the corpus `cards.json` grows returns the existing
+   recording (after saving faces) without re-projecting; a renamed card in the
+   table still makes a new one. Test: reopen with an extended table → same id.
+3. **Card table beside the reader.** `ArenaCard`, `read_card_table`,
+   `find_card_table` and id resolution (`identify`, `overlayGrpId` rule,
+   `arena_ids.json` fall-through) move from `managym/academy/arena_watch.py`
+   into `managym` beside `arena_log_reader.py`; Academy keeps only
+   `ArenaCard → NameMatch`. `state_messages` is renamed for what it returns
+   (games). Merging with MTG-539's `managym/arena_log.py` (`ArenaGame`,
+   `write_log`) is left to whichever lands second; MTG-539 is not on
+   `origin/main` as of `b47534d91`.
+4. **Counters and narration by name.** Confirm Arena counter enum values
+   against the client fixture; +1/+1 counters fill `plus1_counters`, kinds in
+   the fixtures get names, `Counter #n` stays the fallback. Narration uses
+   player names ("Reid Duke +3 life"), not "Seat 1".
+5. **Unrecorded zones are not empty.** The projection records which zone
+   counts the log omitted (reader stops collapsing `objectCount` absence to 0),
+   and the plate omits the number for them. Duke–Steuer turn 1 shows no
+   library 0. Update the `docs/arena-export.md`/`docs/academy.md` sentence
+   that says omitted zones display zero.
+
+Notes from the review left as-is (small, not fixes): A detect logs by content
+and rename `/api/watch/import/arena` → `arena-log`; B list personal-log games
+by start time and last turn; C read who was on the play for History's
+"on the play" column; D let `card_faces` own `imported_card_faces`; E
+`Legacy*` board types remain the right target.
 
 ### Verification
 
