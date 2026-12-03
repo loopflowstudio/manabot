@@ -1,34 +1,31 @@
-at: 33ef04300019a95ad98ec3a39933ae59f6625ff5
+at: fb169d3d2d303e440817e3121a70584f4078ff49
 first:
-  - path: docs/arena-export.md
-    why: Watch workflow, card tables and recorded zone sizes
-  - path: managym/arena_log_reader.py
-    why: Game boundaries, viewer seats and reconstructed GRE snapshots
-  - path: managym/arena_card_table.py
-    why: Resolve Arena IDs and select each game's cards
-  - path: managym/academy/arena_watch.py
-    why: Project broadcasts once, narrate changes and persist recordings
-  - path: managym/academy/recording.py
-    why: Decision-free timeline, viewer history and spectator hands
-  - path: managym/academy/attempts.py
-    why: Arena provenance, recorded players and local card storage
-  - path: managym/academy/card_faces.py
-    why: Shared name and slug lookup for faces and art
-  - path: managym/academy/card_art.py
-    why: Art and credits for the resolved printing
-  - path: managym/academy/launch.py
-    why: Open a selected file game or saved recording
-  - path: managym/academy/server.py
-    why: History uploads, game selection and Play resume admission
-  - path: academy/ui/src/lib/components/GameFileImport.svelte
-    why: File selection, original JSON spans and optional card tables
-  - path: academy/ui/src/routes/games/+page.svelte
-    why: Recorded names and source in History
-  - path: academy/ui/src/lib/board/Plate.svelte
-    why: Distinguish recorded empty zones from unobserved sizes
-  - path: tests/academy/test_arena_log_watch.py
-    why: Fixtures verify state, visibility, identity and recorded results
-  - path: academy/ui/e2e/watch.spec.ts
-    why: Open real logs and step through Watch in Chromium
-  - path: tests/fixtures/arena_logs/README.md
-    why: Sources of the retained fixture games
+  - path: experiments/reports/17lands_pro_games.md
+    why: See player coverage, ranking evidence, and published games
+  - path: content/seventeenlands/README.md
+    why: Fetch the corpus and watch a game
+  - path: content/seventeenlands/sources.json
+    why: Check each player's sources and publication evidence
+  - path: manabot/seventeenlands/sources.py
+    why: See which links identify histories, events, or games
+  - path: manabot/seventeenlands/client.py
+    why: Follow attribution and replay availability through cached responses
+  - path: manabot/seventeenlands/gather.py
+    why: Follow a measured log through ranking and export
+  - path: manabot/seventeenlands/export.py
+    why: Inspect GRE framing and chat redaction
+  - path: manabot/seventeenlands/positions.py
+    why: See which recorded objects the viewer can identify
+  - path: manabot/seventeenlands/features.py
+    why: Review feature measurements and ranking criteria
+  - path: manabot/seventeenlands/card_metadata.py
+    why: Resolve names and art for selected cards
+  - path: manabot/seventeenlands/transcribe.py
+    why: Read how observed changes become a transcript
+  - path: tests/eval/seventeenlands/test_seventeenlands_gather.py
+    why: Exercise selection and export with a Cube game
+  - path: tests/eval/seventeenlands/test_seventeenlands_export.py
+    why: Verify recorded messages against the pinned parser
+  - path: experiments/data.manifest.json
+    why: Find digests for the published files
+hide: []
