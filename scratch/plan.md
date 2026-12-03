@@ -44,7 +44,9 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**Performance.** Card-perf is complete. The five card-specific changes and shared printed text passed the final comparison in §15. Advance to compress.
+**Performance.** Card-perf is complete. The five card-specific changes and shared printed text passed the final comparison in §15.
+
+**Compression.** `6dab551cb` removed the intermediate state-trigger record and the empty spell announcement used to find sacrifice candidates. Four cards share the Act of Treason instructions. The 78 VOW tests, six related card tests, five engine tests and the frozen catalog digest check passed. Old Rutstein’s four mill outcomes now share one table. The performance figures in §15 describe the measured pre-compression engine.
 
 ## 5. Large-board stress shapes for `card-perf`
 
