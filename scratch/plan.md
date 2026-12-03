@@ -256,6 +256,29 @@ The measured gain applies to wide training declarations. Both curated workloads 
 
 ### Slice 9 — ship-review CI fixes for PR #726 — done (`201158e92`): registered `HybridAnnouncement` (main's hybrid cast announcement, the two unregistered Structure tokens `0x47144d73`/`0x230ea790`) in `record_vocabulary.rs` and made `runtime_only_programs_have_catalog_tokens` serialize a hybrid announcement; regenerated both protocol schemas (the counter-turn-history doc comment wraps); the archive test now pins `plus_one_counters_put_on_creatures` last and reads a `pre-counters` archive (`e126e507…`, reproduced from the layout digest, which also reproduces the recorded `pre-proliferate` digest). Debug: 2 schema tests, 3 record_vocabulary tests, 21 archive pytest passed. The `test_tiny_checkpoint_match_captures_verified_native_facts` rerun needs a debug extension and is left to CI.
 
+### Card performance recheck after Slice 9, 2026-12-03
+
+**Route to `clean`.** The largest of the two curated regressions was 1.35%, below the 2% threshold. Across all 49 measured board operations, doubling the size from 8 to 16 cost at most 1.75× the retired instructions. The final training declaration added about 21,000 instructions per additional Soldier over both size intervals and found 7, 11 and 19 triggers.
+
+| Board operation | N=4 | N=8 | N=16 |
+| --- | ---: | ---: | ---: |
+| S1 Exploit a Phalanx | 207,854 | 222,714 | 263,200 |
+| S2 Declare the final attacker | 176,249 | 260,413 | 429,084 |
+| S3 Choose the first counter payer | 93,145 | 124,720 | 197,005 |
+| S4 Rebuild Crawler's cold characteristics | 33,311 | 34,422 | 58,723 |
+| S4 Enumerate Crawler's priority actions | 30,354 | 44,691 | 78,052 |
+| S5 Resolve the final Necroduality copy | 191,899 | 301,956 | 466,749 |
+| S6 Commit Pummeler's final prevention | 318,797 | 410,437 | 618,646 |
+
+The stock release `bench_states` ran all six recipes at sizes 4, 8 and 16 with `--features benchmark` and layers `actions,step,characteristics`. Payment-search calls and states were zero throughout. A temporary harness read macOS retired instructions around each layer operation, excluding setup, forks and digesting. The table gives medians over three samples. All 147 rows matched the stock run on every non-timing field, and both runs reproduced the earlier board digest `b5f2b4d4e42fd29b571ee868a7703e19b79dc453286ed700632160866e1b829a`.
+
+| Default release workload | Base instructions | Candidate instructions | Change |
+| --- | ---: | ---: | ---: |
+| `bench_steps` | 35,867,397,260 | 36,017,494,879 | +0.42% |
+| `bench_search` | 638,955,236,238 | 647,588,523,634 | +1.35% |
+
+Built branch base `88a57c219` and candidate `ccc0bd639` with locked dependencies and default features on the same M4 Max (macOS 26.7.4, rustc 1.98.1). The base has the same Git tree as the earlier `fc16e59d4` comparison. Measured each executable directly with `/usr/bin/time -l`. Both arms finished 512 games in 117,146 steps with digest `14376018159429316568`. Search reproduced the three full BLAKE3 digests recorded above, with identical per-decision action counts and 8,640 / 7,360 / 6,784 simulations across 40 decisions per seed. Neither workload hit a cap.
+
 ## Review targets
 
 All met. Concept-review targets met at `63b0ae67b` (one `Effect::Counter`, shared `select_one_or_lki`, no `you_control_land_type`, no `PlayerId(0)` reflexive controller, loud selection-only land-type guard). Ship-review 2026-12-03 (see `scratch/direction.md`) decided every finding: the four CI failures were Fix here and landed in Slice 9 (`201158e92`, pushed; CI rerunning on PR #726); the rest are Drop or File Task (TargetSpec → Task 8a4f26). `CounterAbility` retiring with no successor ships as built. Remaining obligation is a green CI run on PR #726, owned by the publish/land steps.
