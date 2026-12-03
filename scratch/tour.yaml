@@ -1,30 +1,30 @@
-at: 4fbf964c830118027b8be7083eaccf86a1bb474c
+at: ed689b1752ac88186618dc6f59f4335b90194bce
 first:
   - path: docs/pro-games.md
-    why: Review, compile and watch a broadcast game
+    why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
     why: Four timed play-by-plays across three broadcast styles
   - path: scratch/broadcast-review.md
-    why: Browser results, transcription effort and remaining games
+    why: Log comparisons, browser results and remaining games
   - path: content/pro_games/catalog.json
-    why: Broadcast ranges, decklists, discussion and selections
-  - path: scratch/extraction-benchmark.md
-    why: What automated extraction missed
+    why: Broadcast ranges, decklist links, discussion and selections
   - path: manabot/pro_games/schema.py
-    why: Seat order, observations and plays
+    why: Named observations, plays, seats and game endings
+  - path: content/pro_games/transcripts/worlds-2026/qf/huschenbeth-sajgalik/g1.json
+    why: Reviewed source with an explicit Illusion printing
+  - path: manabot/pro_games/admit.py
+    why: Check reviewed files and refresh readable output
+  - path: manabot/pro_games/cards.py
+    why: Bind names and exact printings to GRE identities
+  - path: manabot/pro_games/decks.py
+    why: Store each registered list by its source link
   - path: manabot/pro_games/validate.py
     why: Narration coverage for observed state changes
-  - path: manabot/pro_games/admit.py
-    why: Reviewed tracks become transcripts and play-by-play
-  - path: manabot/pro_games/sources.py
-    why: Bounded caption and frame caching
-  - path: managym/arena_log.py
-    why: Shared state writer assigns GRE zone IDs
   - path: manabot/pro_games/compile.py
-    why: Observed states become Arena zones and objects
-  - path: managym/export_arena.py
-    why: Engine captures use the same writer
+    why: Project reviewed state and ending into Arena logs
+  - path: managym/arena_log.py
+    why: Shared writer assigns GRE zone IDs
   - path: tests/pro_games/test_transcript.py
-    why: Review workflow and parser conformance
-  - path: content/pro_games/transcripts/
-    why: Observed zones and evidence for every admitted game
+    why: Admission, correction and parser conformance
+  - path: scratch/extraction-benchmark.md
+    why: What automated extraction missed

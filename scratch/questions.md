@@ -63,3 +63,9 @@ Concept review 3 (`faa6dac97`), answered headless with the recommended option:
 10. Which file is the game: the reviewer's file with card names, committed; ids and decks derived (not integer transcripts plus an export; not tracks committed beside them).
 11. Watch with plays in a separate Markdown is enough for this Task; the plays-in-Academy outcome goes under MTG-666 as a deferred finding.
 12. Fix the record (findings 1–4) before reviewing the five zero-coverage games.
+
+Pass 7 requires the exact cataloged video source in the reviewed file and
+preserves its bytes on admission. The four endings use `how: "concession"`.
+An Arena board snapshot can land after the recorded concession because the
+video keeps displaying it, so the ending must follow the narrated plays
+and stay inside the source range.

@@ -48,7 +48,7 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ## Module shape (`manabot/pro_games/`, Torch-free, unpublished, no `__all__`)
 
-`schema.py` holds the catalog, card table, and `GameTrack` / `GameTranscript` records. `sources.py` caches HTTP, captions and keyframes for `look`. `admit.py` resolves named cards and writes the validated transcript and the Markdown from `readable.py`. `identity.py` matches copies between states, `validate.py` checks the corpus and its narrated changes, and `compile.py` projects states through `managym.arena_log`. `__main__.py` exposes `look`, `admit`, `compile`, `validate`, and `report`.
+`schema.py` holds the catalog, card table, and named `GameTranscript`. `sources.py` caches HTTP, captions and keyframes for `look`. `admit.py` validates the reviewer's file, records card printings and registered decklists by source link, and refreshes the Markdown from `readable.py`. `identity.py` matches copies between states, `validate.py` checks the corpus and its narrated changes, and `compile.py` projects states through `managym.arena_log`. `__main__.py` exposes `look`, `admit`, `compile`, `validate`, and `report`.
 
 ## Passes
 
@@ -75,13 +75,9 @@ Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
 3. **Delete the `turn` play kind and its check** (`validate.py:166-167`); `Observation.turn`/`active_seat` are the record (45 of 282 plays are restatements). An extra turn shows as the same `active_seat` twice.
 4. **The ending is its own record** beside `result`/`winner_seat`: `at_s`, how, text, evidence. The compiler passes the reason to the writer (all four logs say `"WinningReason": null` today); the classic game's repeated terminal state goes. Lethal on camera stays an ordinary damage play that the ending names.
 
+### Pass 7 — Complete in `ed689b175`: four named transcripts, linked decklists and explicit endings. [Log comparison and checks](broadcast-review.md#named-transcripts)
+
 ## Next passes
-
-### Pass 7 — Make the committed transcript the reviewed record (findings 1–4)
-
-Deliver: the schema, `admit`, `validate`, `compile`, `readable` and docs changes above; the four games re-admitted from their cached tracks (`.runs/pro-games/cache/review/{duke-steuer-g5,MqZT1s-tyuQ,EbJLZGhmmNQ,y-qJV5NtaUc}.track.json`, still present 2026-12-02) into named committed transcripts.
-Order the proof: first convert to names with ids unchanged and show all four compiled logs byte-identical to the current build; then apply the ending record and show the only log differences are `WinningReason` and the classic game's dropped duplicate snapshot. Tests: a fix-in-place round trip (edit committed transcript → `admit <game>` → outputs rewritten); an unexplained change rejected with nothing written; an ambiguous token name rejected listing both printings, and `set/number` resolving it. Pinned parser and `scripts/public_api.py check` clean; update the pro-games doc for the new `admit` form.
-Teaches: whether one record holds for every game before the queue grows.
 
 ### Pass 8 — Review the five games covering the six roster players at zero
 

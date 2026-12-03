@@ -93,3 +93,21 @@ and readable play-by-play. The opening and finish screenshots are under
 
 The 16 focused transcript and Torch-free checks passed. The public API
 snapshot matched. The repository-wide suite is left to CI.
+
+## Named transcripts
+
+Pass 7 re-admitted the four games from the cached named files. All four
+Arena logs matched byte for byte after moving the registered lists to
+`decks.json`. After moving four concessions into endings and dropping 45
+turn restatements, the byte comparison needed only the two result reason
+fields in each game and the last duplicate Worlds 2017 snapshot at 218s.
+The corpus now has 76 states, 233 plays, four endings and one camera gap.
+The 216s Worlds 2017 position remains, and its ending links to 218s.
+
+All four logs passed the pinned parser and projected all states in the
+MTG-666 checkout at `93c673bbc`, with the expected final life totals and
+winner. Nineteen focused tests passed, including the in-place edit path,
+rejection before publishing, explicit printings and the Torch-free module
+check. The public API snapshot matched. Fifty-two validations cycling
+through the four real games over the current card table took 0.63 seconds.
+The five games in the remaining queue are the next review pass.
