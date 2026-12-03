@@ -274,3 +274,52 @@ The public API matched its snapshot. All pro-game modules and both Arena
 export paths imported with Torch and MLX blocked. The 26 focused corpus,
 Arena conformance and package boundary cases passed, as did four Arena Watch
 cases in MTG-666. The tactics tree matches the MTG-535 stack base.
+
+## Pass 11
+
+The migration replaced 30 empty looks with explicit turn entries or dropped
+them after the preceding entry supplied the position. The remaining 133 looks
+and all 641 narrated plays still use their original VOD seconds. The earlier
+turn boundaries use already reviewed plays as anchors. Opening footage before
+the first visible position stays in the play-by-play. Removing insertion
+indexes changed display order, so the retained detail keys were adjusted to
+point at the same observed cards.
+
+Compared with `68329fb70`, all 163 former look positions agree on game turn,
+active seat, phase, step, life totals, zone counts, and the multiset of visible
+cards with their observed attributes. For a dropped look, the comparison uses
+the position after the last entry at or before its VOD second. The nine logs
+grew from 718,093 to 4,009,541 bytes and contain 879 GRE states.
+
+`report` took about six seconds locally. It flagged 125 of 507 plays with
+moves or life changes. In Worlds 2026 semifinal G4, erasing Schütz's 2374s
+draw passes validation, while erasing Drake's 2385s draw fails the hand count
+check at 2436s. The report shows where checks are missing. It measures whether
+validation notices one erasure at a time.
+
+| Game | GRE states | Academy stops | Unchecked plays |
+|---|---:|---:|---:|
+| Kaldheim upper final G1 | 103 | 84 | 9/54 |
+| Neon Dynasty upper quarterfinal G1 | 181 | 146 | 15/112 |
+| Final Fantasy final G1 | 41 | 34 | 8/28 |
+| Karlov final G4 | 81 | 69 | 13/51 |
+| Karlov quarterfinal G4 | 99 | 81 | 17/60 |
+| Phyrexia quarterfinal G5 | 79 | 69 | 3/35 |
+| Worlds 2017 final G2 | 72 | 52 | 3/28 |
+| Worlds 2026 quarterfinal G1 | 90 | 80 | 3/51 |
+| Worlds 2026 semifinal G4 | 133 | 112 | 54/88 |
+
+Headless Chromium at 1280 × 800 opened each log from History with the card
+sidecar on MTG-666 at `67db43774`. It stepped through all 727 stops and
+checked the turn and active seat at each one. The first play in Phyrexia
+moved Breeding Pool from Steuer's hand to the battlefield before the next
+look. Opening hands, sampled cards, winners, final life totals and History
+entries passed with zero browser console or page errors. No reader limit
+surfaced through Neon Dynasty's 181 GRE states and 146 stops. The server
+refused engine-game construction and imports of manabot, Torch, MLX and
+Etude. Logs, screenshots and the check output are in `.runs/pro-games/pass11/`.
+
+The pinned parser accepted all nine logs. All 26 focused corpus and Arena
+export tests passed after restoring missing local test dependencies from the
+lock. The public API matched its snapshot and every pro-game module and both
+Arena exporters imported with Torch and MLX blocked.

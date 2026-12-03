@@ -1,33 +1,29 @@
-at: 69d45574fef735924c90e45c400337d4211ab004
+at: ba3afa4c2ed0611212ca5b55ac200ab55c526f5e
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
-    why: Readable games across the three broadcast styles
+    why: Nine reviewed games covering the ten roster players
   - path: scratch/broadcast-review.md
-    why: Review evidence, byte comparison and remaining coverage
+    why: Migration comparison, erasure coverage and Academy results
+  - path: manabot/pro_games/schema.py
+    why: Turns, plays, looks and named game endings
+  - path: content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json
+    why: Turn boundaries, hidden counts and final combat
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
-  - path: manabot/pro_games/schema.py
-    why: Catalog ranges, provenance, moves and looks
-  - path: content/pro_games/transcripts/neon-dynasty-2022/upper-qf/jim-davis-kassis/g1.json
-    why: Hand checks, Alchemy printings and corrected game turns
-  - path: content/pro_games/transcripts/pt-karlov-2024/final/manfield-nielsen/g4.json
-    why: Counted lands and Nielsen's concession
   - path: manabot/pro_games/positions.py
-    why: Card moves and evidence produce each position
+    why: Narrated moves and confirmed facts produce each position
   - path: manabot/pro_games/validate.py
-    why: Catalog joins, game turns and timeline order
-  - path: manabot/pro_games/cards.py
-    why: Resolve names and bind printing provenance
+    why: Timeline checks and play erasure diagnostics
   - path: manabot/pro_games/admit.py
     why: Validate and preserve the reviewed file
   - path: manabot/pro_games/compile.py
-    why: Project positions and result into Arena logs
+    why: Start from the first visible board and export
   - path: managym/arena_log.py
     why: Shared GRE zone IDs and result labels
   - path: tests/pro_games/test_transcript.py
-    why: Wrong draws, corrections, turn numbering and parser conformance
+    why: Terminal plays, turn progression and pinned parser conformance
 hide:
   - path: content/pro_games/readable/
     why: Generated from the reviewed timeline files

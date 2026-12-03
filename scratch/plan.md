@@ -88,9 +88,7 @@ Finding: `positions()` (`positions.py:104-143`) applies every play but yields on
 4. **`Ending.how` is a `Literal` (`concession`, `lethal_damage`) with one table to `ArenaResultReason`;** `compile.py:101-105` and `managym/export_arena.py:174-178` stop comparing `== "concession"`.
 5. Carried, unchanged: play text in Academy (narrowed: card moves now visible; narration, gaps, VOD links stay with MTG-666), appearance index, 30-game queue — see Deferred findings.
 
-### Pass 11 — next: build concept review 5 on the nine games
-
-Deliver: schema (`Turn`, slimmer `Look`, no indexes, `Ending.how` literal), mechanical conversion of the nine committed timelines (a look whose turn differs from the last emits a turn entry first; a look with nothing else seen is dropped; strip indexes), `positions()` yielding per entry, `validate`/Markdown on turn entries, `report` erasure coverage, result-reason table in both callers, regenerated readable Markdown and `INDEX.md`. Check: the derived position at each former look is unchanged (replaces the byte comparison; logs grow ~4×, ~718 KB → ~3 MB under `.runs/`), pinned parser accepts all nine logs, focused pro-games + `export_arena` tests, Torch-free import, `uv run python scripts/public_api.py check`. Then rerun the Pass 10 Academy check against MTG-666 (it has read at most 29 states in one game; the new logs reach ~80+), recording any reader limit in `broadcast-review.md`. Teaches: whether per-play stepping is watchable in Academy and whether the erasure report changes where reviewers take looks.
+### Pass 11 — Complete in `ba3afa4c2`: nine turn/play/look timelines preserve all 163 former look positions, with 879 GRE states and a per-game erasure report. [Verification](broadcast-review.md#pass-11)
 
 ## Scope (Q3 (a))
 
