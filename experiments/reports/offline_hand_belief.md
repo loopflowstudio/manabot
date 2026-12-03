@@ -85,8 +85,8 @@ overall log interval contains zero and the predicted −0.010. The log
 shuffle contrast is −0.00225 [−0.00541, +0.00087]. On open-mana roots
 the comparison with keyframes favors the log, while the shuffled contrast
 is −0.00101 [−0.00923, +0.00695]. These results leave the game-specific
-log signal inconclusive. The interpretation depends on the following
-diagnostics. Hold the board decision for that comparison.
+log signal inconclusive. The board comparison remains gated on evidence of
+a game-specific public-history gain.
 
 ## Follow-up diagnostics
 
@@ -146,11 +146,40 @@ positions. The open-mana scores cover 69 and 55 unknown cards respectively.
 Four updates exercise the harness. The positive-control comparison needs
 more held-out coverage and training before it can resolve the log prediction.
 
-### Learned diagnostics status
+### Frozen w160l8 diagnostics
 
-Etude queued `offline_hand_belief/w384l8-qk@0` at `18f94451e` and
-`offline_hand_belief/w160l8-journal-diagnostics@0` at `d6f1b07e0` on the
-same Vast RTX 5090 on-demand. The earlier diagnostics submission
-`w160l8-diagnostics@0` was stopped after identifying its journal input path
-error. The corrected job uses the exact stored journal paths and verified
-digests. Both scored diagnostic results are pending.
+On 2026-12-03, `offline_hand_belief/w160l8-journal-diagnostics@0` at
+`d6f1b07e0` reused the verified gate journals and delivered `scores.json`.
+Etude recorded approximately USD 0.75 for the Vast RTX 5090 run. The earlier
+`w160l8-diagnostics@0` was cancelled after a journal input path error.
+
+The policy reproduced the recorded choice at all 19,004 admitted positions
+out of 24,927 attempts. The redraw changed 16,733 hand multisets, and all
+3,825 choice changes followed a change in hand. Both choices remained legal
+in 287 of those cases.
+
+| Recorded decision | Admitted redraws | Choice changes | Changed with both offers legal |
+| --- | ---: | ---: | ---: |
+| All | 19,004 | 3,825 (20.1%) | 287 |
+| Land play | 1,694 | 1,003 (59.2%) | 51 |
+| Pass with open mana | 1,319 | 105 (8.0%) | 7 |
+| Attack offer | 1,677 | 6 (0.4%) | 6 |
+
+On the same 2,003 held-out roots and 6,959 unknown cards, the privileged
+history arm scored 1.98928 nats per card. Its paired contrast with the
+current-frame arm was −0.00416 [−0.02024, +0.01192], and its contrast with
+shuffled privileged history was −0.01988 [−0.03574, −0.00263]. The
+privileged input carries game-specific information the model can use, but
+its overall gain over the current frame remains uncertain. On open-mana
+roots, both contrasts span zero. Together with the low choice-change
+rates on attack offers and open-mana passes, this gives little evidence
+for spending more on commit-board encoding for this producer.
+
+### QK retry
+
+The initial `offline_hand_belief/w384l8-qk@0` attempt at `18f94451e`
+delivered both journals but stopped during root extraction before scoring.
+In training game seed 54, Watery Grasp briefly moved a token copy of Ran and
+Shaw into its owner's library. The deck ledger counted that token as a
+second physical copy and rejected the recorded one-copy deck. Etude recorded
+approximately USD 0.16 for this failed attempt.

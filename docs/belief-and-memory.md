@@ -155,20 +155,19 @@ to the correct turn.
    consumes a tuple of `TokenSource`s through a 2-layer causal Transformer
    (`token.step <= root.step`), `K=4` readout queries, and a zero-init
    candidate-to-context cross-attention head (exact physical deal at step 0).
-   `experiments/offline_hand_belief.py` trains and scores four nested arms on
+   `experiments/offline_hand_belief.py` trains and scores three nested arms on
    identical held-out `w160l8` closed self-play roots—`none` (current
    keyframe only) ⊂ `keyframes` (own decisions `O_1..O_t`) ⊂
-   `keyframes_plus_log` (+ public group headers, roles, and passes) ⊂
-   `keyframes_plus_log_plus_boards` (+ commit board per group via a factored
-   `w64l2` `ObjectEncoder`)—alongside `OpponentHandPredictor` as a reference
-   row. It measures exact multiset NLL per unknown card overall, by turn
+   `keyframes_plus_log` (+ public group headers, roles, and passes)—alongside
+   `OpponentHandPredictor` as a reference row. It measures exact multiset
+   NLL per unknown card overall, by turn
    bucket (`1–3`, `4–6`, `7+`), and on four viewer-safe tactical slices
    (`open_mana_response`, `suspicious_combat`, `missed_land_or_screw`,
    `explaining_away`), with matched-stratum `history_shuffled` controls and
    paired game-bootstrap 95% intervals. See the
    [offline hand prediction commands](../experiments/README.md#offline-hand-prediction-over-public-facts).
-   If `keyframes_plus_log` matches `keyframes_plus_log_plus_boards`, Track 2
-   step 3 can drop intermediate commit-board cuts in Rust.
+   A game-specific gain from the log would warrant testing a fourth arm
+   that runs a factored `w64l2` `ObjectEncoder` on each commit board.
 3. **Recurrent compression.** Train a fixed-size latent memory to recover the
    full-history gain, then evaluate frozen memory at search roots.
 4. **Policy integration.** Compare reading frozen memory in the shared encoder
