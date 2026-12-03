@@ -368,17 +368,14 @@ impl Projection<'_> {
         replacement_index: usize,
         actions: &[Action],
     ) -> Result<(), AgentError> {
-        let ProposedEvent::ZoneMove {
-            object_id, entry, ..
-        } = self.event_prompt(frame)?
-        else {
+        let event = self.event_prompt(frame)?;
+        let ProposedEvent::ZoneMove { entry, .. } = event else {
             return Err(AgentError("entry copy needs a zone move".into()));
         };
         self.ask_term = Some(variant("ReplacementEffect::EntersAsCopy"));
         let replacement = self
             .game
-            .printed_entry_replacements(*object_id, entry)
-            .get(replacement_index)
+            .entry_copy_replacement(event, replacement_index)
             .ok_or_else(|| AgentError("missing entry copy replacement".into()))?;
         let mut copy = vec![program(replacement)?];
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x > 0) {

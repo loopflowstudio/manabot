@@ -103,7 +103,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                 },
                 front_upkeep,
             ],
-            text_box: format!("Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\n{front_text}"),
+            text_box: format!("Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\n{front_text}").into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -142,7 +142,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                 },
                 back_upkeep,
             ],
-            text_box: format!("Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\n{back_text}"),
+            text_box: format!("Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\n{back_text}").into(),
             ..Default::default()
         })),
         ..Default::default()
@@ -215,7 +215,7 @@ fn afflicted_deserter() -> CardDefinition {
                 },
                 back_upkeep,
             ],
-            text_box: format!("Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\n{back_text}"),
+            text_box: format!("Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\n{back_text}").into(),
             ..Default::default()
         })),
         ..Default::default()

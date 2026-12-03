@@ -1796,6 +1796,7 @@ impl<'game> Projection<'game> {
                     CostComponent::Sacrifice(cost, toward) => {
                         self.ask_term = Some(variant("CostComponent::Sacrifice"));
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
+                        self.remaining = payment.sacrifices_remaining().map(|count| count as i32);
                         self.payment_subject(*player, payment)?;
                         let (mana, _) = payment.mana();
                         let after_sacrifice = pips(mana)?;

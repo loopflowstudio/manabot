@@ -1168,24 +1168,13 @@ impl Game {
             _ => None,
         });
         if let Some(additional) = sacrifice {
-            let operation: Operation = Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes: Vec::new(),
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
-                target_shares: Vec::new(),
-            });
-            return self
-                .payment_candidates(player, &operation, additional)
-                .into_iter()
-                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));
+            let candidates =
+                self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
+            return self.can_pay_mana_with_sacrifices(player, cost, candidates, additional.count, life);
         }
         if cast.kicked && card.bargain() {
             return self
                 .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
         if extra
@@ -1377,31 +1366,45 @@ impl Game {
     ) -> Option<CastChoices> {
         let spell = cast.spell(&self.state[object]);
         let requirements = spell.target_requirements();
-        for (index, requirement) in requirements.iter().enumerate() {
-            let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
-            if minimum == 0 {
-                continue;
-            }
-            // A clause with its own relation is checked from the clause it
-            // names, whose candidates must leave it a partner.
-            let candidates = |requirement: &TargetRequirement| {
-                self.legal_spell_targets(player, object, spell, requirement)
-                    .collect::<Vec<_>>()
-            };
-            if candidates(requirement)
-                .into_iter()
-                .filter(|&target| {
-                    requirement.relation.is_some()
-                        || self.relations_admit(&requirements, index, target, &[], candidates)
-                })
-                .nth(minimum - 1)
-                .is_none()
-            {
-                requirement.up_to_if_kicked?;
+        for index in 0..requirements.len() {
+            if !self.clause_has_targets(player, object, cast, &requirements, index) {
+                requirements[index].up_to_if_kicked?;
                 cast.kicked = true;
             }
         }
         Some(cast)
+    }
+
+    /// Whether clause `index` of `requirements` can get its minimum number
+    /// of targets (CR 601.2c) while every later clause relating to it keeps
+    /// a partner. A clause with its own relation is checked from the clause
+    /// it names, whose candidates must leave it a partner.
+    fn clause_has_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        requirements: &[TargetRequirement],
+        index: usize,
+    ) -> bool {
+        let requirement = &requirements[index];
+        let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
+        if minimum == 0 {
+            return true;
+        }
+        let spell = cast.spell(&self.state[object]);
+        let candidates = |requirement: &TargetRequirement| {
+            self.legal_spell_targets(player, object, spell, requirement)
+                .collect::<Vec<_>>()
+        };
+        candidates(requirement)
+            .into_iter()
+            .filter(|&target| {
+                requirement.relation.is_some()
+                    || self.relations_admit(requirements, index, target, &[], candidates)
+            })
+            .nth(minimum - 1)
+            .is_some()
     }
 
     /// Resolve the pending kicker choice, then continue the pipeline.
@@ -1501,18 +1504,10 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        self.mode_selection(player, rule, chosen, |index| {
-            spell
-                .target_requirements_for_modes(&[index])
-                .iter()
-                .all(|requirement| {
-                    let min = requirement.min_for(i32::from(cast.x), cast.kicked);
-                    min == 0
-                        || self
-                            .legal_spell_targets(player, object, spell, requirement)
-                            .nth(min - 1)
-                            .is_some()
-                })
+        self.mode_selection(player, rule, chosen, |mode| {
+            let requirements = spell.target_requirements_for_modes(&[mode]);
+            (0..requirements.len())
+                .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
         })
     }
 
@@ -2390,7 +2385,7 @@ impl Game {
             }
             let source = ActivationSource::Permanent(permanent_id);
             if ability.restrictions.exhaust
-                && (!game.activation_payable(player, permanent_id, ability_index, ability, 0)
+                && (!game.activation_payable(player, source, ability_index, ability, 0)
                     || !game.activation_targets_available(
                         player,
                         source,
@@ -2503,7 +2498,13 @@ impl Game {
             || ability.life_cost() > 0
             || ability.sacrifice().is_some()
             || ability.chosen_tap().is_some())
-            && !self.activation_payable(player, permanent, ability_index, ability, 0)
+            && !self.activation_payable(
+                player,
+                ActivationSource::Permanent(permanent),
+                ability_index,
+                ability,
+                0,
+            )
         {
             return 1..=0;
         }
@@ -2524,7 +2525,7 @@ impl Game {
         bounds
             .take_while(move |&x| {
                 !has_mana_x
-                    || self.activation_payable(player, permanent, ability_index, ability, x as u8)
+                    || self.activation_payable(player, source, ability_index, ability, x as u8)
             })
             .filter(move |&x| {
                 !has_targets
@@ -2581,7 +2582,7 @@ impl Game {
                 .activation_x_bounds(player, *permanent, *ability_index, ability)
                 .contains(&x)
             && (ability.mana_cost.x == 0
-                || self.activation_payable(player, *permanent, *ability_index, ability, x as u8))
+                || self.activation_payable(player, source, *ability_index, ability, x as u8))
             && (ability.target_requirements().is_empty()
                 || self.activation_targets_available(player, source, *ability_index, ability, x));
         if !legal {

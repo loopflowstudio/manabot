@@ -502,6 +502,15 @@ revealed-hand discard. Payment lookup uses the existing activation object
 shared with Scene. Academy fixtures start from main's retained Commands and
 are replayed against the combined engine for their derived fields.
 
+## Sync with the VOW Blood batch
+
+Keep main's sacrifice feasibility and prospective entry rules. Scene reads
+the native countdown and the same entry-copy replacement that legality used.
+Markov Retribution keeps its three established offers in the shared modes
+type and tests whether the targets can satisfy their relation before
+offering a mode. The five Academy fixture inputs agree on both parents.
+The combined catalog gets its own conformance receipts.
+
 ## Scene R1 card bank and native batches
 
 R1 uses a lazy bank keyed by the definitions admitted in each batch. Printed

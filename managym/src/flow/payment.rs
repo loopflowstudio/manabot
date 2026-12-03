@@ -586,6 +586,20 @@ impl<A> Payment<A> {
         (cost, help, &mut self.receipt)
     }
 
+    /// How many more permanents the current cost of several sacrifices
+    /// still needs (Falkenrath Forebear's "Sacrifice two Blood tokens");
+    /// `None` for any other cost, including a single sacrifice.
+    pub fn sacrifices_remaining(&self) -> Option<usize> {
+        match self.owed.first() {
+            Some(CostComponent::Sacrifice(cost, toward))
+                if cost.count + self.receipt.contributed(How::Sacrificed, *toward).count() > 1 =>
+            {
+                Some(cost.count)
+            }
+            _ => None,
+        }
+    }
+
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
     pub(crate) fn owe_mana(&mut self, extra: &ManaCost) {
         let cost = self.mana_step().0;
@@ -1067,20 +1081,27 @@ impl Game {
 }
 
 impl Game {
-    pub(crate) fn payment_candidates<A>(
-        &self,
+    pub(super) fn sacrifice_payment_candidates<'a, A>(
+        &'a self,
         player: PlayerId,
-        operation: &Operation<A>,
-        cost: &SacrificeCost,
-    ) -> Vec<PermanentId> {
-        let asker = Asker::if_present(self.payment_source_object(operation));
-        self.sacrifice_candidates(player, &cost.predicate, asker)
-            .into_iter()
-            .filter(|id| {
-                !cost.another
-                    || !matches!(operation, Operation::Activation { source: ActivationSource::Permanent(permanent), .. } if permanent == id)
-            })
-            .collect()
+        payment: &'a Payment<A>,
+        cost: &'a SacrificeCost,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        let chosen: Vec<PermanentId> = payment
+            .receipt
+            .paid_as(How::Sacrificed)
+            .filter_map(|object| self.state.permanent_of(object))
+            .collect();
+        let source = self.payment_source_object(&payment.operation);
+        let excluded = match payment.operation {
+            Operation::Activation {
+                source: ActivationSource::Permanent(id),
+                ..
+            } if cost.another => Some(id),
+            _ => None,
+        };
+        self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+            .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
     }
 
     pub(super) fn exile_payment_objects(
@@ -1107,7 +1128,6 @@ impl Game {
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
-                    .into_iter()
                     .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
             );
@@ -1287,7 +1307,6 @@ impl Game {
             && self.can_pay_mana_and_life(player, cost, None, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
-                .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
@@ -2368,7 +2387,6 @@ impl Game {
             .collect()
     }
 
-    /// The card whose spell or ability `payment` pays for.
     /// The objects that can pay `component` of an announced spell or
     /// ability's payment.
     pub(crate) fn announced_cost_objects(
@@ -2377,6 +2395,12 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
+        if let CostComponent::Sacrifice(cost, _) = component {
+            return self
+                .sacrifice_payment_choices(player, payment, cost, None)
+                .filter_map(|permanent| self.permanent_object(permanent))
+                .collect();
+        }
         let source = self.payment_source_object(&payment.operation);
         self.cost_objects(
             player,

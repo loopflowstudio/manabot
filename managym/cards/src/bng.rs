@@ -127,6 +127,7 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                                 library_end: None,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: None,
                                 linked: None,
                             }],

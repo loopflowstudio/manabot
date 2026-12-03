@@ -1003,7 +1003,7 @@ impl Game {
                     ability.target_cost_reduction.is_some()
                         || self.activation_payable(
                             player,
-                            permanent_id,
+                            source,
                             ability_index,
                             ability,
                             ability.x_min,
@@ -1032,7 +1032,7 @@ impl Game {
     }
 
     /// Abilities that function from `player`'s hand or graveyard. Their
-    /// costs are mana, life and discarding the card itself.
+    /// costs are mana, life, sacrifices and discarding the card itself.
     fn priority_card_ability_actions(&self, player: PlayerId) -> Vec<Action> {
         let mut actions = Vec::new();
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
@@ -1062,12 +1062,7 @@ impl Game {
                     {
                         continue;
                     }
-                    let operation = Operation::activation(source, ability_index, ability, 0);
-                    if self.can_pay_announced_activation(
-                        player,
-                        &self.card_activation_cost(player, card, ability),
-                        &operation,
-                    ) {
+                    if self.activation_payable(player, source, ability_index, ability, 0) {
                         actions.push(Action::ActivateCardAbility {
                             player,
                             object: self.state.object_of(card),
@@ -1498,14 +1493,11 @@ impl Game {
                 select(self.forage_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::Sacrifice(cost, _) => {
-                let actions = self
-                    .sacrifice_payment_choices(player, payment, cost, None)
-                    .filter_map(|permanent| self.permanent_object(permanent))
-                    .map(|object| Action::SelectCard { player, object })
-                    .collect();
-                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
-            }
+            component @ CostComponent::Sacrifice(..) => (
+                ActionSpaceKind::LookAndSelect,
+                select(self.announced_cost_objects(player, payment, component)),
+                Vec::new(),
+            ),
             CostComponent::Mana { .. } => {
                 let actions = self.take_announced_mana_actions(player, payment);
                 if payment.waterbends() {
