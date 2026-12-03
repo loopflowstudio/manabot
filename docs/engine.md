@@ -1345,10 +1345,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   )),
   ```
 
-  State triggers are checked at every committed event boundary inside a
-  resolution, event batch or cost payment as well as before priority, never
-  only at priority. Blinking the only other creature beside Emperor Crocodile
-  inside an Airbender Ascension resolution captures Crocodile's sacrifice
+  State triggers are checked at each committed event boundary inside a
+  resolution or cost payment and during pre-priority stabilization.
+  Blinking the only other creature beside Emperor Crocodile with Airbender
+  Ascension captures Crocodile's sacrifice
   trigger while Crocodile is alone; blinking Olivia, Crimson Bride captures her
   reanimated creature's granted exile trigger while Olivia is in exile; and
   discarding a hand before drawing back up in one resolving spell captures an
@@ -1359,8 +1359,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (CR 113.7a), and goes on the stack at the next priority window even though
   the condition is no longer true. Departing together with the watched permanent
   in one simultaneous batch does not fire it, and an ability does not trigger
-  again while an occurrence of it is already waiting or on the stack. The ability
-  description ("Whenever an opponent draws their second card each turn, ...")
+  again while an occurrence of it is waiting, on the stack, or resolving.
+  The ability description ("Whenever an opponent draws their second card each turn, ...")
   and the learning tokens come from one template per event, so a card that
   needs a new actor or count needs no new variant.
 - Learning tokens derive from the same definition
@@ -2167,12 +2167,14 @@ batch commits.
 **Event boundaries.** After a proposed event batch commits and between
 instructions or before completion inside a resolution or cost-payment frame,
 `Game::settle_event_boundary` syncs day/night (CR 603.2) and checks state
-triggers (CR 603.8). Captured state triggers wait in `pending_triggers` —
-invisible to viewers mid-resolution, like waiting event triggers — until
-`stabilize_before_priority` puts them on the stack in APNAP order; state-based
-actions and stack placement stay at priority (CR 704.3). Payment rollback
-restores triggers captured inside a cancelled payment frame. A single
-instruction that mutates twice without an intervening event batch does not
+triggers (CR 603.8). Captured state triggers wait in `pending_triggers` until
+`stabilize_before_priority` puts them on the stack in APNAP order. Viewers see
+the trigger when placement begins, as with other waiting triggers. State-based
+actions and stack placement stay at priority (CR 704.3). The engine keeps a
+popped state trigger in `resolving_state_trigger` until stabilization begins,
+so it still blocks another occurrence during its resolution (CR 608.2).
+Payment rollback restores the waiting triggers from before the payment. A
+single instruction that mutates twice without an intervening event batch does not
 expose a boundary between those mutations, and the untap step has no mid-step
 boundary.
 

@@ -395,6 +395,7 @@ impl TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
+    kinds: EventKinds,
 }
 
 impl TriggerIndex {
@@ -1178,6 +1179,17 @@ impl Game {
     /// Collect occurrences in order without placing them on the stack.
     pub(crate) fn collect_waiting_triggers(&mut self) {
         self.process_game_events();
+        self.check_state_triggers();
+    }
+
+    /// Reconcile day and night and capture state triggers before the next
+    /// instruction or choice can change the board (CR 603.2, 603.8). Stack
+    /// placement and state-based actions stay at priority. Payment rollback
+    /// restores captures made during a payment frame.
+    pub(crate) fn settle_event_boundary(&mut self) {
+        if self.sync_day_night() {
+            self.process_game_events();
+        }
         self.check_state_triggers();
     }
 
@@ -2210,8 +2222,12 @@ impl Game {
     /// occurrence is enqueued. A waiting or stacked occurrence still owns
     /// the snapshot from the check that fired it.
     fn check_state_triggers(&mut self) {
+        let index = self.trigger_index();
+        if !index.kinds.intersects(EventKinds::STATE_TRIGGER) {
+            return;
+        }
         let mut fired = Vec::new();
-        for source in self.trigger_index().sources(EventKinds::STATE_TRIGGER) {
+        for source in index.sources(EventKinds::STATE_TRIGGER) {
             let face = &self.state[source.object];
             let view;
             let (controller, counters, printed, granted) = match source.location {
@@ -2284,7 +2300,7 @@ impl Game {
     }
 
     /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence waits to be put on the stack or is on it. A
+    /// source's occurrence is waiting, on the stack, or resolving. A
     /// printed occurrence is its definition index with no program of its
     /// own; an acquired one is its acquiring effect and slot in that grant
     /// (CR 607.5), compared by program only when no effect acquired it.
@@ -2313,6 +2329,14 @@ impl Game {
                     }
                 }
         };
+        let same_stacked = |trigger: &TriggeredAbilityOnStack| {
+            same(
+                trigger.source_ref(),
+                trigger.ability_index,
+                trigger.acquired,
+                &trigger.inline_effects,
+            )
+        };
         self.unplaced_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
@@ -2320,10 +2344,13 @@ impl Game {
                 trigger.acquired,
                 &trigger.inline_effects,
             )
-        }) || self.state.stack_objects.iter().any(|item| {
-            matches!(item, StackObject::TriggeredAbility(trigger)
-                if same(trigger.source_ref(), trigger.ability_index, trigger.acquired, &trigger.inline_effects))
-        })
+        }) || self.state.stack_objects.iter().any(
+            |item| matches!(item, StackObject::TriggeredAbility(trigger) if same_stacked(trigger)),
+        ) || self
+            .state
+            .resolving_state_trigger
+            .as_deref()
+            .is_some_and(same_stacked)
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell
@@ -2579,7 +2606,10 @@ impl Game {
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        TriggerIndex { sources }
+        let kinds = sources
+            .iter()
+            .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
+        TriggerIndex { sources, kinds }
     }
 
     fn trigger_source_entry<'a>(
