@@ -199,3 +199,15 @@ face-up and face-down roles for private splits.
 Crew and saddle display reserved creatures as selections until their taps
 commit. Scene maps the new native payment action to Finish and keeps the
 tapped-for-power arrows on the pending ability after payment.
+
+## Private library inspection and ordering
+
+I used the printed inspection instruction with the live predicate and
+remaining choice bounds. The resolving row points to inspected cards in
+library order and to cards already placed in a pending order. These ranks
+come from the rules decision. The existing viewer walk supplies the card
+rows and handles information sharing.
+
+The decision context at Foundations choice 148 names Vivien Reid as the
+source of the inspection. The prior walk logged the last spell seen on the
+stack and attributed the prompt to Bushwhack.
