@@ -4340,61 +4340,48 @@ impl Game {
             {
                 false
             }
-            Target::Player(player) => match spec {
-                TargetSpec::Player | TargetSpec::AnyTarget | TargetSpec::PlayerOrPlaneswalker => {
-                    true
-                }
-                TargetSpec::Opponent | TargetSpec::OpponentOrPlaneswalker => player != controller,
-                _ => false,
-            },
-            Target::StackSpell(object_id) => {
-                self.spell_on_stack(object_id)
-                    .is_some_and(|spell| match spec {
-                        TargetSpec::Spell | TargetSpec::CreatureOrSpell => true,
-                        TargetSpec::SpellMatching { predicate } => {
-                            self.object_matches_predicate(object_id, predicate, asker)
-                        }
-                        TargetSpec::SpellOrPermanent { min_mana_value } => {
-                            self.object_mana_value(object_id) >= *min_mana_value
-                        }
-                        TargetSpec::SpellOrAbilityWithSingleTarget => spell.targets.len() == 1,
-                        TargetSpec::SpellOrAbility => true,
-                        _ => false,
-                    })
-            }
-            Target::StackAbility(_) => {
-                self.stack_index_of(target).is_some_and(|index| match spec {
-                    TargetSpec::Ability | TargetSpec::SpellOrAbility => true,
-                    TargetSpec::SpellOrAbilityWithSingleTarget => {
-                        self.state.stack_objects[index].targets().len() == 1
-                    }
-                    _ => false,
+            Target::Player(player) => spec.branches().any(|branch| {
+                !branch.single_target
+                    && branch
+                        .players
+                        .is_some_and(|actor| actor.includes(controller, player))
+            }),
+            Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
+                spec.branches().any(|branch| {
+                    branch.zones.contains(ZoneType::Stack)
+                        && (!branch.single_target || spell.targets.len() == 1)
+                        && branch.controlled_by.includes(controller, spell.controller)
+                        && branch
+                            .owned_by
+                            .includes(controller, self.state[object].owner)
+                        && (branch.predicate.is_default()
+                            || self.object_matches_predicate(object, &branch.predicate, asker))
                 })
-            }
+            }),
+            Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
+                let ability = &self.state.stack_objects[index];
+                spec.branches().any(|branch| {
+                    branch.abilities
+                        && (!branch.single_target || ability.targets().len() == 1)
+                        && branch
+                            .controlled_by
+                            .includes(controller, ability.controller())
+                        && branch.owned_by.is_any()
+                })
+            }),
             Target::GraveyardCard(object) => {
-                let (predicate, you_own) = match spec {
-                    TargetSpec::GraveyardCardYouOwn { predicate }
-                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { predicate } => {
-                        (predicate, true)
-                    }
-                    TargetSpec::GraveyardCard { predicate }
-                    | TargetSpec::PermanentOrGraveyardCard { predicate } => (predicate, false),
-                    TargetSpec::GraveyardCardOpponentOwns { predicate } => {
-                        if self
-                            .state
-                            .object(object)
-                            .map_or(true, |row| row.owner == controller)
-                        {
-                            return false;
-                        }
-                        (predicate, false)
-                    }
-                    _ => return false,
-                };
                 self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-                    && (!you_own || self.state[object].owner == controller)
-                    && self.object_matches_predicate(object, predicate, asker)
+                    && spec.branches().any(|branch| {
+                        branch.zones.contains(ZoneType::Graveyard)
+                            && !branch.single_target
+                            && branch.controlled_by.is_any()
+                            && branch
+                                .owned_by
+                                .includes(controller, self.state[object].owner)
+                            && (branch.predicate.is_default()
+                                || self.object_matches_predicate(object, &branch.predicate, asker))
+                    })
             }
         }
     }
@@ -4458,22 +4445,6 @@ impl Game {
             {
                 return false;
             }
-            if let TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } = requirement.spec {
-                let Target::GraveyardCard(card) = target else {
-                    return false;
-                };
-                let power = match asker {
-                    Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
-                    _ => {
-                        let source = source.expect("live targeting source");
-                        source
-                            .reference()
-                            .and_then(|object| self.permanent_power_or_lki(object))
-                            .unwrap_or_else(|| self.object_pt(source.object()).0)
-                    }
-                };
-                return i32::from(self.object_mana_value(card)) <= power;
-            }
             if let Some(max) = &requirement.max_mana_value {
                 let mana_value = match target {
                     Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
@@ -4482,6 +4453,19 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {
+                    if matches!(max.as_ref(), EffectValue::SourcePower) {
+                        return match asker {
+                            Asker::PendingSpell(face) => {
+                                self.printed_power(face, targeting.controller)
+                            }
+                            _ => source.map_or(0, |source| {
+                                source
+                                    .reference()
+                                    .and_then(|object| self.permanent_power_or_lki(object))
+                                    .unwrap_or_else(|| self.object_pt(source.object()).0)
+                            }),
+                        };
+                    }
                     let frame = EffectFrame {
                         source_identity: source,
                         ..EffectFrame::new(targeting.controller, Vec::new())
@@ -4523,46 +4507,18 @@ impl Game {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
-        match spec {
-            TargetSpec::Permanent { predicate }
-            | TargetSpec::PermanentOrGraveyardCard { predicate } => {
-                self.permanent_matches_predicate(id, predicate, asker)
-            }
-            TargetSpec::PermanentYouOwn { predicate } => {
-                self.state[permanent.object].owner == controller
-                    && self.permanent_matches_predicate(id, predicate, asker)
-            }
-            TargetSpec::PermanentYouControl { predicate } => {
-                permanent.controller == controller
-                    && self.permanent_matches_predicate(id, predicate, asker)
-            }
-            TargetSpec::PermanentOpponentControls { predicate } => {
-                permanent.controller != controller
-                    && self.permanent_matches_predicate(id, predicate, asker)
-            }
-            TargetSpec::AnyTarget => {
-                let types = &self.characteristics(id).types;
-                types.is_creature() || types.is_planeswalker() || types.is_battle()
-            }
-            TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
-                self.characteristics(id).types.is_planeswalker()
-            }
-            TargetSpec::Creature => self.characteristics(id).is_creature(),
-            TargetSpec::CreatureYouControl => {
-                permanent.controller == controller && self.characteristics(id).is_creature()
-            }
-            TargetSpec::CreatureOrSpell => self.characteristics(id).is_creature(),
-            TargetSpec::CreatureOpponentControls => {
-                permanent.controller != controller && self.characteristics(id).is_creature()
-            }
-            TargetSpec::LandYouControl => {
-                permanent.controller == controller && self.characteristics(id).is_land()
-            }
-            TargetSpec::SpellOrPermanent { min_mana_value } => {
-                self.object_mana_value(permanent.object) >= *min_mana_value
-            }
-            _ => false,
-        }
+        spec.branches().any(|branch| {
+            branch.zones.contains(ZoneType::Battlefield)
+                && !branch.single_target
+                && branch
+                    .controlled_by
+                    .includes(controller, permanent.controller)
+                && branch
+                    .owned_by
+                    .includes(controller, self.state[permanent.object].owner)
+                && (branch.predicate.is_default()
+                    || self.permanent_matches_predicate(id, &branch.predicate, asker))
+        })
     }
 
     /// The object's mana value: a transformed permanent's front face

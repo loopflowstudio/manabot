@@ -46,7 +46,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
                 effects: vec![Effect::RepeatWhile {
                     effects: vec![Effect::MillCards {
                         count: EffectValue::Fixed(2),
-                        target: Some(TargetSpec::Opponent),
+                        target: Some(TargetSpec::opponent()),
                         player: None,
                     }],
                     condition: Condition::ObjectsShareColor {
@@ -164,8 +164,8 @@ fn demonic_pact() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     modes: vec![
-                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
-                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
+                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::any_target())), Effect::gain_life(4)],
+                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2 }],
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
@@ -229,12 +229,10 @@ fn skyraker_giant() -> CardDefinition {
 
 fn harbinger_of_the_tides() -> CardDefinition {
     let text = "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand.";
-    let target = TargetSpec::PermanentOpponentControls {
-        predicate: CardPredicate {
-            tapped: true,
-            ..CardPredicate::creature()
-        },
-    };
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        tapped: true,
+        ..CardPredicate::creature()
+    });
     CardDefinition {
         key: "ori.harbinger_of_the_tides",
         scryfall_id: "94ca53de-cffb-4740-b318-a4ebfb3a31af",

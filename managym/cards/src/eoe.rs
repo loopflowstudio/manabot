@@ -144,7 +144,7 @@ Equip {1}"#;
                     reduce_by_source_power: true,
                     costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
-                        what: ObjectSelector::Target(TargetSpec::Opponent),
+                        what: ObjectSelector::Target(TargetSpec::opponent()),
                         duration: PlayerControlDuration::NextTurn,
                     }],
                     ..Default::default()
@@ -159,7 +159,7 @@ Equip {1}"#;
 
 fn unravel() -> CardDefinition {
     let text_box = "Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card.";
-    let that_spell = || Box::new(ObjectSelector::Target(TargetSpec::Spell));
+    let that_spell = || Box::new(ObjectSelector::Target(TargetSpec::spell()));
     CardDefinition {
         key: "eoe.unravel",
         scryfall_id: "e8978214-c853-453d-872d-af56bdaaa3d7",
@@ -171,7 +171,7 @@ fn unravel() -> CardDefinition {
             // the stack (CR 608.2h).
             spell_effects: vec![
                 Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::Spell),
+                    what: ObjectSelector::Target(TargetSpec::spell()),
                     exile: false,
                 },
                 Effect::If {
@@ -193,7 +193,7 @@ fn unravel() -> CardDefinition {
 
 fn plasma_bolt() -> CardDefinition {
     let text_box = "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.";
-    let target = || ObjectSelector::Target(TargetSpec::AnyTarget);
+    let target = || ObjectSelector::Target(TargetSpec::any_target());
     CardDefinition {
         key: "eoe.plasma_bolt",
         scryfall_id: "a1a1834b-76c2-4496-b8c5-18b69ab34c4c",

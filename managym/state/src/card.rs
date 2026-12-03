@@ -920,7 +920,7 @@ impl ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
             }],
             ..Default::default()
         }

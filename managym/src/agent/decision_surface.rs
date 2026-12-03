@@ -18,7 +18,6 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{cast_permission::PlayRoute, game::Game, play::CastAuthority},
     state::{
-        ability::TargetSpec,
         card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         zone::ZoneType,
@@ -1298,7 +1297,7 @@ impl Game {
             return None;
         };
         (card.optional_cost().is_none()
-            && requirement.spec == TargetSpec::AnyTarget
+            && requirement.spec.is_any_target()
             && requirement.min == 1
             && requirement.max == 1)
             .then(|| {
@@ -1413,10 +1412,11 @@ impl Game {
             || requirement.max_x
             || requirement.total_mana_value_x
             || requirement.opponent_chooses
-            || !matches!(
-                requirement.spec,
-                TargetSpec::AnyTarget | TargetSpec::Creature | TargetSpec::Permanent { .. }
-            )
+            || !(requirement.spec.is_any_target()
+                || (requirement.spec.is_battlefield_only()
+                    && requirement.spec.controlled_by.is_any()
+                    && requirement.spec.owned_by.is_any()
+                    && requirement.spec.any_of.is_empty()))
             || spell.cast_option().is_some()
             || spell.spell_modes().is_some()
         {

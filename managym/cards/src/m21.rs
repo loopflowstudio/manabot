@@ -36,7 +36,7 @@ fn primal_might() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::ClauseTarget(0),
                         Modification::ModifyPt {
@@ -46,7 +46,10 @@ fn primal_might() -> CardDefinition {
                     )],
                 },
                 Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                    requirement: TargetRequirement::up_to(
+                        1,
+                        TargetSpec::creature_opponent_controls(),
+                    ),
                     effects: vec![Effect::fight_last_target()],
                 },
             ],
@@ -104,9 +107,7 @@ fn mazemind_tome() -> CardDefinition {
 
 fn sanguine_indulgence() -> CardDefinition {
     let text_box = "This spell costs {3} less to cast if you've gained 3 or more life this turn.\nReturn up to two target creature cards from your graveyard to your hand.";
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     CardDefinition {
         key: "m21.sanguine_indulgence",
         scryfall_id: "abfcd08a-cfb5-4d34-b950-f57a88c5cb8e",
@@ -150,9 +151,7 @@ fn shipwreck_dowser() -> CardDefinition {
                 Ability::when_enters(
                     TriggerSubject::This,
                     vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate::instant_or_sorcery(),
-                        },
+                        TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery()),
                     ))],
                 ),
             ],
@@ -191,12 +190,10 @@ fn heartfire_immolator() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
                     EffectValue::SourcePower,
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                            ..Default::default()
-                        },
-                    }),
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                        ..Default::default()
+                    })),
                 )],
                 ..Default::default()
             }],

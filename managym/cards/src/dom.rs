@@ -65,11 +65,11 @@ fn grow_from_the_ashes() -> CardDefinition {
 
 fn run_amok() -> CardDefinition {
     let text_box = "Target attacking creature gets +3/+3 and gains trample until end of turn.";
-    let attacking = || TargetSpec::Permanent {
-        predicate: CardPredicate {
+    let attacking = || {
+        TargetSpec::permanent(CardPredicate {
             attacking: true,
             ..CardPredicate::creature()
-        },
+        })
     };
     CardDefinition {
         key: "dom.run_amok",
@@ -189,7 +189,7 @@ fn adamant_will() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 2,
                 2,
                 Keyword::Indestructible,

@@ -193,10 +193,10 @@ fn arc_trail() -> CardDefinition {
                 ],
             }],
             targeting: vec![
-                TargetRequirement::one(TargetSpec::AnyTarget),
+                TargetRequirement::one(TargetSpec::any_target()),
                 TargetRequirement {
                     relation: Some(TargetRelation::DistinctFromEarlier),
-                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                    ..TargetRequirement::one(TargetSpec::any_target())
                 },
             ],
             text_box: "Arc Trail deals 2 damage to any target and 1 damage to any other target."

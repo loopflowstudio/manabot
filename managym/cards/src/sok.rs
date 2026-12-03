@@ -14,7 +14,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn hidetsugus_second_rite() -> CardDefinition {
     let text_box =
         "If target player has exactly 10 life, Hidetsugu's Second Rite deals 10 damage to that player.";
-    let player = || PlayerSelector::Target(Box::new(TargetSpec::Player));
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
     CardDefinition {
         key: "sok.hidetsugus_second_rite",
         scryfall_id: "2e48eb77-3bd7-444a-9262-799cc706c05a",
@@ -32,7 +32,7 @@ fn hidetsugus_second_rite() -> CardDefinition {
                 }],
                 otherwise: Vec::new(),
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::Player)],
+            targeting: vec![TargetRequirement::one(TargetSpec::player())],
             text_box: text_box.into(),
             ..Default::default()
         },

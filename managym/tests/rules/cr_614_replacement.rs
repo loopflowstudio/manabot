@@ -369,7 +369,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::Target(
-        TargetSpec::Creature,
+        TargetSpec::creature(),
     ))];
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(creature)));

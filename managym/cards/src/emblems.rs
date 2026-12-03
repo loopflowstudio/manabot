@@ -32,7 +32,7 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
                 "Emblem — Chandra, Torch of Defiance",
                 "Whenever you cast a spell, this emblem deals 5 damage to any target.",
                 Actor::You,
-                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::AnyTarget)),
+                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::any_target())),
             ),
             cast_trigger(
                 "emblem.kaito_cunning_infiltrator",

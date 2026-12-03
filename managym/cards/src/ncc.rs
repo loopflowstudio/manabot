@@ -14,9 +14,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn extravagant_replication() -> CardDefinition {
-    let target = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate::nonland(),
-    };
+    let target = TargetSpec::permanent_you_control(CardPredicate::nonland());
     CardDefinition {
         key: "ncc.extravagant_replication",
         scryfall_id: "6a6f55d7-d689-43eb-a59a-b8be88269ee6",

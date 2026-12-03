@@ -185,6 +185,10 @@ pub struct CardPredicate {
 }
 
 impl CardPredicate {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+
     pub fn card_type(card_type: CardType) -> Self {
         Self {
             card_type: Some(card_type),

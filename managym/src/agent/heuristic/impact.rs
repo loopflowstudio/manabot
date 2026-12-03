@@ -15,7 +15,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{EffectValue, Scope, TargetSpec},
+        ability::{Actor, EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         mana::ManaCost,
         payment::Toward,
@@ -211,7 +211,11 @@ impl EffectContext<'_, '_> {
             .iter()
             .filter_map(|t| self.board.permanent(t.permanent_id?))
             .filter(|p| self.board.own(p))
-            .filter(|p| effects.target(0).is_none_or(|spec| accepts(spec, p, true)))
+            .filter(|p| {
+                effects.target(0).is_none_or(|spec| {
+                    accepts(spec, p, true, p.owner_id == self.board.raw.agent.id)
+                })
+            })
             .map(|p| self.rescue(effects, p, stack))
             .fold(0.0, f32::max)
     }
@@ -246,9 +250,9 @@ impl EffectContext<'_, '_> {
         let savable = effects.pump.keywords.has(Keyword::Hexproof)
             || hostile.is_some_and(|hostile| {
                 hostile.parts().any(|e| {
-                    if e.target(0)
-                        .is_some_and(|spec| !accepts(spec, target, false))
-                    {
+                    if e.target(0).is_some_and(|spec| {
+                        !accepts(spec, target, false, target.owner_id == stack.controller_id)
+                    }) {
                         return false;
                     }
                     let damage = e.damage.amount(
@@ -404,7 +408,7 @@ impl EffectContext<'_, '_> {
                 .permanents(beneficial)
                 .iter()
                 .filter(|p| {
-                    accepts(spec, p, beneficial)
+                    accepts(spec, p, beneficial, p.owner_id == board.raw.agent.id)
                         && (beneficial
                             || (!p.keywords.has(Keyword::Hexproof)
                                 && p.ward_life < board.raw.agent.life))
@@ -417,15 +421,13 @@ impl EffectContext<'_, '_> {
                     }
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            let graveyard = if matches!(
-                spec,
-                TargetSpec::GraveyardCardYouOwn { .. }
-                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                    | TargetSpec::GraveyardCard { .. }
-            ) {
-                board
-                    .raw
-                    .agent_cards
+            let graveyard = if spec.accepts_zone(ZoneType::Graveyard) {
+                let cards = if graveyard_side(spec, true) {
+                    &board.raw.agent_cards
+                } else {
+                    &board.raw.opponent_cards
+                };
+                cards
                     .iter()
                     .filter(|c| c.zone == ZoneType::Graveyard && !c.card_types.is_land)
                     .map(|c| {
@@ -776,7 +778,7 @@ impl EffectContext<'_, '_> {
         stack: &StackObjectData,
     ) -> f32 {
         if stack.controller_id == self.board.raw.agent.id
-            || !accepts_stack(spec, stack)
+            || !accepts_stack(spec, stack, self.board.raw.agent.id)
             || effects.counter_tax > 0
                 && Mana::visible(self.board, false).total >= effects.counter_tax
         {
@@ -812,18 +814,23 @@ impl EffectContext<'_, '_> {
         } else {
             None
         };
-        let side = permanent
-            .map(|p| match spec {
-                Some(TargetSpec::PermanentYouOwn { .. }) => p.owner_id == board.raw.agent.id,
-                _ => board.own(p),
-            })
-            .or_else(|| object.map(|c| c.owner_id == board.raw.agent.id))
-            .or(player);
-        let required_side = target_side(spec);
-        if required_side
-            .zip(side)
-            .is_some_and(|(required, own)| required != own)
-        {
+        if spec.is_some_and(|spec| {
+            if let Some(p) = permanent {
+                !spec.branches().any(|branch| {
+                    branch.zones.contains(ZoneType::Battlefield)
+                        && accepts_side(branch.controlled_by, board.own(p))
+                        && accepts_side(branch.owned_by, p.owner_id == board.raw.agent.id)
+                })
+            } else if let Some(own) = player {
+                !spec
+                    .branches()
+                    .any(|branch| branch.players.is_some_and(|actor| accepts_side(actor, own)))
+            } else if let Some(card) = object.filter(|card| card.zone == ZoneType::Graveyard) {
+                !graveyard_side(spec, card.owner_id == board.raw.agent.id)
+            } else {
+                false
+            }
+        }) {
             return f32::NEG_INFINITY;
         }
         if effects.counter {
@@ -877,7 +884,8 @@ impl EffectContext<'_, '_> {
             }
         }
         let polarity = effects.polarity;
-        let known_side = required_side.is_some() && side.is_some();
+        let known_side = target_side(spec).is_some()
+            && (permanent.is_some() || object.is_some() || player.is_some());
         if let Some(p) = permanent {
             let own = board.own(p);
             if own
@@ -979,31 +987,43 @@ impl EffectContext<'_, '_> {
 }
 
 fn target_player(spec: &TargetSpec) -> bool {
-    matches!(
-        spec,
-        TargetSpec::AnyTarget
-            | TargetSpec::Player
-            | TargetSpec::Opponent
-            | TargetSpec::PlayerOrPlaneswalker
-            | TargetSpec::OpponentOrPlaneswalker
-    )
+    spec.accepts_players()
 }
 
-// Legal target pools can be narrower than the effect's preferred side.
-fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
-    match spec? {
-        TargetSpec::CreatureYouControl
-        | TargetSpec::LandYouControl
-        | TargetSpec::PermanentYouControl { .. }
-        | TargetSpec::PermanentYouOwn { .. }
-        | TargetSpec::GraveyardCardYouOwn { .. }
-        | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } => Some(true),
-        TargetSpec::CreatureOpponentControls
-        | TargetSpec::PermanentOpponentControls { .. }
-        | TargetSpec::GraveyardCardOpponentOwns { .. }
-        | TargetSpec::Opponent => Some(false),
-        _ => None,
+fn accepts_side(actor: Actor, own: bool) -> bool {
+    match actor {
+        Actor::You => own,
+        Actor::Opponent => !own,
+        Actor::AnyPlayer => true,
     }
+}
+
+fn graveyard_side(spec: &TargetSpec, own: bool) -> bool {
+    spec.branches().any(|branch| {
+        branch.zones.contains(ZoneType::Graveyard)
+            && !branch.single_target
+            && branch.controlled_by.is_any()
+            && accepts_side(branch.owned_by, own)
+    })
+}
+
+// A side preference is fixed only when all populated branches agree.
+fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
+    let mut actors = spec?.branches().flat_map(|branch| {
+        let object_side = if branch.controlled_by.is_any() {
+            branch.owned_by
+        } else {
+            branch.controlled_by
+        };
+        [
+            branch.players,
+            (!branch.zones.is_empty() || branch.abilities).then_some(object_side),
+        ]
+        .into_iter()
+        .flatten()
+    });
+    let actor = actors.next()?;
+    (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor == Actor::You)
 }
 
 pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> f32 {
@@ -1037,52 +1057,50 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
     }
 }
 
-fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
-    match spec {
-        TargetSpec::Creature | TargetSpec::CreatureOrSpell => value::is_creature(p),
-        TargetSpec::CreatureYouControl => own && value::is_creature(p),
-        TargetSpec::CreatureOpponentControls => !own && value::is_creature(p),
-        TargetSpec::LandYouControl => own && p.card_types.is_land,
-        TargetSpec::AnyTarget => {
-            value::is_creature(p) || p.card_types.is_planeswalker || p.card_types.is_battle
-        }
-        TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
-            p.card_types.is_planeswalker
-        }
-        TargetSpec::Permanent { predicate: rule } => predicate(p, rule),
-        TargetSpec::PermanentYouControl { predicate: rule }
-        | TargetSpec::PermanentYouOwn { predicate: rule } => own && predicate(p, rule),
-        TargetSpec::PermanentOpponentControls { predicate: rule } => !own && predicate(p, rule),
-        TargetSpec::SpellOrPermanent { min_mana_value } => p.mana_value() >= *min_mana_value,
-        _ => false,
-    }
+fn accepts(spec: &TargetSpec, permanent: &PermanentData, own: bool, owned: bool) -> bool {
+    spec.branches().any(|branch| {
+        branch.zones.contains(ZoneType::Battlefield)
+            && !branch.single_target
+            && accepts_side(branch.controlled_by, own)
+            && accepts_side(branch.owned_by, owned)
+            && predicate(permanent, &branch.predicate)
+    })
 }
 
-fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
-    let spell = stack.kind == StackObjectKindData::Spell;
-    match spec {
-        Some(TargetSpec::Spell | TargetSpec::CreatureOrSpell) => spell,
-        Some(TargetSpec::Ability) => !spell,
-        Some(TargetSpec::SpellOrAbility) => true,
-        Some(TargetSpec::SpellOrAbilityWithSingleTarget) => stack.targets.len() == 1,
-        Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
-            .effective_mana_value()
-            .is_some_and(|mv| mv >= *min_mana_value),
-        Some(TargetSpec::SpellMatching { predicate }) => stack.spell.as_ref().is_some_and(|card| {
-            predicate_truth(predicate, &|rule| {
-                observed_predicate_atoms(rule, &card.characteristics, None)
-            })
-            .unwrap_or(true)
-        }),
-        _ => false,
-    }
+fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {
+    spec.is_some_and(|spec| {
+        spec.branches().any(|branch| {
+            let controlled = stack.controller_id == agent;
+            if (branch.single_target && stack.targets.len() != 1)
+                || !accepts_side(branch.controlled_by, controlled)
+            {
+                return false;
+            }
+            if stack.kind != StackObjectKindData::Spell {
+                return branch.abilities && branch.owned_by.is_any();
+            }
+            branch.zones.contains(ZoneType::Stack)
+                && stack.spell.as_ref().is_some_and(|spell| {
+                    accepts_side(branch.owned_by, spell.owner_id == agent)
+                        && predicate_truth(&branch.predicate, &|rule| {
+                            observed_predicate_atoms(
+                                rule,
+                                &spell.characteristics,
+                                None,
+                                stack.effective_mana_value(),
+                            )
+                        })
+                        .unwrap_or(true)
+                })
+        })
+    })
 }
 
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
     predicate_truth(rule, &|rule| {
-        observed_predicate_atoms(rule, &p.characteristics, Some(p))
+        observed_predicate_atoms(rule, &p.characteristics, Some(p), Some(p.mana_value()))
     })
     .unwrap_or(true)
 }
@@ -1091,6 +1109,7 @@ fn observed_predicate_atoms(
     rule: &CardPredicate,
     c: &CharacteristicsData,
     permanent: Option<&PermanentData>,
+    mana_value: Option<u8>,
 ) -> Option<bool> {
     let CardPredicate {
         source_relation,
@@ -1135,8 +1154,15 @@ fn observed_predicate_atoms(
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
     let types = types_match(c, rule, creature);
     let known = (!unknown).then_some(true);
+    if mana_value.is_some_and(|value| {
+        min_mana_value.is_some_and(|n| value < n)
+            || max_mana_value.is_some_and(|n| value > n)
+            || (*even_mana_value && !value.is_multiple_of(2))
+    }) {
+        return Some(false);
+    }
     let Some(p) = permanent else {
-        // Stack targeting reads only the spell's type flags.
+        // Other spell restrictions may need facts the heuristic does not read.
         let type_only = named.is_none()
             && keyword.is_none()
             && !in_combat
@@ -1152,10 +1178,7 @@ fn observed_predicate_atoms(
             && max_power.is_none()
             && min_toughness.is_none()
             && max_toughness.is_none()
-            && !toughness_greater_than_power
-            && min_mana_value.is_none()
-            && max_mana_value.is_none()
-            && !even_mana_value;
+            && !toughness_greater_than_power;
         return conjunction([types, known, type_only.then_some(true)]);
     };
     let supertype_matches = match supertype.as_deref() {
@@ -1169,10 +1192,7 @@ fn observed_predicate_atoms(
         }),
         _ => None,
     };
-    if !min_mana_value.is_none_or(|n| p.mana_value() >= n)
-        || !max_mana_value.is_none_or(|n| p.mana_value() <= n)
-        || (*even_mana_value && !p.mana_value().is_multiple_of(2))
-        || !min_power.is_none_or(|n| p.power >= n)
+    if !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
         || !max_toughness.is_none_or(|n| p.toughness <= n)

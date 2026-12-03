@@ -268,10 +268,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ),
         ("SpellProfile", &["Omen", "BackFace"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
-        // Supported stack-ability targeting has no printed card program yet.
-        ("TargetSpec", &["Ability"][..]),
-        // Retained execution can refer to a spell already on the stack;
-        // printed card programs do not supply this zone's token.
+        // Retained execution can refer to a spell already on the stack.
         ("ZoneType", &["Stack"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
         ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),

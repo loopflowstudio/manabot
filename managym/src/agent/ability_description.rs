@@ -1235,63 +1235,83 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
     }
 }
 
-fn target_description(t: &TargetSpec) -> String {
-    let noun = match t {
-        TargetSpec::PermanentYouOwn { predicate } => {
-            format!("{} you own", predicate_description(predicate, "permanent"))
+fn target_description(spec: &TargetSpec) -> String {
+    if spec.is_any_target() {
+        return "target any target".into();
+    }
+    let mut choices = Vec::new();
+    for branch in spec.branches() {
+        if !branch.single_target {
+            if let Some(actor) = branch.players {
+                choices.push(
+                    match actor {
+                        Actor::You => "you",
+                        Actor::Opponent => "opponent",
+                        Actor::AnyPlayer => "player",
+                    }
+                    .into(),
+                );
+            }
         }
-        TargetSpec::PermanentYouControl { predicate } => format!(
-            "{} you control",
-            predicate_description(predicate, "permanent")
-        ),
-        TargetSpec::PermanentOpponentControls { predicate } => format!(
-            "{} an opponent controls",
-            predicate_description(predicate, "permanent")
-        ),
-        TargetSpec::GraveyardCardYouOwn { predicate } => format!(
-            "{} in your graveyard",
-            predicate_description(predicate, "card")
-        ),
-        TargetSpec::GraveyardCardYouOwnWithinSourcePower { predicate } => format!(
-            "{} in your graveyard with mana value at most this creature's power",
-            predicate_description(predicate, "card")
-        ),
-        TargetSpec::GraveyardCard { predicate } => format!(
-            "{} from a graveyard",
-            predicate_description(predicate, "card")
-        ),
-        TargetSpec::PermanentOrGraveyardCard { predicate } => format!(
-            "{} from the battlefield or {} from a graveyard",
-            predicate_description(predicate, "permanent"),
-            predicate_description(predicate, "card")
-        ),
-        TargetSpec::GraveyardCardOpponentOwns { predicate } => format!(
-            "{} from that player's graveyard",
-            predicate_description(predicate, "card")
-        ),
-        TargetSpec::Permanent { predicate } => predicate_description(predicate, "permanent"),
-        TargetSpec::Player => "player".into(),
-        TargetSpec::Opponent => "opponent".into(),
-        TargetSpec::Creature => "creature".into(),
-        TargetSpec::AnyTarget => "any target".into(),
-        TargetSpec::PlayerOrPlaneswalker => "player or planeswalker".into(),
-        TargetSpec::OpponentOrPlaneswalker => "opponent or planeswalker".into(),
-        TargetSpec::Spell => "spell".into(),
-        TargetSpec::SpellMatching { predicate } => predicate_description(predicate, "spell"),
-        TargetSpec::CreatureOrSpell => "creature or spell".into(),
-        TargetSpec::SpellOrAbilityWithSingleTarget => {
-            "spell or ability with a single target".into()
+        let spells = branch.zones.contains(ZoneType::Stack);
+        let permanents = branch.zones.contains(ZoneType::Battlefield) && !branch.single_target;
+        let graveyard = branch.zones.contains(ZoneType::Graveyard) && !branch.single_target;
+        let abilities = branch.abilities && branch.owned_by.is_any();
+        let controlled = match branch.controlled_by {
+            Actor::You => " you control",
+            Actor::Opponent => " an opponent controls",
+            Actor::AnyPlayer => "",
+        };
+        let owned = match branch.owned_by {
+            Actor::You => " you own",
+            Actor::Opponent => " an opponent owns",
+            Actor::AnyPlayer => "",
+        };
+        let count = if branch.single_target {
+            " with a single target"
+        } else {
+            ""
+        };
+        if spells && abilities && branch.predicate.is_default() {
+            let stack = if branch.single_target {
+                "spell or ability"
+            } else {
+                "spell, activated ability, or triggered ability"
+            };
+            choices.push(format!("{stack}{controlled}{count}"));
+        } else if spells && permanents && !graveyard && !abilities {
+            let object = predicate_description(&branch.predicate, "spell or permanent");
+            choices.push(format!("{object}{controlled}{owned}"));
+            continue;
+        } else {
+            if spells {
+                let spell = predicate_description(&branch.predicate, "spell");
+                choices.push(format!("{spell}{controlled}{owned}{count}"));
+            }
+            if abilities {
+                choices.push(format!("activated or triggered ability{controlled}{count}"));
+            }
         }
-        TargetSpec::Ability => "activated or triggered ability".into(),
-        TargetSpec::SpellOrAbility => "spell, activated ability, or triggered ability".into(),
-        TargetSpec::SpellOrPermanent { min_mana_value } => {
-            format!("spell or permanent with mana value at least {min_mana_value}")
+        if permanents {
+            let permanent = predicate_description(&branch.predicate, "permanent");
+            let zone = if graveyard {
+                " from the battlefield"
+            } else {
+                ""
+            };
+            choices.push(format!("{permanent}{controlled}{owned}{zone}"));
         }
-        TargetSpec::CreatureYouControl => "creature you control".into(),
-        TargetSpec::CreatureOpponentControls => "creature an opponent controls".into(),
-        TargetSpec::LandYouControl => "land you control".into(),
-    };
-    format!("target {noun}")
+        if graveyard && branch.controlled_by.is_any() {
+            let card = predicate_description(&branch.predicate, "card");
+            let zone = match branch.owned_by {
+                Actor::You => " in your graveyard",
+                Actor::Opponent => " from that player's graveyard",
+                Actor::AnyPlayer => " from a graveyard",
+            };
+            choices.push(format!("{card}{zone}"));
+        }
+    }
+    format!("target {}", choices.join(" or "))
 }
 
 fn zone_phrase(zone: ZoneType) -> &'static str {
@@ -3189,10 +3209,10 @@ mod tests {
     fn descriptions_keep_target_clauses_and_conditional_branches() {
         let description = effects_description(&[
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, TargetSpec::CreatureYouControl),
+                requirement: TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
                 effects: vec![Effect::ForEachTarget {
                     effects: vec![Effect::untap(ObjectSelector::Target(
-                        TargetSpec::CreatureYouControl,
+                        TargetSpec::creature_you_control(),
                     ))],
                 }],
             },
@@ -3232,7 +3252,7 @@ mod tests {
     fn flicker_descriptions_keep_the_moved_object_pronoun() {
         assert_eq!(
             effects_description(&[
-                Effect::exile(ObjectSelector::Target(TargetSpec::CreatureYouControl)),
+                Effect::exile(ObjectSelector::Target(TargetSpec::creature_you_control())),
                 Effect::Move {
                     unrevealed: false,
             face_down: false,
@@ -3276,7 +3296,7 @@ mod tests {
                 effects: vec![
                     Effect::exile(ObjectSelector::Triggering),
                     Effect::ApplyContinuous {
-                        affected: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        affected: ObjectSelector::Target(TargetSpec::creature_you_control()),
                         modification: Modification::GrantTriggered(Box::new(grant)),
                         duration: EffectDuration::EndOfTurn,
                     },

@@ -180,7 +180,7 @@ fn loot_the_pathfinder() -> CardDefinition {
             activated_abilities: vec![
                 exhaust("G", Effect::mana_choice(["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse))),
                 exhaust("U", Effect::draw_cards(3.into())),
-                exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget))),
+                exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::any_target()))),
             ],
             text_box: "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.".into(),
             ..Default::default()

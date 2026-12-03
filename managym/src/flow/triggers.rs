@@ -1089,86 +1089,41 @@ impl Game {
         target_spec: &TargetSpec,
         controller: PlayerId,
     ) -> Vec<Target> {
-        let graveyard = |owner| {
-            self.state
-                .zones
-                .zone_objects(ZoneType::Graveyard, owner)
-                .iter()
-                .copied()
-                .map(Target::GraveyardCard)
-        };
-        let mut candidates: Vec<Target> = match target_spec {
-            TargetSpec::GraveyardCardYouOwn { .. }
-            | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } => {
-                graveyard(controller).collect()
+        let mut candidates = Vec::new();
+        let seats = [PlayerId(0), PlayerId(1)];
+        if target_spec.accepts_players() {
+            candidates.extend(seats.into_iter().map(Target::Player));
+        }
+        for owner in seats {
+            if target_spec.branches().any(|branch| {
+                branch.zones.contains(ZoneType::Graveyard)
+                    && !branch.single_target
+                    && branch.controlled_by.is_any()
+                    && branch.owned_by.includes(controller, owner)
+            }) {
+                candidates.extend(
+                    self.state
+                        .zones
+                        .zone_objects(ZoneType::Graveyard, owner)
+                        .iter()
+                        .copied()
+                        .map(Target::GraveyardCard),
+                );
             }
-            TargetSpec::GraveyardCardOpponentOwns { .. } => {
-                graveyard(PlayerId(1 - controller.0)).collect()
-            }
-            TargetSpec::GraveyardCard { .. } | TargetSpec::PermanentOrGraveyardCard { .. } => {
-                [PlayerId(0), PlayerId(1)]
-                    .into_iter()
-                    .flat_map(graveyard)
-                    .collect()
-            }
-            TargetSpec::Player
-            | TargetSpec::Opponent
-            | TargetSpec::AnyTarget
-            | TargetSpec::PlayerOrPlaneswalker
-            | TargetSpec::OpponentOrPlaneswalker => {
-                vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
-            }
-            TargetSpec::Spell
-            | TargetSpec::SpellMatching { .. }
-            | TargetSpec::SpellOrPermanent { .. }
-            | TargetSpec::CreatureOrSpell => self
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .filter_map(|object| match object {
-                    StackObject::Spell(spell) => Some(Target::StackSpell(spell.object)),
-                    _ => None,
-                })
-                .collect(),
-            TargetSpec::SpellOrAbilityWithSingleTarget | TargetSpec::SpellOrAbility => self
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .map(StackObject::as_target)
-                .collect(),
-            TargetSpec::Ability => self
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .filter(|object| !matches!(object, StackObject::Spell(_)))
-                .map(|object| Target::StackAbility(object.id()))
-                .collect(),
-            _ => Vec::new(),
-        };
-        // Preserve offer order: players or newest spells first, then permanents
-        // in player/zone order. Enumeration supplies candidates; legality below
-        // owns restrictions at selection (CR 601.2c) and resolution (608.2b).
-        if matches!(
-            target_spec,
-            TargetSpec::PermanentYouOwn { .. }
-                | TargetSpec::PermanentYouControl { .. }
-                | TargetSpec::Permanent { .. }
-                | TargetSpec::Creature
-                | TargetSpec::AnyTarget
-                | TargetSpec::PlayerOrPlaneswalker
-                | TargetSpec::OpponentOrPlaneswalker
-                | TargetSpec::CreatureYouControl
-                | TargetSpec::CreatureOpponentControls
-                | TargetSpec::LandYouControl
-                | TargetSpec::PermanentOpponentControls { .. }
-                | TargetSpec::SpellOrPermanent { .. }
-                | TargetSpec::CreatureOrSpell
-                | TargetSpec::PermanentOrGraveyardCard { .. }
-        ) {
-            for player in [PlayerId(0), PlayerId(1)] {
+        }
+        let spells = target_spec.accepts_zone(ZoneType::Stack);
+        let abilities = target_spec.accepts_abilities();
+        if spells || abilities {
+            candidates.extend(self.state.stack_objects.iter().rev().filter_map(|object| {
+                let accepted = match object {
+                    StackObject::Spell(_) => spells,
+                    _ => abilities,
+                };
+                accepted.then(|| object.as_target())
+            }));
+        }
+        if target_spec.accepts_zone(ZoneType::Battlefield) {
+            for player in seats {
                 for object_id in self
                     .state
                     .zones

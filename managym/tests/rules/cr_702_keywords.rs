@@ -748,7 +748,7 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             },
             effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
             )],
         },
     );

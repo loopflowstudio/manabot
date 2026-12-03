@@ -42,7 +42,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                         2,
                     )),
                     effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         EffectValue::CardsDrawnMinus { subtract: 1 },
                     )],
@@ -64,21 +64,19 @@ fn make_your_move() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                min_power: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            min_power: Some(4),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with power 4 or greater."
                 .into(),

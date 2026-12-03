@@ -77,13 +77,11 @@ fn clone_legion() -> CardDefinition {
 
 fn rending_volley() -> CardDefinition {
     let text_box = "This spell can't be countered.\nRending Volley deals 4 damage to target white or blue creature.";
-    let white_or_blue_creature = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Creature),
-            colors_any: vec![Color::White, Color::Blue],
-            ..Default::default()
-        },
-    };
+    let white_or_blue_creature = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Creature),
+        colors_any: vec![Color::White, Color::Blue],
+        ..Default::default()
+    });
     CardDefinition {
         key: "dtk.rending_volley",
         scryfall_id: "8234090e-9df1-4915-90ef-8a4bc6212655",
@@ -150,7 +148,7 @@ fn surrak_the_hunt_caller() -> CardDefinition {
                     8,
                 )),
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 )],
             }],

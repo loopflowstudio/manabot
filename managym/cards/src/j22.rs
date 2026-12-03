@@ -73,20 +73,16 @@ fn deadly_plot() -> CardDefinition {
             spell_effects: vec![Effect::Modal {
                 modes: vec![
                     vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                                ..Default::default()
-                            },
-                        },
+                        TargetSpec::permanent(CardPredicate {
+                            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                            ..Default::default()
+                        }),
                     ))],
                     vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..CardPredicate::creature()
-                            },
-                        }),
+                        ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
+                            subtype: Some("Zombie".into()),
+                            ..CardPredicate::creature()
+                        })),
                         true,
                     )],
                 ],

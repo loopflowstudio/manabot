@@ -221,12 +221,12 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                     )),
                 },
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::AnyTarget),
+                    requirement: TargetRequirement::one(TargetSpec::any_target()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![Effect::deal_damage(
                             3,
-                            ObjectSelector::Target(TargetSpec::AnyTarget),
+                            ObjectSelector::Target(TargetSpec::any_target()),
                         )],
                         if_declined: vec![],
                     }],
@@ -253,11 +253,11 @@ fn burst_lightning() -> CardDefinition {
                 condition: Condition::Kicked,
                 then: vec![Effect::deal_damage(
                     4,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 otherwise: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             }],
             text_box: text_box.into(),
@@ -310,9 +310,9 @@ fn into_the_roil() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{U}"))],
             spell_effects: vec![
-                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate::nonland(),
-                })),
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::nonland(),
+                ))),
                 Effect::If {
                     condition: Condition::Kicked,
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
@@ -423,7 +423,7 @@ fn adventuring_gear() -> CardDefinition {
 fn rite_of_replication() -> CardDefinition {
     let text_box = "Kicker {5} (You may pay an additional {5} as you cast this spell.)\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead.";
     let copy =
-        |count| Effect::create_token_copies(ObjectSelector::Target(TargetSpec::Creature), count);
+        |count| Effect::create_token_copies(ObjectSelector::Target(TargetSpec::creature()), count);
     CardDefinition {
         key: "zen.rite_of_replication",
         scryfall_id: "4530fe45-8a3d-48e9-a7a5-abf8fb1485e3",
@@ -432,7 +432,7 @@ fn rite_of_replication() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{5}"))],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: vec![copy(5)],
@@ -460,7 +460,7 @@ additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
 intervening_if: Some(Condition::Kicked),
-effects: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::Player)), effects: vec![Effect::sacrifice(CardPredicate::creature())] }]
+effects: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }]
 }],
 text_box: "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nWhen this creature enters, if it was kicked, target player sacrifices a creature of their choice.".into(),
 ..Default::default()

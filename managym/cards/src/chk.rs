@@ -117,7 +117,7 @@ fn otherworldly_journey() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Arcane".into()],
             spell_effects: vec![
-                Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::at_next_end_step(
                     ObjectSelector::Moved,
                     vec![Effect::return_to_owner(

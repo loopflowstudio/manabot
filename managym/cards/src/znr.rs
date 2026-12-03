@@ -86,12 +86,10 @@ fn felidar_retreat() -> CardDefinition {
 fn feed_the_swarm() -> CardDefinition {
     let text_box = "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::PermanentOpponentControls {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent_opponent_controls(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Enchantment],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "znr.feed_the_swarm",
@@ -141,21 +139,19 @@ fn broken_wings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                keyword: Some(Keyword::Flying),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with flying.".into(),
             ..Default::default()
@@ -262,9 +258,9 @@ fn nullpriest_of_oblivion() -> CardDefinition {
                 },
                 intervening_if: Some(Condition::Kicked),
                 effects: vec![Effect::put_onto_battlefield(
-                    ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                        predicate: CardPredicate::creature(),
-                    }),
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                        CardPredicate::creature(),
+                    )),
                     false,
                 )],
             }],

@@ -121,7 +121,7 @@ fn warstorm_surge() -> CardDefinition {
                 // The creature is the source of the damage, not this enchantment.
                 effects: vec![Effect::DealDamage {
                     amount: EffectValue::TriggeringPower,
-                    what: ObjectSelector::Target(TargetSpec::AnyTarget),
+                    what: ObjectSelector::Target(TargetSpec::any_target()),
                     by: Some(ObjectSelector::Triggering),
                 }],
             }],
@@ -192,9 +192,9 @@ fn angelic_destiny() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
+                what: ObjectSelector::Target(TargetSpec::creature()),
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::Attached,
@@ -297,7 +297,7 @@ fn sorin_s_thirst() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
 
             spell_effects: vec![
-                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
                 Effect::gain_life(2),
             ],
             text_box: "Sorin's Thirst deals 2 damage to target creature and you gain 2 life."
@@ -346,9 +346,9 @@ fn master_thief() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::enters(vec![Effect::GainControl {
                 player: PlayerSelector::You,
-                what: ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate::card_type(CardType::Artifact),
-                }),
+                what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::card_type(
+                    CardType::Artifact,
+                ))),
                 duration: EffectDuration::WhileYouControlSource,
             }])],
             text_box: text_box.into(),

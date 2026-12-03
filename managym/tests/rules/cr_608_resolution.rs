@@ -322,7 +322,7 @@ fn audit_earthbend_return_does_not_follow_a_second_zone_change() {
         object,
         vec![Effect::Earthbend {
             count: EffectValue::Fixed(1),
-            what: ObjectSelector::Target(TargetSpec::LandYouControl),
+            what: ObjectSelector::Target(TargetSpec::land_you_control()),
         }],
     );
     s.pass_priority();
@@ -384,10 +384,10 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         object,
         vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             ),
-            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature())),
         ],
     );
     s.pass_priority();

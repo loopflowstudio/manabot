@@ -373,14 +373,9 @@ impl Effects {
                 } => self.remove(what, Removal::Destroy),
                 Effect::Move { what, to, .. }
                     if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
-                        && matches!(
-                            what.target_spec(),
-                            Some(
-                                TargetSpec::GraveyardCard { .. }
-                                    | TargetSpec::GraveyardCardYouOwn { .. }
-                                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                            )
-                        ) =>
+                        && what
+                            .target_spec()
+                            .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard)) =>
                 {
                     self.mark(what, Polarity::Beneficial);
                     self.recurs_to_battlefield |= *to == ZoneType::Battlefield;

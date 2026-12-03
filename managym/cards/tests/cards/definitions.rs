@@ -239,7 +239,7 @@ fn authored_predicates_only_read_source_where_available() {
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
-            target: managym::state::ability::TargetSpec::Opponent,
+            target: managym::state::ability::TargetSpec::opponent(),
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
             optional: false,
         }],

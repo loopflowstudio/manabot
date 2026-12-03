@@ -243,7 +243,7 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
             requirement: TargetRequirement {
                 min: 2,
                 max: 2,
-                ..TargetRequirement::one(TargetSpec::CreatureYouControl)
+                ..TargetRequirement::one(TargetSpec::creature_you_control())
             },
             effects: Vec::new(),
         }],
@@ -379,7 +379,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
         effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::Creature),
+            ObjectSelector::Target(TargetSpec::creature()),
             Modification::pump(-1, -1),
         )],
     });

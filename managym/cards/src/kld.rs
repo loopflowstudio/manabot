@@ -124,11 +124,11 @@ fn noxious_gearhulk() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::Creature),
+                    requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::Creature)),
+                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                             // Its last known toughness, only if it was destroyed.
                             Effect::If {
                                 condition: Condition::Moved,
@@ -246,7 +246,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     -3,
                     vec![Effect::deal_damage(
                         4,
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                     )],
                 ),
                 loyalty(

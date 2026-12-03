@@ -866,9 +866,9 @@ fn counter_ability(
     };
 
     let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::Ability)];
+    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
-        what: ObjectSelector::Target(TargetSpec::Ability),
+        what: ObjectSelector::Target(TargetSpec::ability()),
         exile: false,
     }];
     s.set_player_mana_pool(0, "R");
@@ -1878,7 +1878,7 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             plant_in_graveyard(&mut s, 0, "Consider");
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        let target = || Box::new(ObjectSelector::Target(TargetSpec::Spell));
+        let target = || Box::new(ObjectSelector::Target(TargetSpec::spell()));
         s.game_mut().state[counter].spell_effects.push(Effect::If {
             condition: Condition::compare(
                 EffectValue::SpellManaSpent(target()),
@@ -8614,7 +8614,10 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     use managym::{
         agent::action::Action,
         state::{
-            ability::{Ability, Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            ability::{
+                Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
+                TriggerCondition,
+            },
             game_object::Target,
             player::ManaPayment,
             predicate::CardPredicate,
@@ -8630,15 +8633,20 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, source);
     let return_creature = |min_mana_value| {
-        Effect::put_onto_battlefield(
-            ObjectSelector::Target(TargetSpec::GraveyardCardYouOwnWithinSourcePower {
-                predicate: CardPredicate {
-                    min_mana_value,
-                    ..CardPredicate::creature()
-                },
-            }),
-            false,
-        )
+        let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+            min_mana_value,
+            ..CardPredicate::creature()
+        });
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                max_mana_value: Some(Box::new(EffectValue::SourcePower)),
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec),
+                false,
+            )],
+        }
     };
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),

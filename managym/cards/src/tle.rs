@@ -142,9 +142,9 @@ fn explosive_shot() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 4,
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -273,9 +273,9 @@ fn zukos_offense() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -753,7 +753,7 @@ fn toucan_puffin() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(2, 0),
                 )],
             }],
@@ -825,12 +825,12 @@ fn sokka_s_sword_training() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::create_tokens("token.clue", 1),
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -890,7 +890,7 @@ fn toph_greatest_earthbender() -> CardDefinition {
                 },
                 effects: vec![Effect::Earthbend {
                     count: EffectValue::ManaSpentToCast { color: None },
-                    what: ObjectSelector::Target(TargetSpec::LandYouControl),
+                    what: ObjectSelector::Target(TargetSpec::land_you_control()),
                 }],
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {

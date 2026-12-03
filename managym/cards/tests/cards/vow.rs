@@ -1288,11 +1288,11 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         ogre,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
                 effects: vec![],
             },
             Effect::deal_damage(
@@ -2950,9 +2950,8 @@ fn returning_attacking_outside_combat_just_enters() {
     use managym::state::ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec};
     let mut s = five_color_setup(&["Gray Ogre", "Llanowar Elves"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: managym::state::predicate::CardPredicate::creature(),
-    };
+    let spec =
+        TargetSpec::graveyard_card_you_own(managym::state::predicate::CardPredicate::creature());
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     let elves = inspect::card_of(&s, elves);
     game::inject_ability(

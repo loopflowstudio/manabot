@@ -1520,10 +1520,9 @@ Rules and constraints:
   battlefield.
 - **Controller vs. owner:** `controlled_by` and `owned_by` default to
   `Actor::AnyPlayer` and live on `TargetSpec` rather than `CardPredicate`.
-  Under CR 109.4, only permanents and spells have a controller, so a
-  non-`AnyPlayer` `controlled_by` never matches a graveyard card; use `owned_by`
-  for graveyards (and for permanents or spells by owner), or split mixed
-  control/ownership clauses with `any_of`.
+  Graveyard cards have no controller (CR 109.4). Use `owned_by` for graveyards,
+  permanents or spells, and use `controlled_by` for permanents, spells or
+  stack abilities. Split mixed control and ownership clauses with `any_of`.
 - **Flat alternatives:** `TargetSpec::any_of(branches)` combines branches whose
   conditions differ by kind (such as `creature_or_spell()`). Branches must be
   flat; passing a branch that itself has `any_of` panics in the constructor.
