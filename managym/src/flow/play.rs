@@ -24,7 +24,7 @@ use crate::{
         decision::{CastOffer, Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
-            ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game,
+            ActivatedTargeting, ActivationSource, CastChoices, CastOrigin, DivisionParent, Game,
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
@@ -90,8 +90,15 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 }
 
 impl CastChoices {
+    /// The printed spell being cast. Once announced, the card on the stack
+    /// already shows that face (CR 601.2a, 712.11b).
     pub(crate) fn spell(self, object: &Object) -> &Arc<PrintedCharacteristics> {
-        crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
+        let profile = if self.origin.is_some() {
+            SpellProfile::Front
+        } else {
+            self.profile
+        };
+        crate::cards::content_pack::spell_face(object, profile).expect("offered spell profile")
     }
 
     pub(super) fn matches_spell(
@@ -149,8 +156,9 @@ impl CastChoices {
         game: &Game,
         object: ObjectId,
     ) -> Option<&crate::flow::cast_permission::PlayGrant> {
-        match self.route {
-            Some(PlayRoute::Grant(key)) => game.grant_by_key(object, key),
+        match (self.route, self.origin) {
+            (Some(PlayRoute::Grant(key)), Some(origin)) => game.issued_grant(origin.object, key),
+            (Some(PlayRoute::Grant(key)), None) => game.grant_by_key(object, key),
             _ => None,
         }
     }
@@ -617,7 +625,7 @@ impl Game {
             Some(ManaCost::default())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if cast.resolving || self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+        } else if cast.resolving || self.cast_origin_zone(object, cast) == Some(ZoneType::Hand) {
             spell.mana_cost.clone()
         } else {
             match cast.route? {
@@ -629,9 +637,17 @@ impl Game {
         }
     }
 
-    /// The zone `object` is cast from: where it is while its costs are
-    /// paid (CR 601.2h precedes the move of CR 601.2i), or the zone a spell
-    /// already on the stack left.
+    /// The zone a cast reads its permissions and alternative costs from:
+    /// the recorded origin once announced (CR 601.2a), before that where
+    /// the card is.
+    pub(crate) fn cast_origin_zone(&self, object: ObjectId, cast: CastChoices) -> Option<ZoneType> {
+        cast.origin
+            .map(|origin| origin.zone)
+            .or_else(|| self.state.zones.zone_of(object))
+    }
+
+    /// The zone `object` is cast from: where it is before it is announced,
+    /// or the zone the spell on the stack left (CR 601.2a).
     fn casting_zone(&self, object: ObjectId) -> ZoneType {
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Stack) | None => self
@@ -999,6 +1015,16 @@ impl Game {
             )?;
         }
         self.announce(Announcement::Spell, |game| {
+            // CR 601.2a: the card moves to the stack and becomes the spell
+            // as it is announced; every later choice is written onto it.
+            let cast = CastChoices {
+                origin: Some(CastOrigin {
+                    object,
+                    zone: game.casting_zone(object),
+                }),
+                ..cast
+            };
+            let object = game.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
             if game.cast_needs_x_announcement(object, cast) {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -2157,7 +2183,8 @@ impl Game {
             return Vec::new();
         };
         if (not_your_turn && self.active_player() == player)
-            || !self.state.zones.contains(object, ZoneType::Hand, player)
+            || self.cast_origin_zone(object, cast) != Some(ZoneType::Hand)
+            || self.state[object].owner != player
         {
             return Vec::new();
         }
@@ -2169,6 +2196,65 @@ impl Game {
                     && self.object_matches_predicate(other, predicate, Asker::Source(object))
             })
             .collect()
+    }
+
+    /// The announcement in progress, as far as it has been made.
+    fn pending_spell_announcement(&self) -> Option<AnnouncedSpell> {
+        let bare = |object: ObjectId, cast: CastChoices| AnnouncedSpell {
+            object,
+            cast,
+            mode: None,
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+            target_shares: Vec::new(),
+        };
+        let targeting = |targeting: &SpellTargeting| AnnouncedSpell {
+            object: targeting.object,
+            cast: targeting.cast,
+            mode: targeting.mode,
+            targets: targeting.chosen.clone(),
+            target_req_indices: targeting.chosen_req_indices.clone(),
+            target_divisions: targeting.target_divisions.clone(),
+            target_shares: Vec::new(),
+        };
+        match self.pending_choice.as_ref()? {
+            PendingChoice::AnnounceX { object, cast, .. }
+            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::AnnounceHybrid { object, cast, .. }
+            | PendingChoice::SpellMode { object, cast, .. } => Some(bare(*object, *cast)),
+            PendingChoice::ChooseTargets { targeting: t, .. } => Some(targeting(t)),
+            PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
+                DivisionParent::Spell(t) => Some(targeting(t)),
+                DivisionParent::Activation(_) => None,
+            },
+            PendingChoice::DivideAmongTargets { spell, .. } => Some(spell.as_ref().clone()),
+            PendingChoice::Pay { payment, .. } => match &payment.operation {
+                Operation::Spell(spell) => Some(spell.clone()),
+                _ => None,
+            },
+            PendingChoice::ActivatedTarget(_) | PendingChoice::ActivationX { .. } => None,
+        }
+    }
+
+    /// CR 601.2a–d: the spell has been on the stack since it was
+    /// announced, and each choice is part of it as soon as it is made, so
+    /// every viewer reads the announced X, kicker, mode and targets there.
+    pub(super) fn write_announced_choices(&mut self) {
+        let Some(announced) = self.pending_spell_announcement() else {
+            return;
+        };
+        let Some(spell) = self.spell_on_stack_mut(announced.object) else {
+            return;
+        };
+        spell.x = announced.cast.x;
+        spell.kicked = announced.cast.kicked;
+        spell.mode = announced.mode;
+        spell.targets = announced.targets;
+        spell.target_req_indices = announced.target_req_indices;
+        spell.target_divisions = announced.target_divisions;
+        spell.target_shares = announced.target_shares;
     }
 
     pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
@@ -2184,8 +2270,6 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        // Recorded before the move, so its invalidation precedes the move's
-        // board reads; the move then names the stack appearance.
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
@@ -2193,22 +2277,23 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-            self.end_until_source_cast_from_exile(object);
+        if let Some(CastOrigin {
+            object: origin,
+            zone: ZoneType::Exile,
+        }) = cast.origin
+        {
+            self.end_until_source_cast_from_exile(origin);
         }
-        // CR 601.2i — A cast spell is put onto the stack.
-        let object =
-            self.push_spell_to_stack(object, player, targets.clone(), target_req_indices, cast);
-        self.state.name_last_cast(player, object);
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
-        let Some(crate::state::stack_object::StackObject::Spell(spell)) =
-            self.state.stack_objects_mut().last_mut()
-        else {
-            unreachable!("just pushed spell")
-        };
+        // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
+        let spell = self.spell_on_stack_mut(object).expect("announced spell");
         let paid = u32::from(payment.receipt.total());
+        spell.x = cast.x;
+        spell.kicked = cast.kicked;
+        spell.targets = targets.clone();
+        spell.target_req_indices = target_req_indices;
         spell.target_shares = target_shares;
         spell.mode = mode;
         spell.spent = payment.receipt;

@@ -591,6 +591,7 @@ impl<'a> ReferenceCensus<'a> {
             hybrid: _,
             free: _,
             resolving: _,
+            origin: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);

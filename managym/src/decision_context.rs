@@ -27,7 +27,7 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::CastOption,
+        card::{CastOption, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -497,18 +497,24 @@ impl Game {
             view.source = RequiredNullable(
                 live(frame.source)
                     .map(|(source, mut view)| {
-                        // An announced inset spell is named for itself, not its card.
-                        if let Some(spell) = self.state[source]
-                            .spell_profiles()
-                            .find(|profile| {
-                                !profile.is_front()
-                                    && spell_profile_code(*profile) == frame.spell_profile
-                            })
-                            .and_then(|profile| {
-                                crate::cards::content_pack::default_content_pack()
-                                    .spell_definition(&self.state[source], profile)
-                            })
-                        {
+                        // An announced inset spell is named for itself, not its
+                        // card: on the stack it already shows that face (CR
+                        // 601.2a); a card still being offered names it by profile.
+                        let shown = if self.spell_on_stack(source).is_some() {
+                            self.state[source].front_or_inset(SpellProfile::Front)
+                        } else {
+                            self.state[source]
+                                .spell_profiles()
+                                .find(|profile| {
+                                    !profile.is_front()
+                                        && spell_profile_code(*profile) == frame.spell_profile
+                                })
+                                .and_then(|profile| {
+                                    crate::cards::content_pack::default_content_pack()
+                                        .spell_definition(&self.state[source], profile)
+                                })
+                        };
+                        if let Some(spell) = shown {
                             view.label = spell.name.clone();
                         }
                         view

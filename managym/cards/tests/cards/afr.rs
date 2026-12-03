@@ -31,9 +31,10 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     spend_colorless(&mut s);
     assert_ne!(zone_of(&s, food_card), Some(ZoneType::Battlefield));
     settle(&mut s);
+    // Deadly Dispute left the hand as it was announced (CR 601.2a).
     assert_eq!(
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
-        hand + 1
+        hand + 2
     );
     let treasure = permanent_named(&s, "Treasure Token");
     let stack = s.game().state.stack_objects.len();

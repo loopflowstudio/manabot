@@ -1089,15 +1089,14 @@ impl Game {
     }
 
     /// The cards in `player`'s graveyard that may be exiled to pay for
-    /// `spell` (delve, forage), in graveyard order. A spell cast from the
-    /// graveyard waits there until it is paid for, but it is being cast and
-    /// is no card its own cost can exile (CR 601.2a).
+    /// `spell` (delve, forage), in graveyard order. Tokens are not cards
+    /// and can't leave the graveyard (CR 111.8). An announced spell is on
+    /// the stack (CR 601.2a); before it is announced, a priority probe
+    /// still finds it in the graveyard and must not count it.
     pub(crate) fn graveyard_payers(&self, player: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
         self.state
-            .zones
-            .zone_objects(ZoneType::Graveyard, player)
-            .iter()
-            .copied()
+            .zone_cards(ZoneType::Graveyard, player)
+            .map(|card| self.state.object_of(card))
             .filter(|object| *object != spell)
             .collect()
     }

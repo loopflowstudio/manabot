@@ -2845,7 +2845,8 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
             s.force_permanent_on_battlefield(1, "Gnarled Professor")
         };
         let spell = cast(&mut s, "Azula Always Lies");
-        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        // CR 601.2a: the announced spell is on the stack while modes are chosen.
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
         assert_eq!(s.action_space().actions.len(), 3);
         choose_mode(&mut s, 2);
         assert!(s.choose_target(Target::Permanent(first)));
@@ -12879,7 +12880,8 @@ fn wan_shi_tong_rejects_unpayable_x_without_changing_state() {
         settle(&mut s);
         let wan = permanent_of(&s, object).unwrap();
         assert_eq!(counters(&s, wan), x as i32);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + x / 2);
+        // Wan Shi Tong left the hand as it was announced (CR 601.2a).
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + x / 2);
         assert_eq!(
             lands.iter().filter(|land| tapped(&s, **land)).count(),
             x + 2

@@ -442,6 +442,17 @@ impl Game {
             })
     }
 
+    /// The grant `key` issued to `object`, read after the card left that
+    /// appearance to be cast (CR 601.2a): the permission still governs the
+    /// spell's costs and links.
+    pub(super) fn issued_grant(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
+        self.state
+            .cast_permissions
+            .grants
+            .iter()
+            .find(|grant| grant.object == object && grant.key == key)
+    }
+
     pub(super) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
         self.grants_naming(object).find(|grant| grant.key == key)
     }

@@ -409,6 +409,21 @@ pub struct CastChoices {
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolving: bool,
+    /// Where the spell was when it was announced (CR 601.2a), recorded as
+    /// it moves to the stack. Zone permissions, alternative costs and
+    /// exile links read this, never the spell's current zone. Not
+    /// serialized: the stack entry's `cast_from` already shows the zone.
+    #[serde(skip)]
+    pub origin: Option<CastOrigin>,
+}
+
+/// The appearance a spell left and its zone when it was announced (CR
+/// 601.2a). The appearance is stale once the card is on the stack (CR
+/// 400.7); grants and exile links issued to it are still read through it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CastOrigin {
+    pub object: ObjectId,
+    pub zone: ZoneType,
 }
 
 /// A prefix of the announced hybrid symbols. Only the total obligation of
@@ -1136,18 +1151,6 @@ impl TrackedState {
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
-    }
-
-    /// Name the stack appearance of the cast `player` recorded last. The
-    /// cast was recorded (through `DerefMut`) before its spell moved, so
-    /// derivations already saw it; only the entry's generation changes here,
-    /// and no cached derivation reads the cast appearance.
-    pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
-        let cast = self.state.turn.casts_mut().this_turn[player.0]
-            .last_mut()
-            .expect("a recorded cast");
-        debug_assert_eq!(cast.object.slot(), spell.slot(), "the cast's own spell");
-        cast.object = spell;
     }
 
     // Zone changes feed the derivations that read the zones they touch.

@@ -583,6 +583,7 @@ mod tests {
             hybrid: None,
             free: true,
             resolving: true,
+            origin: None,
         });
         for profile in [SpellProfile::Omen, SpellProfile::BackFace] {
             check(&CastChoices {

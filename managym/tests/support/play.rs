@@ -518,9 +518,11 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
 /// Finish a manual payment whose remaining choices do not matter: pay, then
 /// spend the first unit offered until the spell is cast.
 pub fn pay_rest(s: &mut Scenario) {
-    let stack = s.game().state.stack_objects.len();
     for _ in 0..32 {
-        if s.game().state.stack_objects.len() > stack {
+        if !matches!(
+            s.game().pending_choice,
+            Some(managym::flow::game::PendingChoice::Pay { .. })
+        ) {
             return;
         }
         let pay = s

@@ -79,6 +79,19 @@ replacement and added F1-F5, all scheduled below. The next pass must make true:
    at 601.2a are re-recorded in Slice 5 with that cause; frozen evidence is
    untouched.
 
+### Slice 1 status (build pass 2, WIP commit)
+
+Built: 601.2a push in `begin_cast`, `CastOrigin`, `write_announced_choices`
+(after `execute_action`), origin-reading cost/grant paths, CR 111.8 guard,
+`graveyard_payers` via `zone_cards`, three directed tests. `rules_tests`
+green; fdn/tdm/tla/h_l/m/n_r/hob/d_g roots... see below. Remaining card-root
+failures (run 3): clb carnelian_orb (a_c), dgm mazes_end (d_g), 15 in fra
+(many likely test helpers that wait on `stack_objects` growth, as `pay_rest`
+did), ody heartbeat, ori pyromancers_goggles, rav guardian_of_vitu_ghazi,
+roe nested_mana_every_offer (n_r), tsp think_twice (new test), tle
+uncles_musings. Next: fix these, run engine lib `flow::mana::tests`, verify,
+collapse this section.
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1

@@ -743,7 +743,11 @@ impl Game {
         cast: CastChoices,
     ) -> ObjectId {
         self.spend_play_route(controller, cast.route);
-        let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
+        let cast_from = cast
+            .origin
+            .map(|origin| origin.zone)
+            .or_else(|| self.state.zones.zone_of(object))
+            .expect("cast source zone");
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -1085,6 +1089,13 @@ impl Game {
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
+        // CR 111.8: a token that has left the battlefield can't move to
+        // another zone; it waits where it is to cease to exist (CR 704.5d).
+        if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
+            && self.state[prior_object].kind() == crate::state::game_object::ObjectKind::Token
+        {
+            return EventResult::default();
+        }
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
@@ -1602,5 +1613,15 @@ impl Game {
             StackObject::Spell(spell) if spell.object == object => Some(spell),
             _ => None,
         })
+    }
+
+    pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
+        self.state
+            .stack_objects_mut()
+            .iter_mut()
+            .find_map(|item| match item {
+                StackObject::Spell(spell) if spell.object == object => Some(spell),
+                _ => None,
+            })
     }
 }
