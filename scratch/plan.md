@@ -118,6 +118,8 @@ Verdict: review 8's fix holds and the stated success is met. One mismatch: `unch
 
 ### Pass 15 — Complete in `151618270`. Report distinguishes broadcast looks from play dependencies, and moves and card states share copy selection. [Counts and byte comparison](broadcast-review.md#pass-15)
 
+### Concept review 10 (`9bd6518fc`) — nothing to change. Review 9's findings hold; report counts 200 seen · 153 needed by a later play · 172 unconfirmed of 525 (62 state-only apart); logs byte-identical to Pass 14. Implementation complete; next is ship-review (file the deferred Tasks below).
+
 ## Scope (Q3 (a))
 
 Land this Task at nine games covering all ten players with the record fixed; the 30 queued selections become their own Task (direction: "prove out the pipeline … before we try to craft it into a full eval actually"). *Passed over:* transcribing the queue here.
