@@ -143,24 +143,43 @@ uv run --extra dev pytest tests/test_public_api_contract.py \
 
 ## Review targets
 
-The next concept-review passes when:
-- The plan offers one start field and no `pretrained_state` / `fork_learning`
-  concepts remain in code or docs.
-- `warmup_updates` exists only on `DampedPolicyLearning`, update 1 runs at
-  rate 0, and old saves without the key resume at 0.
-- An arm can fork warm from an update the parent has trained past
-  (milestone learner file), proven by a test where the parent's rolling save
-  has moved on.
+Concept review of `5d5ae5439` met all three prior targets (one start field;
+warmup only on `DampedPolicyLearning`, update 1 at rate 0, old saves at 0;
+warm fork after the parent's rolling save moved on). Its one in-work finding
+was docs: a fork restarts the schedule (rate, τ, kickstart fade, warmup read
+the arm's update from 1), so `"changed": []` is not a matched control. Fixed
+in realign: `docs/training.md` "Reuse a published policy" now holds the
+parent's rates via `rates(U + 1)` in the learner example, rewords the
+`changed` note and adds a "Schedule position" paragraph covering both file
+kinds. Chosen over building schedule inheritance (review Q1 option a; c would
+start arms past zero and reopen the selected-save invariant). No targets
+remain for another pass; ship-review decides the open questions below.
+
+## Open for ship-review
+
+- Review Q2: should `experiments/tla_frontier.py` turn on
+  `checkpoint_learner`? As built: off, per parent when a fork is planned.
+  MTG-655 has no learner files, so its forks remain weights-only + warmup.
+- Review Q3 / questions.md Q1: `NNNNNNNN-learner.safetensors` and
+  `checkpoint_learner` last in stored runs; proceeding with them.
+- questions.md Q2 (no `fork_learning` on `etude continue`) and Q4
+  (`out/`-only learner files, not `run.checkpoint(role=...)`).
 
 ## Deferred findings
 
 - Drop — `fork_learning` on `etude continue` (concept review finding 3);
   reopen only if a person answers questions.md Q2 "yes".
-- Drop — `Learning` (PPO) warmup (finding 3 of review question 3); reopen on
-  a real PPO fork caller.
+- Drop — `Learning` (PPO) warmup; reopen on a real PPO fork caller.
 - File Task if wanted — learner file roughly triples milestone size; a
-  retention policy for learner milestones (keep only named fork points) is a
-  separate outcome.
+  retention policy for learner milestones (keep only named fork points).
+- Drop (compress pass) — `loading_settings` hides a learner file from
+  `create`, and `self_play`/`fresh_iteration` each repeat the `is_learner`
+  check before `restore_pretrained_learner`; correct, folding it in would
+  thread setup and counts through `create`.
+- Drop — learner header lacks the parent's `learner_transitions` (only a
+  `decision_schedule` parent needs it to compute held rates; none today);
+  rolling `state/.../learner.safetensors` is not accepted by `pretrained`
+  (no model/learning header); `checkpoint_learner` also writes at update 0.
 
 ## Exclusions
 

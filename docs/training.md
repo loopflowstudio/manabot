@@ -905,13 +905,25 @@ moments). What the new run inherits follows from what the file holds:
       max_usd=Decimal(5),
   )
 
+  # Every arm, control included, holds the parent's rates at the fork point
+  # (see "Schedule position" below), then changes only its treatment.
+  lr, tau = base.learning.rates(400 + 1)
+  held = base.learning.model_copy(
+      update={
+          "learning_rate_scale": lr,
+          "learning_rate_power": 0.0,
+          "tau_scale": tau,
+          "tau_power": 0.0,
+      }
+  )
+
   # Arm training function: pass the same `pretrained` field and change learning settings.
   def train_arm(config: ArmConfig) -> None:
       with track(config=config) as run:
           arm = base.model_copy(
               update={
                   "pretrained": run.input("start"),
-                  "learning": base.learning.model_copy(
+                  "learning": held.model_copy(
                       update={
                           "filter_scope": config.filter_scope,
                           "logit_z_loss": config.logit_z_loss,
@@ -925,8 +937,7 @@ moments). What the new run inherits follows from what the file holds:
   For a local run without Etude remote shipping, point `pretrained` directly at
   the parent's `out/policies/00000400-learner.safetensors`. The forked arm
   starts a fresh run at `updates=0` and `learner_transitions=0` with its own
-  seed, streams and schedule clock (choose the arm's schedule for its forked
-  horizon), while inheriting raw weights, EMA (or initializing EMA from raw
+  seed, streams and schedule clock, while inheriting raw weights, EMA (or initializing EMA from raw
   when the file has none and the arm enables EMA) and warm Adam state
   (`exp_avg`, `exp_avg_sq`, per-parameter step counts and global `adam.step`).
   Its `counts.optimizer_updates` starts at the parent's `adam.step`, which
@@ -946,13 +957,29 @@ moments). What the new run inherits follows from what the file holds:
   }
   ```
 
-  A matched control arm forked from the same file records `"changed": []`. A
-  retry before the arm's first save reloads the retained companion even if the
+  `changed` lists every learning key that differs from the parent's record,
+  so an arm holding the parent's rates lists the four rate keys
+  beside its treatment. An arm recording `"changed": []`
+  has the parent's settings but not the parent's rates: its schedule starts
+  again at update 1. The control is the arm that changes nothing besides the
+  held rates. A retry before the arm's first save reloads the retained companion even if the
   source path disappears; once the arm writes its first save it is an ordinary
   run, and ordinary resume refuses further learning changes. To continue the
   same run without changing learning settings or resetting streams and clocks,
   use `--resume` or `etude continue` ([recovery](#recovery)).
   [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+
+**Schedule position.** A run started from either file kind reads its own
+update from 1: the learning rate, τ, kickstart fade and `warmup_updates` all
+restart, whatever the parent's position was. An arm with the parent's
+learning settings therefore runs the start of the parent's curve, not the
+point it forked from; on the frontier recipe an arm forked a sixth of the
+way through runs τ several times the parent's. To continue the parent's
+rates, hold them as constants with `rates(U + 1)` at fork update `U`, as in
+the example above, and give every arm the same held record. A parent on a
+`decision_schedule` needs its `learner_transitions` at `U` for that call.
+Warm Adam does not change this: `warmup_updates` on a weights-only fork
+ramps the rate in, and τ still restarts.
 
 ## Experiments
 
