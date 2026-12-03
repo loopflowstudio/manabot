@@ -29,7 +29,7 @@ use managym::{
         },
         card::{BlockRestriction, Keyword, Keywords, SpellProfile, StaticAbility},
         effect::{EffectDuration, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -2736,7 +2736,7 @@ fn fanged(creature: &str) -> (Scenario, PermanentId) {
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(card);
+        .attached_to = Some(AttachmentTarget::of_permanent(card));
     s.game_mut().scenario_refresh_priority().unwrap();
     (s, wearer)
 }

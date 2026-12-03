@@ -19,7 +19,7 @@ use managym::{
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, turn::StepKind},
     state::{
-        game_object::PlayerId,
+        game_object::{AttachmentTarget, PlayerId},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
         zone::ZoneType,
@@ -1229,7 +1229,9 @@ fn build(recipe: &Recipe) -> Env {
                     if ogre && recipe.state == "attachments" {
                         p.change_counters(CounterKind::PlusOnePlusOne, 1);
                     } else if !ogre && !land {
-                        p.attached_to = Some(targets[index % targets.len()]);
+                        p.attached_to = Some(AttachmentTarget::of_permanent(
+                            targets[index % targets.len()],
+                        ));
                         index += 1;
                     }
                 }
@@ -1308,7 +1310,7 @@ fn build(recipe: &Recipe) -> Env {
             game.state.permanents[attachment]
                 .as_mut()
                 .unwrap()
-                .attached_to = game.state.live(squire);
+                .attached_to = game.state.live(squire).map(AttachmentTarget::of_permanent);
         }
     }
     if recipe.state == "krothuss-attack" {

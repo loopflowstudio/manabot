@@ -485,7 +485,7 @@ pub(super) trait LayerInput: Copy {
 
     fn attached(&self, id: PermanentId) -> Option<PermanentId> {
         self.permanent(id)
-            .attached_to
+            .attached_object()
             .and_then(|object| self.game().lookup_current_permanent(object).ok())
     }
 }
