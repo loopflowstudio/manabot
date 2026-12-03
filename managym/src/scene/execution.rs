@@ -44,6 +44,21 @@ impl Projection<'_> {
         frame: &EffectFrame,
         choice: &Decision,
     ) -> Result<usize, AgentError> {
+        let node = self.resolving_node(frame, choice)?;
+        if frame.batch.is_some() {
+            self.event_prompt(frame)?;
+            self.prompt_edges.push((EdgeRole::Resolves, node));
+        } else {
+            self.prompt_edges.push((EdgeRole::About, node));
+        }
+        Ok(node)
+    }
+
+    pub(super) fn resolving_node(
+        &mut self,
+        frame: &EffectFrame,
+        choice: &Decision,
+    ) -> Result<usize, AgentError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
@@ -146,12 +161,6 @@ impl Projection<'_> {
                 .push(vec![(TokenKind::Variant as u16, name_value(event))]);
             let player = self.target(Target::Player(*player));
             self.edge(node, player, EdgeRole::CompletesFor);
-        }
-        if frame.batch.is_some() {
-            self.event_prompt(frame)?;
-            self.prompt_edges.push((EdgeRole::Resolves, node));
-        } else {
-            self.prompt_edges.push((EdgeRole::About, node));
         }
         Ok(node)
     }

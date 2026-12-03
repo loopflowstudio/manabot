@@ -35,7 +35,7 @@ use crate::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
         effect::{Affected, Modification},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{Object, ObjectId, PlayerId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -337,70 +337,80 @@ impl Projection<'_> {
         }
         // Allocate all occurrences first: a target may itself be a stack node.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
-            let pending = Ability {
-                viewer_controls: (item.controller() == self.viewer).into(),
-                stack_depth: (depth + 1) as i32,
-                x: 0,
-            };
-            let node = match item {
-                StackObject::Spell(s) => {
-                    let card = &game.state[s.object];
-                    let node = self.spell_node(
-                        nodes::Spell {
-                            viewer_controls: pending.viewer_controls,
-                            stack_depth: pending.stack_depth,
-                            is_copy: (!card.is_card()).into(),
-                            from_prepared: s.from_prepared.into(),
-                            kicked: s.kicked.into(),
-                            x: s.x.into(),
-                        },
-                        card.definition_id,
-                        s.profile,
-                        &card.spell_effects_for_modes(&s.chosen_modes),
-                    )?;
-                    self.cards.insert(s.object, node);
-                    node
-                }
-                StackObject::TriggeredAbility(t) => self.node(
-                    NodeData::Ability(pending),
-                    Some(t.source_definition_id),
-                    program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
-                ),
-                StackObject::ActivatedAbility(a) => self.node(
-                    NodeData::Ability(Ability { x: a.x, ..pending }),
-                    Some(a.source_definition_id),
-                    program(&a.effects)?,
-                ),
-            };
+            let node = self.stack_node(item, (depth + 1) as i32, None)?;
+            if let StackObject::Spell(s) = item {
+                self.cards.insert(s.object, node);
+            }
             self.targets.insert(item.as_target(), node);
         }
         for item in game.state.stack_objects.iter() {
-            let source = self.targets[&item.as_target()];
-            match item {
-                StackObject::Spell(s) => {
-                    let text = Instructions::spell(&game.state[s.object], &s.chosen_modes);
-                    self.bind(source, &text, &s.targets, &s.target_req_indices)?;
-                }
-                StackObject::TriggeredAbility(t) => {
-                    self.object_edge(source, t.source_object(), EdgeRole::Source);
-                    self.triggering_edge(source, t.context);
-                    let rule = stacked_trigger_rule(t);
-                    let text = Instructions::new(rule.effects, &t.chosen_modes);
-                    self.bind(source, &text, &t.targets, &t.target_req_indices)?;
-                }
-                StackObject::ActivatedAbility(a) => {
-                    self.object_edge(source, a.source_object, EdgeRole::Source);
-                    self.tapped_for_power(source, &a.paid);
-                    self.bind(
-                        source,
-                        &Instructions::whole(&a.effects),
-                        &a.targets,
-                        &a.target_req_indices,
-                    )?;
-                }
-            }
+            let node = self.targets[&item.as_target()];
+            self.stack_links(node, item, &Instructions::stack(game, item, None))?;
         }
         Ok(())
+    }
+
+    /// Pending copies use their own effective face and have no stack depth yet.
+    fn stack_node(
+        &mut self,
+        item: &StackObject,
+        stack_depth: i32,
+        copy_face: Option<&Object>,
+    ) -> Result<usize, AgentError> {
+        let viewer_controls = (item.controller() == self.viewer).into();
+        let ability = Ability {
+            viewer_controls,
+            stack_depth,
+            x: item.x(),
+        };
+        Ok(match item {
+            StackObject::Spell(s) => {
+                let card = copy_face.unwrap_or_else(|| &self.game.state[s.object]);
+                self.spell_node(
+                    nodes::Spell {
+                        viewer_controls,
+                        stack_depth,
+                        is_copy: (copy_face.is_some() || !card.is_card()).into(),
+                        from_prepared: s.from_prepared.into(),
+                        kicked: s.kicked.into(),
+                        x: s.x.into(),
+                    },
+                    card.definition_id,
+                    s.profile,
+                    &card.spell_effects_for_modes(&s.chosen_modes),
+                )?
+            }
+            StackObject::TriggeredAbility(t) => self.node(
+                NodeData::Ability(Ability { x: 0, ..ability }),
+                Some(t.source_definition_id),
+                program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
+            ),
+            StackObject::ActivatedAbility(a) => self.node(
+                NodeData::Ability(ability),
+                Some(a.source_definition_id),
+                program(&a.effects)?,
+            ),
+        })
+    }
+
+    fn stack_links(
+        &mut self,
+        node: usize,
+        item: &StackObject,
+        text: &Instructions<'_>,
+    ) -> Result<(), AgentError> {
+        match item {
+            StackObject::Spell(_) => {}
+            StackObject::TriggeredAbility(t) => {
+                self.object_edge(node, t.source_object(), EdgeRole::Source);
+                self.triggering_edge(node, t.context);
+            }
+            StackObject::ActivatedAbility(a) => {
+                self.object_edge(node, a.source_object, EdgeRole::Source);
+                self.tapped_for_power(node, &a.paid);
+            }
+        }
+        self.bind(node, text, item.targets(), item.target_req_indices())
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
@@ -536,17 +546,22 @@ impl Projection<'_> {
     ) -> Result<(), AgentError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
-            let (span, operand) =
-                text.binding(requirement, &self.scene.nodes[source].programs[0])?;
-            let target = self.target(*target);
-            self.instruction_edge(
-                source,
-                (span.start, span.end),
-                EdgeRole::Target,
-                target,
-                operand,
-            );
+            self.bind_target(source, text, requirement, *target, EdgeRole::Target)?;
         }
+        Ok(())
+    }
+
+    fn bind_target(
+        &mut self,
+        source: usize,
+        text: &Instructions<'_>,
+        requirement: usize,
+        target: Target,
+        role: EdgeRole,
+    ) -> Result<(), AgentError> {
+        let (span, operand) = text.binding(requirement, &self.scene.nodes[source].programs[0])?;
+        let target = self.target(target);
+        self.instruction_edge(source, (span.start, span.end), role, target, operand);
         Ok(())
     }
 }

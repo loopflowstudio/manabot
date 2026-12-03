@@ -2123,6 +2123,15 @@ different attachments, held cards, or targets. A prompt's `About` edge
 points to its subject. A modal spell's target edge carries the span of the
 instruction that consumes that target.
 
+When Bolt Bend resolves, the prompt points to the chosen spell or ability
+on the stack. Two activations of one Wildheart Invoker can therefore keep
+different targets. The prompt shows the instruction being rebound and the
+target it inherits. For a copy, Scene gives the pending copy its own node
+before it enters the stack. Earlier picks are attached to the copy or spell
+as draft targets. When the engine offers a keep choice, it points to the
+target that would stay. The announced targets commit together when the choice
+finishes.
+
 An attached permanent points to its host with `AttachedTo`. Banishing Light
 points to the visible card it holds in exile with `Holds` until the link ends.
 A continuous effect with a live source that sustains it, such as Ty Lee's

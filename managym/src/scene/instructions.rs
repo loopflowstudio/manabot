@@ -2,7 +2,14 @@
 //! addresses the flattened selected text; the policy sees its original bullet.
 use super::{program, AgentError, Program};
 use crate::cards::tokens::TokenKind;
-use crate::state::{ability::Effect, card::PrintedCharacteristics};
+use crate::{
+    flow::resolution::stacked_trigger_rule,
+    state::{
+        ability::Effect, card::PrintedCharacteristics, game_object::Object,
+        stack_object::StackObject,
+    },
+    Game,
+};
 use std::ops::Range;
 
 /// A mode borrowing abilities binds the exiled printing by catalog reference.
@@ -38,6 +45,19 @@ impl<'a> Instructions<'a> {
 
     pub fn spell(face: &'a PrintedCharacteristics, chosen: &[usize]) -> Self {
         Self::new(&face.spell_effects, chosen)
+    }
+
+    pub fn stack(game: &'a Game, item: &'a StackObject, copy_face: Option<&'a Object>) -> Self {
+        match item {
+            StackObject::Spell(s) => Self::spell(
+                copy_face.unwrap_or_else(|| &game.state[s.object]),
+                &s.chosen_modes,
+            ),
+            StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
+            StackObject::TriggeredAbility(t) => {
+                Self::new(stacked_trigger_rule(t).effects, &t.chosen_modes)
+            }
+        }
     }
 
     pub fn new(effects: &'a [Effect], chosen: &[usize]) -> Self {

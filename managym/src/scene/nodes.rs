@@ -55,7 +55,9 @@ words!(EdgeRole {
     Inspected,
     Ordered,
     SelectsFrom,
-    TriggeredBy
+    TriggeredBy,
+    InheritedTarget,
+    CopiedFrom
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -105,7 +107,8 @@ words!(PromptKind {
     SelectCards,
     ChooseTapPayment,
     SacrificeCost,
-    Surveil
+    Surveil,
+    Retarget
 });
 words!(OfferRole {
     Cast,
@@ -145,7 +148,8 @@ words!(OfferRole {
     OrderCard,
     PlaceTrigger,
     PayWithTap,
-    Sacrifice
+    Sacrifice,
+    KeepTarget
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

@@ -1,0 +1,247 @@
+"""Follow exact stack occurrences from target offers through resolution."""
+
+import torch
+
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.verify.scene_modes import choose, pay
+from manabot.verify.text_observation import priority_root
+from managym._managym import _Scene, _scene as observe
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import (
+    about,
+    columns,
+    enable_messages,
+    printing,
+    resolve,
+    word,
+)
+
+
+def links(scene: _Scene, source: int, role: str) -> list[int]:
+    return [
+        edge.target
+        for edge in scene.edges
+        if edge.source == source and edge.role == word("EdgeRole", role)
+    ]
+
+
+@torch.no_grad()
+def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
+    original_targets = ("Gray Ogre", "Hill Giant")
+    env = priority_root(
+        ("Bolt Bend",), ("Wildheart Invoker", *original_targets) + ("Mountain",) * 17
+    )
+    actor = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    for target in original_targets:
+        choose(env, "Activate ability of")
+        choose(env, f"({target})")
+        pay(env)
+    choose(env, "(Bolt Bend)")
+    aimed = observe(env)
+    initial = env.decision_observation()
+    top, bottom = initial.stack_objects
+    assert top.source_permanent_id == bottom.source_permanent_id
+    invoker, ogre, giant = (
+        next(p.id for p in initial.agent_permanents if p.characteristics.name == name)
+        for name in ("Wildheart Invoker", *original_targets)
+    )
+    assert [target.permanent_id for target in top.targets] == [giant]
+    assert [target.permanent_id for target in bottom.targets] == [ogre]
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4).eval()
+        enable_messages(policy)
+    prepared = policy.prepare(aimed)
+    logits, value = policy(prepared)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    assert not torch.isclose(logits[0], logits[1])
+    rows = [offer.focus[0] for offer in aimed.offers]
+    assert prepared.focus_node.tolist() == rows
+    assert set(columns(aimed, row)["stack_depth"] for row in rows) == {1, 2}
+    source = links(aimed, rows[0], "Source")
+    assert len(source) == 1 and source == links(aimed, rows[1], "Source")
+    assert printing(names, aimed, source[0]) == "Wildheart Invoker"
+    assert aimed.nodes[rows[0]].programs == aimed.nodes[rows[1]].programs
+    assert (
+        aimed.nodes[rows[0]].kind
+        == aimed.nodes[rows[1]].kind
+        == word("NodeKind", "Ability")
+    )
+
+    for action, row in zip(prepared.actions, rows, strict=True):
+        assert aimed.offers[action].focus == [row]
+        depth = columns(aimed, row)["stack_depth"]
+        expected = (giant, ogre)[depth - 1]
+        [target_row] = links(aimed, row, "Target")
+        assert printing(names, aimed, target_row) == original_targets[2 - depth]
+        branch = env.clone_env()
+        branch.step(action)
+        pay(branch)
+        [bend, *abilities] = branch.observation_for_player(actor).stack_objects
+        assert [entry.stack_object_id for entry in abilities] == [
+            top.stack_object_id,
+            bottom.stack_object_id,
+        ]
+        assert bend.targets[0].stack_object_id == abilities[depth - 1].stack_object_id
+        resolve(branch)
+
+        retarget = observe(branch)
+        subject = about(retarget)
+        assert retarget.prompt_kind == word("PromptKind", "Retarget")
+        current_stack = branch.observation_for_player(actor).stack_objects
+        addressed = next(
+            index
+            for index, entry in enumerate(current_stack, start=1)
+            if entry.stack_object_id == bend.targets[0].stack_object_id
+        )
+        assert columns(retarget, subject)["stack_depth"] == addressed
+        assert retarget.nodes[-1].programs == aimed.nodes[row].programs
+        assert links(retarget, subject, "InheritedTarget") == links(
+            retarget, subject, "Target"
+        )
+        [inherited] = links(retarget, subject, "InheritedTarget")
+        assert printing(names, retarget, inherited) == original_targets[2 - depth]
+        [resolving] = links(retarget, len(retarget.nodes) - 1, "Resolves")
+        assert printing(names, retarget, resolving) == "Bolt Bend"
+        assert all(offer.focus != [inherited] for offer in retarget.offers)
+        changed = policy.prepare(retarget)
+        scores, estimate = policy(changed)
+        assert scores.isfinite().all() and estimate.isfinite()
+        [slot] = [
+            index
+            for index, offer in enumerate(retarget.offers)
+            if printing(names, retarget, offer.focus[0]) == "Wildheart Invoker"
+        ]
+        branch.step(changed.actions[slot])
+
+        stacked = branch.observation_for_player(actor).stack_objects
+        assert [entry.stack_object_id for entry in stacked] == [
+            top.stack_object_id,
+            bottom.stack_object_id,
+        ]
+        assert [entry.targets[0].permanent_id for entry in stacked] == [
+            invoker if target == expected else target for target in (giant, ogre)
+        ]
+        resolve(branch)
+        resolve(branch)
+        after = branch.observation_for_player(actor)
+        assert not after.stack_objects
+        assert {
+            p.id: p.characteristics.power
+            for p in after.agent_permanents
+            if p.id in (invoker, ogre, giant)
+        } == {
+            invoker: 9,
+            ogre: 2 + 5 * (expected != ogre),
+            giant: 3 + 5 * (expected != giant),
+        }
+
+
+def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
+    env = priority_root(
+        ("Teach by Example", "Arc Trail"),
+        ("Island", "Island", "Mountain", "Mountain", "Gray Ogre", "Hill Giant"),
+    )
+    actor = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    choose(env, "(Teach by Example)")
+    resolve(env)
+    choose(env, "(Arc Trail)")
+    choose(env, "(Gray Ogre)")
+    choose(env, "(Hill Giant)")
+    pay(env)
+    resolve(env)  # Teach by Example's triggered instruction makes the copy.
+
+    first = observe(env)
+    pending = about(first)
+    [original] = links(first, pending, "CopiedFrom")
+    assert columns(first, pending)["is_copy"] == 1
+    assert columns(first, pending)["stack_depth"] == 0
+    assert columns(first, original)["stack_depth"] == 1
+    assert first.nodes[pending].programs == first.nodes[original].programs
+    assert columns(first, -1)["operand"] == 0
+    [old_first] = links(first, pending, "InheritedTarget")
+    assert printing(names, first, old_first) == "Gray Ogre"
+    choose(env, "Target Opponent")
+
+    second = observe(env)
+    pending = about(second)
+    [old_second] = links(second, pending, "InheritedTarget")
+    assert printing(names, second, old_second) == "Hill Giant"
+    assert columns(second, -1)["operand"] == 1
+    [selected] = links(second, pending, "Selected")
+    assert columns(second, selected)["is_viewer"] == 0
+    assert {
+        (edge.role, edge.operand): edge.target
+        for edge in second.edges
+        if edge.source == pending
+        and edge.role
+        in {word("EdgeRole", "Selected"), word("EdgeRole", "InheritedTarget")}
+    } == {
+        (word("EdgeRole", "Selected"), 0): selected,
+        (word("EdgeRole", "InheritedTarget"), 1): old_second,
+    }
+    [keep] = [
+        offer
+        for offer in second.offers
+        if offer.operands[0].role == word("OfferRole", "KeepTarget")
+    ]
+    assert keep.focus == [old_second]
+    observation = env.observation_for_player(actor)
+    [original_entry] = observation.stack_objects
+    env.step(keep.action)
+    copy_entry, still_original = env.observation_for_player(actor).stack_objects
+    assert (
+        copy_entry.is_copy
+        and still_original.stack_object_id == original_entry.stack_object_id
+    )
+    assert [t.permanent_id for t in still_original.targets] == [
+        t.permanent_id for t in original_entry.targets
+    ]
+    assert copy_entry.targets[0].player_id == observation.opponent.id
+    assert copy_entry.targets[1].permanent_id == original_entry.targets[1].permanent_id
+    resolve(env)
+    resolve(env)
+    after = env.observation_for_player(actor)
+    assert after.opponent.life == 18
+    damage = {p.characteristics.name: p.damage for p in after.agent_permanents}
+    assert "Gray Ogre" not in damage
+    assert damage["Hill Giant"] == 2
+
+
+def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
+    env = priority_root(
+        ("Teach by Example", "Lightning Bolt", "Counterspell"),
+        ("Mountain", "Island", "Mountain", "Wind Drake"),
+        opponent=("Island", "Island"),
+    )
+    actor = env.decision_observation().agent.player_index
+    env.scenario_clear_hand(1 - actor)
+    env.scenario_force_card_in_hand(1 - actor, "Counterspell")
+    env.scenario_refresh()
+    choose(env, "(Teach by Example)")
+    choose(env, "Tap Island for {U}")
+    resolve(env)
+    choose(env, "(Lightning Bolt)")
+    choose(env, "Target Opponent")
+    pay(env)
+    choose(env, "Pass priority")
+    choose(env, "(Counterspell)")
+    choose(env, "(Lightning Bolt)")
+    resolve(env)
+    resolve(env)
+    assert not env.observation_for_player(actor).stack_objects
+
+    pending = observe(env)
+    copy = about(pending)
+    assert printing(definition_names(env), pending, copy) == "Lightning Bolt"
+    assert columns(pending, copy)["is_copy"] == 1
+    assert not links(pending, copy, "CopiedFrom")
+    assert pending.nodes[-1].programs == pending.nodes[copy].programs
+    choose(env, "(Wind Drake)")
+    [entry] = env.observation_for_player(actor).stack_objects
+    assert entry.is_copy
+    resolve(env)
+    after = env.observation_for_player(actor)
+    assert all(p.characteristics.name != "Wind Drake" for p in after.agent_permanents)

@@ -16,6 +16,7 @@ use crate::{
         game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
@@ -411,6 +412,69 @@ impl Projection<'_> {
         })
     }
 
+    fn retarget(
+        &mut self,
+        object: &Retargeted,
+        chosen: &[Target],
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let game = self.game;
+        let item = game
+            .retargeted_stack_object(object)
+            .ok_or_else(|| AgentError("missing Scene retarget subject".into()))?;
+        let copy_face = match object {
+            Retargeted::Copy(copy) => copy.face.as_ref(),
+            Retargeted::Stack(_) => None,
+        };
+        let text = Instructions::stack(game, item, copy_face);
+        let node = match object {
+            Retargeted::Stack(target) => self.targets[target],
+            Retargeted::Copy(copy) => {
+                let node = self.stack_node(item, 0, copy_face)?;
+                let original = copy.original();
+                if game.stack_index_of(original).is_some() {
+                    self.edge(node, self.targets[&original], EdgeRole::CopiedFrom);
+                }
+                self.stack_links(node, item, &text)?;
+                node
+            }
+        };
+        let slot = chosen.len();
+        let inherited = item
+            .targets()
+            .get(slot)
+            .copied()
+            .ok_or_else(|| AgentError("missing Scene inherited target".into()))?;
+        let requirement = item.target_clause(slot);
+        self.bind_target(
+            node,
+            &text,
+            requirement,
+            inherited,
+            EdgeRole::InheritedTarget,
+        )?;
+        for (slot, &target) in chosen.iter().enumerate() {
+            self.bind_target(
+                node,
+                &text,
+                item.target_clause(slot),
+                target,
+                EdgeRole::Selected,
+            )?;
+        }
+        self.prompt_edges.push((EdgeRole::About, node));
+        (self.prompt_program, self.prompt_operand) = text.prompt(requirement)?;
+        self.scene.prompt_kind = PromptKind::Retarget.word();
+        self.offers(actions, |view, action| {
+            let (role, target) = match action {
+                Action::ChooseTarget { target, .. } => (OfferRole::Target, *target),
+                Action::Decline { .. } => (OfferRole::KeepTarget, inherited),
+                _ => return Err(unsupported(action)),
+            };
+            Ok((vec![role.bare()], vec![view.target(target)]))
+        })
+    }
+
     fn select_cards(
         &mut self,
         actions: &[Action],
@@ -528,6 +592,11 @@ impl Projection<'_> {
                 Decision::Modal { modes, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.modes(actions, modes);
+                }
+                Decision::Retarget { object, chosen, .. } => {
+                    let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
+                    self.prompt_edges.push((EdgeRole::Resolves, node));
+                    return self.retarget(object, chosen, actions);
                 }
                 Decision::SelectCards {
                     from,
