@@ -156,7 +156,10 @@ fn elvish_refueler() -> CardDefinition {
 
 fn loot_the_pathfinder() -> CardDefinition {
     let exhaust = |cost, effect| ActivatedAbilityDefinition {
-        restrictions: ActivationRestrictions { exhaust: true, ..Default::default() },
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..Default::default()
+        },
         costs: vec![PaymentCost::source(managym_state::payment::How::Tapped)],
         mana_cost: ManaCost::parse(cost),
         effects: vec![effect],

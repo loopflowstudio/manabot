@@ -1339,7 +1339,10 @@ fn midnight_snack() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained),
+                    amount: EffectValue::this_turn_count(
+                        PlayerSelector::You,
+                        TurnCount::LifeGained,
+                    ),
                 }],
                 ..Default::default()
             }],

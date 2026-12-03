@@ -433,7 +433,10 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         source: DamageSource::any(Actor::You),
         recipient: DamageRecipient::any(Actor::You),
         combat: Some(false),
-        transform: DamageTransform::add(EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained)),
+        transform: DamageTransform::add(EffectValue::this_turn_count(
+            PlayerSelector::You,
+            TurnCount::LifeGained,
+        )),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Life(2)],

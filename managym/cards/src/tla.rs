@@ -6904,7 +6904,10 @@ fn obsessive_pursuit() -> CardDefinition {
                             Effect::put_counters(
                                 ObjectSelector::Target(attacking_creature()),
                                 CounterKind::PlusOnePlusOne,
-                                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
+                                EffectValue::this_turn_count(
+                                    PlayerSelector::You,
+                                    TurnCount::PermanentsSacrificed,
+                                ),
                             ),
                             Effect::If {
                                 condition: Condition::this_turn_at_least(

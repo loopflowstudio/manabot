@@ -1,9 +1,11 @@
 //! Amonkhet.
 use managym_state::ability::ObjectSelector;
-use managym_state::ability::{Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject};
+use managym_state::ability::{
+    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject,
+};
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-    StaticScope,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+    ReplacementEffect, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;

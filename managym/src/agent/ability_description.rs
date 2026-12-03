@@ -5,11 +5,12 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile,
-        LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter,
-        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep, Aggregate, CopyTargets, SpellTargetQuantifier,
+        Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
+        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction,
+        LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        Scope, SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1843,7 +1844,9 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Forage => "foraging".into(),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
-        PaymentCost::Reveal(predicate) => format!("Reveal {}", predicate_description(predicate, "card")),
+        PaymentCost::Reveal(predicate) => {
+            format!("Reveal {}", predicate_description(predicate, "card"))
+        }
         PaymentCost::DiscardMatching(predicate) => {
             format!(
                 "discarding {}",

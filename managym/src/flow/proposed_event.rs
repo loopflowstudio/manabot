@@ -15,8 +15,8 @@ use super::{
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
     card::{
-        DamageRecipient, DamageSource, DamageTransform, EntryScope, EntryUnless, GraveyardMover,
-        Redirect, SpellProfile, CardType, EntryCopyScope,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
+        EntryUnless, GraveyardMover, Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -1649,7 +1649,11 @@ impl Game {
         Some(MemberQuestion {
             member,
             object: Some(object),
-            decision: EntryQuestion { object: Some(object), kind }.decision(player),
+            decision: EntryQuestion {
+                object: Some(object),
+                kind,
+            }
+            .decision(player),
             look_at_opponent_hand,
         })
     }

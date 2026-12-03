@@ -3,8 +3,8 @@ use managym_state::{
     ability::{Actor, Effect, ObjectSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords,  ManaAbility, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticScope,
+        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},

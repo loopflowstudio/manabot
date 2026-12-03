@@ -1,8 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, SpellTargetQuantifier,
-    TriggerCondition, TriggerSubject, TurnStep,
+    PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,

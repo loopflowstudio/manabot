@@ -187,11 +187,18 @@ fn normalize_whitespace(text: &str) -> String {
 fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> {
     match cda {
         Some(EffectValue::Sum(terms)) => {
-            let offset: i32 = terms.iter().filter_map(|term| match term {
-                EffectValue::Fixed(value) => Some(*value),
-                _ => None,
-            }).sum();
-            Some(if offset == 0 { "*".to_owned() } else { format!("{offset}+*") })
+            let offset: i32 = terms
+                .iter()
+                .filter_map(|term| match term {
+                    EffectValue::Fixed(value) => Some(*value),
+                    _ => None,
+                })
+                .sum();
+            Some(if offset == 0 {
+                "*".to_owned()
+            } else {
+                format!("{offset}+*")
+            })
         }
         Some(_) => Some("*".to_owned()),
         None => printed.map(|value| value.to_string()),

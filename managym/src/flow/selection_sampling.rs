@@ -26,6 +26,7 @@ use crate::{
         binding::{ObjectBinding, ZoneSelection},
         card::CardDefId,
         game_object::{ObjectId, PlayerId},
+        payment::How,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -416,11 +417,13 @@ impl Game {
         if self.sees_entire_hand(viewer, owner) {
             return hand.to_vec();
         }
-        let Some(suspended) = &self.state.suspended_decision else {
-            return Vec::new();
-        };
         let mut exposed = self.pending_public_objects();
-        for decision in suspended.decisions() {
+        let decisions = self
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions());
+        for decision in decisions {
             if !self.shares_information(viewer, decision.player()) {
                 continue;
             }
@@ -764,11 +767,12 @@ impl Game {
             })
     }
 
-    /// Objects outside public zones that every player sees while a resolution
-    /// waits: prospective face-up battlefield entries awaiting replacement
-    /// choices, and cards a pending decision has revealed to all
-    /// (`Decision::publicly_revealed`). Every viewer's projection and both
-    /// samplers read this one rule; neither sampler may exchange them.
+    /// Objects outside public zones that every player sees: prospective
+    /// face-up battlefield entries awaiting replacement choices, cards a
+    /// pending decision has revealed to all (`Decision::publicly_revealed`)
+    /// and hand cards beheld for a spell still on the stack
+    /// (`beheld_hand_objects`). Every viewer's projection and both samplers
+    /// read this one rule; neither sampler may exchange them.
     pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
         let revealed = self
@@ -777,7 +781,28 @@ impl Game {
             .iter()
             .flat_map(|suspended| suspended.decisions())
             .flat_map(|decision| decision.publicly_revealed().iter().copied());
-        self.live_sorted(entries.chain(revealed))
+        self.live_sorted(entries.chain(revealed).chain(self.beheld_hand_objects()))
+    }
+
+    /// Hand cards beheld to pay for a spell on the stack. A card revealed
+    /// to pay a cost stays revealed until the spell leaves the stack (CR
+    /// 701.20a); the spell's own payment receipt is the record, so the
+    /// reveal ends with the spell or once the card leaves the hand. A
+    /// beheld permanent was never hidden, and a copy paid nothing.
+    fn beheld_hand_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.state
+            .stack_objects
+            .iter()
+            .filter_map(|stack_object| match stack_object {
+                StackObject::Spell(spell) if self.state[spell.object].is_card() => Some(spell),
+                _ => None,
+            })
+            .flat_map(|spell| {
+                spell
+                    .spent
+                    .paid_as(How::Beheld)
+                    .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Hand))
+            })
     }
 
     /// Every object a pending move holds, hidden or not: the authoritative

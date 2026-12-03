@@ -1229,33 +1229,42 @@ impl Decision {
         }
     }
 
-    /// Cards shown to the chooser. A pile's owner inspected both piles,
-    /// but the opponent choosing between them sees only the face-up cards.
-    /// The subset of `revealed_objects` revealed to every player, not only
-    /// to the chooser (CR 701.20a): a face-up pile, an opponent's choice among
-    /// revealed cards. Chooser-only inspection and library order stay private.
+    /// The cards revealed to every player, not only to the chooser (CR
+    /// 701.20a): publicly separated piles, the face-up pile beside a
+    /// face-down one, an opponent's choice among revealed cards. Every
+    /// viewer's projection and both samplers read this one classification.
     pub fn publicly_revealed(&self) -> &[ObjectId] {
         match self {
+            Self::ChoosePile {
+                looked,
+                public: true,
+                ..
+            }
+            | Self::PartitionPiles {
+                looked,
+                public: true,
+                ..
+            } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
             _ => &[],
         }
     }
 
+    /// The cards shown to the chooser: what is revealed to everyone, else
+    /// the chooser's private inspection. A face-down pile's owner inspected
+    /// both piles, but the opponent choosing between them sees only the
+    /// face-up one.
     pub fn revealed_objects(&self) -> &[ObjectId] {
         match self {
-            Self::ChoosePile {
-                face_up,
-                public: false,
-                ..
-            } => face_up,
             Self::OrderLibrary {
                 object_ids,
                 next,
                 end: LibraryEnd::Bottom,
                 ..
             } => &object_ids[*next..],
-            Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            _ if !self.publicly_revealed().is_empty() => self.publicly_revealed(),
+            Self::ChoosePile { face_up, .. } => face_up,
             _ => self
                 .library_inspection()
                 .map_or(&[], |(_, objects)| objects),
@@ -4166,16 +4175,16 @@ impl Game {
             .collect()
     }
 
-    pub(crate) fn revealed_outside_game(&self) -> &[ObjectId] {
-        match self
-            .state
+    /// The outside-game cards (CR 400.11) a pending decision reveals to
+    /// every player: the public reveals that are in no zone.
+    pub(crate) fn revealed_outside_game(&self) -> Vec<ObjectId> {
+        self.state
             .suspended_decision
-            .as_ref()
-            .map(|suspended| &suspended.decision)
-        {
-            Some(Decision::OpponentSplitsRevealed { revealed, .. }) => revealed,
-            _ => &[],
-        }
+            .iter()
+            .flat_map(|suspended| suspended.decisions())
+            .flat_map(|decision| decision.publicly_revealed().iter().copied())
+            .filter(|&object| self.state.zones.zone_of(object).is_none())
+            .collect()
     }
 
     /// Whether a selection candidate is still where it was offered: live in

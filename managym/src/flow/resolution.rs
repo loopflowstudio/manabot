@@ -11,7 +11,7 @@ use crate::{
         cast_permission::PlayGrant,
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, TargetIteration, SelectionOrigin,
+            ResolutionTarget, SelectionOrigin, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -26,9 +26,9 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, CastFrom, CastManaValue, CastWindow, Condition,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
-            LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PlayerSelector,
-            PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule, CopyTargets,
+            CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+            Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -1488,7 +1488,7 @@ impl Game {
                     !optional || what.is_chosen(),
                     "\"you may sacrifice\" chooses among permanents"
                 );
-                // A player sacrifices only what they control (CR 701.17a).
+                // A player sacrifices only what they control (CR 701.21a).
                 let players = self.selected_players(who, frame);
                 let events = self
                     .selected_permanents(what, frame)

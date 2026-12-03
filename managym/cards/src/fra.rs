@@ -7,8 +7,8 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope,
-        SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, SpellTargetQuantifier,
-        TurnCount, TurnStep,
+        SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,

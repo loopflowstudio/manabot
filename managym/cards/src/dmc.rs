@@ -1,7 +1,7 @@
 //! Dominaria United Commander.
 
 use managym_state::{
-    ability::{PaymentCost, Effect, ObjectSelector},
+    ability::{Effect, ObjectSelector, PaymentCost},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
         SacrificeCost,

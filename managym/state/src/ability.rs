@@ -1464,7 +1464,7 @@ pub enum PaymentCost {
         what: ObjectSelector,
     },
     /// Behold one matching card: choose a permanent you control or reveal
-    /// a card from your hand (CR 701.64a).
+    /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
@@ -2111,7 +2111,7 @@ pub enum Effect {
         on: ObjectSelector,
     },
     /// The players `who` names sacrifice each permanent `what` names that
-    /// they control (CR 701.17a), as one event; a `Chosen` selector asks
+    /// they control (CR 701.21a), as one event; a `Chosen` selector asks
     /// the resolving player to pick one, and only then may `optional` let
     /// them decline ("you may sacrifice a creature"). What the resolving
     /// player sacrificed is read by a following "if you do"

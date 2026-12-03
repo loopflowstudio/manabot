@@ -89,10 +89,7 @@ fn mystic_remora() -> CardDefinition {
 fn lost_order_of_jarkeld() -> CardDefinition {
     use managym_state::{
         ability::{EffectValue, ObjectSelector, Scope},
-        card::{
-            EntryChoiceKind,  ReplacementEffect, StaticAbility,
-            StaticContinuous, StaticScope,
-        },
+        card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
     };
 

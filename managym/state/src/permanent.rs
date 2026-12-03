@@ -375,7 +375,9 @@ impl Permanent {
         reuse_exhaust: bool,
     ) -> bool {
         (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
-            || ((ability.restrictions.once_only || ability.restrictions.power_up || (ability.restrictions.exhaust && !reuse_exhaust))
+            || ((ability.restrictions.once_only
+                || ability.restrictions.power_up
+                || (ability.restrictions.exhaust && !reuse_exhaust))
                 && self.spent_abilities.contains(&index))
             || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }

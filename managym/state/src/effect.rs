@@ -22,8 +22,8 @@ use std::collections::BTreeMap;
 use super::{
     ability::{Ability, EffectValue},
     card::{
-        ActivatedAbilityDefinition, CardDefId, CardType, Keywords,
-        PrintedCharacteristics, StaticAbility,
+        ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
+        StaticAbility,
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},

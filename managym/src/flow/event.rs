@@ -226,10 +226,11 @@ pub enum GameEvent {
     Scried {
         player: PlayerId,
     },
-    /// A player finished surveilling, even with an empty library (CR 701.25).
+    /// A player proliferated.
     Proliferated {
         player: PlayerId,
     },
+    /// A player finished surveilling, even with an empty library (CR 701.25).
     Surveilled {
         player: PlayerId,
     },

@@ -889,7 +889,9 @@ fn cr_702_26b_phased_out_creature_is_omitted_from_draw_count() {
     use managym::state::{ability::Scope, predicate::CardPredicate};
     let (mut s, _) = two_creatures_and_a_phased_out_creature();
     let spell = move_to_hand(&mut s, "Day of Judgment");
-    s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(ObjectSelector::each(Scope::YouControl, CardPredicate::creature()).count())];
+    s.game_mut().state[spell].spell_effects = vec![Effect::draw_cards(
+        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()).count(),
+    )];
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     let hand = s.zone_size(0, ZoneType::Hand);

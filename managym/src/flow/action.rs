@@ -299,16 +299,14 @@ impl Game {
                         CastOption::Kicker => None,
                     }
                 }
-                Some(PendingChoice::Pay { payment, .. }) => {
-                    match &payment.owed[0] {
-                        CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
-                            "Finish saddling".into()
-                        } else {
-                            "Finish crewing".into()
-                        }),
-                        _ => None,
-                    }
-                }
+                Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
+                    CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
+                        "Finish saddling".into()
+                    } else {
+                        "Finish crewing".into()
+                    }),
+                    _ => None,
+                },
                 _ => None,
             },
             Action::SelectCard {

@@ -9,8 +9,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
-        StaticTypeGrant, CombatRule,
+        CombatRule, Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
+        StaticScope, StaticTypeGrant,
     },
     effect::Modification,
     mana::ManaCost,

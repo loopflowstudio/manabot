@@ -17,8 +17,9 @@ use crate::{
             ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
-            ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
-            Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope,
+            ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
+            PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
+            StaticScope,
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
@@ -718,7 +719,9 @@ impl Game {
                             scope: StaticScope::YouControl(affected),
                             rule: CombatRule::StationWithToughnessWhenGreater,
                             condition: None,
-                        } => permissions.station_rules.push((affected.clone(), object_id)),
+                        } => permissions
+                            .station_rules
+                            .push((affected.clone(), object_id)),
                         StaticAbility::ActivatedAbilitiesCostLess { .. } => {
                             permissions.has_activated_cost_reduction = true;
                         }
@@ -1493,24 +1496,15 @@ impl Game {
     }
 
     /// Read the amount assigned without changing the creature's own power.
-    fn station_power(
-        &self,
-        board: &LayerBoard,
-        id: PermanentId,
-    ) -> i32 {
+    fn station_power(&self, board: &LayerBoard, id: PermanentId) -> i32 {
         let view = board.view(id);
         let controller = self.live_permanent(id).controller;
-        self.power_or_toughness(
-            board,
-            controller,
-            view.pt(),
-            |predicate, source| {
-                let source = self.object_predicate_source(Asker::Source(source), predicate, |id| {
-                    Some(board.view(id))
-                });
-                matches_view(self, id, predicate, view, source)
-            },
-        )
+        self.power_or_toughness(board, controller, view.pt(), |predicate, source| {
+            let source = self.object_predicate_source(Asker::Source(source), predicate, |id| {
+                Some(board.view(id))
+            });
+            matches_view(self, id, predicate, view, source)
+        })
     }
 
     fn power_or_toughness(

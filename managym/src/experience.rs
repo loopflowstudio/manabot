@@ -1125,7 +1125,7 @@ pub enum PresentationKind {
         player: PlayerId,
         action: LookAction,
     },
-    /// Permanents a player sacrificed (CR 701.17a).
+    /// Permanents a player sacrificed (CR 701.21a).
     Sacrificed {
         objects: Vec<ObjectRenderId>,
         player: PlayerId,

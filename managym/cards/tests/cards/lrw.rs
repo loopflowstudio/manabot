@@ -57,7 +57,9 @@ fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     let spell = cast(&mut s, "Silvergill Adept");
     let event_cursor = s.game().state.events.len();
     let mut mana = s.clone();
-    choose(&mut mana, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    choose(&mut mana, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     spend_colorless(&mut mana);
     settle(&mut mana);
     assert!(mana

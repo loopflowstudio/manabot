@@ -1091,7 +1091,7 @@ impl Game {
         targets: Option<&[Target]>,
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
-        if !self.nonmana_parts_payable(player, object, extra) {
+        if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
             return None;
         }
         if self.uses_exile_alternative(object, cast)

@@ -1758,8 +1758,8 @@ impl Observation {
     fn populate_cards(&mut self, game: &Game, agent_player: PlayerId) {
         let revealed = game
             .revealed_outside_game()
-            .iter()
-            .filter_map(|&object| game.outside_game_card(game.next_player(agent_player), object));
+            .into_iter()
+            .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
         for card in game.state.players[agent_player.0]
             .sideboard
             .iter()

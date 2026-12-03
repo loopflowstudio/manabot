@@ -3729,6 +3729,76 @@ fn countersculpt_announces_payable_additional_costs() {
 }
 
 #[test]
+fn countersculpts_beheld_hand_card_stays_revealed_while_the_spell_is_on_the_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::now,
+        play::{cast_card, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::observation::Observation,
+        possible_worlds::{MaterializeMode, PossibleWorldSpace},
+        state::{
+            game_object::{PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Countersculpt", "Gray Ogre", "The Theorist, Jace Beleren"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let spell = now(&s, ogre);
+    let countersculpt = force_new_card_in_hand(&mut s, 0, "Countersculpt");
+    let jace = force_new_card_in_hand(&mut s, 0, "The Theorist, Jace Beleren");
+    let jace_definition = s.game().state[jace].definition_id;
+    let jace_id = s.game().state[jace].id.0 as i32;
+    s.set_player_mana_pool(0, "UU");
+    // Only beholding is affordable, so the cost branch is forced.
+    cast_card(&mut s, countersculpt);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    select_card(&mut s, jace);
+    spend_colorless(&mut s);
+
+    let shows_jace = |game: &managym::Game| {
+        Observation::for_player(game, PlayerId(1))
+            .opponent_cards
+            .iter()
+            .any(|card| card.zone == ZoneType::Hand && card.id == jace_id)
+    };
+    assert!(shows_jace(s.game()), "the beheld card stays revealed");
+    // The library still holds other copies of Jace: both samplers keep the
+    // revealed object in hand and count it toward the remembered Jace.
+    let space = PossibleWorldSpace::for_viewer(s.game(), PlayerId(1));
+    let materialized = space
+        .materialize_index(s.game(), 0, 7, MaterializeMode::RefreshOpponentCommitment)
+        .unwrap();
+    let mut sampled = s.game().clone();
+    sampled.determinize(PlayerId(1), 3).unwrap();
+    for world in [sampled, materialized] {
+        assert!(world
+            .state
+            .zones
+            .contains(jace, ZoneType::Hand, PlayerId(0)));
+        assert_eq!(world.state[jace].definition_id, jace_definition);
+        assert!(shows_jace(&world));
+    }
+
+    settle(&mut s);
+    assert!(!shows_jace(s.game()), "the reveal ends with the spell");
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .get(&jace_definition.0),
+        Some(&1)
+    );
+}
+
+#[test]
 fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},

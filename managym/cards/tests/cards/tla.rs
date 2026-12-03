@@ -14095,8 +14095,13 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    // A Command at each chooser's stop forks to the same state as acting
+    // on the original (the suspended walk hashes and projects alike).
     let object = card_of(&s, mine[0]);
-    select_card(&mut s, object);
+    let (mut s, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object: o, .. } if *o == object),
+    );
     let object = card_of(&s, mine[1]);
     select_card(&mut s, object);
     assert_eq!(
@@ -14107,7 +14112,10 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     let offered = offered_cards(&s);
     assert!(!offered.contains(&card_of(&s, wurm)), "power 6");
     let object = card_of(&s, theirs);
-    select_card(&mut s, object);
+    let (mut s, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object: o, .. } if *o == object),
+    );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![theirs]);

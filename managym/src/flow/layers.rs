@@ -48,7 +48,8 @@ impl Game {
         match self.state.effects.copy_on(object) {
             Some((values, timestamp)) => {
                 let mut copy = printed.clone();
-                let faces = crate::cards::content_pack::default_content_pack().transforming_faces(printed);
+                let faces =
+                    crate::cards::content_pack::default_content_pack().transforming_faces(printed);
                 copy.become_copy_of_values(values.clone(), faces, &[]);
                 (Cow::Owned(copy), Some(timestamp))
             }
@@ -2212,9 +2213,13 @@ impl Eval<'_, '_, '_> {
                 exact_mana_value,
                 max_mana_value,
             } => {
-                let chosen = source_permanent.and_then(|source| match self.game.live_permanent(source).chosen.as_deref() {
-                    Some(crate::state::permanent::EntryChoice::Opponent(player)) => Some(*player),
-                    _ => None,
+                let chosen = source_permanent.and_then(|source| {
+                    match self.game.live_permanent(source).chosen.as_deref() {
+                        Some(crate::state::permanent::EntryChoice::Opponent(player)) => {
+                            Some(*player)
+                        }
+                        _ => None,
+                    }
                 });
                 let exact = exact_mana_value.as_ref().map(|n| self.value(n, at));
                 let max = max_mana_value.as_ref().map(|n| self.value(n, at));

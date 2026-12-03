@@ -150,7 +150,7 @@ pub enum CostComponent {
         kind: CounterKind,
         count: u16,
     },
-    /// Behold one matching card (CR 701.64a).
+    /// Behold one matching card (CR 701.4a).
     Behold(CardPredicate),
     Reveal(Box<CardPredicate>),
     /// "Discard a [predicate] card" as an announced activation cost.
@@ -777,16 +777,22 @@ impl Game {
                         ))
                 })
                 .flat_map(CostComponent::resolving),
+            // A hand ability may discard its own card to a matching discard
+            // cost unless another part of the cost already discards it.
+            ability.discards_source().then_some(source),
         )
     }
 
     /// Whether `player` can pay every nonmana part `source` announces, before
-    /// any of it is paid. Mana is priced and checked separately.
+    /// any of it is paid. Mana is priced and checked separately. `reserved`
+    /// is the hand card the operation itself commits (the spell being cast,
+    /// a cycled card), which no discard part may use.
     pub(crate) fn nonmana_parts_payable(
         &self,
         player: PlayerId,
         source: ObjectId,
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
+        reserved: Option<ObjectId>,
     ) -> bool {
         let mut parts = parts
             .into_iter()
@@ -797,8 +803,18 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        parts.all(|part| {
-            self.can_pay_component(player, Some(source), &frame, part.borrow(), &receipt)
+        parts.all(|part| match part.borrow() {
+            CostComponent::Discard => self.discard_candidates(player, reserved).next().is_some(),
+            CostComponent::DiscardMatching(predicate) => {
+                self.discard_candidates(player, reserved).any(|candidate| {
+                    self.object_matches_predicate(
+                        candidate,
+                        predicate,
+                        Asker::if_present(Some(source)),
+                    )
+                })
+            }
+            part => self.can_pay_component(player, Some(source), &frame, part, &receipt),
         })
     }
 

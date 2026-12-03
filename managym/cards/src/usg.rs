@@ -2,8 +2,9 @@
 use managym_state::{
     ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, ActivatedAbilityDefinition,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
+        DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,

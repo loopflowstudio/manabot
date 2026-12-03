@@ -1,7 +1,9 @@
 //! Limited Edition Alpha.
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::{
-    ability::{CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec},
+    ability::{
+        CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,

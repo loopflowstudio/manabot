@@ -149,7 +149,10 @@ fn recoup() -> CardDefinition {
                 face_down: false,
                 condition: None,
             }],
-            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{R}"), extra: Vec::new() }],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -76,8 +76,8 @@ use managym::{
             DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
             Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
             ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope,
-            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, TurnCount, TurnStep, SpellTargetQuantifier,
+            SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -6176,10 +6176,7 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
             "{variant}"
         );
     }
-    assert!(rules.contains(&(
-        TokenKind::Variant,
-        name_value("EffectValue::StationAmount")
-    )));
+    assert!(rules.contains(&(TokenKind::Variant, name_value("EffectValue::StationAmount"))));
 }
 
 /// A permanent sacrificed to bargain or to forage is a contribution toward

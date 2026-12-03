@@ -7,7 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
-        CardType, CardTypes, PrintedCharacteristics, Keyword, Keywords,
+        CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,

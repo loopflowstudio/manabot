@@ -456,7 +456,8 @@ impl Game {
     pub(super) fn supersede_copy_effects(&mut self, object: ObjectId) {
         if self.state.effects.copy_on(object).is_some() {
             self.end_effects(|effect| {
-                effect.affects_object(object) && matches!(effect.modification, Modification::Copy(_))
+                effect.affects_object(object)
+                    && matches!(effect.modification, Modification::Copy(_))
             });
         }
     }
