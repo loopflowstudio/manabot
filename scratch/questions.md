@@ -49,3 +49,5 @@
 - Pass 5 takes the Wolfrider source checks first. Their equivalence can be tested on the existing payment forks while spell announcement keeps the invalidation required by the Maro witness.
 
 - Slice 15 uses the existing native rules census to group sources within a single offer computation. A source reserved by the payment keeps its own answer, including reservations outside the live board state.
+
+- Pass 6 chooses ordinary hand-to-stack casts on boards without layer effects as the first cache-reuse experiment. How many matched casts qualify and how much this saves are still open. Layered casts keep the Maro witness as their control.

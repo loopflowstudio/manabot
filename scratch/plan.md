@@ -697,6 +697,27 @@ The prefix reproduced all 768 simulations and score digest `1444c945…`. It rem
 
 All 28 coupled-board debug checks passed (50.15 s build, 0.09 s test), including the new board where only one Ogre can spend the blue mana. The redirected Ogre is illegal and both graveyard-bound Ogres resolve to the same published offer. Fourteen layer-cache tests passed in 0.43 s. All four debug benchmark self-tests passed in 52.17 s. Nextest marked the simultaneous-Ogre-entry test leaky once. Its isolated rerun passed in 2.48 s without the marker. The pass verifier against `706928cc2` passed in 254.174 s, including 2,386 Rust and 218 Python checks and the two Wolfrider card tests. Full debug, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
 
+#### Performance review after Slice 15 — iterate
+
+Pass 5 asked whether Wolfrider could share a feasibility check while offering every interchangeable source. Slice 15 delivered that saving. At 32 Clones, opening payment fell from 14.37M to 2.26M retired instructions and tapping the first Swamp fell from 14.38M to 2.59M. The last doubling cost 1.66× and 1.88× respectively. The pass's 45 checkpoint and fork records retained the ordered physical aliases (31 at size 32), five colors, observations, captures and continuations. This review reproduced all 15 shortfall rows' combined digest `43c5610d…`, including the distinct opening and Swamp witness digests.
+
+Two large-board costs remain visible. Cold priority enumeration at 8/16/32 Clones allocated 0.86/2.12/5.98 MB and rebuilt the board 8/16/32 times with two cards in the graveyard. On the funded Wolfrider control the same operation allocated 0.029/0.052/0.101 MB with zero rebuilds. Both published two actions at every size. The shortfall's last doubling used 2.82× the allocation traffic. Slice 15's instruction measurement at 32 was flat against its own base (12.40M versus 12.41M). Separately, Feed selection's last measured instruction doubling was 2.22× at 32→64 Foods. Its five-size digest `3f64fdb0…` reproduced here, as did the 60 payment and eight entry rows. The shortfall priority result stays open separately from the improved payment prompt. General priority and layer evaluation remain with `engine-performance`.
+
+**Curated release comparison.** Stack parent `fe619c490` and checkout `e09620fe7` ran sequentially on one M4 Max, rustc 1.98.1, in separate locked, default-feature release builds. The CI examples, deck sources and lockfile match. The candidate's `managym` tree is identical to Slice 15 at `3f5dde1cf`. Instructions cover the uninstrumented process.
+
+| Workload | Parent / candidate, billion retired instructions | Change | Parent / candidate wall, s |
+|---|---:|---:|---:|
+| 499 matched games | 35.182 / 35.365 | +0.52% | 2.62 / 2.65 |
+| Seed 1, four search decisions | 29.928 / 30.849 | +3.08% | 2.23 / 2.31 |
+| All 512 games | 36.167 / 36.206 | +0.11% | 2.69 / 2.68 |
+| All 120 search decisions | 631.263 / 683.120 | +8.21% | 37.66 / 40.42 |
+
+The matched games reproduced 114,052 steps and digest `13008220047611024992`. Reversing run order gave +3.07% on the prefix. Each run reproduced 768 simulations, zero cap hits, action counts 2/2/6/2 and score digest `1444c945…`. Each full run matched its revision's four recorded digests. Full-run trajectories differ across revisions. Pass 4 matched the complete post-root traces of 761 of the 768 playouts and attributed 633M extra instructions to their casts. This review rechecked the outer scores only.
+
+In separate macOS `sample` profiles of the four-decision prefix, 123/726 parent and 150/767 candidate main-thread samples included board construction. Of those, 51 and 78 respectively passed through day/night synchronization. Both profiles reproduced the score digest. The earlier counter experiment isolated the front-profile mutable borrow in `commit_zone_move`. Its removal saved 3.53% on the prefix but failed the graveyard-Maro debug oracle. No correct cast-cache saving has been measured yet. In this review 28 coupled-board tests, 14 cache tests including Maro, seven Wolfrider and night-entry tests, and four benchmark self-tests passed. Full debug, CI Engine Budget and Academy end-to-end remain with CI.
+
+**Next pass.** Test reuse on an ordinary front-face hand-to-stack cast when the current cached board has no layer effects. Inspect `LayerBoard::has_layer_effects` and `DerivedCache::invalidate` in `managym/src/flow/statics.rs`, the flag's construction in `flow/layers.rs`, and the move in `flow/zones.rs::commit_zone_move`. Keep the hand revision and invalidations required by other cache consumers. Use the existing conservative path on layered or unproven boards. The Maro board must still recompute seven power to six. Check an ordinary cast against the full board and trigger-index debug oracles, then compare the 768 candidate rollout traces, sized witness digests, board rebuilds per matched cast and uninstrumented prefix instructions. Retain a change only if it preserves those behaviors and reduces measured work.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
