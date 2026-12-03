@@ -99,3 +99,10 @@ Pass 9 choices, each reversible:
   (only for an attacking entry during combat, so the clone is rare). Other
   entry replacements still read `entry_matches_predicate` (printed face plus
   entry choices); moving them onto the clone view is outside this Task.
+
+Realign after concept review 3 (decision pass 3):
+
+- Pass 9's N4 note (other entry replacements keep the printed face) is
+  reversed as M1: one prospective view serves all replacement filters.
+  If the clone is too costly on `bench_steps`, swap it for a hypothetical
+  installed-row layer evaluation rather than splitting off a Task.
