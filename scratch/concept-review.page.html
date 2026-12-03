@@ -1,45 +1,36 @@
-<h1>MTG-678 concept review 3: state triggers at event boundaries, as built</h1>
+<h1>MTG-678 concept review 4: state triggers at event boundaries, at <code>64b597ace</code></h1>
 
-<p><strong>Area taken:</strong> the life of a state-trigger occurrence (CR 603.8) in the engine as it stands at
-<code>aae4b4e5a</code>: when the condition is asked, where a captured occurrence waits, and what answers "has this
-already triggered?" while it waits, sits on the stack and resolves. It serves ordinary games with Mazemind Tome,
-Olivia, Emperor Crocodile or an empty-hand trigger in play. Reviews 1 and 2 looked at a plan; this one reads the
-code those plans produced.</p>
+<p><strong>Area taken:</strong> the life of a state-trigger occurrence (CR 603.8) in the engine with the whole
+branch in it, against its base <code>61f1e79d8</code>: when the condition is asked, where a captured occurrence
+waits, and what answers "has this already triggered?" while it waits, sits on the stack and resolves. It serves
+ordinary games with Mazemind Tome, Olivia, Emperor Crocodile or an empty-hand trigger in play.</p>
 
-<p><strong>Verdict:</strong> the concepts line up. All five review targets hold. The engine change is about 160
-lines, deletes <code>settle_day_night</code>, and adds one optional <code>GameState</code> field with one writer,
-one clearer and one reader. One small thing remains for this work (finding 1): nothing a player would notice fails
-if a <em>granted</em> state trigger double-triggers during its own resolution, and the writer's test for "is a state
-trigger" can answer "unknown" on exactly that path.</p>
+<p><strong>Verdict:</strong> nothing to change. The three targets from review 3 hold. The engine side of the branch
+is 122 lines added and 75 removed across eleven files, deletes <code>settle_day_night</code>, and adds one optional
+<code>GameState</code> field with one writer, one clearer and one reader. The one known mismatch with the rules
+(a resolving ability leaves the stack early) is a separate outcome that needs declared digest and pilot breaks.</p>
 
 <h2>Review targets from the plan</h2>
 
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. <code>settle_day_night</code> gone; <code>settle_event_boundary</code> has two callers plus priority's
-<code>collect_waiting_triggers</code></td><td>yes</td>
-<td>No match for <code>settle_day_night</code> under <code>managym/</code>. Callers:
-<code>decision.rs:1675</code> (frame loop, before it pops an instruction or takes a completion arm) and
-<code>proposed_event.rs:1663</code> (batch committed). <code>check_state_triggers</code> is private and reached
-only from those and <code>collect_waiting_triggers</code>.</td></tr>
-<tr><td>2. <code>resolving_state_trigger</code>: one writer, one clearer with the assertion, one reader; absent from
-the hash when <code>None</code></td><td>yes</td>
-<td>Writer <code>resolution.rs:993</code>; clearer <code>stabilization.rs:20-21</code> with the
-<code>debug_assert!</code>; reader <code>triggers.rs:2351</code>; <code>skip_serializing_if</code> in
-<code>state/hash.rs</code>; walked in <code>interchangeable.rs</code> through a shared
-<code>walk_triggered_ability</code>.</td></tr>
-<tr><td>3. Diff against #718 is the index guard and the resolving arm; no flag on
-<code>SourceSeed</code>/<code>LayerBoard</code></td><td>yes</td>
-<td><code>TriggerIndex.kinds</code> is folded from the entries when the index is built; the guard reads it. The
-comparison closure from #718 is reused through <code>same_stacked</code>. No second definition of "has a state
-trigger".</td></tr>
-<tr><td>4. Tome, loop and both CR tests pass un-ignored; before/after numbers recorded</td><td>yes (as recorded)</td>
-<td>Both <code>#[ignore]</code> lines are deleted. The plan records an unchanged <code>bench_steps</code> digest and
-index builds 188,684 → 191,146. I read these; I did not rerun them.</td></tr>
-<tr><td>5. <code>docs/engine.md</code> matches the code</td><td>yes</td>
-<td>"waiting, on the stack, or resolving" and the field named under "Event boundaries"; the earlier overclaim
-("never only at priority") is gone.</td></tr>
+<tr><td>1. One owner for "is a state trigger"</td><td>yes</td>
+<td><code>TriggerCondition::is_state</code> (<code>managym/state/src/ability.rs:4589</code>, beside
+<code>leaf()</code>) is read by <code>condition_event_kinds</code> (<code>triggers.rs:284</code>), the capture
+(<code>triggers.rs:2255</code>) and the writer (<code>resolution.rs:930</code>). The only other
+<code>NoCounters | State</code> under <code>managym/src/flow/</code> is the exhaustive zone table in
+<code>functioning_abilities.rs:204-207</code>, which lists every battlefield condition and asks a different
+question.</td></tr>
+<tr><td>2. A granted state trigger's double-trigger fails a test</td><td>yes</td>
+<td><code>olivia_blink_captures_the_exile_trigger_before_she_returns</code> asserts exactly one triggered ability
+from the Ogre on the stack with <code>pending_triggers</code> empty, then forks a line where Olivia leaves again and
+asserts stack and pending both empty after one resolution in each line. The plan records that disabling the
+resolving record for granted triggers fails it.</td></tr>
+<tr><td>3. Digests, tokens and observations unchanged; directed tests pass in debug</td><td>yes (as recorded)</td>
+<td>Pass 4 changed no rules type or serialization: one <code>&amp;self -&gt; bool</code> method. The plan records 35
+directed debug checks and 14 frozen replay cases matching at <code>1d364628d</code>; nothing under
+<code>managym/</code> changed after it. I read these and did not rerun them.</td></tr>
 </tbody>
 </table>
 
@@ -52,162 +43,96 @@ index builds 188,684 → 191,146. I read these; I did not rerun them.</td></tr>
   <td>"As soon as the game state matches": after anything changes, before the next thing does</td>
   <td><code>Game::settle_event_boundary</code>, called when a batch commits and at the top of each frame-loop turn</td>
   <td>yes</td>
-  <td>One name for the boundary; day/night and state triggers follow the board at the same two places.</td>
+  <td>One name; day/night and state triggers follow the board at the same two places.</td>
 </tr>
 <tr>
   <td>A triggered ability waits, then goes on the stack the next time a player would get priority</td>
   <td><code>GameState::pending_triggers</code>, placed by <code>stabilize_before_priority</code></td>
   <td>yes</td>
-  <td>Unchanged. Captures made mid-resolution use the same record and the same placement as event triggers.</td>
+  <td>Unchanged; mid-resolution captures use the same record and placement as event triggers.</td>
 </tr>
 <tr>
   <td>It doesn't trigger again until it "has resolved, has been countered, or has otherwise left the stack"</td>
   <td><code>state_trigger_waiting</code>: unplaced, stacked, or <code>resolving_state_trigger</code></td>
   <td>yes</td>
-  <td>Three places, one comparison.</td>
+  <td>Three places, one comparison, now tested on the printed (Tome) and granted (Olivia) paths.</td>
+</tr>
+<tr>
+  <td>"This is a state trigger"</td>
+  <td><code>TriggerCondition::is_state</code></td>
+  <td>yes</td>
+  <td>One owner since Pass 4.</td>
 </tr>
 <tr>
   <td>A resolving ability is still on the stack (CR 608.2)</td>
   <td>Abilities are popped first; a state trigger is copied to <code>resolving_state_trigger</code></td>
   <td><strong>no</strong>, known</td>
-  <td>The field stands in for the rule. Deferred with reasons in review 2 (moves every digest and mid-resolution
-  policy input). Still a separate outcome; see below.</td>
-</tr>
-<tr>
-  <td>"This is a state trigger"</td>
-  <td>Asked three ways: <code>condition_event_kinds</code> (after <code>leaf()</code>),
-  <code>check_state_triggers</code> (top-level match), and the new writer (top-level match on
-  <code>rule.event</code>, an <code>Option</code>)</td>
-  <td>mostly</td>
-  <td>The writer agrees with the capture for all four installed cards. It answers "not a state trigger" when
-  <code>rule.event</code> is <code>None</code>. Finding 1.</td>
+  <td>The field stands in for the rule. Separate outcome, finding 1.</td>
 </tr>
 <tr>
   <td>Emperor Crocodile: "When you control no other creatures, sacrifice this creature."</td>
   <td><code>TriggerCondition::State(compare(each_other_you_control(creature).count(), Eq, 0))</code> +
   <code>Effect::sacrifice_this()</code></td>
   <td>yes</td>
-  <td>Existing types only; no new variant, token or column.</td>
+  <td>Existing types only.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>The change, read once</h2>
+<h2>What Pass 4 changed</h2>
 
-<p>The boundary sits where the loop is about to read the board again:</p>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="1668-1708">
-<lf-note line="1675">Runs before the next instruction and before every completion arm, so the old duplicate call under <code>FrameCompletion::Decision</code> is gone rather than moved.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="4579-4592"></lf-diff>
+<lf-diff path="managym/src/flow/resolution.rs" lines="925-934"></lf-diff>
+<lf-diff path="managym/src/flow/triggers.rs" lines="2250-2270">
+<lf-note line="2255">The guard and the match below it both know the two variants. The match is the evaluator, so it
+cannot go; see the note at the end.</lf-note>
 </lf-diff>
 
-<p>The lookup gained its third place:</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2300-2354"></lf-diff>
-
-<h2>Biggest remaining mismatch: the writer re-derives a fact the capture already decided</h2>
-
-<p>Only <code>check_state_triggers</code> makes a state-trigger occurrence. By the time that occurrence resolves, the
-writer asks again whether it is one, by looking its condition up:</p>
-
-<lf-file path="managym/src/flow/resolution.rs" lines="923-932"></lf-file>
-
-<p>For a printed ability the lookup always answers. For a granted one it goes through the source's last-known
-information and the grant's key:</p>
-
-<lf-file path="managym/src/flow/resolution.rs" lines="143-156"></lf-file>
-<lf-file path="managym/src/flow/triggers.rs" lines="108-118"></lf-file>
-
-<p><code>granted_trigger</code> returns <code>None</code> when the occurrence has no <code>GrantKey</code>. The
-comparison in <code>state_trigger_waiting</code> explicitly supports that case ("compared by program only when no
-effect acquired it"), so the reader handles an occurrence the writer will never record. Walk it: such a trigger
-resolves, the field stays empty, the loop reaches its first boundary before "exile this creature" has run, the
-condition still holds, and a second occurrence is captured. That is the Pass 1 duplicate again, on the granted
-path.</p>
-
-<p>Olivia's grant comes from <code>Effect::indefinitely</code> and carries a key, so by reading it is recorded
-correctly today. But no test would fail if it were not: both new Olivia tests end on "the Ogre is in exile", which a
-stray second occurrence resolving against a departed source does not change. The printed path has this check
-(Mazemind Tome); the granted path, which is the reason the Task exists, does not.</p>
+<h2>Biggest remaining mismatch: where a resolving ability lives</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today</strong></p>
-<pre>let resolving_state_trigger = matches!(
-    rule.event,
-    Some(TriggerCondition::NoCounters { .. }
-        | TriggerCondition::State(_))
-).then(|| Box::new(triggered.clone()));</pre>
-<p>A third hand-written copy of the two-variant list, over a lookup that can answer "unknown".</p>
-<p><code>olivia_blink_captures_the_exile_trigger_before_she_returns</code> ends at
-<code>zone_of(ogre) == Exile</code>.</p>
+<p><strong>As built</strong></p>
+<p>An ability is popped, then resolves. A state trigger is copied into
+<code>GameState::resolving_state_trigger</code> so CR 603.8 can still see it; stabilization clears it.</p>
+<p>Digests and policy inputs unchanged for every game without a state trigger.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built)</strong></p>
-<pre>// state/src/ability.rs, beside leaf()
-/// A condition `check_state_triggers` asks of the board (CR 603.8),
-/// never an event.
-pub fn is_state(&amp;self) -> bool {
-    matches!(self, Self::NoCounters { .. } | Self::State(_))
-}</pre>
-<p>Used by <code>condition_event_kinds</code>, the capture's <code>_ =&gt; continue</code> and the writer, so the
-list has one owner.</p>
-<p>In the Olivia blink test, after the granted trigger is placed: assert one triggered ability on the stack and
-<code>pending_triggers</code> empty; after it resolves, both empty. That assertion fails if the granted occurrence
-is ever not recorded.</p>
+<p><strong>Truer to CR 608.2 (separate Task)</strong></p>
+<p>Every ability stays on the stack until its last step. The field, its writer, clearer and third reader arm are
+deleted, and a player sees the resolving ability during its own choices.</p>
+<p>Moves every benchmark digest and the policy input at mid-resolution ability decisions.</p>
 </slot>
 </lf-component>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Make a granted state trigger's double-trigger fail a test, and give the two-variant list one owner" recommendation="Fix here">
-<p>Two small edits, both in files the branch already changes: the stack and pending assertions in
-<code>olivia_blink_captures_the_exile_trigger_before_she_returns</code>, and
-<code>TriggerCondition::is_state</code> replacing the three spellings. The branch added the third spelling by hand;
-this closes it. No rules type, token, digest or observation changes.</p>
-<p>Passed over:</p>
-<ul>
-<li><em>Marking the occurrence as a state trigger when it is captured</em> (a flag on <code>PendingTrigger</code> and
-<code>TriggeredAbilityOnStack</code>). It removes the lookup entirely and would cover a keyless grant, but adds a
-serialized field to two records for a case no installed card reaches. Do it with the first card that grants a state
-trigger from a static ability.</li>
-<li><em>Recording every resolving triggered ability.</em> Removes the classification, clones on every trigger
-resolution and changes mid-resolution digests for all of them. Review 2 already passed this over.</li>
-</ul>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Keep resolving abilities on the stack until their final step (CR 608.2)" recommendation="File Task">
-<p>Unchanged from review 2 and still the truer model: it deletes <code>resolving_state_trigger</code>, its writer,
-clearer and reader arm, and shows a player the resolving ability during its own choices. It moves every benchmark
-digest and the policy input at mid-resolution ability decisions, so it needs a declared
-<code>pinned_pilot.py record</code> and <code>engine_budget.py record</code> and its own measurement. I found no
-Task for it in <code>lf task list</code>; the plan lists it under deferred findings, so it should be filed when this
-one ships.</p>
+<lf-component name="decision" id="f1" title="1. Keep resolving abilities on the stack until their final step (CR 608.2)" recommendation="File Task">
+<p>Separate outcome, unchanged from reviews 2 and 3. It needs a declared <code>pinned_pilot.py record</code> and
+<code>engine_budget.py record</code>, which a person decides, and its own measurement of a stack-object clone per
+ability resolution. The plan holds it under deferred findings to file at ship time.</p>
 </lf-component>
 
 <h2>Notes (speculative, no action)</h2>
 <ul>
-<li>A state condition under a wrapper (<code>ActiveIf { State(..) }</code>) is indexed as a state trigger but
-skipped by the capture's top-level match, as it was before this branch. No card writes one;
-<code>is_state</code> on <code>leaf()</code> would be the place to decide it when one does.</li>
-<li>A keyless granted state trigger (a static ability granting "when …, sacrifice this") is the unrecorded case in
-finding 1. No installed card.</li>
-<li>A copy of a state trigger on the stack overwrites the field while the original is still stacked and still
-blocks; nothing changes.</li>
+<li>In <code>check_state_triggers</code> the <code>is_state</code> guard is followed by a match with an
+<code>unreachable!</code> arm. A third state variant would have to be added in both places, and the debug panic
+says so. Folding the evaluation into a method that returns <code>Option&lt;bool&gt;</code> would remove the pair but
+moves board reads into the rules-type crate; not worth it for two variants.</li>
+<li>A state condition under a wrapper (<code>ActiveIf { State(..) }</code>) is indexed as a state trigger (the index
+reads <code>leaf()</code>) but skipped by the capture's top-level test, as before this branch. No card writes one; decide on <code>leaf().is_state()</code> with
+the first.</li>
+<li>A keyless granted state trigger (a static ability granting "when …, sacrifice this") is not recorded by the
+writer. No installed card.</li>
 <li>Kept gaps, documented in <code>docs/engine.md</code>: one instruction that mutates twice with no batch between,
 and the untap step.</li>
-<li>The frame loop now asks <code>trigger_index()</code> on every turn of the loop. The recorded cost is +1.3%
-index builds on <code>bench_steps</code> with unchanged wall time; CI's same-runner Engine Budget is the judge.</li>
+<li>CI's same-runner Engine Budget (search seeds 2–3 and timing) has not run on this branch yet; local step and
+seed-1 digests matched the baseline.</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-choice="q1" data-label="1. Finding 1 before shipping">
-<p>1. Add the granted-path duplicate assertion and <code>TriggerCondition::is_state</code> in this Task?</p>
-<button data-value="a">1a. Both, here</button>
-<button data-value="b">1b. Only the test assertion</button>
-<button data-value="c">1c. Ship as is</button>
-</div>
-<div data-choice="q2" data-label="2. CR 608.2 Task">
-<p>2. File "keep resolving abilities on the stack until their final step" now?</p>
-<button data-value="a">2a. File it; measure first</button>
-<button data-value="b">2b. No; the field is the long-term answer</button>
+<div data-choice="q1" data-label="1. CR 608.2 Task">
+<p>1. File "keep resolving abilities on the stack until their final step" when this ships?</p>
+<button data-value="a">1a. File it; measure first</button>
+<button data-value="b">1b. No; the field is the long-term answer</button>
 </div>
