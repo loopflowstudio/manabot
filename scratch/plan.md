@@ -52,11 +52,11 @@ Every `Some(...)` entry in `managym/src/cards/token_renames.rs` was audited agai
 
 All other `Some(...)` entries in `TOKENS` and `RECORDS` were verified to target genuinely new tokens with zero collisions across all five checkpoints and zero duplicate successors.
 
-### Mechanism decision (made for review)
+### Mechanism decision (revised after concept review; marked for review)
 
-- **Chosen:** Keep `manabot/policy/binding.py` strict (unchanged 1-to-1 `assign` guard) and classify all 3 missing tokens and all 7 folded-into-existing tokens as retired (`None`) in `managym/src/cards/token_renames.rs`. Stored programs written with any retired token still read that token's exact original learned vector from `retired_rows` (`binding.py:287-302`), while runtime lookups use the already-learned vector of the live token. Add a unique-successor assertion to `token_renames.rs` tests so many-to-one renames cannot re-enter.
-- **Passed over:** Weakening `rebind_program_tokens`'s `assign()` in `manabot/policy/binding.py` to allow a live key to overwrite a renamed key (or vice versa). That would weaken a real invariant guard, depend on key sort order when two retired tokens target one successor, and contradict the existing `token_renames.rs` convention already used for `CostComponent::Remove`, `Effect::CounterAbility`, `LayerValue::Fixed`, and `EffectValue::LifeGainedThisTurn`.
-- **Verified probe result:** Simulating these exact 10 `token_renames.rs` dispositions on current `main` passed `read_container`, `load_checkpoint`, and a live `Env` forward pass on all four checkpoints (`champion-u800`, `screen-ep2@40901-u400`, `l4_ceiling_s2/w384l8@40902-u800`, `value-050@40902`) and passed `scripts/pinned_pilot.py` `verify()` bit-for-bit on `tests/fixtures/pinned_pilot/v11/pilot.safetensors`.
+- **Chosen (concept review f1, recommended):** the checkpoint decides rename versus fold. In `rebind_program_tokens` (`manabot/policy/binding.py:257-269`), an old key whose successor the writer also learned under its own key is retired (`key is None or key in learned`), so its vector survives only through `retired_rows` for stored programs and the live successor row binds the runtime row. Hoist the writer's key set (`learned`, built at line 271 for `seeds`) above the loop. `assign` stays strict. In the ledger, the five unique-successor rows (`exile_instants_and_sorceries`, `cascade mana value limit`, `LayerCount::CardsInHand`, `/LayerValue::Scaled`, `EffectValue::SpellsCastThisTurn`) stay `Some`; only the `SpellsCastLastTurn` pair (variant and closing structure) becomes `None`, because two old names cannot both inherit `TurnHistory`. A Rust unique-successor assertion then makes the table unable to express the remaining ambiguity.
+- **Passed over:** the kickoff plan's seven `Some -> None` edits with the binder unchanged. It loads all four checkpoints today (probe verified) but leaves `Some(existing)` as an invisible precondition: the next fold PR repeats the mistake and only a real checkpoint on someone's desk detects it; the unique-successor test alone catches 2 of the 7. It also gives a writer from before the successor existed the mean row instead of the inherited vector. This reopens the kickoff's "no changes to `binding.py`" exclusion, which was a tactical fence from the same headless planning pass, not a person's direction; ship-review should confirm (`scratch/questions.md` Q1).
+- **Verified probe result (kickoff):** all-`None` dispositions passed `read_container`, `load_checkpoint` and a live `Env` forward on all four checkpoints and `scripts/pinned_pilot.py verify()` bit-for-bit. Under f1 the four checkpoints learned both sides of every colliding pair, so each takes the same retired path; the pilot has no collisions, so its replay is unchanged. Implement re-runs the acceptance check to confirm.
 
 ## Source of truth
 
@@ -69,7 +69,9 @@ All other `Some(...)` entries in `TOKENS` and `RECORDS` were verified to target 
 - `managym/_managym*.so` — rebuilt native extension carrying the updated `TOKENS` table.
 - All checkpoint consumers benefit automatically through `read_container` / `admit_checkpoint` with no Python API or wire change: `manabot.model.interface`, `manabot.model.catalog.inspect_checkpoint`, `manabot.backends.torch.checkpoint.load_checkpoint`, `manabot.backends.mlx.checkpoint`, `manabot.sim.policy_provider`, Academy Play/Watch, and Etude eval.
 - `tests/model/test_checkpoint_binding.py` — offline regression tests for the retired keys and coexistence/collision cases.
-- Note on existing uncommitted edits in this worktree: an earlier detached session already added the 3 missing keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) to `managym/src/cards/token_renames.rs` and a partial check in `tests/model/test_checkpoint_binding.py`. Build on top of those edits rather than discarding them.
+- Committed in `e37ad5566`: the 3 missing keys as `None` and a partial check in `tests/model/test_checkpoint_binding.py` that reuses `tokens[old]` for all three keys (must become distinct rows).
+- `docs/observation-and-model.md#the-rename-table` (line 557) and the `token_renames.rs` module comment: state what `Some` means.
+- New fixture: the champion's `record_token_keys` / `record_name_keys`.
 
 ## Absent and error states
 
@@ -80,8 +82,8 @@ All other `Some(...)` entries in `TOKENS` and `RECORDS` were verified to target 
 
 ## Exclusions and what goes
 
-- **Exclusions:** No changes to `manabot/policy/binding.py`, `manabot/model/interface.py`, `managym` observation schemas, public API (`tests/public_api.json`), Academy fixtures, or `tests/fixtures/pinned_pilot/v11/game.json`. No R2 checkpoint binaries committed to git. No MTG-677 search sweep work.
-- **What goes:** The 7 incorrect `Some(...)` successor pointers in `managym/src/cards/token_renames.rs` (replaced with `None` and accurate comments).
+- **Exclusions:** No changes to `manabot/model/interface.py`, `managym` observation schemas, public API (`tests/public_api.json`), Academy fixtures, or `tests/fixtures/pinned_pilot/v11/game.json`. No R2 checkpoint binaries committed to git. No MTG-677 search sweep work.
+- **What goes:** the two `SpellsCastLastTurn` successor pointers (now `None`), and the binder's assumption that every `Some(new)` is a one-to-one move.
 
 ## Acceptance check (demo)
 
@@ -125,12 +127,27 @@ cargo test --manifest-path managym/Cargo.toml --locked token_renames
 uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py
 ```
 
+## Review targets
+
+The next concept review passes when:
+
+1. A writer that learned both an old token and its live `Some` successor (distinct rows) admits: the runtime row reads the successor's learned vector and a stored program using the old key reads the old key's exact vector. A writer with only the old key inherits its vector at the successor. Both are tested in `tests/model/test_checkpoint_binding.py`.
+2. The three newly retired keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) each carry a distinct learned row in the test, and a stored program reads each one's own vector.
+3. `token_renames.rs` Rust tests fail on two entries sharing a `Some(new)` successor (both `TOKENS` and `RECORDS`), and on any `LEGACY_EXECUTION_TOKENS` name that is neither in `PROGRAM_VOCABULARY` nor classified (f3; probe on this branch: 409 legacy names, 0 unclassified).
+4. A committed fixture of `tla_fdn_champion/w384l8@65501` u800's `record_token_keys` and `record_name_keys` (with writer revision `0625cde56f`) and a Python test assert every key is live or classified, skipping `definition_ref` keys as the binder does (f2). Dropping any ledger row the champion needs fails it.
+5. The `token_renames.rs` module comment and `docs/observation-and-model.md#the-rename-table` say: a successor inherits the learned row unless the checkpoint learned the successor itself; at most one old name names a given successor (f4).
+6. The acceptance check prints `OK` for all four checkpoints, and `tests/model/test_pinned_pilot.py` passes without re-record.
+
 ## Passes
 
-This is a focused, single-pass change:
+1. **Binder decides rename vs fold; ledger guards; champion key fixture; docs.** (next, one pass)
+   - `manabot/policy/binding.py`: hoist `learned`; retire an old key whose successor the writer learned.
+   - `managym/src/cards/token_renames.rs`: `SpellsCastLastTurn` variant and `/EffectValue::SpellsCastLastTurn` to `None`; keep the other five `Some`; unique-successor assertions in both ledger tests; legacy-token classification test; module comment on `Some` semantics. `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo test --manifest-path managym/Cargo.toml --locked token_renames`, rebuild the release wheel and atomically install `_managym.cpython-313-darwin.so`.
+   - Fetch the champion from R2 (`r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors`; not in `/tmp`, credentials via Doppler) and commit only its two key arrays as a small JSON fixture under `tests/fixtures/`; add the classification test.
+   - Tests from review targets 1–2; docs edit from target 5.
+   - Run `uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check`, ruff on touched files, and the acceptance check (three checkpoints in `/tmp`, champion fetched to `/tmp/mtg681-champion-u800.safetensors`).
+   - Teaches: whether the f1 path leaves the pilot and all four checkpoints exactly as the all-`None` probe did.
 
-1. **Classify retired tokens, guard unique successors, rebuild `_managym`, and verify all checkpoints:**
-   - Update `managym/src/cards/token_renames.rs`: keep the 3 retired keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) as `None`; change the 7 colliding `Some(...)` entries (`exile_instants_and_sorceries`, `cascade mana value limit`, `/LayerValue::Scaled`, `LayerCount::CardsInHand`, `EffectValue::SpellsCastThisTurn`, `EffectValue::SpellsCastLastTurn`, `/EffectValue::SpellsCastLastTurn`) to `None` with concise comments explaining the fold into existing tokens; enforce unique `Some(new)` successors in both Rust unit tests in `token_renames.rs`.
-   - Format Rust (`cargo fmt --manifest-path managym/Cargo.toml --all`), run `cargo test --manifest-path managym/Cargo.toml --locked token_renames`, rebuild the release wheel from `managym/` via `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`, and atomically install the new `_managym.cpython-313-darwin.so` into `managym/`.
-   - Strengthen `tests/model/test_checkpoint_binding.py`: test both the 3 newly retired keys (with their own distinct learned rows referenced by a stored program) and a writer that learned both sides of each colliding pair (`exile_instants_and_sorceries` + `exile_instead_of_graveyard`, `cascade mana value limit` + `spell mana value limit`, `LayerCount::CardsInHand` + `EffectValue::CardsInHand`, `EffectValue::SpellsCastThisTurn` + `EffectValue::TurnHistory`) with distinct rows, asserting admission succeeds, live lookups use the live row, and stored programs keep the retired row's exact vector.
-   - Run `uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check`, `uv run ruff check tests/model/test_checkpoint_binding.py`, and the live acceptance check against all four real R2 checkpoints.
+## Deferred findings
+
+- **"ambiguous or invalid learned token row" message names no key or file** (concept review f5) — Drop: after f1 it is reachable only from an inconsistent checkpoint or a duplicate successor the Rust test forbids.
