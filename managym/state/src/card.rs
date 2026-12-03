@@ -1047,9 +1047,9 @@ impl ActivatedAbilityDefinition {
     /// cost they pay: its printed tap cost, or station's one creature. The
     /// station creature is another than the source, which the predicate
     /// cannot say; the payment's candidates exclude it.
-    pub fn chosen_tap(&self) -> Option<(&TapCost, crate::payment::Toward)> {
+    pub fn chosen_tap(&self) -> Option<(TapCost, crate::payment::Toward)> {
         self.costs.iter().find_map(|cost| match cost {
-            PaymentCost::Tap(tap, toward) => Some((tap, *toward)),
+            PaymentCost::Tap(tap, toward) => Some((tap.clone(), *toward)),
             _ => None,
         })
     }

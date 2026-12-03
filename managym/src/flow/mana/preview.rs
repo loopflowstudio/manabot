@@ -181,16 +181,10 @@ impl Game {
         let offered_cast = match (action, self.state.suspended_decision.as_ref()) {
             (
                 Action::CastSpell { object, .. } | Action::SelectCard { object, .. },
-                Some(SuspendedResolution {
-                    decision: Decision::CastDuringResolution { offer, .. },
-                    ..
-                }),
-            ) => self.cast_choices(
-                player,
-                *object,
-                action.spell_profile(),
-                CastAuthority::Resolution(offer),
-            ),
+                Some(suspended),
+            ) if let Some(authority) = suspended.decision.cast_authority() => {
+                self.cast_choices(player, *object, action.spell_profile(), authority)
+            }
             (
                 Action::CastSpell {
                     object,

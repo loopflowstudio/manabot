@@ -105,6 +105,7 @@ impl VisibleObjects<'_> {
         if let Some(suspended) = &game.state.suspended_decision {
             exposed.extend_from_slice(self.public());
             for decision in suspended.decisions() {
+                exposed.extend(decision.public_pile_objects());
                 if game.shares_information(viewer, decision.player()) {
                     exposed.extend(decision.revealed_objects());
                 }

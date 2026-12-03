@@ -680,9 +680,31 @@ impl Game {
         frame
     }
 
+    pub(crate) fn behold_candidates(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+    ) -> Vec<ObjectId> {
+        self.iter_battlefield_permanents(player)
+            .filter_map(|id| self.permanent_object(id))
+            .chain(
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Hand, player)
+                    .iter()
+                    .copied(),
+            )
+            .filter(|&object| {
+                (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
+                    && self.object_matches_predicate(object, predicate, Asker::if_present(source))
+            })
+            .collect()
+    }
+
     /// Candidates for a nonmana component, independent of whether the rest
     /// of the cost is payable. The receipt excludes reserved sacrifices.
-    fn cost_objects(
+    pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
         source: Option<ObjectId>,
@@ -711,21 +733,7 @@ impl Game {
                 })
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
-            CostComponent::Behold(predicate) => self
-                .iter_battlefield_permanents(player)
-                .filter_map(|id| self.permanent_object(id))
-                .chain(
-                    self.state
-                        .zones
-                        .zone_objects(ZoneType::Hand, player)
-                        .iter()
-                        .copied()
-                        .filter(|object| Some(*object) != source),
-                )
-                .filter(|&object| {
-                    self.object_matches_predicate(object, predicate, Asker::if_present(source))
-                })
-                .collect(),
+            CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
                 .discard_candidates(player, source)
@@ -870,15 +878,21 @@ impl Game {
                     .iter()
                     .all(|cost| self.can_pay_component(player, source, frame, cost, receipt))
             }),
-            CostComponent::Behold(_)
-            | CostComponent::Sacrifice(..)
-            | CostComponent::Discard
+            CostComponent::Behold(predicate) => {
+                !self.behold_candidates(player, source, predicate).is_empty()
+            }
+            CostComponent::Sacrifice(cost, _) => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= cost.count
+            }
+            CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. } => self
-                .payable_cost_objects(player, source, frame, component, receipt)
-                .is_some(),
+            | CostComponent::Remove { .. } => !self
+                .cost_objects(player, source, frame, component, receipt)
+                .is_empty(),
             _ => true,
         }
     }
@@ -918,24 +932,6 @@ impl Game {
         (source, frame)
     }
 
-    // A sacrifice can require several distinct objects. Offer the first pick
-    // only when the remaining count can be paid from these candidates.
-    fn payable_cost_objects(
-        &self,
-        player: PlayerId,
-        source: Option<ObjectId>,
-        frame: &EffectFrame,
-        component: &CostComponent,
-        receipt: &PaymentReceipt,
-    ) -> Option<Vec<ObjectId>> {
-        let objects = self.cost_objects(player, source, frame, component, receipt);
-        let required = match component {
-            CostComponent::Sacrifice(cost, _) => cost.count,
-            _ => 1,
-        };
-        (objects.len() >= required).then_some(objects)
-    }
-
     /// The objects that can pay `payment`'s front object cost (sacrifice,
     /// exile, counter removal, behold), empty when the payment cannot finish.
     pub(crate) fn payment_object_choices(
@@ -946,12 +942,13 @@ impl Game {
         let Some(component) = payment.current() else {
             return Vec::new();
         };
-        if !self.can_pay_remaining_tail(payment) {
+        let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        if !self.can_pay_remaining_tail(payment)
+            || !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt)
+        {
             return Vec::new();
         }
-        let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        self.payable_cost_objects(payment.player, source, &frame, component, &payment.receipt)
-            .unwrap_or_default()
+        self.cost_objects(payment.player, source, &frame, component, &payment.receipt)
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -1334,7 +1331,7 @@ impl Game {
                     });
                 }
                 if let Some((cost, toward)) = ability.chosen_tap() {
-                    owed.push(CostComponent::Tap(cost.clone(), toward));
+                    owed.push(CostComponent::Tap(cost, toward));
                 }
                 owed.extend(ability.costs.iter().filter_map(|cost| match cost {
                     PaymentCost::Discard => Some(CostComponent::Discard),
@@ -2208,6 +2205,7 @@ impl Game {
             .collect()
     }
 
+    /// The card whose spell or ability `payment` pays for.
     /// The objects that can pay `component` of an announced spell or
     /// ability's payment.
     pub(crate) fn announced_cost_objects(
@@ -2226,7 +2224,6 @@ impl Game {
         )
     }
 
-    /// The card whose spell or ability `operation` pays for.
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
         match operation {
             Operation::Spell(AnnouncedSpell { object, .. }) => Some(*object),

@@ -1141,6 +1141,22 @@ impl Decision {
         }
     }
 
+    pub(crate) fn public_pile_objects(&self) -> &[ObjectId] {
+        match self {
+            Self::PartitionPiles {
+                looked,
+                public: true,
+                ..
+            }
+            | Self::ChoosePile {
+                looked,
+                public: true,
+                ..
+            } => looked,
+            _ => &[],
+        }
+    }
+
     /// Private inspection domains that survive library resampling. Search
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
@@ -1247,9 +1263,8 @@ impl Decision {
                 end: LibraryEnd::Bottom,
                 ..
             } => &object_ids[*next..],
-            Self::ChoosePile { .. } | Self::OpponentSplitsRevealed { .. } => {
-                self.publicly_revealed()
-            }
+            _ if !self.publicly_revealed().is_empty() => self.publicly_revealed(),
+            Self::ChoosePile { face_up, .. } => face_up,
             _ => self
                 .library_inspection()
                 .map_or(&[], |(_, objects)| objects),
@@ -1405,15 +1420,16 @@ impl Game {
             // A power budget is checked per pick against the signed remaining
             // total (`available_selections`), so the whole pool stays offered:
             // a negative-power pick can make room for one over the budget.
-            if pool.len() > walk.min && walk.max != Some(0) {
-                let max = walk.max.unwrap_or(pool.len());
+            let candidates = pool.clone();
+            if candidates.len() > walk.min && walk.max != Some(0) {
+                let max = walk.max.unwrap_or(candidates.len());
                 return Some(Decision::SelectCards {
                     origin: SelectionOrigin::Other,
                     player,
                     from: None,
-                    candidates: pool.clone(),
                     pool,
                     inspected: false,
+                    candidates,
                     selected: Vec::new(),
                     min: walk.min,
                     max,
@@ -1424,18 +1440,18 @@ impl Game {
                     walk: Some(Box::new(walk)),
                 });
             }
-            if walk.min > 0 {
-                walk.chosen.extend(pool);
-            } else {
-                walk.unchosen.extend(pool);
-            }
+            let forced = if walk.min > 0 { candidates } else { Vec::new() };
+            walk.unchosen
+                .extend(pool.into_iter().filter(|object| !forced.contains(object)));
+            walk.chosen.extend(forced);
         }
         let SelectionWalk {
             chosen,
             mut unchosen,
             ..
         } = walk;
-        let mut seen: std::collections::HashSet<_> = chosen.iter().copied().collect();
+        unchosen.retain(|object| !chosen.contains(object));
+        let mut seen = std::collections::HashSet::new();
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
         None
@@ -1712,22 +1728,14 @@ impl Game {
                         self.commit_spell_payment(player, payment);
                         if let Some(caller) = self.state.cast_caller_mut().take() {
                             let mut caller = *caller;
-                            if let Decision::CastDuringResolution {
-                                player,
-                                offer,
-                                spends,
-                            } = caller.decision
-                            {
-                                if let Some(decision) = self.continue_cast_window(
-                                    player,
-                                    offer,
-                                    spends,
-                                    &mut caller.frame,
-                                ) {
-                                    caller.decision = decision;
-                                    *self.state.suspended_decision_mut() = Some(caller);
-                                    return Ok(());
-                                }
+                            // The window stays open while it allows another
+                            // cast and offers a candidate.
+                            if !self.resolution_cast_candidates(&caller.decision).is_empty() {
+                                *self.state.suspended_decision_mut() = Some(caller);
+                                return Ok(());
+                            }
+                            if let Decision::CastDuringResolution { offer, .. } = caller.decision {
+                                self.close_cast_window(offer, &mut caller.frame);
                             }
                             frame = caller.frame;
                             continue;
@@ -2173,7 +2181,123 @@ impl Game {
                 }
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
-                self.resolution_payment_space(payment, &suspended.frame, source_focus)
+                let player = payment.player;
+                if let Some(
+                    CostComponent::Sacrifice(..)
+                    | CostComponent::Exile { .. }
+                    | CostComponent::Remove { .. }
+                    | CostComponent::Behold(_),
+                ) = payment.current()
+                {
+                    let mut actions: Vec<_> = self
+                        .payment_object_choices(payment, &suspended.frame)
+                        .into_iter()
+                        .map(|object| Action::SelectCard { player, object })
+                        .collect();
+                    if payment.can_decline() {
+                        actions.push(Action::Decline { player });
+                    }
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::LookAndSelect,
+                        actions,
+                        focus: payment
+                            .entry
+                            .map(|object| vec![self.state[object].id])
+                            .unwrap_or(source_focus),
+                    });
+                }
+                if let Some(CostComponent::AnyOf(branches)) = payment.current() {
+                    let mut actions: Vec<_> = branches
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, branch)| {
+                            self.can_pay_payment_branch(payment, &suspended.frame, branch)
+                        })
+                        .map(|(mode, _)| Action::ChooseMode { player, mode })
+                        .collect();
+                    if payment.can_decline() {
+                        actions.push(Action::Decline { player });
+                    }
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::Modal,
+                        actions,
+                        focus: source_focus,
+                    });
+                }
+                let tail_payable = self.can_pay_remaining_tail(payment);
+                let (cost, help) = match payment.owed.first() {
+                    Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
+                        let mut actions: Vec<_> = if tail_payable {
+                            self.payment_object_choices(payment, &suspended.frame)
+                                .into_iter()
+                                .map(|object| Action::SelectCard { player, object })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+                        if payment.can_decline() {
+                            actions.push(Action::Decline { player });
+                        }
+                        return Some(ActionSpace {
+                            player: Some(player),
+                            kind: ActionSpaceKind::Discard,
+                            actions,
+                            focus: source_focus,
+                        });
+                    }
+                    // Paying life is one action under manual and automatic
+                    // payment alike.
+                    Some(CostComponent::Life(life)) => {
+                        let mut actions = Vec::new();
+                        if tail_payable && self.can_pay_life(player, *life) {
+                            actions.push(Action::PayCost { player });
+                        }
+                        if payment.can_decline() {
+                            actions.push(Action::Decline { player });
+                        }
+                        return Some(ActionSpace {
+                            player: Some(player),
+                            kind: ActionSpaceKind::PayOrNot,
+                            actions,
+                            focus: source_focus,
+                        });
+                    }
+                    Some(CostComponent::Mana { cost, help }) => (cost, *help),
+                    _ => unreachable!("unexpected resolution payment component"),
+                };
+                let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
+                    help,
+                    cost,
+                    &payment.receipt,
+                );
+                if self.automatic_mana_payment(player) && payment.can_decline() {
+                    let mut actions = Vec::new();
+                    let pool = self.pooled_mana(player);
+                    if tail_payable && self.payable_with_help(player, &pool, cost, permissions) {
+                        actions.push(Action::PayCost { player });
+                    }
+                    actions.push(Action::Decline { player });
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::PayOrNot,
+                        actions,
+                        focus: source_focus,
+                    });
+                }
+                let actions =
+                    self.resolution_mana_actions(player, payment, cost, permissions, tail_payable);
+                ActionSpace {
+                    player: Some(player),
+                    kind: if payment.waterbends() {
+                        ActionSpaceKind::Waterbend
+                    } else {
+                        ActionSpaceKind::PayOrNot
+                    },
+                    actions,
+                    focus: source_focus,
+                }
             }
             Decision::ManaSpend { player, cost, .. } => ActionSpace {
                 player: Some(*player),
@@ -2268,8 +2392,8 @@ impl Game {
                     actions: select_objects(*player, cards, *up_to),
                 }
             }
-            Decision::CastDuringResolution { player, offer, .. } => {
-                let candidates = self.resolution_cast_candidates(*player, offer);
+            Decision::CastDuringResolution { player, .. } => {
+                let candidates = self.resolution_cast_candidates(&suspended.decision);
                 let cards: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
                 let actions = candidates
                     .into_iter()
@@ -2583,98 +2707,6 @@ impl Game {
             }
         };
         Some(space)
-    }
-
-    fn resolution_payment_space(
-        &self,
-        payment: &PaymentProgress,
-        frame: &EffectFrame,
-        mut focus: Vec<PublicId>,
-    ) -> ActionSpace {
-        let player = payment.player;
-        let decline = payment.can_decline();
-        let object_actions =
-            || select_objects(player, self.payment_object_choices(payment, frame), decline);
-        let pay_or_not = |payable: bool| {
-            payable
-                .then_some(Action::PayCost { player })
-                .into_iter()
-                .chain(decline.then_some(Action::Decline { player }))
-                .collect()
-        };
-        let (kind, actions) = match payment.current() {
-            Some(
-                CostComponent::Sacrifice(..)
-                | CostComponent::Exile { .. }
-                | CostComponent::Remove { .. }
-                | CostComponent::Behold(_),
-            ) => {
-                if let Some(object) = payment.entry {
-                    focus = vec![self.state[object].id];
-                }
-                (ActionSpaceKind::LookAndSelect, object_actions())
-            }
-            Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
-                (ActionSpaceKind::Discard, object_actions())
-            }
-            Some(CostComponent::AnyOf(branches)) => {
-                let actions = branches
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, branch)| self.can_pay_payment_branch(payment, frame, branch))
-                    .map(|(mode, _)| Action::ChooseMode { player, mode })
-                    .chain(decline.then_some(Action::Decline { player }))
-                    .collect();
-                (ActionSpaceKind::Modal, actions)
-            }
-            Some(CostComponent::Life(life)) => (
-                ActionSpaceKind::PayOrNot,
-                pay_or_not(
-                    self.can_pay_remaining_tail(payment) && self.can_pay_life(player, *life),
-                ),
-            ),
-            Some(CostComponent::Mana { cost, help }) => {
-                let tail_payable = self.can_pay_remaining_tail(payment);
-                let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
-                    *help,
-                    cost,
-                    &payment.receipt,
-                );
-                if self.automatic_mana_payment(player) && decline {
-                    let payable = tail_payable
-                        && self.payable_with_help(
-                            player,
-                            &self.pooled_mana(player),
-                            cost,
-                            permissions,
-                        );
-                    (ActionSpaceKind::PayOrNot, pay_or_not(payable))
-                } else {
-                    let kind = if payment.waterbends() {
-                        ActionSpaceKind::Waterbend
-                    } else {
-                        ActionSpaceKind::PayOrNot
-                    };
-                    (
-                        kind,
-                        self.resolution_mana_actions(
-                            player,
-                            payment,
-                            cost,
-                            permissions,
-                            tail_payable,
-                        ),
-                    )
-                }
-            }
-            _ => unreachable!("unexpected resolution payment component"),
-        };
-        ActionSpace {
-            player: Some(player),
-            kind,
-            actions,
-            focus,
-        }
     }
 
     /// Apply a mana mode and retain its next decision, before advancing the caller.
@@ -3692,51 +3724,57 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::CastDuringResolution {
-                    player,
-                    offer,
-                    spends,
-                },
+                Decision::CastDuringResolution { .. },
                 Action::CastSpell {
-                    object,
+                    object: object_id,
                     profile: SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::BackFace,
                     route: None,
                     ..
                 }
-                | Action::SelectCard { object, .. },
+                | Action::SelectCard {
+                    object: object_id, ..
+                },
             ) => {
-                let (player, object) = (*player, *object);
                 let profile = action.spell_profile();
                 if !self
-                    .resolution_cast_candidates(player, offer)
-                    .contains(&(object, profile))
+                    .resolution_cast_candidates(&suspended.decision)
+                    .iter()
+                    .any(|&(object, inset)| object == *object_id && inset == profile)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a castable offered card".into()));
                 }
-                if let Some(key) = *spends {
+                if let Decision::CastDuringResolution {
+                    spends: Some(key), ..
+                } = suspended.decision
+                {
                     self.spend_once_each_turn(key);
                 }
-                let cast = self
-                    .cast_choices(player, object, profile, CastAuthority::Resolution(offer))
-                    .expect("offered cast profile");
-                if let OfferedCards::Exiled(objects) = &mut offer.cards {
-                    objects.retain(|id| *id != object);
+                let (player, object_id) = (suspended.decision.player(), *object_id);
+                let cast = suspended
+                    .decision
+                    .cast_authority()
+                    .and_then(|authority| self.cast_choices(player, object_id, profile, authority))
+                    .expect("cast decision");
+                if let Decision::CastDuringResolution { offer, .. } = &mut suspended.decision {
+                    if let OfferedCards::Exiled(objects) = &mut offer.cards {
+                        objects.retain(|object| *object != object_id);
+                    }
+                    if let Some(budget) = &mut offer.budget {
+                        *budget -= i32::from(
+                            cast.spell(&self.state[object_id])
+                                .mana_cost
+                                .as_ref()
+                                .map_or(0, |mana| mana.mana_value),
+                        );
+                    }
+                    if let Some(remaining) = &mut offer.remaining {
+                        *remaining -= 1;
+                    }
+                    offer.if_none_cast.clear();
                 }
-                if let Some(budget) = &mut offer.budget {
-                    *budget -= i32::from(
-                        cast.spell(&self.state[object])
-                            .mana_cost
-                            .as_ref()
-                            .map_or(0, |mana| mana.mana_value),
-                    );
-                }
-                if let Some(remaining) = &mut offer.remaining {
-                    *remaining -= 1;
-                }
-                offer.if_none_cast.clear();
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.begin_cast(player, object, cast)
+                self.begin_cast(player, object_id, cast)
             }
             (
                 Decision::ExileLinked {
@@ -4255,22 +4293,24 @@ impl Game {
     /// the action space is published so aliases cover every copy.
     pub(crate) fn resolution_cast_candidates(
         &self,
-        player: PlayerId,
-        offer: &CastOffer,
+        decision: &Decision,
     ) -> Vec<(ObjectId, SpellProfile)> {
+        let Decision::CastDuringResolution { player, offer, .. } = decision else {
+            return Vec::new();
+        };
         // Casting from exile or a library is casting from outside the hand
         // (Drannith Magistrate).
         if offer.remaining == Some(0)
-            || self.nonmana_priority_locked(player)
+            || self.nonmana_priority_locked(*player)
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
-                && self.casts_only_from_hand(player))
+                && self.casts_only_from_hand(*player))
         {
             return Vec::new();
         }
         let mut objects: Vec<ObjectId> = match &offer.cards {
             OfferedCards::Zone(zone) => self
                 .state
-                .zone_cards(*zone, player)
+                .zone_cards(*zone, *player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
             OfferedCards::Exiled(objects) => objects
@@ -4281,10 +4321,10 @@ impl Game {
             OfferedCards::ExiledWith(source) => self
                 .state
                 .exiled_with(*source)
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
+                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, *player))
                 .collect(),
             OfferedCards::LibraryTop(object) => self
-                .library_top_card(player)
+                .library_top_card(*player)
                 .map(|card| self.state.object_of(card))
                 .filter(|top| top == object)
                 .into_iter()
@@ -4305,7 +4345,7 @@ impl Game {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = self
-                    .cast_choices(player, object, profile, CastAuthority::Resolution(offer))
+                    .cast_choices(*player, object, profile, CastAuthority::Resolution(offer))
                     .expect("an offered card's own profile");
                 let spell = cast.spell(definition);
                 if !spell.types.is_castable() {
@@ -4318,7 +4358,7 @@ impl Game {
                     && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
-                        .castable_mana_value(player, object, cast, prohibitions)
+                        .castable_mana_value(*player, object, cast, prohibitions)
                         .is_some()
                 {
                     candidates.push((object, profile));
@@ -4548,6 +4588,8 @@ impl Game {
         self.assert_library_knowledge();
     }
 
+    /// Put each of `cards` still in exile on the bottom of its owner's
+    /// library, in a random order (cascade, CR 702.85a).
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
@@ -4569,8 +4611,6 @@ impl Game {
         }
     }
 
-    /// Put the cards still in exile on the bottom of their owner's library
-    /// in a random order (cascade, CR 702.85a).
     pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
         objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         objects.shuffle(self.state.rng_mut());

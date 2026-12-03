@@ -22,7 +22,6 @@ use crate::{
         },
         statics::Asker,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{
@@ -2312,7 +2311,7 @@ impl Game {
                     .is_empty())
                 .then_some(decision)
             }
-            Effect::MayCast(window) => self.open_cast_window(window, None, frame),
+            Effect::MayCast(window) => self.open_cast_window(window, frame),
             Effect::CumulativeUpkeep { each } => {
                 let ages = self
                     .source_permanent_id(frame)
@@ -2748,7 +2747,11 @@ impl Game {
                 }
                 // An option that is itself a free cast is spent by casting.
                 if let [Effect::MayCast(window)] = effects.as_slice() {
-                    return self.open_cast_window(window, Some(key), frame);
+                    let mut decision = self.open_cast_window(window, frame)?;
+                    if let Decision::CastDuringResolution { spends, .. } = &mut decision {
+                        *spends = Some(key);
+                    }
+                    return Some(decision);
                 }
                 let mut payment = PaymentProgress::new(
                     frame.controller,
@@ -3494,7 +3497,6 @@ impl Game {
     fn open_cast_window(
         &mut self,
         window: &CastWindow,
-        spends: Option<OnceEachTurnKey>,
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
         let player = frame.controller;
@@ -3525,7 +3527,11 @@ impl Game {
                 OfferedCards::ExiledWith(self.linked_ability_source(frame)?)
             }
             CastFrom::LibraryTop => {
-                let object = self.state.zones.top(ZoneType::Library, player)?;
+                let object = *self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .last()?;
                 // Even declining this offer leaves evidence about the next draw.
                 self.state.library_order_pins_mut(player).insert(object);
                 OfferedCards::LibraryTop(object)
@@ -3575,37 +3581,29 @@ impl Game {
             }
             None => {}
         }
-        let offer = CastOffer {
-            cards,
-            predicate: window.predicate.clone(),
-            below,
-            budget,
-            remaining: (!window.any_number).then_some(1),
-            free: window.free,
-            exile_instead_of_graveyard: window.exile_instead_of_graveyard,
-            if_none_cast: window.if_none_cast.clone(),
-            leftover,
+        let decision = Decision::CastDuringResolution {
+            player,
+            offer: CastOffer {
+                cards,
+                predicate: window.predicate.clone(),
+                below,
+                budget,
+                remaining: (!window.any_number).then_some(1),
+                free: window.free,
+                exile_instead_of_graveyard: window.exile_instead_of_graveyard,
+                if_none_cast: window.if_none_cast.clone(),
+                leftover,
+            },
+            spends: None,
         };
-        self.continue_cast_window(player, offer, spends, frame)
-    }
-
-    pub(super) fn continue_cast_window(
-        &mut self,
-        player: PlayerId,
-        offer: CastOffer,
-        spends: Option<OnceEachTurnKey>,
-        frame: &mut EffectFrame,
-    ) -> Option<Decision> {
-        if self.resolution_cast_candidates(player, &offer).is_empty() {
-            self.close_cast_window(offer, frame);
-            None
-        } else {
-            Some(Decision::CastDuringResolution {
-                player,
-                offer,
-                spends,
-            })
+        if !self.resolution_cast_candidates(&decision).is_empty() {
+            return Some(decision);
         }
+        let Decision::CastDuringResolution { offer, .. } = decision else {
+            unreachable!()
+        };
+        self.close_cast_window(offer, frame);
+        None
     }
 
     /// Exile cards from the top of `player`'s library until one satisfies
