@@ -344,3 +344,11 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - The scoped verifier passed 227 tests in 25.168 s. The focused timing and
   planted tests passed ten tests in 9.01 s. The public API check passed with
   no snapshot change, and package boundaries passed 51 tests with one skip.
+- Etude quoted USD 3.56 for a four-hour Vast RTX 5090 window with
+  approximately USD 4.75 already committed. The first launch client was
+  interrupted during source preparation, and Etude expired its reservation
+  before any run was admitted. Launch `282c4146a94e` admitted
+  `offline_hand_belief/planted@0` from `b35016956` on
+  `mtg213-vast5090-097-87563c7a5c80` with a USD 4.95 job cap.
+  The last observed state was machine setup. Fetch verified evidence when
+  it finishes and record Etude's settled cost in the report.
