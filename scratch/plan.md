@@ -194,50 +194,22 @@ cards.
   before the drop. R4: docs fixed. Passing: vow 135, tla+tdm+a_c+d_g 763,
   `rules_tests` 296, `managym-engine --lib flow::` 360.
 
-## Review findings (concept review after Slice 6, `f74c5eb1f`, 2026-12-03)
+## Review findings (concept review after Slice 7, `a81a52e41`, 2026-12-03)
 
-R1–R4 and all six prior review targets are met (review page: #719 files
-untouched, one CR 614.12 reader on `ProspectiveEntry`, counter-granted
-daybound witness, `Mana` leaves `owed`, docs fixed, evidence re-recorded with
-a stated cause). Two Fix-here cleanups of code this branch added remain:
-
-- **F1 - "after the mana" routed in two places:** Fix here (Slice 7).
-  `advance_payment` (`flow/payment.rs` ~1688) and `complete_announced_payment`
-  (~2335) both test "no mana owed and first component is not an exile pick",
-  and bounce control between them. *Recommended, taken (reversible):* the
-  `SpendCompletion::Announced` arm in `flow/mana.rs` (~6544), or a `Payment`
-  method it calls, records waterbending (before the drop: `waterbends()` reads
-  the `Mana` help), drops `Mana`, then calls `advance_payment`, the only
-  router. `complete_announced_payment` only pays the rest and casts. Document
-  that `NO_MANA`'s `purpose` is never read. Alternative passed over: keep both
-  checks (every new post-mana component must change both).
-- **F2 - "feeds delve" predicate written twice:** Fix here (Slice 7).
-  `sacrifices_payable` (`flow/mana.rs` ~4834) and `sacrifice_payment_choices`
-  (~4933) repeat `permanent_object(id).is_some_and(|o| joins_graveyard_unreplaced(o, Battlefield))`.
-  Name it once (e.g. `Game::sacrifice_feeds_graveyard(PermanentId)`).
-- Notes, no fix: `sacrifices_payable` tries each fed count (bounded at real
-  sacrifice counts 1–2; watch only if "sacrifice X" with delve is authored);
-  chosen-not-made discard on the receipt is truthful if labeled "chosen".
+All five Slice 7 targets met (`scratch/concept-review.page.html`): one router
+(`advance_payment`; `complete_announced_payment` has one caller), bending
+recorded once in the spend arm, one `Game::sacrifice_feeds_graveyard` site,
+`NO_MANA` documented, checks green with no digest re-record. No new Fix-here
+findings. Notes only: the spend arm now passes through
+`clear_staged_announced_actions()` (no test or digest moved);
+`sacrifices_payable` tries each fed count (bounded at real counts 1–2);
+chosen-not-made discard on the receipt is truthful if labeled "chosen".
 
 ## Review targets
 
-Slice 7 must make true:
-
-1. Exactly one function decides "graveyard-exile picks next, or complete":
-   `complete_announced_payment` has no `ExileFromGraveyard` check and does not
-   call `advance_payment`; the spend completion drops `Mana` and calls
-   `advance_payment`.
-2. Waterbending is recorded once per payment (tla waterbend tests), and
-   `vow::kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf` /
-   `vow::kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana` pass.
-3. `rg 'joins_graveyard_unreplaced\(object, ZoneType::Battlefield\)' managym/src/flow/mana.rs`
-   finds one site (the named predicate); delve sacrifice witnesses
-   (`afr::deadly_dispute_delves_the_creature_it_sacrifices`,
-   `blb::feed_the_cycle_*`, `tdm::teval_*`) pass.
-4. `NO_MANA` documents that its purpose is never read.
-5. vow, tla, tdm, a_c, d_g roots, `rules_tests`, `managym-engine --lib flow::`
-   and `cargo check -p managym --features python` green; semantic
-   conformance unchanged (pure refactor: no digest re-record).
+None remaining. The brief's outcome holds: both ordering defects are fixed at
+their single engine authorities (M1–M4), every slice is done, and the review
+found no mismatch left in the area. Next step: ship-review.
 
 ## Deferred findings
 
