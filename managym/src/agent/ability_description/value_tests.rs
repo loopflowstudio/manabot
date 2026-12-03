@@ -165,16 +165,16 @@ fn every_player_quantity_reaches_tokens_and_description() {
     use PlayerQuantity::*;
 
     for (quantity, token, text) in witnesses!(PlayerQuantity {
-        LifeTotal => LifeTotal, "life total of each opponent";
-        StartingLife => StartingLife, "starting life total of each opponent";
-        LifeGainedThisTurn => LifeGainedThisTurn, "life gained this turn by each opponent";
-        LifeLostThisTurn => LifeLostThisTurn, "life lost this turn by each opponent";
-        LoyaltyActivationsThisTurn => LoyaltyActivationsThisTurn, "loyalty abilities activated this turn by each opponent";
-        CardsDrawnThisTurn => CardsDrawnThisTurn, "cards drawn this turn by each opponent";
-        PermanentsSacrificedThisTurn => PermanentsSacrificedThisTurn, "permanents sacrificed this turn by each opponent";
-        SpellsCastThisTurn => SpellsCastThisTurn, "spells cast this turn by each opponent";
-        CardsInHand => CardsInHand, "the number of cards in the hand of each opponent";
-        CreaturesDiedThisTurn => CreaturesDiedThisTurn, "creatures that died this turn under the control of each opponent";
+        LifeTotal => LifeTotal, "each opponent's life total";
+        StartingLife => StartingLife, "each opponent's starting life total";
+        LifeGainedThisTurn => LifeGainedThisTurn, "the life gained this turn by each opponent";
+        LifeLostThisTurn => LifeLostThisTurn, "the life lost this turn by each opponent";
+        LoyaltyActivationsThisTurn => LoyaltyActivationsThisTurn, "the number of loyalty abilities activated this turn by each opponent";
+        CardsDrawnThisTurn => CardsDrawnThisTurn, "the number of cards drawn this turn by each opponent";
+        PermanentsSacrificedThisTurn => PermanentsSacrificedThisTurn, "the number of permanents sacrificed this turn by each opponent";
+        SpellsCastThisTurn => SpellsCastThisTurn, "the number of spells cast this turn by each opponent";
+        CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
+        CreaturesDiedThisTurn => CreaturesDiedThisTurn, "the number of creatures that died this turn under the control of each opponent";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

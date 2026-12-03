@@ -638,15 +638,6 @@ impl CompareOp {
             Self::Gt => left > right,
         }
     }
-    pub fn symbol(self) -> &'static str {
-        match self {
-            Self::Eq => "=",
-            Self::Ge => "≥",
-            Self::Le => "≤",
-            Self::Lt => "<",
-            Self::Gt => ">",
-        }
-    }
 }
 /// A fact a rules program reads from its resolving context.
 #[derive(Clone, Copy, PartialEq, Eq)]

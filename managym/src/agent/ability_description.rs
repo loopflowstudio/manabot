@@ -5,11 +5,12 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+        Ability, Actor, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow, CompareOp,
+        Condition, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, EntryCounters, Except, KeywordAction, LinkedChooser,
+        LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+        Scope, SpellTargetFilter, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
+        TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -573,11 +574,20 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 }
 
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
-    if let Some((predicate, 1)) = condition.control_count_threshold() {
-        return format!(
-            "you control a {}",
-            predicate_description(predicate, "permanent")
-        );
+    match condition.control_count_threshold() {
+        Some((predicate, 1)) => {
+            return format!(
+                "you control a {}",
+                predicate_description(predicate, "permanent")
+            );
+        }
+        Some((predicate, count)) if count > 1 => {
+            return format!(
+                "you control {count} or more {}",
+                predicate_description(predicate, "permanents")
+            );
+        }
+        _ => {}
     }
     match condition {
         Condition::YourTurn => "it is your turn".into(),
@@ -621,7 +631,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::Compare {
             left,
-            op: crate::state::ability::CompareOp::Ge,
+            op: CompareOp::Ge,
             right,
         } if matches!(
             left.as_ref(),
@@ -636,7 +646,13 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
-            op.symbol(),
+            match op {
+                CompareOp::Eq => "is",
+                CompareOp::Ge => "is at least",
+                CompareOp::Le => "is at most",
+                CompareOp::Gt => "is greater than",
+                CompareOp::Lt => "is less than",
+            },
             value_description(triggering, right)
         ),
         Condition::AllOf(conditions) => conditions
@@ -1298,36 +1314,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ArithmeticOp::Max => format!("{l}, to a minimum of {r}"),
             }
         }
-        EffectValue::Player { who, quantity } => {
-            let reading = match quantity {
-                PlayerQuantity::LifeTotal => "life total of",
-                PlayerQuantity::StartingLife => "starting life total of",
-                PlayerQuantity::LifeGainedThisTurn => "life gained this turn by",
-                PlayerQuantity::LifeLostThisTurn => "life lost this turn by",
-                PlayerQuantity::LoyaltyActivationsThisTurn => {
-                    "loyalty abilities activated this turn by"
-                }
-                PlayerQuantity::CardsDrawnThisTurn => "cards drawn this turn by",
-                PlayerQuantity::PermanentsSacrificedThisTurn => {
-                    "permanents sacrificed this turn by"
-                }
-                PlayerQuantity::SpellsCastThisTurn => "spells cast this turn by",
-                PlayerQuantity::CreaturesDiedThisTurn if *who == PlayerSelector::EachPlayer => {
-                    return "the number of creatures that died this turn".into();
-                }
-                PlayerQuantity::CreaturesDiedThisTurn => {
-                    "creatures that died this turn under the control of"
-                }
-                PlayerQuantity::CardsInHand if *who == PlayerSelector::You => {
-                    return "the number of cards in your hand".into();
-                }
-                PlayerQuantity::CardsInHand => "the number of cards in the hand of",
-                PlayerQuantity::CreaturesAttackedThisTurn => {
-                    "the number of creatures attacked with this turn by"
-                }
-            };
-            format!("{reading} {}", player_description(who))
-        }
+        EffectValue::Player { who, quantity } => player_value_description(who, *quantity),
         EffectValue::X => match triggering.x {
             Some((label, x)) => format!("{label} ({x})"),
             None => "the announced value of X".into(),
@@ -1453,6 +1440,50 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             predicate_description(predicate, "spells")
         ),
         EffectValue::TargetDivision => "the divided amount".into(),
+    }
+}
+
+/// A player quantity in second person for `You`, otherwise naming the player.
+fn player_value_description(who: &PlayerSelector, quantity: PlayerQuantity) -> String {
+    let you = *who == PlayerSelector::You;
+    let player = player_description(who);
+    let possessive = if you {
+        "your".to_string()
+    } else if player.ends_with('s') {
+        format!("{player}'")
+    } else {
+        format!("{player}'s")
+    };
+    let this_turn = |noun: &str, you_did: &str, done: &str| {
+        if you {
+            format!("{noun} you {you_did} this turn")
+        } else {
+            format!("{noun} {done} this turn by {player}")
+        }
+    };
+    match quantity {
+        PlayerQuantity::LifeTotal => format!("{possessive} life total"),
+        PlayerQuantity::StartingLife => format!("{possessive} starting life total"),
+        PlayerQuantity::LifeGainedThisTurn => this_turn("the life", "gained", "gained"),
+        PlayerQuantity::LifeLostThisTurn => this_turn("the life", "lost", "lost"),
+        PlayerQuantity::LoyaltyActivationsThisTurn => {
+            this_turn("the number of loyalty abilities", "activated", "activated")
+        }
+        PlayerQuantity::CardsDrawnThisTurn => this_turn("the number of cards", "drew", "drawn"),
+        PlayerQuantity::PermanentsSacrificedThisTurn => {
+            this_turn("the number of permanents", "sacrificed", "sacrificed")
+        }
+        PlayerQuantity::SpellsCastThisTurn => this_turn("the number of spells", "cast", "cast"),
+        PlayerQuantity::CreaturesDiedThisTurn if *who == PlayerSelector::EachPlayer => {
+            "the number of creatures that died this turn".into()
+        }
+        PlayerQuantity::CreaturesDiedThisTurn => {
+            format!("the number of creatures that died this turn under the control of {player}")
+        }
+        PlayerQuantity::CardsInHand => format!("the number of cards in {possessive} hand"),
+        PlayerQuantity::CreaturesAttackedThisTurn => {
+            this_turn("the number of creatures", "attacked with", "attacked with")
+        }
     }
 }
 
@@ -2459,6 +2490,28 @@ mod tests {
             condition_text("permanent", &condition),
             "you control 10 or more Gate permanents with different names"
         );
+    }
+
+    #[test]
+    fn comparisons_read_as_prose() {
+        let lands =
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
+        let life = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);
+        let drawn = EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsDrawnThisTurn);
+        let cases = [
+            (Condition::at_least(lands, 4), "you control 4 or more lands"),
+            (
+                Condition::at_least(life, 40),
+                "your life total is at least 40",
+            ),
+            (
+                Condition::compare(drawn, CompareOp::Gt, 1),
+                "the number of cards you drew this turn is greater than 1",
+            ),
+        ];
+        for (condition, text) in cases {
+            assert_eq!(condition_text("permanent", &condition), text);
+        }
     }
 
     #[test]
