@@ -1,6 +1,24 @@
-//! Wilds of Eldraine mana filters.
-use crate::support::{game::five_color_unfunded_setup, play::command};
-use managym::{agent::action::Action, state::mana::Mana};
+//! Wilds of Eldraine card tests.
+use crate::support::{
+    game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
+    inspect::{card_of, has_action, now, offered_cards, top_spell},
+    play::{
+        cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest, select_card,
+        settle,
+    },
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+        mana::Mana,
+        payment::{How, Toward},
+        player::ManaPayment,
+        stack_object::StackObject,
+        zone::ZoneType,
+    },
+};
 
 /// A non-tapping filter consumes only its once-each-turn use and its {1}.
 #[test]
@@ -30,19 +48,6 @@ fn scarecrow_guide_filters_without_a_tap_once_each_turn() {
 /// artifact, enchantment or token to sacrifice, and the receipt names it.
 #[test]
 fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{has_action, offered_cards, top_spell},
-        play::{cast_card, choose, pass_until, pay_rest, select_card, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::{
-            card::Keyword,
-            game_object::{PlayerId, Target},
-            payment::{How, Toward},
-        },
-    };
     for (treasure, bargain) in [(false, false), (true, false), (true, true)] {
         let mut s = five_color_unfunded_setup(&["Archon's Glory", "Gray Ogre", "Kyoshi Village"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -55,7 +60,7 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
                 .game_mut()
                 .create_token("token.treasure", PlayerId(0))
                 .unwrap();
-            s.game().state.permanents[token].as_ref().unwrap().object
+            card_of(&s, token)
         });
         let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
         cast_card(&mut s, glory);
@@ -140,26 +145,12 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
 /// play that casts the spell once, and the mana is paid for the player.
 #[test]
 fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::offered_cards,
-        play::{cast_card, choose, fork_selecting, pass_until},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::{
-            game_object::{PlayerId, Target},
-            payment::{How, Toward},
-            player::ManaPayment,
-            stack_object::StackObject,
-        },
-    };
     let mut s = five_color_unfunded_setup(&["Archon's Glory", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Plains");
     let tokens = ["token.treasure", "token.food"].map(|key| {
         let token = s.game_mut().create_token(key, PlayerId(0)).unwrap();
-        s.game().state.permanents[token].as_ref().unwrap().object
+        card_of(&s, token)
     });
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
@@ -191,142 +182,96 @@ fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
     }
 }
 
-/// Bargain is offered under the cast's own payment permissions: with Teval's
-/// delve, a graveyard card pays the {1} an opponent's Thalia adds while the
-/// bargained enchantment stays reserved for its sacrifice.
+/// Delve pays Thalia's tax while the enchantment pays for bargain. With
+/// flashback, the spell itself is already committed and cannot pay for delve.
 #[test]
 fn archons_glory_bargain_uses_delve_from_teval() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{can_cast, has_action, now, offered_cards, top_spell},
-        play::{cast_card, choose, pass_until, pay_rest, select_card},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::{
-            game_object::Target,
-            payment::{How, Toward},
-            player::ManaPayment,
-        },
-    };
-    for auto in [false, true] {
-        let mut s = five_color_unfunded_setup(&[
-            "Archon's Glory",
-            "Teval, Arbiter of Virtue",
-            "Elemental Bond",
-            "Hill Giant",
-            "Thalia, the Survivor",
-        ]);
-        let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-        let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
-        let bond = s.game().state.permanents[bond].as_ref().unwrap().object;
-        s.force_permanent_on_battlefield(0, "Plains");
-        s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
-        if auto {
-            s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        }
-        let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
-        // {1}{W} with one Plains and an empty graveyard.
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_cast(&s, glory), "auto={auto}");
-        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
-        let giant = now(&s, giant);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_cast(&s, glory), "auto={auto}");
-
-        cast_card(&mut s, glory);
-        assert!(
-            has_action(&s, |a| matches!(a, Action::PayCost { .. }))
-                && has_action(&s, |a| matches!(a, Action::Decline { .. })),
-            "bargain is offered when delve pays the tax, auto={auto}"
-        );
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(teval)));
-        for _ in 0..4 {
-            let offered = offered_cards(&s);
-            if offered.contains(&bond) {
-                assert_eq!(offered, [bond], "auto={auto}");
-                select_card(&mut s, bond);
-            } else if offered.contains(&giant) {
-                assert_eq!(offered, [giant], "auto={auto}");
-                select_card(&mut s, giant);
-            } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
-                pay_rest(&mut s);
-            } else {
-                break;
+    for origin in [ZoneType::Hand, ZoneType::Graveyard] {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            let mut s = five_color_unfunded_setup(&[
+                "Archon's Glory",
+                "Iroh, Grand Lotus",
+                "Teval, Arbiter of Virtue",
+                "Elemental Bond",
+                "Hill Giant",
+                "Thalia, the Survivor",
+            ]);
+            if origin == ZoneType::Graveyard {
+                s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
             }
+            let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+            let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
+            let bond = card_of(&s, bond);
+            s.force_permanent_on_battlefield(0, "Plains");
+            s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+            s.game_mut().mana_payment[0] = payment;
+
+            let glory = move_from_library(&mut s, 0, "Archon's Glory", origin);
+            assert!(!castable(&mut s, glory), "{origin:?} {payment:?}");
+            let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+            cast_card(&mut s, glory);
+            assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            assert!(s.choose_target(Target::Permanent(teval)));
+            assert_eq!(offered_cards(&s), [bond]);
+            select_card(&mut s, bond);
+            assert_eq!(offered_cards(&s), [giant]);
+            select_card(&mut s, giant);
+
+            let spent = &top_spell(&s).spent;
+            assert_eq!(spent.total(), 1);
+            assert_eq!(
+                spent
+                    .contributed(How::Sacrificed, Toward::Bargain)
+                    .collect::<Vec<_>>(),
+                [bond]
+            );
+            assert_eq!(
+                spent
+                    .contributed(How::Exiled, Toward::Delve)
+                    .collect::<Vec<_>>(),
+                [now(&s, giant)]
+            );
+            assert!(s.game().state.permanent_of(bond).is_none());
         }
-        let spell = top_spell(&s);
-        assert_eq!(spell.spent.total(), 1, "auto={auto}");
-        assert_eq!(
-            spell
-                .spent
-                .contributed(How::Sacrificed, Toward::Bargain)
-                .collect::<Vec<_>>(),
-            [bond]
-        );
-        assert_eq!(
-            spell
-                .spent
-                .contributed(How::Exiled, Toward::Delve)
-                .collect::<Vec<_>>(),
-            [now(&s, giant)]
-        );
-        assert!(s
-            .battlefield_permanents_named(0, "Elemental Bond")
-            .is_empty());
     }
 }
 
-/// A Treasure can't both pay the {W} and be sacrificed to bargain, so with no
-/// other white source the spell is cast without bargain.
 #[test]
 fn archons_glory_bargain_reserves_sacrifice_against_treasure_mana() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{can_cast, has_action},
-        play::cast_card,
-    };
-    use managym::{agent::action::Action, state::game_object::PlayerId};
     let mut s = five_color_unfunded_setup(&[
         "Archon's Glory",
         "Teval, Arbiter of Virtue",
+        "Elemental Bond",
         "Hill Giant",
         "Thalia, the Survivor",
     ]);
-    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
     s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
     s.game_mut()
         .create_token("token.treasure", PlayerId(0))
         .unwrap();
-    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
     let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, glory));
+
+    // The only white source needs its own sacrifice. Casting goes straight to targeting.
+    let mut only_treasure = s.clone();
+    cast_card(&mut only_treasure, glory);
+    assert_eq!(
+        only_treasure.action_space().kind,
+        ActionSpaceKind::ChooseTarget
+    );
+
+    // Considering the Treasure first must leave it available to fund the other choice.
+    let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
     cast_card(&mut s, glory);
-    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })
-        && s.action_space().kind
-            == managym::agent::action::ActionSpaceKind::PayOrNot));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(teval)));
+    assert_eq!(offered_cards(&s), [card_of(&s, bond)]);
 }
 
-/// Improvise from the cast's own permissions counts toward bargain: the
-/// Treasure reserved for the sacrifice still taps to improvise {1} before it
-/// is sacrificed as the payment completes (CR 601.2h).
 #[test]
 fn archons_glory_bargain_allows_improvise_tap_before_sacrifice() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{can_cast, has_action, top_spell},
-        play::{cast_card, choose, pass_until, pay_rest, select_card},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::{
-            game_object::{PlayerId, Target},
-            payment::{How, Toward},
-        },
-    };
     let mut s = five_color_unfunded_setup(&[
         "Archon's Glory",
         "Ironheart, Clever Champion",
@@ -343,128 +288,26 @@ fn archons_glory_bargain_allows_improvise_tap_before_sacrifice() {
         .game_mut()
         .create_token("token.treasure", PlayerId(0))
         .unwrap();
-    let treasure_object = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    let object = card_of(&s, treasure);
     let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, glory));
 
     cast_card(&mut s, glory);
-    assert!(
-        has_action(&s, |a| matches!(a, Action::PayCost { .. })),
-        "bargain is offered when the Treasure can improvise and be sacrificed"
-    );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ironheart)));
-    for _ in 0..6 {
-        if crate::support::inspect::offered_cards(&s).contains(&treasure_object) {
-            select_card(&mut s, treasure_object);
-        } else if has_action(
-            &s,
-            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == treasure),
-        ) {
-            choose(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == treasure),
-            );
-        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
-            pay_rest(&mut s);
-        } else {
-            break;
-        }
+    select_card(&mut s, object);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == treasure),
+    );
+
+    let spent = &top_spell(&s).spent;
+    for (how, toward) in [
+        (How::Tapped, Toward::Improvise),
+        (How::Sacrificed, Toward::Bargain),
+    ] {
+        assert_eq!(spent.contributed(how, toward).collect::<Vec<_>>(), [object]);
     }
-    let spell = top_spell(&s);
-    assert_eq!(
-        spell
-            .spent
-            .contributed(How::Sacrificed, Toward::Bargain)
-            .collect::<Vec<_>>(),
-        [treasure_object]
-    );
-    assert_eq!(
-        spell
-            .spent
-            .contributed(How::Tapped, Toward::Improvise)
-            .collect::<Vec<_>>(),
-        [treasure_object]
-    );
     assert!(s.game().state.permanents[treasure].is_none());
-}
-
-/// Cast from the graveyard with Iroh's flashback, Archon's Glory is already
-/// moving to the stack and can't delve itself (CR 601.2a): bargain and the
-/// cast both wait for another graveyard card.
-#[test]
-fn archons_glory_flashback_bargain_delve_excludes_itself() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, plant_in_graveyard},
-        inspect::{can_cast, has_action, now, offered_cards, top_spell},
-        play::{cast_card, choose, pass_until, pay_rest, select_card},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::{
-            game_object::Target,
-            payment::{How, Toward},
-        },
-    };
-    let mut s = five_color_unfunded_setup(&[
-        "Archon's Glory",
-        "Iroh, Grand Lotus",
-        "Teval, Arbiter of Virtue",
-        "Elemental Bond",
-        "Hill Giant",
-        "Thalia, the Survivor",
-    ]);
-    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
-    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-    let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
-    let bond = s.game().state.permanents[bond].as_ref().unwrap().object;
-    s.force_permanent_on_battlefield(0, "Plains");
-    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
-    let glory = plant_in_graveyard(&mut s, 0, "Archon's Glory");
-    let glory = now(&s, glory);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_cast(&s, glory));
-
-    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
-    let giant = now(&s, giant);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, glory));
-    cast_card(&mut s, glory);
-    assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(teval)));
-    for _ in 0..4 {
-        let offered = offered_cards(&s);
-        if offered.contains(&bond) {
-            assert_eq!(offered, [bond]);
-            select_card(&mut s, bond);
-        } else if offered.contains(&giant) {
-            assert_eq!(offered, [giant]);
-            select_card(&mut s, giant);
-        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
-            pay_rest(&mut s);
-        } else {
-            break;
-        }
-    }
-    let spell = top_spell(&s);
-    assert_eq!(
-        spell
-            .spent
-            .contributed(How::Sacrificed, Toward::Bargain)
-            .collect::<Vec<_>>(),
-        [bond]
-    );
-    assert_eq!(
-        spell
-            .spent
-            .contributed(How::Exiled, Toward::Delve)
-            .collect::<Vec<_>>(),
-        [now(&s, giant)]
-    );
 }
 
 /// Mocking Sprite makes its controller's instant and sorcery spells cost {1}

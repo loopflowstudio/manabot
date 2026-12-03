@@ -1740,6 +1740,13 @@ impl Drop for PaymentScan<'_> {
 }
 
 impl PaymentModel<'_> {
+    /// The permanent can tap before the sacrifice, but its sacrifice cannot pay twice.
+    fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
+        let mut model = self.clone();
+        model.reserve(SourceReservation::owed(permanent, false, true));
+        model
+    }
+
     fn reserve(&mut self, reservation: SourceReservation) {
         if let Some(coupled) = &mut self.coupled {
             coupled.reservations.push(reservation);
@@ -4789,10 +4796,12 @@ impl Game {
             })
             .filter(move |&permanent| {
                 model.as_ref().is_some_and(|(model, _)| {
-                    let mut model = model.clone();
-                    // It can still tap before leaving as the payment completes.
-                    model.reserve(SourceReservation::owed(permanent, false, true));
-                    self.announced_cost_payable(player, payment, &model, selected_tap)
+                    self.announced_cost_payable(
+                        player,
+                        payment,
+                        &model.reserving_sacrifice(permanent),
+                        selected_tap,
+                    )
                 })
             })
     }
