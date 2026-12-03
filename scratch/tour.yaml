@@ -1,4 +1,4 @@
-at: 6da1b07ce7e45d7fa96201dfaab06b65becfe76f
+at: 62abc7a95d1aa2b5a3182e9fa5d3d8937d16c6d3
 first:
   - path: docs/engine.md
     why: Card author examples and rules for available bindings
@@ -12,6 +12,10 @@ first:
     why: Live values and last known characteristics for moves
   - path: managym/src/flow/play.rs
     why: Both spell discount forms bind their source
+  - path: managym/src/flow/proposed_event.rs
+    why: Damage replacement amounts bind their source
+  - path: managym/src/flow/statics.rs
+    why: Condition checks declare the bindings they supply
   - path: managym/src/flow/layers.rs
     why: Intermediate board reads and dependency tracking
   - path: managym/cards/src/fdn.rs
@@ -23,7 +27,9 @@ first:
   - path: managym/src/cards/token_renames.rs
     why: Dispositions for the retired program tokens
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog audit reports unavailable reads at their slots
+    why: Catalog audit catches unavailable reads and unclassified slots
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: Damage replacement rejects reads requiring a resolution frame
   - path: managym/src/flow/resolution_tests.rs
     why: Binding, pricing, and sacrificed-token witnesses
   - path: managym/src/agent/ability_description/value_tests.rs
