@@ -1,7 +1,9 @@
-"""Portable self-play recovery at a completed update.
+"""Portable self-play saves and learner milestones at completed updates.
 
 Etude stages the files together. The learner header binds the counts, admitted
 setup, live native games and private sampling state to one optimizer update.
+Milestones carry the same policy and Adam tensors with the input contract for
+starting a fresh run.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import json
 from pathlib import Path
 import random
 from struct import error as StructError
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from etude.train.state import RestoredState
 import numpy as np
@@ -21,11 +23,15 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.files import atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
+from manabot.model.world import checkpoint_source
 from manabot.policy.checkpoint import (
+    LEARNER_KIND,
     read_safetensor_metadata,
     read_safetensors,
+    safetensor_parts,
     write_safetensors,
 )
 from manabot.training.rollout.collection import (
@@ -168,6 +174,74 @@ def continuation_header(
     return header
 
 
+def write_learner(
+    path: Path,
+    *,
+    state: Continuation,
+    learner: SelfPlayLearner,
+    ema: BackendPolicy | None,
+    step: int,
+    header: dict[str, str],
+) -> None:
+    adam = state.adam_state(learner, step=step)
+    arrays = {"adam/step": np.array(adam.step, dtype=np.int64)}
+    for prefix, values in (
+        ("raw", state.policy_arrays(learner.agent)),
+        ("ema", state.policy_arrays(ema) if ema is not None else {}),
+        ("adam/exp_avg", adam.exp_avg),
+        ("adam/exp_avg_sq", adam.exp_avg_sq),
+    ):
+        arrays.update({f"{prefix}/{name}": value for name, value in values.items()})
+    with atomic_output(path) as output:
+        output.writelines(
+            safetensor_parts(
+                arrays,
+                header
+                | {
+                    "param_steps": canonical_json(adam.param_steps).decode(),
+                },
+            )
+        )
+
+
+def export_learner_milestone(
+    path: Path,
+    *,
+    state: Continuation,
+    learner: SelfPlayLearner,
+    ema: BackendPolicy | None,
+    settings: SelfPlay,
+    counts: Counts,
+    setup: AdmittedSetup,
+) -> None:
+    """Publish a standalone fork point without the rolling save's game state."""
+    if path.exists():
+        return
+    header = {"kind": LEARNER_KIND, "schema": "canonical-v1"}
+    header.update(
+        {
+            key: canonical_json(value).decode()
+            for key, value in {
+                "model": settings.model.checkpoint_payload(),
+                "observation": settings.observation.model_dump(mode="json"),
+                "learning": settings.learning.model_dump(mode="json"),
+                "inputs": setup_payload(setup),
+                "has_ema": ema is not None,
+                "source": checkpoint_source(),
+                "update": counts.updates,
+            }.items()
+        }
+    )
+    write_learner(
+        path,
+        state=state,
+        learner=learner,
+        ema=ema,
+        step=counts.optimizer_updates,
+        header=header,
+    )
+
+
 def export_continuation(
     folder: Path,
     *,
@@ -183,19 +257,13 @@ def export_continuation(
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
     write_safetensors(sampling, state.sampling_state(collector.numerics), {})
-    adam = state.adam_state(learner, step=counts.optimizer_updates)
-    arrays = {"adam/step": np.array(adam.step, dtype=np.int64)}
-    for prefix, values in (
-        ("raw", state.policy_arrays(learner.agent)),
-        ("ema", state.policy_arrays(ema) if ema is not None else {}),
-        ("adam/exp_avg", adam.exp_avg),
-        ("adam/exp_avg_sq", adam.exp_avg_sq),
-    ):
-        arrays.update({f"{prefix}/{name}": value for name, value in values.items()})
-    write_safetensors(
+    write_learner(
         folder / LEARNER_FILE,
-        arrays,
-        continuation_header(
+        state=state,
+        learner=learner,
+        ema=ema,
+        step=counts.optimizer_updates,
+        header=continuation_header(
             settings,
             counts_digest=canonical_sha256(counts.model_dump(mode="json")),
             has_ema=ema is not None,
@@ -204,7 +272,6 @@ def export_continuation(
             setup=setup,
         )
         | {
-            "param_steps": canonical_json(adam.param_steps).decode(),
             "sampling_domain": state.sampling_domain(collector.numerics.device_name),
         },
     )
@@ -215,6 +282,119 @@ def read_tensors(path: Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         return read_safetensors(path)
     except (OSError, ValueError) as error:
         raise ValueError(f"{path.name}: {error}") from error
+
+
+@dataclass(frozen=True)
+class LearnerArrays:
+    raw: dict[str, np.ndarray]
+    ema: dict[str, np.ndarray]
+    adam: AdamState
+
+
+def admit_learner_arrays(
+    arrays: dict[str, np.ndarray],
+    header: Mapping[str, str],
+    shapes: Mapping[str, tuple[int, ...]],
+    *,
+    ema_shapes: Mapping[str, tuple[int, ...]],
+    optimizer_updates: int | None = None,
+) -> LearnerArrays:
+    """Consume the decoded tensor map and validate it before any live mutation."""
+    steps = json.loads(header["param_steps"])
+    if not isinstance(steps, dict):
+        raise ValueError("param_steps must be a map")
+    step = arrays.pop("adam/step")
+    if step.shape != () or step.dtype != np.int64:
+        raise ValueError("adam/step: incompatible shape or dtype")
+
+    def take(prefix: str) -> dict[str, np.ndarray]:
+        return {
+            key.removeprefix(prefix): arrays.pop(key)
+            for key in list(arrays)
+            if key.startswith(prefix)
+        }
+
+    raw, averaged = take("raw/"), take("ema/")
+    adam = AdamState(int(step), steps, take("adam/exp_avg/"), take("adam/exp_avg_sq/"))
+    if arrays:
+        raise ValueError(f"unexpected tensor keys {sorted(arrays)}")
+    admit_policy_arrays(raw, shapes)
+    admit_policy_arrays(averaged, ema_shapes)
+    admit_adam(
+        adam, shapes, step=adam.step if optimizer_updates is None else optimizer_updates
+    )
+    return LearnerArrays(raw, averaged, adam)
+
+
+def load_learner_arrays(
+    state: Continuation,
+    learner: SelfPlayLearner,
+    ema: BackendPolicy | None,
+    arrays: LearnerArrays,
+) -> int:
+    """Install admitted weights and optimizer history in place."""
+    state.load_policy_arrays(learner.agent, arrays.raw)
+    if ema is not None:
+        state.load_policy_arrays(ema, arrays.ema or arrays.raw)
+    return state.load_adam(learner, arrays.adam)
+
+
+class LearningFork(TypedDict):
+    parent_learning: dict[str, object]
+    changed: list[str]
+
+
+def restore_pretrained_learner(
+    path: Path,
+    *,
+    state: Continuation,
+    learner: SelfPlayLearner,
+    ema: BackendPolicy | None,
+    settings: SelfPlay,
+    setup: AdmittedSetup,
+    counts: Counts,
+) -> LearningFork:
+    """Restore weights and Adam in place, carrying only the optimizer clock."""
+    arrays, header = read_tensors(path)
+    mapping = TypeAdapter(dict[str, object])
+    try:
+        if header.get("kind") != LEARNER_KIND or header.get("schema") != "canonical-v1":
+            raise ValueError("unsupported learner milestone format")
+        model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
+        if model != settings.model:
+            raise ValueError("model settings differ from the requested fork")
+        observation = ObservationConfig.from_checkpoint(
+            mapping.validate_json(header["observation"])
+        )
+        if observation != settings.observation:
+            raise ValueError("observation config differs from the requested fork")
+        parent = TypeAdapter(AdmittedSetup).validate_json(header["inputs"])
+        if parent["policy_input"]["readings"] != setup["policy_input"]["readings"]:
+            raise ValueError("input readings differ from the requested fork")
+        resume_buffers(
+            parent["policy_input"]["buffers"], setup["policy_input"]["buffers"]
+        )
+        parent_learning = mapping.validate_json(header["learning"])
+        has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
+        shapes = state.parameter_shapes(learner.agent)
+        tensors = admit_learner_arrays(
+            arrays, header, shapes, ema_shapes=shapes if has_ema else {}
+        )
+    except (KeyError, ValueError) as error:
+        raise ValueError(f"pretrained learner {path.name}: {error}") from error
+    load_learner_arrays(state, learner, ema, tensors)
+    counts.optimizer_updates = tensors.adam.step
+    current = settings.learning.model_dump(mode="json")
+    return LearningFork(
+        parent_learning=parent_learning,
+        changed=sorted(
+            key
+            for key in parent_learning.keys() | current.keys()
+            if key not in parent_learning
+            or key not in current
+            or parent_learning[key] != current[key]
+        ),
+    )
 
 
 def admit_save_format(saved: RestoredState) -> None:
@@ -351,32 +531,13 @@ def restore_continuation(
     try:
         if counts.model is None:
             raise ValueError("state.json: missing saved model")
-        steps = json.loads(header["param_steps"])
-        if not isinstance(steps, dict):
-            raise ValueError("param_steps must be a map")
-        step = arrays.pop("adam/step")
-        if step.shape != () or step.dtype != np.int64:
-            raise ValueError("adam/step: incompatible shape or dtype")
-
-        def take(prefix: str) -> dict[str, np.ndarray]:
-            return {
-                key.removeprefix(prefix): arrays.pop(key)
-                for key in list(arrays)
-                if key.startswith(prefix)
-            }
-
-        raw, averaged = take("raw/"), take("ema/")
-        adam = AdamState(
-            int(step), steps, take("adam/exp_avg/"), take("adam/exp_avg_sq/")
+        tensors = admit_learner_arrays(
+            arrays,
+            header,
+            state.parameter_shapes(learner.agent),
+            ema_shapes=state.parameter_shapes(ema) if ema is not None else {},
+            optimizer_updates=counts.optimizer_updates,
         )
-        if arrays:
-            raise ValueError(f"unexpected tensor keys {sorted(arrays)}")
-        shapes = state.parameter_shapes(learner.agent)
-        admit_policy_arrays(raw, shapes)
-        admit_policy_arrays(
-            averaged, state.parameter_shapes(ema) if ema is not None else {}
-        )
-        admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
     # compatibility: remove in 0.4.0 (implicit training saves)
@@ -399,8 +560,5 @@ def restore_continuation(
     if not reseeded:
         sampling, _ = read_tensors(sampling_path)
         state.validate_sampling(settings.device, sampling)
-    state.load_policy_arrays(learner.agent, raw)
-    if ema is not None:
-        state.load_policy_arrays(ema, averaged)
-    aligned = state.load_adam(learner, adam)
+    aligned = load_learner_arrays(state, learner, ema, tensors)
     return RestoredContinuation(folder, host, sampling, reseeded, aligned)

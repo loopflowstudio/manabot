@@ -260,7 +260,7 @@ or digest before using it.
   and the producing `source_commit` and `source_dirty` marker. An attempt
   that restores state records `restored_state_sha256`. A fresh run started from
   a learner file records `learning_fork` with `parent_learning` (the parent
-  header's learning record, or `null` if absent) and `changed` (the sorted list
+  header's learning record) and `changed` (the sorted list
   of differing learning keys, empty for a matched control arm), copied into
   `config.json` from the first committed attempt. A retry at the same
   starting update keeps earlier attempts of that run in `prior_attempts`, oldest
@@ -803,7 +803,7 @@ evaluation, with complete games, environment decisions, `learner_transitions`,
 `optimizer_exposures` (sample uses across minibatches); `updates` is the
 absolute completed update count. A fresh run forked from a learner file starts
 `updates` and `learner_transitions` at `0`, while `optimizer_updates` starts at
-the parent's saved Adam step (above zero). An empty-filter iteration is a completed
+the parent's saved Adam step. An empty-filter iteration is a completed
 update with zero optimizer calls. Hours and dollars are Etude's: they span every
 attempt of a run, including work repeated after an interruption. Reproducibility
 relies on the config, seed, the revision that wrote each checkpoint (and its
@@ -869,7 +869,7 @@ moments). What the new run inherits follows from what the file holds:
   ```python
   arm = base.model_copy(
       update={
-          "pretrained": Path(run.input("start").path),
+          "pretrained": run.input("start"),
           "learning": base.learning.model_copy(
               update={"warmup_updates": 20, "filter_scope": "actor"}
           ),
@@ -910,7 +910,7 @@ moments). What the new run inherits follows from what the file holds:
       with track(config=config) as run:
           arm = base.model_copy(
               update={
-                  "pretrained": Path(run.input("start").path),
+                  "pretrained": run.input("start"),
                   "learning": base.learning.model_copy(
                       update={
                           "filter_scope": config.filter_scope,
@@ -929,8 +929,8 @@ moments). What the new run inherits follows from what the file holds:
   horizon), while inheriting raw weights, EMA (or initializing EMA from raw
   when the file has none and the arm enables EMA) and warm Adam state
   (`exp_avg`, `exp_avg_sq`, per-parameter step counts and global `adam.step`).
-  Its `counts.optimizer_updates` starts at the parent's `adam.step`, so the
-  arm's `optimizer_updates` curve begins above zero.
+  Its `counts.optimizer_updates` starts at the parent's `adam.step`, which
+  is above zero once the parent has taken an optimizer step.
 
   Admission checks the learner file's header for matching model, observation,
   readings and lookup-buffer digests — architecture or value-head changes are
@@ -1213,9 +1213,9 @@ values and measured cost, see [Combat probe](experiment-metrics.md#combat-probe)
 ### Checkpoint cadence
 
 `SelfPlay.checkpoint_every` (`n`) makes the loop publish a policy at absolute
-updates n, 2n, … with `run.checkpoint`. The loop always
-publishes the untrained policy at update 0 and its last update. A run's final
-checkpoint is the last one of a finished run, including after extension.
+updates n, 2n, … with `run.checkpoint`. The loop always publishes the starting
+policy at update 0 and the policy at its last update. A run's final checkpoint
+is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
 `checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
