@@ -1,9 +1,11 @@
-at: 8b35330b4eefc2a444b15f2afb5dc1439fed23f1
+at: 5eb0df23ec01e6c1a01f3cdce2e2abcbf4d8e401
 first:
   - path: experiments/reports/offline_hand_belief.md
     why: Frozen scores, interpretation and producer comparisons
   - path: experiments/README.md
     why: Smoke, scored launch and journal reuse commands
+  - path: managym/src/known_decklist.rs
+    why: Physical card evidence at known library ranks
   - path: manabot/belief/hand_trajectories.py
     why: Root admission and recorded choices during replay
   - path: manabot/belief/public_history.py
@@ -18,4 +20,6 @@ first:
     why: Frozen inputs, producer selection and paired intervals
   - path: tests/belief/test_hand_history.py
     why: Replay invariance, draw isolation and planted behavior
+  - path: managym/src/known_decklist/tests.rs
+    why: Shuffling a token copy preserves deck admission
 hide: []

@@ -229,3 +229,29 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   cap stays USD 10. Check both through Etude and read their delivered
   `scores.json`. The original scored run's journals are already verified at
   `/tmp/mtg659-vast/{train,held_out}/games.jsonl`.
+
+### QK deck evidence and retry
+
+- The delivered QK training journal reproduces the failure at seed 54,
+  decision 58. The original Ran and Shaw is in the graveyard when Watery
+  Grasp shuffles its token copy into the library. Deck evidence reads the
+  known rank before the shuffle forgets it and observes two copies. The
+  token ceases to exist before the next decision, but the lower bound
+  remains. Filtering the physical kind at the library evidence read keeps
+  the temporary rank facts available to the game.
+- Etude refused a resume with the original single-attempt declaration.
+  Retrying the original address with a second attempt keeps the frozen
+  checkpoint, seed, three-hour job window, USD 4 job cap and USD 10
+  experiment cap. Only QK was selected.
+- Pass base `96ee03552e763fcd0c96f921948abbb1bb763bf6`. All 23 deck-evidence
+  tests passed in 0.07 s after the 6m 45s test build. Rust formatting and
+  the public API snapshot check passed. The first package-boundary run used
+  the older local extension, which did not emit `artifact_name_rows` from
+  the recently synced engine. After a 4m 03s dev rebuild, the failing
+  package-boundary check passed in 4.25 s, and seed 54's original journal
+  reached the failing position with one known Ran and Shaw and extracted
+  16 roots with no capacity overflows. The routed verifier was interrupted
+  when the job attempt declaration needed editing.
+- Immediate rental admission hit a busy on-demand lock. Etude then accepted
+  a QK-only resume of `offline_hand_belief/w384l8-qk@0` at `5eb0df23e`
+  on `mtg213-vast5090-097` into the queue.

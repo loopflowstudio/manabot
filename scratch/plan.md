@@ -16,8 +16,10 @@ hand, and how much of the stream does it take? The history amounts nest:
 `keyframes_plus_log_plus_boards` (+ commit board per group, factored `w64l2`
 `ObjectEncoder`).
 
-Each step is interesting only if the one before it moved. If the log ties the
-boards, PR 3 can drop intermediate `PublicBoard` cuts in Rust.
+Each step is interesting only if the one before it moved. The first three
+arms form the gate. A game-specific gain from the log would open the board
+comparison. If the log ties the boards, PR 3 can drop intermediate
+`PublicBoard` cuts in Rust.
 
 **Done when:**
 - The replay records, per seat, one history step per own decision: that
@@ -27,7 +29,7 @@ boards, PR 3 can drop intermediate `PublicBoard` cuts in Rust.
 - One `HandHistoryPredictor` (one aggregator, one head) whose arm is a tuple
   of token sources; `none` is the same model with only the current keyframe.
   Deleting a losing source deletes one class.
-- `experiments/offline_hand_belief.py` scores all four arms on identical
+- `experiments/offline_hand_belief.py` scores the gate arms on identical
   held-out `w160l8` roots: exact multiset NLL per unknown card, global, turn
   buckets and the four slices, `history_shuffled` controls, paired game
   bootstrap 95% CIs, the existing `OpponentHandPredictor` as a reference row.
@@ -45,7 +47,7 @@ uv run --no-sync python -m experiments.offline_hand_belief run \
   --device cpu --seed 0 --out /tmp/mtg659-smoke
 ```
 
-Plays 24 + 8 closed TLA games, trains the four arms on identical roots,
+Plays 24 + 8 closed TLA games, trains the three gate arms on identical roots,
 prints the arm × (global, turn buckets, four slices) table with shuffled
 controls and CIs, writes finite `scores.json`. The scored run is the same
 command with `--policy w160l8` as an Etude L4 job (`--max-usd 10`; 600–1,200
@@ -198,31 +200,19 @@ The next concept review passes when:
    at `f1a3023a3`. The report gives the result and the journals are delivered.
 3. **Diagnostics harness.** Built in `18f94451e` and the journal staging
    corrected in `e85eee26a`. Both paired heuristic controls passed the CPU smoke.
-4. **Score diagnostics.** Read the queued Etude
-   `w160l8-journal-diagnostics@0` and `w384l8-qk@0` jobs into
-   `experiments/reports/offline_hand_belief.md` and score the two heuristic
-   controls at a larger sample size. Keep all rental charges under USD 10.
-   Status 2026-12-02 ~18:00 PST: the cancelled `w160l8-diagnostics@0` is
-   still `stopping` on `mtg213-vast5090-097-99f14d00043f` (its source fetch
-   404s and the worker loops "work delivery: pending after
-   StorageUnavailable"; rental ends 2026-12-03 03:37 UTC). Raised
-   `etude ondemand max mtg213-vast5090-097` 1 → 3 so the queued runs got
-   their own machines; `etude limits` shows ~$9.96 of $10.00 committed, so the
-   cap still bounds spend. `w160l8-journal-diagnostics@0` is running (2 h
-   limit) and `w384l8-qk@0` is setting up (3 h limit). Next: `etude status`,
-   `etude fetch` each run's `scores.json`, write them into the report, and
-   set the on-demand max back to 1. 2026-12-03 01:50 UTC: both runs in
-   `phase run` (journal-diagnostics deadline 03:44 UTC, w384l8-qk 04:45 UTC);
-   `etude terminate` refuses the stuck machine while its cancelled run is on it.
-   Larger paired controls: the steer keeps
-   laptop CPU controls at fixture size and the experiment cap is spent, so
-   the 96/32 controls are deferred (need either a cap raise or a remote job).
-5. **Boards.** If diagnostics support a game-specific public-history gain,
-   add `BoardSource` and its `ObjectEncoder` hook and score the fourth
-   arm on the same roots (and the 4-query writer only if boards beat the
-   log). Finalize the report with the PR 3 recommendation; run
-   `tests/belief/`, `test_public_api_contract.py`,
-   `test_package_boundaries.py`, `public_api.py check`, ruff.
+4. **w160l8 diagnostics.** Reported in `b18b19469` from the verified
+   `w160l8-journal-diagnostics@0` artifact. Readouts over the current frame
+   and the low hand sensitivity of tactical choices leave the board gate closed.
+5. **QK retry and recommendation.** `w384l8-qk@0` wrote its journals but failed
+   in seed 54 when a temporary token copy of Ran and Shaw was counted as a
+   physical deck copy. `f4a7ba28f` fixes deck evidence and adds the regression.
+   `5eb0df23e` allows the QK job a second attempt within its original budget.
+   Retry only this QK job.
+   Fetch `scores.json`, compare with w160l8, and record the PR 3 recommendation
+   in `experiments/reports/offline_hand_belief.md`. Add boards only if the
+   diagnostics support a game-specific public-history gain.
+   Keep the 96/32 heuristic controls deferred. The authorized local controls
+   ran at fixture size and the QK retry is the only planned rental.
 
 ## Deferred findings
 
