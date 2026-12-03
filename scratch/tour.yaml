@@ -1,4 +1,4 @@
-at: e9c21b9e947ee154a8da5d9729322256f89193d5
+at: b6ba1a2411ae0ccaf616665f1f9ef8353a2dd0c2
 first:
   - path: experiments/reports/offline_hand_belief.md
     why: Frozen scores, interpretation and producer comparisons
@@ -14,12 +14,16 @@ first:
     why: Causal tokens and the privileged choice source
   - path: experiments/hand_sensitivity.py
     why: Constrained redraws and semantic choice comparisons
+  - path: experiments/instant_timing.py
+    why: Verified instant casts and holds across turn boundaries
   - path: experiments/planted_hand_tell.py
     why: Quench reserve heuristic used as a control
   - path: experiments/offline_hand_belief.py
     why: Frozen inputs, producer selection and paired intervals
   - path: tests/belief/test_hand_history.py
     why: Replay invariance, draw isolation and planted behavior
+  - path: tests/belief/test_instant_timing.py
+    why: Recorded holding and casting at the end step
   - path: managym/src/known_decklist/tests.rs
     why: Shuffling a token copy preserves deck admission
 hide: []

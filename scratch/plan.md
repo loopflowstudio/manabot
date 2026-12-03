@@ -213,11 +213,7 @@ The next concept review passes when:
    the w160l8 results in `experiments/reports/offline_hand_belief.md`. Add
    boards only if the diagnostics support a game-specific public-history
    gain, then record the PR 3 recommendation.
-8. **Instant timing.** Read verified held-out journals for the plain and
-   Quench-reserve controls, w160l8 and QK. Count instant casts by whose turn,
-   native step and stack state. Count completed opponent turns with a legal
-   instant offer from the opening hand and a copy still in hand at the
-   next turn boundary. Report replay divergence and journal coverage.
+8. **Instant timing.** `b6ba1a241` verified all four frozen timing samples. None of the 927 casts occurred at end step.
 9. **Full planted control.** Reserve for the most expensive payable instant
    and make risky attacks conditional on a payable trick or removal. Gate
    creature-removal offers on the five requested timing cases and cover each
