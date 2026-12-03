@@ -281,7 +281,7 @@ impl serde::Serialize for PermanentDamageHistory {
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<std::sync::Arc<EntryChoice>>,
-    /// Number of transformations of this incarnation (CR 701.27f).
+    /// Number of transformations of this incarnation (CR 701.27g).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub transforms: u32,
     /// Entered by manifest: the permanent's public id stays its viewer id

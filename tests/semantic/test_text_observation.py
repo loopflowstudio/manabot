@@ -52,7 +52,7 @@ from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
 from managym.bots import passive_policy
 from managym.decision import SemanticContractError
-from managym.decision_capture import DecisionInput
+from managym.decision_capture import KEYWORD_COLUMNS, KEYWORD_NAMES, DecisionInput
 from managym.decision_memory import DecisionRecord, read_records
 from managym.experience_projection import (
     decision_surface_view,
@@ -749,7 +749,7 @@ def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
     payload = json.loads(decision.capture_json)
-    keywords = {name: name == "lifelink" for name in _KEYWORDS if name != "changeling"}
+    keywords = {name: name == "lifelink" for name in KEYWORD_NAMES[:KEYWORD_COLUMNS]}
     payload["observation"]["viewer_state"]["stack_objects"][0]["granted_keywords"] = (
         keywords
     )
@@ -1246,24 +1246,6 @@ def test_an_ally_is_cast_from_the_visible_top_of_the_library() -> None:
     )
 
 
-_KEYWORDS = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-)
-
 # Every observed field and the LLM text that states it, or why none is needed.
 # A field added to the native observation fails here until it is listed.
 _TEXT_FIELDS: dict[type, dict[str, str]] = {
@@ -1482,6 +1464,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.Turn: {
         "creature_died_this_turn": "A creature died this turn.",
+        "day_night": "It is day. / It is night.",
         "turn_number": "Turn",
         "phase": "Phase",
         "step": "Step",
@@ -1546,6 +1529,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     payload = json.loads(decision.capture_json)
     state = payload["observation"]["viewer_state"]
     state["turn"]["creature_died_this_turn"] = True
+    state["turn"]["day_night"] = "night"
     mountain, ogre = state["agent_permanents"]
     ogre |= {
         "attacking": True,
@@ -1589,6 +1573,13 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     ]
     assert "A creature died this turn." in decision.text
     assert serialize_observation(observation)["turn"]["creature_died_this_turn"]
+    assert "It is night." in decision.text
+    assert serialize_observation(observation)["turn"]["day_night"] == "night"
+    turn = observation.turn
+    with pytest.raises(ValueError, match="day_night"):
+        turn.day_night = "dusk"
+    turn.day_night = None
+    assert turn.day_night is None
     turn_state = observation_arrays(ObservationSpace(), observation)[
         "player_turn_state"
     ]

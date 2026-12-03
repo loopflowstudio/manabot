@@ -479,7 +479,7 @@ mod tests {
     fn a_turned_up_manifest_keeps_its_alias_after_it_leaves() {
         use crate::{
             agent::observation::{EventEntityKind, EventType, Observation},
-            flow::{event::DamageTarget, zones::FormTransition},
+            flow::event::DamageTarget,
             state::zone::ZoneType,
         };
         let deck = BTreeMap::from([("Gray Ogre".into(), 4), ("Mountain".into(), 36)]);
@@ -504,7 +504,7 @@ mod tests {
         let manifest = game.manifest(card, owner);
         let alias = game.observed_object_id(manifest).0 as i32;
         assert_ne!(alias, card_id);
-        assert!(game.turn_over(manifest, FormTransition::TurnFaceUp));
+        assert!(game.state[manifest].turn_face_up());
         game.take_observation_events();
         game.emit(GameEvent::DamageDealt {
             source: Some(manifest),
@@ -564,7 +564,7 @@ mod tests {
         let cecil = game
             .scenario_force_battlefield(PlayerId(0), "Cecil, Dark Knight", true)
             .unwrap();
-        game.transform_permanent(cecil);
+        game.transform_permanent(cecil, crate::flow::zones::TransformCause::Instruction);
         let object = game.permanent_object(cecil).unwrap();
         let mut sacrifice = EffectFrame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));

@@ -1,6 +1,7 @@
 //! Rank cards and payment objects at the choice that actually names them.
 
 use super::{knowledge::profile, value, Board};
+use crate::state::card::Keyword;
 use crate::{
     agent::{
         action::ActionType as Action,
@@ -359,17 +360,17 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         reluctance.push(source_reluctance(p));
         let fixed = (!p.tapped
             && !p.abilities_lost
-            && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste))
-            .then(|| {
-                let prof = profile(p.registry_key, 0)?;
-                if prof.printed.mana_abilities.len() == 1 {
-                    let mana = &prof.printed.mana_abilities[0].mana;
-                    mana.classes().is_empty().then(|| mana.clone())
-                } else {
-                    None
-                }
-            })
-            .flatten();
+            && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.has(Keyword::Haste)))
+        .then(|| {
+            let prof = profile(p.registry_key, 0)?;
+            if prof.printed.mana_abilities.len() == 1 {
+                let mana = &prof.printed.mana_abilities[0].mana;
+                mana.classes().is_empty().then(|| mana.clone())
+            } else {
+                None
+            }
+        })
+        .flatten();
         outputs.push(fixed);
     }
 
@@ -437,7 +438,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
         if cost.mana_value == 0 {
             continue;
         }
-        let is_instant = card.keywords.flash
+        let is_instant = card.keywords.has(Keyword::Flash)
             || profile(card.registry_key, 0)
                 .is_some_and(|p| p.printed.types.types.contains(&CardType::Instant));
         if let Some(pos) = probe.followups.iter().position(|existing| existing == cost) {
@@ -472,7 +473,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             if ability.taps_source()
                 && value::is_creature(p)
                 && p.is_summoning_sick
-                && !p.keywords.haste
+                && !p.keywords.has(Keyword::Haste)
             {
                 continue;
             }
@@ -504,7 +505,7 @@ pub(super) fn divide_damage(board: &Board<'_>) -> Option<usize> {
     let current = frame.context.as_ref()?;
     let threshold = |r: &VisibleReference| {
         if let Some(p) = r.object.and_then(|id| board.permanent_object(id)) {
-            if p.keywords.indestructible || board.own(p) {
+            if p.keywords.has(Keyword::Indestructible) || board.own(p) {
                 (i32::MAX, 0.0)
             } else if p.card_types.is_planeswalker {
                 (
