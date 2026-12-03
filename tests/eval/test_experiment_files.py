@@ -408,20 +408,18 @@ def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:
     assert traces["fork-strat"].filter_stratify == "action_type"
     assert traces["fork-v095"].value_lambda == 0.95
 
-    scale_keys = {
-        "fork-round-fixed": "own-turn-0.50",
-        "fork-round-000": "own-turn-0.00",
-        "fork-round-010": "own-turn-0.10",
-        "fork-segment-070": "phase-segment-0.70",
+    arm_scales = {
+        "fork-round-fixed": 0.6122,
+        "fork-round-000": 0.7478,
+        "fork-round-010": 0.7291,
+        "fork-segment-070": 0.7166,
     }
     for job in forks.training_jobs():
         config = job.config
-        if job.name in scale_keys:
-            assert (
-                config.learning.advantage_scale
-                == forks.ADVANTAGE_SCALES[scale_keys[job.name]]
-            )
+        if job.name in arm_scales:
+            assert config.learning.advantage_scale == arm_scales[job.name]
         assert (config.updates, config.checkpoint_every) == (100, 25)
+        assert config.learning.filter_scope == "actor_critic"
         assert config.learning.kickstart is None
         assert config.learning.rates(1) == pytest.approx((1e-4, 0.01023057))
         assert config.learning.rates(200) == config.learning.rates(1)
@@ -458,11 +456,9 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
     )
     jobs = forks.eval_jobs(state)
     expected = {
-        ("control", 25),
         ("control", 50),
         ("control", 100),
         ("control", 200),
-        ("aa", 25),
         ("aa", 50),
         ("aa", 100),
         ("continued", 200),
@@ -490,7 +486,7 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
 
         matches = [job for job in jobs if job.name.startswith(f"{pop}-fork-control-a-")]
         assert [job.name for job in matches] == [
-            f"{pop}-fork-control-a-u{u}" for u in (25, 50, 100, 200)
+            f"{pop}-fork-control-a-u{u}" for u in (50, 100, 200)
         ]
         for job in matches:
             assert len(job.tournament.seatings) == 128

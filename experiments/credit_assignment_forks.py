@@ -57,7 +57,7 @@ PARENT = CheckpointRecord(
 CONTROL = "fork-control-a"
 AA_CONTROL = "fork-control-b"
 SEED = 67901
-MILESTONES = (25, 50, 100, 200)
+MILESTONES = (50, 100, 200)
 DEALS = range(128)
 TIMING_DEALS = range(16)
 HEURISTIC = "native-v4"
@@ -65,17 +65,17 @@ PRECISION = "bf16"
 EVAL_EXTRAS = ("artifacts", "evaluation", "mlx")
 EVAL_SETUP = machine_setup(" --extra artifacts --extra evaluation --extra mlx")
 
-# Replace these noise-model estimates with the parent's filter-replay advantage_scale
-# before launching the scaled arms.
+# Update-400 calibration recorded in the fork report.
 ADVANTAGE_SCALES = {
-    "own-turn-0.00": 0.45,
-    "own-turn-0.10": 0.45,
-    "own-turn-0.50": 0.35,
-    "phase-segment-0.70": 0.55,
+    "own-turn-0.00": 0.7478,
+    "own-turn-0.10": 0.7291,
+    "own-turn-0.30": 0.6808,
+    "own-turn-0.50": 0.6122,
+    "phase-segment-0.70": 0.7166,
 }
 
 # Match the frozen champion recipe at the last parent update. Keeping the
-# rates constant prevents the fresh optimizer's clock from resetting tau.
+# rates constant preserves damping when the fork starts its own update clock.
 PARENT_LEARNING = move_learning(
     IterationSchedule(steps=2_000, reference_steps=REFERENCE_UPDATES)
 ).model_copy(update={"tau_scale": 0.1})
@@ -86,7 +86,7 @@ BASE_LEARNING = move_learning().model_copy(
         "learning_rate_power": 0.0,
         "tau_scale": PARENT_TAU,
         "tau_power": 0.0,
-        "filter_scope": "actor",
+        "filter_scope": "actor_critic",
         "logit_z_loss": 1e-4,
         "epochs": 1,
         "minibatch_rows": 256,
