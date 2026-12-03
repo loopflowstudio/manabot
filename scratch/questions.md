@@ -409,3 +409,10 @@ I reused the inspected-card edges and one focus per offer. The offer's program
 records face-down entry and the other card's graveyard destination. A native
 face-down column distinguishes the manifested permanent from a face-up copy of
 its nameless form. The printing still follows the existing viewer entitlement.
+
+## Turning a manifest face up
+
+Resolution spending keeps the same subject as the payment prompt. When turning
+a creature face up, the completion names the change and its source points to
+the existing permanent row. The board's viewer entitlement supplies the
+revealed printing while the permanent still has face-down characteristics.

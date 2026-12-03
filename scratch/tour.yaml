@@ -1,15 +1,15 @@
-at: a6e3c81db81ae8d43b4c83131ea88e2ae31af118
+at: 442aa9cbf1323bb4d8e7cd64189bc75a4acc0d5e
 first:
   - path: docs/engine.md
-    why: Explains private inspection and the visible result
-  - path: managym/src/scene/nodes.rs
-    why: Declares the prompt word and permanent flag
+    why: Explains when the printing becomes public
   - path: managym/src/scene/offers.rs
-    why: Links the inspected cards and projects their destinations
-  - path: managym/src/scene/mod.rs
-    why: Reads the native face-down state and viewer entitlement
+    why: Projects the offer and retains its subject while spending
+  - path: managym/src/flow/action.rs
+    why: Shares the price used for legality and payment
+  - path: managym/src/scene/execution.rs
+    why: Names the pending change on the payment subject
+  - path: managym/src/scene/nodes.rs
+    why: Registers the offer and completion words
   - path: tests/model/test_scene_manifest_dread.py
-    why: Scores and executes both offers
-  - path: tests/semantic/test_manifest_two_roots.py
-    why: Compares complete opponent Scenes across concealed printings
+    why: Scores both spends and checks reveal and object identity
 hide: []
