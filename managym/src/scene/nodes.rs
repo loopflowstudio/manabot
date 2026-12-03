@@ -109,7 +109,8 @@ words!(PromptKind {
     SacrificeCost,
     Surveil,
     Retarget,
-    DivideTargets
+    DivideTargets,
+    DistributeCounters
 });
 words!(OfferRole {
     Cast,
@@ -151,7 +152,8 @@ words!(OfferRole {
     PayWithTap,
     Sacrifice,
     KeepTarget,
-    AssignShare
+    AssignShare,
+    PlaceCounter
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

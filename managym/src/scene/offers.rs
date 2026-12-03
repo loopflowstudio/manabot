@@ -826,6 +826,18 @@ impl<'game> Projection<'game> {
                     }
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                 }
+                Decision::DistributeCounters {
+                    kind, remaining, ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::DistributeCounters.word();
+                    self.prompt_program = program(&(kind, remaining))?;
+                    return self.select_cards(
+                        actions,
+                        OfferRole::PlaceCounter.text(program(&(kind, 1))?),
+                        None,
+                    );
+                }
                 Decision::ExileLinked {
                     owner,
                     zone,

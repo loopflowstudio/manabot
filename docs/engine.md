@@ -2129,6 +2129,12 @@ the share and the balance after taking it. Assigned amounts travel on the same
 edges as their consuming instructions. The amount follows its target slot
 through the pending copy, its draft targets, and the final stack entry.
 
+When Crashing Wave resolves, the prompt points to the resolving spell and
+shows the counter kind and the number left to place. Each offer places one
+stun counter on a tapped creature an opponent controls. A creature remains
+eligible for another counter while it is still tapped. Counters already
+placed appear on their creatures.
+
 When Bolt Bend resolves, the prompt points to the chosen spell or ability
 on the stack. Two activations of one Wildheart Invoker can therefore keep
 different targets. The prompt shows the instruction being rebound and the
