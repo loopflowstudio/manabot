@@ -45,6 +45,22 @@ The [report](../experiments/reports/tla_compile.md) records the canceled first a
 
 The next measurement starts both arms from scratch on one dedicated L4. Use the corrected `solo-timing` job, with its USD 9 job ceiling under the existing USD 10 experiment ceiling. Keep its raw update rows, host sample logs, settings, tensor digests and replays. Read the CUDA host and transfer receipts before making a timing claim.
 
+### Performance review, pass 1
+
+Etude lists one completed cell in the canceled `tla_compile/solo@0` run. On host `b4957ea79abd`, v3 eager seed 40901 took 170.10 active seconds through u2. Its u3–8 active seconds were 78.03, 73.93, 112.05, 80.61, 76.43 and 73.67. The six updates contained 1,541 games and 372,562 environment decisions. The stream counters imply 4,103 collection sample calls, averaging 90.8 rows/call.
+
+| v3 eager u3–8 | Mean seconds/update |
+|---|---:|
+| Collection | 55.79 |
+| Environment step and encoding (within collection) | 5.53 |
+| Native stepping / observation encoding (within that step) | 3.88 / 0.92 |
+| Inference and action selection (within collection) | 39.60 |
+| Learning | 26.66 |
+
+All eight eager updates recorded zero skipped or rejected steps. The recorded host, engine and corpus identify this eager run only. The canceled allocation supplies no compiled repeat, between-arm tensor or replay comparison, or packed overlap. The solo job runs training only and has no evaluation `performance.json` from which to report an evaluation share. Neither equal-update nor equal-wall-time playing strength has been measured on paired held-out deals.
+
+The corrected CPU smoke finished with 771 saved tensor digests and zero dropped or incomplete records. Iterate on same-host solo timing using `experiments/tla_compile.py`, beginning with v3 and then v2, retaining both repeats, cold-start totals and compile logs. The earlier w160 blocks identify collection inference as worth measuring, but the narrow-minibatch eager and compiled runs occupied different sessions and compiled took longer cumulatively through u8. Keep eager as the default pending the matched timing and behavior evidence.
+
 ## Conditional integration and focused checks
 
 If the matched comparison clears host drift and memory/behavior gates, the one integration to consider is an internal CUDA-training-only call of the compiled **unbound** tensor body with the live module as receiver. Keep admission and inference-scope checks outside compilation. Exercise both collection and learner gradients. Check whether graph breaks or recompiles erase the gain. A copied EMA must use its own parameters; optimizer parameter identities, state keys, saved arrays and export/reload results must survive eager ↔ compiled resume and continuation. Repeat the normal entry-point measurement after integrating. Verify exact-quota and a GRU fixture with its declared decision capacities and bounded collection/learner rows. CPU, MPS and standalone evaluation must continue to take their ordinary entry points. A strength or memory failure holds promotion.
