@@ -51,10 +51,24 @@ Local receipts are in `.runs/mtg672/held-out-160/` and `.runs/mtg672/train-4/`.
    verified the frozen paragraph, tables, reproduction commands, census
    counts and links.
 
+## Review targets
+
+All met by pass 4 (`d2c8830a7`), checked against the 2026-12-02 concept review:
+
+- The report states the verdict right after the frozen paragraph and has a
+  `## Limits` section (no reserved mana, 190 stranded copies; shown-blue
+  exception firing in own upkeep/draw, 208 of 578 casts; one checkpoint).
+- `docs/engine.md` and the `experiments/README.md` index link the report.
+- The report says the shared valuation fixes were removed and `main` keeps
+  the original `native-v4` valuation.
+
 ## Ship review
 
 Land the report as a refutation of these two selectors and complete the
-Task (concept review decision 1a). A corrected arm needs its own prediction.
+Task (concept review decision 1a, taken headless; alternative 1b keeps the
+Task open for a mana-reserving arm). The Task title promised a new
+heuristic version; none ships, so a person confirms 1a at ship review.
+A corrected arm needs its own prediction.
 
 ## Deferred findings
 
