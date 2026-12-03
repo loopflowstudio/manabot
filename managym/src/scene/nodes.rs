@@ -58,7 +58,8 @@ words!(EdgeRole {
     TriggeredBy,
     InheritedTarget,
     CopiedFrom,
-    ChosenOpponent
+    ChosenOpponent,
+    TappedForCost
 });
 words!(EventWord {
     DiesOrIsExiled,

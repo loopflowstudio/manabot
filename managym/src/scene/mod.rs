@@ -484,7 +484,7 @@ impl Projection<'_> {
             }
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, EdgeRole::Source);
-                self.tapped_for_power(node, &a.paid);
+                self.cost_taps(node, &a.paid);
             }
         }
         self.bind(
@@ -518,11 +518,14 @@ impl Projection<'_> {
         }
     }
 
-    fn tapped_for_power(&mut self, ability: usize, receipt: &PaymentReceipt) {
+    fn cost_taps(&mut self, ability: usize, receipt: &PaymentReceipt) {
         for paid in receipt.contributions() {
-            if paid.how == How::Tapped && matches!(paid.toward, Toward::Crew | Toward::Saddle) {
-                self.object_edge(ability, paid.object, EdgeRole::TappedForPower);
-            }
+            let role = match (paid.how, paid.toward) {
+                (How::Tapped, Toward::Crew | Toward::Saddle) => EdgeRole::TappedForPower,
+                (How::Tapped, Toward::Printed | Toward::Station) => EdgeRole::TappedForCost,
+                _ => continue,
+            };
+            self.object_edge(ability, paid.object, role);
         }
     }
 

@@ -36,6 +36,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -397,11 +398,23 @@ impl<'game> Projection<'game> {
                 node
             }
         };
-        self.tapped_for_power(node, &payment.receipt);
+        self.cost_taps(node, &payment.receipt);
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, EdgeRole::ReservedSacrifice);
         }
         Ok(node)
+    }
+
+    fn tap_cost(
+        &mut self,
+        actions: &[Action],
+        predicate: &CardPredicate,
+        remaining: usize,
+        toward: Toward,
+    ) -> Result<(), AgentError> {
+        self.scene.prompt_kind = PromptKind::TapCost.word();
+        self.prompt_program = program(&(predicate, remaining, toward))?;
+        self.select_cards(actions, OfferRole::Tap.bare(), None)
     }
 
     fn announced_mana_payment(
@@ -574,9 +587,7 @@ impl<'game> Projection<'game> {
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
-            self.scene.prompt_kind = PromptKind::TapCost.word();
-            self.prompt_program = program(&(tap_remaining, &tap.predicate))?;
-            return self.select_cards(actions, OfferRole::Tap.bare(), None);
+            return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
         }
 
         self.scene.prompt_kind = PromptKind::PayMana.word();
@@ -1626,10 +1637,8 @@ impl<'game> Projection<'game> {
                         });
                     }
                     CostComponent::Tap(cost, toward) => {
-                        self.scene.prompt_kind = PromptKind::TapCost.word();
-                        self.prompt_program = program(&(&cost.predicate, cost.count, toward))?;
                         self.payment_subject(*player, payment)?;
-                        return self.select_cards(actions, OfferRole::Tap.bare(), None);
+                        return self.tap_cost(actions, &cost.predicate, cost.count, *toward);
                     }
                     CostComponent::TapPower {
                         power,

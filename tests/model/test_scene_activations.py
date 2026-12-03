@@ -1,15 +1,155 @@
 """Activate a token and a granted ability through their live Scene offers."""
 
+import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choose
+from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+
+
+@pytest.fixture(scope="module")
+def tap_policy() -> ScenePolicy:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        return ScenePolicy(32, 4).eval()
+
+
+@torch.no_grad()
+def tap_offers(
+    policy: ScenePolicy,
+    scene: _Scene,
+    names: dict[int, str],
+    remaining: int,
+) -> dict[str, int]:
+    assert scene.prompt_kind == word("PromptKind", "TapCost")
+    (terms,) = scene.nodes[-1].programs
+    assert [value for kind, value in terms if kind == TOKEN_KINDS["integer"]] == [
+        remaining
+    ]
+    prepared = policy.prepare(scene)
+    logits, value = policy(prepared)
+    assert logits.shape == (len(scene.offers),)
+    assert logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == len(scene.offers)
+    offers = {}
+    for offer in scene.offers:
+        (permanent,) = offer.focus
+        (tap,) = offer.operands
+        assert tap.role == word("OfferRole", "Tap")
+        offers[printing(names, scene, permanent)] = prepared.actions[offer.action]
+    return offers
+
+
+def cost_taps(names: dict[int, str], scene: _Scene) -> set[str]:
+    subject = about(scene)
+    return {
+        printing(names, scene, edge.target)
+        for edge in scene.edges
+        if edge.source == subject and edge.role == word("EdgeRole", "TappedForCost")
+    }
+
+
+def test_rioter_taps_an_ally_and_exiles_the_announced_target(
+    tap_policy: ScenePolicy,
+) -> None:
+    rioter, ally, ogre = "Boiling Rock Rioter", "Suki, Courageous Rescuer", "Gray Ogre"
+    env = priority_root((), (rioter, ally, ogre))
+    before = env.decision_observation()
+    actor = before.agent.player_index
+    (target,) = [
+        p.id for p in before.agent_permanents if p.characteristics.name == ogre
+    ]
+    env.edit_game_state([managym.GameStateEdit.move_permanent(target)])
+    choose(env, f"({rioter})")
+    choose(env, ogre)
+
+    scene = observe(env)
+    names = definition_names(env)
+    subject = about(scene)
+    assert printing(names, scene, subject) == rioter
+    (bound,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == subject and edge.role == word("EdgeRole", "Target")
+    ]
+    assert printing(names, scene, bound) == ogre
+    assert columns(scene, bound)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
+    offers = tap_offers(tap_policy, scene, names, 1)
+    assert offers.keys() == {rioter, ally}
+
+    for payer, action in offers.items():
+        branch = env.clone_env()
+        branch.step(action)
+        stacked = observe(branch)
+        assert columns(stacked, about(stacked))["stack_depth"] == 1
+        assert cost_taps(names, stacked) == {payer}
+        resolve(branch)
+        after = branch.observation_for_player(actor)
+        assert {p.characteristics.name for p in after.agent_permanents if p.tapped} == {
+            payer
+        }
+        assert any(
+            card.characteristics.name == ogre and card.zone == managym.ZoneEnum.EXILE
+            for card in after.agent_cards
+        )
+        resolved = observe(branch)
+        assert any(
+            e.role == word("EdgeRole", "Holds")
+            and printing(names, resolved, e.source) == rioter
+            and printing(names, resolved, e.target) == ogre
+            for e in resolved.edges
+        )
+
+
+def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
+    tap_policy: ScenePolicy,
+) -> None:
+    trio = "Harmonized Trio"
+    creatures = {"Gray Ogre", "Hill Giant", "Llanowar Elves"}
+    env = priority_root(
+        (), (trio, *sorted(creatures), "Island"), opponent=("Strix Lookout",)
+    )
+    choose(env, f"({trio})")
+    scene = observe(env)
+    names = definition_names(env)
+    assert printing(names, scene, about(scene)) == trio
+    assert not cost_taps(names, scene)
+    first = tap_offers(tap_policy, scene, names, 2)
+    assert first.keys() == creatures
+
+    for payer, action in first.items():
+        branch = env.clone_env()
+        branch.step(action)
+        scene = observe(branch)
+        assert cost_taps(names, scene) == {payer}
+        second = tap_offers(tap_policy, scene, names, 1)
+        assert second.keys() == creatures - {payer}
+        for other, action in second.items():
+            paid = branch.clone_env()
+            paid.step(action)
+            stacked = observe(paid)
+            assert columns(stacked, about(stacked))["stack_depth"] == 1
+            assert cost_taps(names, stacked) == {payer, other, trio}
+            resolve(paid)
+            assert any("Brainstorm" in label for label in choices(paid))
+            prepared = observe(paid)
+            (cast,) = [
+                offer
+                for offer in prepared.offers
+                if offer.operands[0].role == word("OfferRole", "CastPrepared")
+            ]
+            assert any(
+                e.source == cast.focus[0]
+                and e.role == word("EdgeRole", "PreparedBy")
+                and printing(names, prepared, e.target) == trio
+                for e in prepared.edges
+            )
 
 
 @torch.no_grad()

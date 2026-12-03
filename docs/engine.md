@@ -1442,6 +1442,12 @@ the mana cost, discard cost and search instructions. Paying puts the Crawler
 in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
 
+When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
+graveyard target in view. Harmonized Trio shows how many creatures still need
+to tap and links each creature that has already paid to the announced ability.
+Each tap commits before the next choice. The stacked ability keeps the links
+to the permanents that paid, and resolving the Trio prepares Brainstorm.
+
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
 without a target. The stacked ability points to the chosen creature. On
