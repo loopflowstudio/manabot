@@ -19,8 +19,8 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, Ability, AbilitySet, Actor, AttackSize, AttackedKind,
-            Condition, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, GrantKey, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
+            ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
+            GrantKey, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
             SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
             TriggerRule, TriggerSubject, TurnStep,
         },
@@ -46,7 +46,7 @@ struct FiredTrigger<'a> {
     amount: i32,
     once: bool,
     source: &'a TriggerSourceSnapshot,
-    ability: TriggerAbility<'a>,
+    ability: TriggerAbility,
 }
 
 /// One occurrence of a matched delayed trigger, before it is enqueued.
@@ -70,16 +70,17 @@ impl FiredDelayedTrigger {
     }
 }
 
+/// A slot in the source's printed abilities or its ordered list of grants.
 #[derive(Clone, Copy)]
-enum TriggerAbility<'a> {
+enum TriggerAbility {
     Printed(usize),
-    Granted(&'a EffectiveTrigger),
+    Granted(usize),
 }
 
-fn trigger_abilities<'face, 'grant: 'face>(
-    printed: &'face [Ability],
-    granted: &'grant [EffectiveTrigger],
-) -> impl Iterator<Item = (TriggerAbility<'grant>, &'face Ability)> {
+fn trigger_abilities<'a>(
+    printed: &'a [Ability],
+    granted: &'a [EffectiveTrigger],
+) -> impl Iterator<Item = (TriggerAbility, &'a Ability)> {
     printed
         .iter()
         .enumerate()
@@ -87,40 +88,19 @@ fn trigger_abilities<'face, 'grant: 'face>(
         .chain(
             granted
                 .iter()
-                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability)),
+                .enumerate()
+                .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
         )
 }
 
-/// One state trigger's occurrence (CR 603.8), built once it fires.
-struct StateTrigger {
-    ability_index: usize,
-    acquired: Option<GrantKey>,
-    inline_effects: Option<Vec<Effect>>,
-    intervening_if: Option<Box<Condition>>,
-    program: bool,
-}
-
-impl StateTrigger {
-    fn of(origin: TriggerAbility<'_>) -> Self {
-        match origin {
-            TriggerAbility::Printed(index) => Self {
-                ability_index: index,
-                acquired: None,
-                inline_effects: None,
-                intervening_if: None,
-                program: false,
-            },
-            TriggerAbility::Granted(grant) => {
-                let rule = grant.ability.trigger_rule();
-                Self {
-                    ability_index: grant.ability_index,
-                    acquired: grant.acquired,
-                    inline_effects: Some(rule.effects.to_vec()),
-                    intervening_if: rule.intervening_if.cloned().map(Box::new),
-                    program: grant.program,
-                }
-            }
-        }
+impl PendingTrigger {
+    fn with_grant(mut self, grant: &EffectiveTrigger) -> Self {
+        let rule = grant.ability.trigger_rule();
+        self.inline_effects = Some(rule.effects.to_vec());
+        self.intervening_if = rule.intervening_if.cloned().map(Box::new);
+        self.acquired = grant.acquired;
+        self.program = grant.program;
+        self
     }
 }
 
@@ -162,6 +142,12 @@ pub(crate) struct TriggerSourceSnapshot {
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
     discarded: bool,
+}
+
+impl TriggerSourceSnapshot {
+    fn granted_abilities(&self) -> &[EffectiveTrigger] {
+        self.lki.as_ref().map_or(&[], |lki| &lki.granted_abilities)
+    }
 }
 
 impl From<ObjectLki> for TriggerSourceSnapshot {
@@ -1317,7 +1303,7 @@ impl Game {
             } else {
                 face.abilities.as_slice()
             };
-            let granted = lki.map_or(&[][..], |lki| lki.granted_abilities.as_ref());
+            let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered { condition, .. } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
@@ -1335,11 +1321,12 @@ impl Game {
                             .turn
                             .ability_triggers_this_turn
                             .contains_key(&(source.object, source.definition, index)),
-                        TriggerAbility::Granted(grant) => self
-                            .state
-                            .turn
-                            .used_trigger_grants
-                            .contains(source.object, grant.clock().expect("limited grant clock")),
+                        TriggerAbility::Granted(slot) => {
+                            self.state.turn.used_trigger_grants.contains(
+                                source.object,
+                                granted[slot].clock().expect("limited grant clock"),
+                            )
+                        }
                     };
                     if used {
                         continue;
@@ -1350,7 +1337,7 @@ impl Game {
                 let mut emitted = false;
                 let set = match origin {
                     TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
-                    TriggerAbility::Granted(grant) => grant
+                    TriggerAbility::Granted(slot) => granted[slot]
                         .acquired
                         .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
                 };
@@ -1445,21 +1432,15 @@ impl Game {
                     }
                     PendingTrigger::new(id, controller, identity, index)
                 }
-                TriggerAbility::Granted(grant) => {
+                TriggerAbility::Granted(slot) => {
+                    let grant = &source.granted_abilities()[slot];
                     if once {
                         self.state
                             .turn
                             .used_trigger_grants
                             .record(source_object, grant.clock().expect("limited grant clock"));
                     }
-                    let rule = grant.ability.trigger_rule();
-                    PendingTrigger {
-                        inline_effects: Some(rule.effects.to_vec()),
-                        intervening_if: rule.intervening_if.cloned().map(Box::new),
-                        acquired: grant.acquired,
-                        program: grant.program,
-                        ..PendingTrigger::new(id, controller, identity, 0)
-                    }
+                    PendingTrigger::new(id, controller, identity, 0).with_grant(grant)
                 }
             };
             let mut trigger = PendingTrigger {
@@ -2189,28 +2170,27 @@ impl Game {
                     }
                     _ => continue,
                 };
-                if holds && !self.state_trigger_waiting(object, origin) {
-                    fired.push((source.snapshot(self), StateTrigger::of(origin)));
+                if holds && !self.state_trigger_waiting(source.object, origin, granted) {
+                    fired.push((source.snapshot(self), origin));
                 }
             }
         }
-        for (source, occurrence) in fired {
+        for (source, origin) in fired {
             let id = self.next_trigger_id();
-            let object = source.object;
-            let controller = source.controller;
-            self.state.pending_triggers_mut().push(PendingTrigger {
-                source_lki: source.lki,
-                inline_effects: occurrence.inline_effects,
-                intervening_if: occurrence.intervening_if,
-                acquired: occurrence.acquired,
-                program: occurrence.program,
-                ..PendingTrigger::new(
-                    id,
-                    controller,
-                    AbilitySource::new(object, Some(object)),
-                    occurrence.ability_index,
-                )
-            });
+            let identity = AbilitySource::new(source.object, Some(source.object));
+            let mut trigger = match origin {
+                TriggerAbility::Printed(index) => {
+                    PendingTrigger::new(id, source.controller, identity, index)
+                }
+                TriggerAbility::Granted(slot) => {
+                    // The snapshot retains the same grants, in layer order.
+                    let grant = &source.granted_abilities()[slot];
+                    PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                        .with_grant(grant)
+                }
+            };
+            trigger.source_lki = source.lki;
+            self.state.pending_triggers_mut().push(trigger);
         }
     }
 
@@ -2230,17 +2210,23 @@ impl Game {
     /// printed occurrence is its definition index with no program of its
     /// own; an acquired one is its acquiring effect and slot in that grant
     /// (CR 607.5), compared by program only when no effect acquired it.
-    fn state_trigger_waiting(&self, source: Option<ObjectId>, origin: TriggerAbility) -> bool {
+    fn state_trigger_waiting(
+        &self,
+        source: ObjectId,
+        origin: TriggerAbility,
+        granted: &[EffectiveTrigger],
+    ) -> bool {
         let same = |source_ref: Option<ObjectId>,
                     ability_index: usize,
                     acquired: Option<GrantKey>,
                     inline: &Option<Vec<Effect>>| {
-            source_ref == source
+            source_ref == Some(source)
                 && match origin {
                     TriggerAbility::Printed(index) => {
                         ability_index == index && acquired.is_none() && inline.is_none()
                     }
-                    TriggerAbility::Granted(grant) => {
+                    TriggerAbility::Granted(slot) => {
+                        let grant = &granted[slot];
                         ability_index == grant.ability_index
                             && acquired == grant.acquired
                             && inline.as_deref().is_some_and(|effects| {

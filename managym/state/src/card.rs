@@ -320,6 +320,11 @@ impl Keywords {
             .filter(move |keyword| self.has(*keyword))
     }
 
+    /// Number of the listed keyword abilities present, counting each once.
+    pub fn count_listed(self, listed: Self) -> i32 {
+        listed.iter().filter(|&keyword| self.has(keyword)).count() as i32
+    }
+
     /// The names of the keywords present (as the learning tokens name them),
     /// in [`Keyword::ALL`] order.
     pub fn names(self) -> Vec<&'static str> {

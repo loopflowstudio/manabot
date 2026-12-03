@@ -30,8 +30,8 @@ use crate::{
             ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
-            CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
-            StaticAbility,
+            CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+            SourceQuality, StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -393,21 +393,13 @@ impl Game {
                 .collect::<std::collections::BTreeSet<_>>()
                 .len() as i32,
             EffectValue::DistinctKeywords { of, listed } => {
-                let (found, qualified) = self.selected_permanents(of, frame).into_iter().fold(
-                    (crate::state::card::Keywords::default(), false),
-                    |(found, qualified), id| {
-                        self.with_layer_view(id, |view| {
-                            (
-                                found.union(view.keywords),
-                                qualified
-                                    || super::statics::has_qualified_hexproof(
-                                        &view.static_abilities,
-                                    ),
-                            )
-                        })
-                    },
-                );
-                super::statics::listed_keywords_found(*listed, found, qualified)
+                let mut found = Keywords::default();
+                for id in self.selected_permanents(of, frame) {
+                    self.with_layer_view(id, |view| {
+                        found = found.union(view.keyword_abilities(&view.static_abilities));
+                    });
+                }
+                found.count_listed(*listed)
             }
             EffectValue::LifeTotal(who) | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
@@ -2235,26 +2227,17 @@ impl Game {
                 // cards, or what a selection of exactly the top card chose.
                 // A card chosen from several looked-at cards, even through a
                 // nested one-card selection, keeps its offset private.
-                let positioned = match what {
-                    ObjectSelector::LibraryTop(_) => true,
-                    ObjectSelector::Selected => frame.selected_library_top,
-                    _ => false,
-                };
-                for owner in [PlayerId(0), PlayerId(1)]
-                    .into_iter()
-                    .filter(|_| positioned)
-                {
-                    let in_library: Vec<ObjectId> = objects
-                        .iter()
-                        .copied()
-                        .filter(|&object| {
-                            self.state[object].owner == owner
-                                && self.state.zones.zone_of(object) == Some(ZoneType::Library)
-                        })
-                        .collect();
-                    if !in_library.is_empty() {
-                        self.reveal_library_objects(owner, &in_library);
+                match (what, objects.as_slice()) {
+                    (ObjectSelector::LibraryTop(_), top) if !top.is_empty() => {
+                        self.reveal_library_objects(frame.controller, top);
                     }
+                    (ObjectSelector::Selected, [object])
+                        if frame.selected_library_top
+                            && self.state.zones.zone_of(*object) == Some(ZoneType::Library) =>
+                    {
+                        self.reveal_library_objects(self.state[*object].owner, &objects);
+                    }
+                    _ => {}
                 }
                 frame.selected_revealed |= *what == ObjectSelector::Selected;
                 // "If a [card] is revealed this way" reads what was revealed.

@@ -708,7 +708,7 @@ fn coupled_payment_memoizes_citadel_orders() {
     ] {
         game.scenario_force_battlefield(player, name, true).unwrap();
     }
-    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("5"), &[]));
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("5"), None));
     let cache = game.payment_cache.borrow();
     assert_eq!(cache.coupled_searches, 1);
     assert!(cache.coupled_states > 0);
@@ -737,7 +737,7 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     ]) {
         game.scenario_force_battlefield(player, name, true).unwrap();
     }
-    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), &[]));
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), None));
     let cache = game.payment_cache.borrow();
     assert_eq!(cache.coupled_searches, 1);
     assert_eq!(cache.coupled_states, 207);
@@ -765,7 +765,7 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
             game.run_frame(frame);
         }
         assert!(
-            game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), &[]),
+            game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None),
             "{first}"
         );
         assert_eq!(game.payment_cache.borrow().coupled_searches, 0, "{first}");
@@ -985,7 +985,7 @@ fn repeatable_mana_suffix_uses_the_stack() {
         ..Default::default()
     }];
     assert!(!game.characteristics(permanent).activated_abilities[0].is_mana_ability());
-    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), &[]));
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
     game.tick().unwrap();
 
     let activate = Action::ActivateAbility {

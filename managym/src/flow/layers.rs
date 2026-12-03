@@ -2574,14 +2574,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             EffectValue::DistinctKeywords { of, listed } => {
                 let mut found = Keywords::default();
-                let mut qualified = false;
                 self.for_each_selected_permanent(of, source, |id| {
-                    found = found.union(self.view(id).keywords);
-                    qualified |= super::statics::has_qualified_hexproof(
-                        self.statics(id).iter().map(|entry| &entry.ability),
-                    );
+                    let statics = self.statics(id).iter().map(|entry| &entry.ability);
+                    found = found.union(self.view(id).keyword_abilities(statics));
                 });
-                super::statics::listed_keywords_found(*listed, found, qualified)
+                found.count_listed(*listed)
             }
             EffectValue::GreatestPowerYouControl { predicate } => controlled()
                 .filter(|&id| {

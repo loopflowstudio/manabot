@@ -11,7 +11,7 @@ use managym_state::{
         CardTypes, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
         SacrificeCost, StaticAbility, StaticScope,
     },
-    effect::{EffectDuration, Modification},
+    effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -150,20 +150,39 @@ fn blood_token() -> CardPredicate {
 }
 
 /// "Sacrifice two Blood tokens" as an activation cost.
-fn sacrifice_two_blood() -> Option<SacrificeCost> {
-    Some(SacrificeCost {
+fn sacrifice_two_blood() -> SacrificeCost {
+    SacrificeCost {
         predicate: blood_token(),
         another: false,
         or_mana: None,
         count: 2,
-    })
+    }
 }
 
 /// The Blood token (CR 111.10g) every Blood maker creates.
 const BLOOD: &str = "token.blood";
 
+/// Reminder text a card prints after "create a Blood token".
+const BLOOD_REMINDER: &str =
+    "(It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+/// Reminder text a card prints after "create two Blood tokens".
+const BLOODS_REMINDER: &str =
+    "(They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+
+fn blood_on_combat_damage_to_player() -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        effects: vec![Effect::create_tokens(BLOOD, 1)],
+    }
+}
+
 fn falkenrath_forebear() -> CardDefinition {
-    let text_box = "Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{B}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.";
+    let text_box = format!("Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token. {BLOOD_REMINDER}\n{{B}}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.");
     CardDefinition {
         key: "vow.falkenrath_forebear",
         scryfall_id: "451559d0-b62d-4757-8eb5-f6b0e240899c",
@@ -178,19 +197,11 @@ fn falkenrath_forebear() -> CardDefinition {
             statics: vec![StaticAbility::BlockRestriction(
                 BlockRestriction::CantBlock(CardPredicate::default()),
             )],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::DealsCombatDamage {
-                    subject: TriggerSubject::This,
-                    to: Some(Actor::AnyPlayer),
-                    per: Per::Object,
-                },
-                intervening_if: None,
-                effects: vec![Effect::create_tokens(BLOOD, 1)],
-            }],
+            abilities: vec![blood_on_combat_damage_to_player()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{B}"),
-                sacrifice: sacrifice_two_blood(),
+                sacrifice: Some(sacrifice_two_blood()),
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                 ..Default::default()
             }],
@@ -202,7 +213,7 @@ fn falkenrath_forebear() -> CardDefinition {
 }
 
 fn restless_bloodseeker() -> CardDefinition {
-    let blood_text = "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+    let blood_text = format!("At the beginning of your end step, if you gained life this turn, create a Blood token. {BLOOD_REMINDER}");
     let text_box = format!(
         "{blood_text}\nSacrifice two Blood tokens: Transform this creature. Activate only as a sorcery."
     );
@@ -229,7 +240,7 @@ fn restless_bloodseeker() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![end_step_blood.clone()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: sacrifice_two_blood(),
+                sacrifice: Some(sacrifice_two_blood()),
                 sorcery_timing: true,
                 effects: vec![Effect::TransformSource],
                 ..Default::default()
@@ -436,10 +447,7 @@ fn runo_stromkirk() -> CardDefinition {
 }
 
 fn vampire() -> CardPredicate {
-    CardPredicate {
-        subtype: Some("Vampire".into()),
-        ..Default::default()
-    }
+    CardPredicate::subtype("Vampire")
 }
 
 fn alluring_suitor() -> CardDefinition {
@@ -540,7 +548,6 @@ fn vampire_slayer() -> CardDefinition {
 
 fn dominating_vampire() -> CardDefinition {
     let text_box = "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.";
-    let stolen = || ObjectSelector::Target(TargetSpec::Creature);
     CardDefinition {
         key: "vow.dominating_vampire",
         scryfall_id: "4b11d234-c6e4-45b2-a3c2-dcacc77cc084",
@@ -558,18 +565,7 @@ fn dominating_vampire() -> CardDefinition {
                     })),
                     ..TargetRequirement::one(TargetSpec::Creature)
                 },
-                effects: vec![
-                    Effect::GainControl {
-                        player: PlayerSelector::You,
-                        what: stolen(),
-                        duration: EffectDuration::EndOfTurn,
-                    },
-                    Effect::untap(stolen()),
-                    Effect::until_end_of_turn(
-                        stolen(),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                    ),
-                ],
+                effects: Effect::gain_control_untap_and_grant_haste(),
             }])],
             text_box: text_box.into(),
             ..Default::default()
@@ -688,7 +684,6 @@ fn odric_blood_cursed() -> CardDefinition {
 fn edgar_charmed_groom() -> CardDefinition {
     let text_box = "Other Vampires you control get +1/+1.\nWhen Edgar dies, return it to the battlefield transformed under its owner's control.";
     let back_text = "At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov's Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.";
-    let wb = || Colors::from_iter([Color::White, Color::Black]);
     CardDefinition {
         key: "vow.edgar_charmed_groom",
         scryfall_id: "63ba8eef-b834-4031-b0a1-0f8505d53813",
@@ -732,7 +727,7 @@ fn edgar_charmed_groom() -> CardDefinition {
             name: "Edgar Markov's Coffin".into(),
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
-            color_override: Some(wb()),
+            color_override: Some(Colors::from_iter([Color::White, Color::Black])),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
@@ -764,13 +759,6 @@ fn edgar_charmed_groom() -> CardDefinition {
 // ---------------------------------------------------------------------------
 // Blood makers and sacrifice payoffs
 // ---------------------------------------------------------------------------
-
-/// Reminder text a card prints after "create a Blood token".
-const BLOOD_REMINDER: &str =
-    "(It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
-/// Reminder text a card prints after "create two Blood tokens".
-const BLOODS_REMINDER: &str =
-    "(They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
 
 /// "Whenever you sacrifice a Blood token": only its controller can sacrifice
 /// a permanent (CR 701.21a), matched as it last existed.
@@ -1134,15 +1122,7 @@ fn belligerent_guest() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::DealsCombatDamage {
-                    subject: TriggerSubject::This,
-                    to: Some(Actor::AnyPlayer),
-                    per: Per::Object,
-                },
-                intervening_if: None,
-                effects: vec![Effect::create_tokens(BLOOD, 1)],
-            }],
+            abilities: vec![blood_on_combat_damage_to_player()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1224,7 +1204,8 @@ fn bloody_betrayal() -> CardDefinition {
     let text_box = format!(
         "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token. {BLOOD_REMINDER}"
     );
-    let stolen = || ObjectSelector::Target(TargetSpec::Creature);
+    let mut spell_effects = Effect::gain_control_untap_and_grant_haste();
+    spell_effects.push(Effect::create_tokens(BLOOD, 1));
     CardDefinition {
         key: "vow.bloody_betrayal",
         scryfall_id: "8970a5d6-dcab-415a-851b-20e228ef7d16",
@@ -1232,19 +1213,7 @@ fn bloody_betrayal() -> CardDefinition {
             name: "Bloody Betrayal".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![
-                Effect::GainControl {
-                    player: PlayerSelector::You,
-                    what: stolen(),
-                    duration: EffectDuration::EndOfTurn,
-                },
-                Effect::untap(stolen()),
-                Effect::until_end_of_turn(
-                    stolen(),
-                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                ),
-                Effect::create_tokens(BLOOD, 1),
-            ],
+            spell_effects,
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1395,15 +1364,6 @@ fn vampires_vengeance() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
-}
-
-/// A creature with this keyword, for "creatures with flying, deathtouch,
-/// and/or lifelink".
-fn with_keyword(keyword: Keyword) -> CardPredicate {
-    CardPredicate {
-        keyword: Some(keyword),
         ..Default::default()
     }
 }
@@ -1829,9 +1789,9 @@ fn henrika_domnathi() -> CardDefinition {
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate {
                         any_of: vec![
-                            with_keyword(Keyword::Flying),
-                            with_keyword(Keyword::Deathtouch),
-                            with_keyword(Keyword::Lifelink),
+                            CardPredicate::keyword(Keyword::Flying),
+                            CardPredicate::keyword(Keyword::Deathtouch),
+                            CardPredicate::keyword(Keyword::Lifelink),
                         ],
                         ..CardPredicate::creature()
                     }),

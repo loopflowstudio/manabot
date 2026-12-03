@@ -3143,6 +3143,24 @@ impl Effect {
         ]
     }
 
+    /// Gain control of target creature until end of turn, untap it, and
+    /// grant it haste until end of turn (Act of Treason).
+    pub fn gain_control_untap_and_grant_haste() -> Vec<Self> {
+        let creature = ObjectSelector::Target(TargetSpec::Creature);
+        vec![
+            Self::GainControl {
+                player: PlayerSelector::You,
+                what: creature.clone(),
+                duration: EffectDuration::EndOfTurn,
+            },
+            Self::untap(creature.clone()),
+            Self::until_end_of_turn(
+                creature,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+            ),
+        ]
+    }
+
     /// A continuous effect with no stated duration.
     pub fn indefinitely(affected: ObjectSelector, modification: Modification<EffectValue>) -> Self {
         Effect::ApplyContinuous {

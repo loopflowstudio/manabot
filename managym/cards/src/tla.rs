@@ -5593,18 +5593,7 @@ fn jet_s_brainwashing() -> CardDefinition {
                 ),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![
-                        Effect::GainControl {
-                            player: PlayerSelector::You,
-                            what: ObjectSelector::Target(TargetSpec::Creature),
-                            duration: EffectDuration::EndOfTurn,
-                        },
-                        Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        ),
-                    ],
+                    then: Effect::gain_control_untap_and_grant_haste(),
                     otherwise: vec![],
                 },
                 Effect::create_tokens("token.clue", 1),

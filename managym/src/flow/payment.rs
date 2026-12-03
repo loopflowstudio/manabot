@@ -652,20 +652,6 @@ impl Game {
 }
 
 impl Game {
-    pub(super) fn payment_candidates<'a, A>(
-        &'a self,
-        player: PlayerId,
-        operation: &'a Operation<A>,
-        cost: &'a SacrificeCost,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
-        let asker = Asker::if_present(self.payment_source_object(operation));
-        self.sacrifice_candidates(player, &cost.predicate, asker)
-            .filter(move |id| {
-                !cost.another
-                    || !matches!(operation, Operation::Activation { source: ActivationSource::Permanent(permanent), .. } if permanent == id)
-            })
-    }
-
     pub(super) fn sacrifice_payment_candidates<'a, A>(
         &'a self,
         player: PlayerId,
@@ -677,8 +663,16 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        self.payment_candidates(player, &payment.operation, cost)
-            .filter(move |id| !chosen.contains(id))
+        let source = self.payment_source_object(&payment.operation);
+        let excluded = match payment.operation {
+            Operation::Activation {
+                source: ActivationSource::Permanent(id),
+                ..
+            } if cost.another => Some(id),
+            _ => None,
+        };
+        self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+            .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
     }
 
     pub(super) fn exile_payment_objects(
@@ -705,7 +699,7 @@ impl Game {
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
-                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, &[*id]))
+                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
@@ -715,7 +709,7 @@ impl Game {
         let mut graveyard = self.graveyard_payers(player, spell);
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
-            && self.can_pay_with_mana_abilities(player, mana, &[])
+            && self.can_pay_with_mana_abilities(player, mana, None)
         {
             objects.extend(graveyard);
         }
@@ -829,10 +823,10 @@ impl Game {
         life: u32,
     ) -> bool {
         self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
-            && self.can_pay_mana_and_life(player, cost, &[], life)
+            && self.can_pay_mana_and_life(player, cost, None, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
-                .any(|id| self.can_pay_mana_and_life(player, cost, &[id], life))
+                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield
@@ -1369,7 +1363,7 @@ impl Game {
                 self.reveal_card_in_hand(player, object);
                 payment.owed.remove(0);
             }
-            CostComponent::Sacrifice(cost, toward) => {
+            CostComponent::Sacrifice(mut cost, toward) => {
                 if !permanent.is_some_and(|id| {
                     self.sacrifice_payment_choices(player, &payment, &cost, toward)
                         .any(|choice| choice == Some(id))
@@ -1378,13 +1372,8 @@ impl Game {
                 }
                 payment.receipt.contribute(object, How::Sacrificed, toward);
                 if cost.count > 1 {
-                    payment.owed[0] = CostComponent::Sacrifice(
-                        SacrificeCost {
-                            count: cost.count - 1,
-                            ..cost
-                        },
-                        toward,
-                    );
+                    cost.count -= 1;
+                    payment.owed[0] = CostComponent::Sacrifice(cost, toward);
                 } else {
                     payment.owed.remove(0);
                 }

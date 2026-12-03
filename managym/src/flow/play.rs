@@ -963,11 +963,11 @@ impl Game {
         if cast.kicked && card.bargain() {
             return self
                 .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .any(|id| self.can_pay_mana_and_life(player, cost, &[id], life));
+                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
         if let Some(or_mana) = card.forage_or() {
             return self.can_forage(player, object, cost, life)
-                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), &[], life);
+                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
         }
         let help = self.spell_help(player, object, cast, cost);
         if help != Help::default() {
@@ -980,7 +980,7 @@ impl Game {
                 life,
             )
         } else {
-            self.can_pay_mana_and_life(player, cost, &[], life)
+            self.can_pay_mana_and_life(player, cost, None, life)
         }
     }
 

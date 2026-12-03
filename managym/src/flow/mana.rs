@@ -4746,25 +4746,25 @@ impl Game {
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        sacrifices: &[PermanentId],
+        sacrifice: Option<PermanentId>,
     ) -> bool {
         let life = self.payment_life_owed(player);
-        self.can_pay_mana_and_life(player, cost, sacrifices, life)
+        self.can_pay_mana_and_life(player, cost, sacrifice, life)
     }
 
     pub(super) fn can_pay_mana_and_life(
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        sacrifices: &[PermanentId],
+        sacrifice: Option<PermanentId>,
         life: u32,
     ) -> bool {
         let obligations = Obligation::mana_and_life(cost, life);
-        let mut model = self.payment_model(player, None);
-        for permanent in sacrifices {
-            model.reserve(SourceReservation::owed(*permanent, false, true));
-        }
-        model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
+        self.payment_model(player, sacrifice).payable(
+            self.pooled_mana(player),
+            obligations,
+            SourcePolicy::All,
+        )
     }
 
     pub(super) fn can_pay_mana_with_sacrifices(

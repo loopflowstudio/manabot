@@ -15,8 +15,8 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
-        statics::{CastProhibition, LayerBoard},
+        payment::{CostComponent, Operation, Payment, TapPayment},
+        statics::{Asker, CastProhibition, LayerBoard},
     },
     state::{
         ability::{Effect, EffectValue},
@@ -1093,19 +1093,12 @@ impl Game {
                 ))
             .then_some(0);
         };
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
-        let candidates = self.payment_candidates(player, &operation, additional);
+        // The spell is outside the battlefield, so every candidate is another permanent.
+        let candidates =
+            self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
         (self.can_pay_mana_with_sacrifices(player, &cost, candidates, additional.count)
             || additional.or_mana.as_ref().is_some_and(|extra| {
-                self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])
+                self.can_pay_with_mana_abilities(player, &cost.plus(extra), None)
             }))
         .then_some(cost.mana_value)
     }
@@ -1367,7 +1360,7 @@ impl Game {
                     && self.can_pay_with_mana_abilities(
                         player,
                         &payment.mana().0.plus(or_mana),
-                        &[],
+                        None,
                     )
                 {
                     actions.push(Action::PayCost { player });

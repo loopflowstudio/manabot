@@ -196,3 +196,8 @@ Printed rules-text measurement
 
 - The catalog control restores the base VOW cards, tokens and printing tables on the candidate engine. Compare its page requests on the curated action tape. Use the full catalog for every acceptance measurement.
 - Keep printed rules text on the face as an immutable shared string. A retained observation owns a reference to the face text it showed, including generated text and text read from historical JSON.
+
+Compression decisions
+
+- The firing pass can retain a slot in the captured list of granted abilities. Layer finalization only reprices activated abilities, so the grant order in last-known information is the same as the order used to match the trigger. The pending occurrence keeps its existing ability index.
+- Old Rutstein’s mill test uses one table for Forest, Llanowar Elves, Lightning Bolt and Dryad Arbor. Every row checks the exact milled card and all three token counts.

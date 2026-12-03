@@ -911,16 +911,18 @@ impl<'a> ProspectiveEntry<'a> {
             .as_deref()
     }
 
-    fn replacement_view(&self, permanent: &EnteringPermanent) -> &Characteristics {
-        self.replacement_view.get_or_init(|| {
+    fn replacement_view(&self) -> Option<(&EnteringPermanent, &Characteristics)> {
+        let permanent = self.permanent()?;
+        let view = self.replacement_view.get_or_init(|| {
             self.game
                 .entering_characteristics(permanent, EntryMoment::Replacement)
-        })
+        });
+        Some((permanent, view))
     }
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
-        self.permanent()
-            .is_some_and(|p| p.matches(self.game, predicate, source, self.replacement_view(p)))
+        self.replacement_view()
+            .is_some_and(|(permanent, view)| permanent.matches(self.game, predicate, source, view))
     }
 
     fn arrives_as_creature(&self) -> bool {
@@ -1119,15 +1121,10 @@ impl Game {
                 candidates.retain(|c| !matches!(c.effect, ReplacementEffect::EntersAsCopy { .. }));
                 // CR 616.1g: finish replacing the entry before replacing the
                 // counter placement it contains.
-                if matches!(
-                    pending.event,
-                    ProposedEvent::ZoneMove {
-                        to: ZoneType::Battlefield,
-                        ..
-                    }
-                ) && candidates
-                    .iter()
-                    .any(|c| !matches!(c.effect, ReplacementEffect::ModifyCounters { .. }))
+                if entering.is_some()
+                    && candidates
+                        .iter()
+                        .any(|c| !matches!(c.effect, ReplacementEffect::ModifyCounters { .. }))
                 {
                     candidates
                         .retain(|c| !matches!(c.effect, ReplacementEffect::ModifyCounters { .. }));
@@ -1143,12 +1140,13 @@ impl Game {
                 [] => match self.meld_order_choice(pending, effect_controller) {
                     Some(decision) => decision,
                     None => {
+                        let entering = entering.as_ref()?;
                         let (player, defenders) =
-                            self.attacking_entry_defenders(binding, entering.as_ref()?)?;
+                            self.attacking_entry_defenders(binding, entering)?;
                         if defenders.len() > 1 {
                             Decision::EnterAttacking {
                                 player,
-                                object: entering.as_ref()?.object,
+                                object: entering.object,
                                 defenders,
                             }
                         } else {
@@ -1169,17 +1167,9 @@ impl Game {
                     candidates: eligible,
                 },
             };
-            let object = match pending.event {
-                ProposedEvent::ZoneMove {
-                    object_id,
-                    to: ZoneType::Battlefield,
-                    ..
-                } => Some(object_id),
-                _ => None,
-            };
             return Some(MemberQuestion {
                 member,
-                object,
+                object: entering.as_ref().map(|entry| entry.object),
                 decision,
                 look_at_opponent_hand: false,
             });
@@ -1851,8 +1841,8 @@ impl Game {
         if !face.replacement_effects.is_empty()
             && (self.layer_board().removes_abilities || !face.statics.is_empty())
             && entering
-                .permanent()
-                .is_some_and(|p| entering.replacement_view(p).abilities_lost)
+                .replacement_view()
+                .is_some_and(|(_, view)| view.abilities_lost)
         {
             return &[];
         }
@@ -2249,8 +2239,9 @@ impl Game {
         entry: &ZoneEntry,
         entering: Option<&ProspectiveEntry<'_>>,
     ) -> Vec<ReplacementCandidate> {
-        let mut candidates = match (from, to) {
-            (Some(ZoneType::Battlefield), ZoneType::Graveyard) => {
+        let mut candidates = match (entering, from, to) {
+            (Some(entering), _, _) => self.battlefield_entry_replacements(entering),
+            (None, Some(ZoneType::Battlefield), ZoneType::Graveyard) => {
                 let Ok(id) = self.lookup_current_permanent(object) else {
                     return Vec::new();
                 };
@@ -2264,9 +2255,6 @@ impl Game {
                 })
                 .collect()
             }
-            (_, ZoneType::Battlefield) => {
-                self.battlefield_entry_replacements(entering.expect("battlefield entry view"))
-            }
             _ => Vec::new(),
         };
         if to != ZoneType::Exile {
@@ -2274,7 +2262,7 @@ impl Game {
         }
         // An earlier entry replacement may supply the first counters. Entry
         // counters, including intrinsic loyalty, are placed by effects (CR 614.16).
-        if to == ZoneType::Battlefield && !entry.counters.is_empty() {
+        if let Some(entering) = entering.filter(|_| !entry.counters.is_empty()) {
             candidates.extend(self.counter_replacements(
                 self.entry_controller(object, entry),
                 true,
@@ -2283,7 +2271,7 @@ impl Game {
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && entering.is_some_and(|entering| entering.matches(predicate, source))
+                        && entering.matches(predicate, source)
                 },
             ));
         }
