@@ -56,13 +56,12 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ### Pass 2 — Complete: initial 61-match catalog, 136 game ranges, 49 discussion items and 39 selections across all ten players in `077d58afb`.
 
-### Pass 3 — Transcribe the selection — NEXT
-- The Academy watch gate passed. Before running the selection, show that
-  extraction in bounded portions of a game plus targeted frame review recovers
-  the pilot's 58 reviewed plays across 26 states. Compare openings, turn and
-  action coverage, and the conclusion with the committed transcript. The
-  whole-chapter extraction missed most of this game. Keep the reviewed
-  `--observations` intake for games needing it.
+### Pass 3 — Benchmark complete. Transcription scale-up needs realignment.
+- [Bounded extraction missed required plays and the visible concession](extraction-benchmark.md).
+  The pilot remains the only reviewed transcript. Both automatic approaches
+  need substantial source review even on the pilot; the catalog selection
+  remains a review queue. Decide what can be transcribed and reviewed before
+  running the selection. Keep the reviewed `--observations` intake.
 - Check the VOD opening and finish before drafting each selected game. Some
   chaptered uploads join play in progress. The catalog marks confirmed cuts,
   and 22 additional matches still have only unsegmented recordings. The
@@ -70,8 +69,8 @@ Each was the review's recommendation; the alternative is named so ship-review ca
   particularly inside day feeds. The 43 MTGTop8 exports used by the selection
   each returned 60+15 cards. Three other decklist references need manual
   intake if their contents are required in transcripts.
-- Run the cached, resumable pipeline over the selection; resolve all cards;
-  repair flagged gaps by targeted frames and keep honest gaps.
+- After realignment, run the agreed transcription workflow over the selected
+  ranges, resolve all cards, and record any gaps.
 
 ### Pass 4 — Compile, report, QA
 - Compile every transcript; `validate` zero errors; `report` shows per-player counts; all logs pass the pinned parser; cross-check with MTG-666 that each opens in Academy; docs.

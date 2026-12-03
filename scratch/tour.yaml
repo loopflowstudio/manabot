@@ -6,6 +6,8 @@ first:
     why: Broadcast ranges, discussion, decklists and selection rationale
   - path: content/pro_games/readable/pt-phyrexia-2023/qf/duke-steuer/g5.md
     why: Reviewed game, registered decks, and links to evidence
+  - path: scratch/extraction-benchmark.md
+    why: What shorter broadcast windows recovered and missed
   - path: manabot/pro_games/schema.py
     why: Catalog, observed zones, narrated plays, and gaps
   - path: manabot/pro_games/validate.py

@@ -28,3 +28,7 @@ Keep unsegmented match VODs in the catalog and admit game IDs when a range is
 known. The selection is a queue for broadcast review. Use exact registered
 lists from MTGTop8 where available and link official reference lists for
 Draft or older events.
+
+The bounded extraction benchmark reused the pilot's available keyframes and
+stopped shortly after its reviewed finish. The production workflow still
+needs source-range review for other games.
