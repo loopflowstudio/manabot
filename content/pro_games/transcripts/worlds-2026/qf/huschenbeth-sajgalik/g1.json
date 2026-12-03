@@ -38,11 +38,10 @@
       "text": "Sajgalik keeps five.",
       "evidence": "frame"
     },
+    {"entry": "turn", "at_s": 76, "turn": 1, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 76,
-      "turn": 1,
-      "active_seat": 1,
       "life": {"1": 20, "2": 20},
       "zones": [
         {
@@ -91,8 +90,6 @@
     {
       "entry": "look",
       "at_s": 84,
-      "turn": 1,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -110,6 +107,7 @@
         {"seat": 1, "kind": "Battlefield", "details": {"0": {"card": "Hallowed Fountain", "tapped": true}}}
       ]
     },
+    {"entry": "turn", "at_s": 86, "turn": 2, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 86,
@@ -131,8 +129,6 @@
     {
       "entry": "look",
       "at_s": 89,
-      "turn": 2,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -149,6 +145,7 @@
         {"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Abandoned Air Temple", "tapped": true}}}
       ]
     },
+    {"entry": "turn", "at_s": 91, "turn": 3, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 91,
@@ -156,7 +153,7 @@
       "kind": "draw",
       "text": "Huschenbeth draws Countersculpt.",
       "evidence": "frame",
-      "moves": [{"card": "Countersculpt", "to_zone": [1, "Hand"], "index": 5, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Countersculpt", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -170,8 +167,6 @@
     {
       "entry": "look",
       "at_s": 92,
-      "turn": 3,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -189,6 +184,7 @@
         {"seat": 1, "kind": "Battlefield", "details": {"0": {"card": "Hallowed Fountain"}}}
       ]
     },
+    {"entry": "turn", "at_s": 94, "turn": 4, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 94,
@@ -196,7 +192,7 @@
       "kind": "draw",
       "text": "Sajgalik draws Surrak, Elusive Hunter.",
       "evidence": "frame",
-      "moves": [{"card": "Surrak, Elusive Hunter", "to_zone": [2, "Hand"], "index": 1, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Surrak, Elusive Hunter", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -210,8 +206,6 @@
     {
       "entry": "look",
       "at_s": 97,
-      "turn": 4,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -228,6 +222,7 @@
         {"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Abandoned Air Temple"}}}
       ]
     },
+    {"entry": "turn", "at_s": 99, "turn": 5, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 99,
@@ -248,10 +243,9 @@
     {
       "entry": "look",
       "at_s": 103,
-      "turn": 5,
-      "active_seat": 1,
       "note": "The third land is counted. Its printing is unclear in the broadcast."
     },
+    {"entry": "turn", "at_s": 106, "turn": 6, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 106,
@@ -259,13 +253,11 @@
       "kind": "draw",
       "text": "Sajgalik draws Gene Pollinator.",
       "evidence": "frame",
-      "moves": [{"card": "Gene Pollinator", "to_zone": [2, "Hand"], "index": 0, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Gene Pollinator", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "look",
       "at_s": 107,
-      "turn": 6,
-      "active_seat": 2,
       "note": "Sajgalik has no third land on the table on this turn.",
       "zones": [
         {
@@ -283,6 +275,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 113, "turn": 7, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 113,
@@ -326,13 +319,11 @@
       "kind": "draw",
       "text": "The hand overlay shows Seam Rip following the early land turns.",
       "evidence": "inferred",
-      "moves": [{"card": "Seam Rip", "to_zone": [1, "Hand"], "index": 0, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Seam Rip", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "look",
       "at_s": 120,
-      "turn": 7,
-      "active_seat": 1,
       "note": "The hand overlay lagged the early physical draws and land drops.",
       "zones": [
         {
@@ -355,6 +346,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 123, "turn": 8, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 123,
@@ -371,7 +363,7 @@
       "kind": "trigger",
       "text": "Jace draws Huschenbeth a card on Sajgalik’s draw step.",
       "evidence": "frame",
-      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"], "index": 0}]
+      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"]}]
     },
     {
       "entry": "play",
@@ -394,8 +386,6 @@
     {
       "entry": "look",
       "at_s": 130,
-      "turn": 8,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -426,6 +416,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 132, "turn": 9, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 132,
@@ -434,7 +425,7 @@
       "text": "Huschenbeth draws The Theorist, Jace Beleren.",
       "evidence": "frame",
       "moves": [
-        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "index": 0, "from_zone": [1, "Library"]}
+        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
       ]
     },
     {
@@ -463,7 +454,7 @@
       "evidence": "both",
       "moves": [
         {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
-        {"card": "Starting Town", "to_zone": [2, "Hand"], "index": 0}
+        {"card": "Starting Town", "to_zone": [2, "Hand"]}
       ]
     },
     {
@@ -496,8 +487,6 @@
     {
       "entry": "look",
       "at_s": 169,
-      "turn": 9,
-      "active_seat": 1,
       "life": {"2": 19},
       "zones": [
         {
@@ -538,6 +527,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 172, "turn": 10, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 172,
@@ -554,7 +544,7 @@
       "kind": "trigger",
       "text": "Jace draws Huschenbeth Day of Judgment on Sajgalik’s draw step.",
       "evidence": "inferred",
-      "moves": [{"card": "Day of Judgment", "to_zone": [1, "Hand"], "index": 0}]
+      "moves": [{"card": "Day of Judgment", "to_zone": [1, "Hand"]}]
     },
     {
       "entry": "play",
@@ -564,7 +554,7 @@
       "text": "Sajgalik casts the second Surrak, Elusive Hunter.",
       "evidence": "frame",
       "moves": [
-        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 2}
+        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}
       ]
     },
     {
@@ -574,7 +564,7 @@
       "kind": "land",
       "text": "Sajgalik plays Temple Garden untapped, paying two life.",
       "evidence": "frame",
-      "moves": [{"card": "Temple Garden", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"], "index": 2}]
+      "moves": [{"card": "Temple Garden", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"]}]
     },
     {
       "entry": "play",
@@ -583,7 +573,7 @@
       "kind": "cast",
       "text": "Sajgalik casts Llanowar Elves.",
       "evidence": "frame",
-      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 4}],
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
       "life_change": {"2": -2}
     },
     {
@@ -602,13 +592,11 @@
       "kind": "resolve",
       "text": "Huschenbeth takes Jace’s Machinations and puts the other cards on the bottom. The commentators report no land among the four.",
       "evidence": "both",
-      "moves": [{"card": "Jace's Machinations", "to_zone": [1, "Hand"], "index": 0}]
+      "moves": [{"card": "Jace's Machinations", "to_zone": [1, "Hand"]}]
     },
     {
       "entry": "look",
       "at_s": 217,
-      "turn": 10,
-      "active_seat": 2,
       "life": {"2": 17},
       "zones": [
         {
@@ -640,6 +628,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 228, "turn": 11, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 228,
@@ -648,14 +637,12 @@
       "text": "Huschenbeth draws The Theorist, Jace Beleren.",
       "evidence": "frame",
       "moves": [
-        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "index": 3, "from_zone": [1, "Library"]}
+        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
       ]
     },
     {
       "entry": "look",
       "at_s": 231,
-      "turn": 11,
-      "active_seat": 1,
       "note": "The hand overlay shows eight names and reports nine cards. No More Lies is below its display limit.",
       "zones": [
         {
@@ -689,7 +676,7 @@
       "text": "Huschenbeth casts Seam Rip, targeting Llanowar Elves.",
       "evidence": "frame",
       "moves": [
-        {"card": "Seam Rip", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 4},
+        {"card": "Seam Rip", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]},
         {"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]},
         {"from_zone": [1, "Battlefield"]}
       ]
@@ -701,7 +688,7 @@
       "kind": "trigger",
       "text": "Surrak draws Sajgalik a card when Seam Rip targets Llanowar Elves. The hand overlay later reveals Multiversal Passage.",
       "evidence": "inferred",
-      "moves": [{"card": "Multiversal Passage", "to_zone": [2, "Hand"], "index": 0}]
+      "moves": [{"card": "Multiversal Passage", "to_zone": [2, "Hand"]}]
     },
     {
       "entry": "play",
@@ -734,8 +721,6 @@
     {
       "entry": "look",
       "at_s": 338,
-      "turn": 11,
-      "active_seat": 1,
       "note": "Huschenbeth misses another land drop.",
       "zones": [
         {
@@ -772,6 +757,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 341, "turn": 12, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 341,
@@ -783,7 +769,6 @@
         {
           "card": "Michelangelo, Weirdness to 11",
           "to_zone": [2, "Hand"],
-          "index": 0,
           "from_zone": [2, "Library"]
         }
       ]
@@ -795,13 +780,11 @@
       "kind": "trigger",
       "text": "Jace draws Huschenbeth Consult the Star Charts in Sajgalik’s draw step.",
       "evidence": "frame",
-      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"], "index": 0}]
+      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"]}]
     },
     {
       "entry": "look",
       "at_s": 350,
-      "turn": 12,
-      "active_seat": 2,
       "note": "Multiversal Passage is also visible in the overlay. The hand graphic returns from a close-up after its draw.",
       "zones": [
         {
@@ -846,8 +829,7 @@
         {
           "card": "Michelangelo, Weirdness to 11",
           "from_zone": [2, "Hand"],
-          "to_zone": [2, "Battlefield"],
-          "index": 3
+          "to_zone": [2, "Battlefield"]
         }
       ]
     },
@@ -866,7 +848,7 @@
       "kind": "land",
       "text": "Sajgalik plays Multiversal Passage and pays two life to have it enter untapped.",
       "evidence": "frame",
-      "moves": [{"card": "Multiversal Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 3}]
+      "moves": [{"card": "Multiversal Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -884,7 +866,7 @@
       "kind": "resolve",
       "text": "The explore puts a Forest into Sajgalik’s hand.",
       "evidence": "inferred",
-      "moves": [{"card": "Forest", "to_zone": [2, "Hand"], "index": 0}]
+      "moves": [{"card": "Forest", "to_zone": [2, "Hand"]}]
     },
     {
       "entry": "play",
@@ -906,8 +888,6 @@
     {
       "entry": "look",
       "at_s": 460,
-      "turn": 12,
-      "active_seat": 2,
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "life": {"2": 15},
@@ -928,7 +908,7 @@
         {
           "seat": 2,
           "kind": "Battlefield",
-          "details": {"5": {"card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5, "tapped": true, "attacking": true}}
+          "details": {"3": {"card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5, "tapped": true, "attacking": true}}
         }
       ]
     },
@@ -949,8 +929,8 @@
       "text": "The Jace token uses its −3 to draw a card, leaving five loyalty.",
       "evidence": "inferred",
       "moves": [
-        {"card": "Day of Judgment", "to_zone": [1, "Hand"], "index": 4},
-        {"card": "Jace", "to_zone": [1, "Battlefield"], "index": 5}
+        {"card": "Day of Judgment", "to_zone": [1, "Hand"]},
+        {"card": "Jace", "to_zone": [1, "Battlefield"]}
       ]
     },
     {
@@ -964,18 +944,15 @@
         {
           "card": "The Theorist, Jace Beleren",
           "from_zone": [1, "Battlefield"],
-          "to_zone": [1, "Graveyard"],
-          "index": 3
+          "to_zone": [1, "Graveyard"]
         },
-        {"card": "Consult the Star Charts", "to_zone": [1, "Hand"], "index": 3},
-        {"card": "Deserted Beach", "to_zone": [1, "Hand"], "index": 3}
+        {"card": "Consult the Star Charts", "to_zone": [1, "Hand"]},
+        {"card": "Deserted Beach", "to_zone": [1, "Hand"]}
       ]
     },
     {
       "entry": "look",
       "at_s": 481,
-      "turn": 12,
-      "active_seat": 2,
       "note": "The life overlay remains 20–15. The second Jace is a token, with five loyalty.",
       "zones": [
         {
@@ -1000,9 +977,9 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "5": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
-            "6": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
-            "7": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false}
+            "3": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+            "4": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+            "6": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false}
           }
         }
       ]
@@ -1045,8 +1022,6 @@
     {
       "entry": "look",
       "at_s": 494,
-      "turn": 12,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -1062,6 +1037,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 497, "turn": 13, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 497,
@@ -1082,8 +1058,7 @@
         {
           "card": "The Theorist, Jace Beleren",
           "from_zone": [1, "Hand"],
-          "to_zone": [1, "Battlefield"],
-          "index": 5
+          "to_zone": [1, "Battlefield"]
         }
       ]
     },
@@ -1107,8 +1082,6 @@
     {
       "entry": "look",
       "at_s": 504,
-      "turn": 13,
-      "active_seat": 1,
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "zones": [
@@ -1146,8 +1119,8 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "6": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true},
-            "7": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true}
+            "3": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true},
+            "5": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true}
           }
         }
       ]
@@ -1155,8 +1128,6 @@
     {
       "entry": "look",
       "at_s": 507,
-      "turn": 13,
-      "active_seat": 1,
       "note": "Life totals are the last displayed values. The cards being gathered are not a new game position."
     }
   ]

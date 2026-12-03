@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from manabot.pro_games.cards import CardTable, resolve_cards
 from manabot.pro_games.decks import DeckLists, deck_for
-from manabot.pro_games.schema import GameSource, GameTranscript, Play, Player
+from manabot.pro_games.schema import GameSource, GameTranscript, Play, Player, Turn
 
 
 def game_title(players: tuple[Player, Player]) -> str:
@@ -52,27 +52,20 @@ def play_by_play(
             lines += [f"**{label}.** {contents}", ""]
     card_ids = resolve_cards(transcript.card_references(), cards)
     opening = transcript.looks[0]
-    last_turn = (opening.turn, opening.active_seat)
-    lines += [
-        "",
-        f"## Turn {opening.turn} · {players[opening.active_seat - 1].name}",
-        "",
-    ]
     life: dict[int, int] = {}
     for entry in transcript.timeline:
-        if isinstance(entry, Play):
-            lines.append(
-                f"- {moment(url, entry.at_s)} {entry.text} *({entry.evidence})*"
-            )
-            continue
-        turn = (entry.turn, entry.active_seat)
-        if turn != last_turn:
+        if isinstance(entry, Turn):
             lines += [
                 "",
                 f"## Turn {entry.turn} · {players[entry.active_seat - 1].name}",
                 "",
             ]
-            last_turn = turn
+            continue
+        if isinstance(entry, Play):
+            lines.append(
+                f"- {moment(url, entry.at_s)} {entry.text} *({entry.evidence})*"
+            )
+            continue
         if entry.gap_before:
             lines.append(f"- {moment(url, entry.at_s)} **Gap.** {entry.gap_before}")
             life.clear()
@@ -119,14 +112,14 @@ def render_index(
     lines = [
         "# Pro-game transcriptions",
         "",
-        "| Event | Match | Game | Looks | Gaps |",
-        "|---|---|---:|---:|---:|",
+        "| Event | Match | Game | Plays | Looks | Gaps |",
+        "|---|---|---:|---:|---:|---:|",
     ]
     for game_id, transcript in sorted(transcripts.items()):
         source = catalog[game_id]
         players = source.match.players_in_seat_order(transcript.players)
         gaps = sum(state.gap_before is not None for state in transcript.looks)
         lines.append(
-            f"| {source.event} | {game_title(players)} | [{source.game.number}](readable/{game_id}.md) | {len(transcript.looks)} | {gaps} |"
+            f"| {source.event} | {game_title(players)} | [{source.game.number}](readable/{game_id}.md) | {len(transcript.plays)} | {len(transcript.looks)} | {gaps} |"
         )
     return "\n".join(lines) + "\n"

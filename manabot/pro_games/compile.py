@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
+from itertools import dropwhile
 from pathlib import Path
 
 from manabot.infra.files import atomic_output
@@ -13,10 +14,10 @@ from manabot.pro_games.positions import positions
 from manabot.pro_games.schema import DeckEntry
 from manabot.pro_games.validate import Corpus
 from managym.arena_log import (
+    ARENA_RESULT_REASONS,
     ArenaGame,
     ArenaObject,
     ArenaPlayer,
-    ArenaResultReason,
     ArenaSeat,
     ArenaState,
     ArenaZone,
@@ -49,9 +50,15 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
             )
         )
     states: list[ArenaState] = []
-    frames = tuple(positions(transcript, card_ids))
+    # Prelude narration has no board. Watch opens on the first observed position.
+    opening = transcript.looks[0]
+    frames = tuple(
+        dropwhile(
+            lambda frame: frame.entry is not opening, positions(transcript, card_ids)
+        )
+    )
     for frame, identity in zip(frames, match_objects(frames, card_ids), strict=True):
-        look = frame.look
+        assert frame.turn is not None
         zones = []
         for zone, ids in zip(frame.zones, identity, strict=True):
             seat, kind = zone.address
@@ -81,13 +88,13 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
             zones.append(ArenaZone(kind, seat, tuple(objects), zone.count))
         states.append(
             ArenaState(
-                turn=look.turn,
+                turn=frame.turn.turn,
                 zones=tuple(zones),
-                active_seat=look.active_seat,
-                phase=look.phase,
-                step=look.step,
+                active_seat=frame.turn.active_seat,
+                phase=frame.phase,
+                step=frame.step,
                 life={seat: frame.life[seat] for seat in SEATS if seat in frame.life},
-                timestamp=anchors + timedelta(seconds=look.at_s),
+                timestamp=anchors + timedelta(seconds=frame.entry.at_s),
             )
         )
     return ArenaGame(
@@ -98,11 +105,7 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
         transcript.winner_seat,
         transcript.result,
         tuple(states),
-        reason=(
-            ArenaResultReason.CONCEDE
-            if transcript.ending.how == "concession"
-            else ArenaResultReason.GAME
-        ),
+        reason=ARENA_RESULT_REASONS[transcript.ending.how],
         game_number=source.game.number,
     )
 

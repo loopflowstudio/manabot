@@ -14,11 +14,10 @@
     "evidence": "both"
   },
   "timeline": [
+    {"entry": "turn", "at_s": 183, "turn": 3, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 183,
-      "turn": 3,
-      "active_seat": 1,
       "life": {"1": 20, "2": 20},
       "zones": [
         {
@@ -58,7 +57,7 @@
       "kind": "draw",
       "text": "Yukuhiro draws Screaming Nemesis.",
       "evidence": "frame",
-      "moves": [{"card": "Screaming Nemesis", "to_zone": [1, "Hand"], "index": 4, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Screaming Nemesis", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -87,11 +86,10 @@
       "evidence": "both",
       "life_change": {"2": -4}
     },
+    {"entry": "turn", "at_s": 195, "turn": 4, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 195,
-      "turn": 4,
-      "active_seat": 2,
       "life": {"2": 16},
       "zones": [
         {
@@ -136,11 +134,10 @@
       "evidence": "frame",
       "moves": [{"card": "Drake Hatcher", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 203, "turn": 5, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 203,
-      "turn": 5,
-      "active_seat": 1,
       "zones": [{"seat": 2, "kind": "Hand", "count": 5}]
     },
     {
@@ -197,7 +194,8 @@
       "evidence": "both",
       "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 248, "turn": 6, "active_seat": 2, "life": {"2": 11}},
+    {"entry": "turn", "at_s": 248, "turn": 6, "active_seat": 2},
+    {"entry": "look", "at_s": 248, "life": {"2": 11}},
     {
       "entry": "play",
       "at_s": 250,
@@ -255,7 +253,8 @@
       "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}],
       "life_change": {"2": -1}
     },
-    {"entry": "look", "at_s": 303, "turn": 7, "active_seat": 1, "life": {"2": 10}},
+    {"entry": "turn", "at_s": 303, "turn": 7, "active_seat": 1},
+    {"entry": "look", "at_s": 303, "life": {"2": 10}},
     {
       "entry": "play",
       "at_s": 306,
@@ -317,7 +316,8 @@
       "evidence": "both",
       "moves": [{"card": "Magebane Lizard", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 415, "turn": 8, "active_seat": 2, "life": {"2": 5}},
+    {"entry": "turn", "at_s": 415, "turn": 8, "active_seat": 2},
+    {"entry": "look", "at_s": 415, "life": {"2": 5}},
     {
       "entry": "play",
       "at_s": 417,
@@ -325,7 +325,7 @@
       "kind": "draw",
       "text": "Robb draws Cori-Steel Cutter.",
       "evidence": "frame",
-      "moves": [{"card": "Cori-Steel Cutter", "to_zone": [2, "Hand"], "index": 3, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Cori-Steel Cutter", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -358,8 +358,6 @@
     {
       "entry": "look",
       "at_s": 442,
-      "turn": 8,
-      "active_seat": 2,
       "note": "Yukuhiro has Hired Claw with its Monster Role, Emberheart Challenger, Manifold Mouse and Magebane Lizard. Robb has Vivi Ornitier and Stormchaser's Talent, with Cori-Steel Cutter and Stock Up in hand.",
       "life": {"1": 19, "2": 4},
       "zones": [

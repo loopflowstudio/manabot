@@ -14,6 +14,7 @@
     "evidence": "both"
   },
   "timeline": [
+    {"entry": "turn", "at_s": 32, "turn": 1, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 32,
@@ -25,8 +26,6 @@
     {
       "entry": "look",
       "at_s": 33,
-      "turn": 1,
-      "active_seat": 1,
       "life": {"1": 20, "2": 20},
       "zones": [
         {"seat": 1, "kind": "Hand", "count": 6},
@@ -38,6 +37,7 @@
       ],
       "note": "Coverage first shows the table during the opening land drop. The players appear to have kept seven each from the visible hand counts. No mulligan or opening card identities are recorded."
     },
+    {"entry": "turn", "at_s": 35, "turn": 2, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 35,
@@ -58,10 +58,9 @@
     {
       "entry": "look",
       "at_s": 38,
-      "turn": 2,
-      "active_seat": 2,
       "zones": [{"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Rootbound Crag", "tapped": true}}}]
     },
+    {"entry": "turn", "at_s": 39, "turn": 3, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 39,
@@ -91,8 +90,6 @@
     {
       "entry": "look",
       "at_s": 43,
-      "turn": 3,
-      "active_seat": 1,
       "unobserved": [[1, "Hand"]],
       "zones": [
         {
@@ -104,6 +101,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 44, "turn": 4, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 44,
@@ -133,8 +131,6 @@
     {
       "entry": "look",
       "at_s": 56,
-      "turn": 4,
-      "active_seat": 2,
       "note": "The hand graphic shows the five observed cards in Domínguez’s hand. Jensen’s hand remains hidden.",
       "zones": [
         {
@@ -159,6 +155,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 58, "turn": 5, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 58,
@@ -175,7 +172,7 @@
       "kind": "land",
       "text": "Domínguez plays his third Mountain.",
       "evidence": "frame",
-      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 2}]
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -217,8 +214,6 @@
     {
       "entry": "look",
       "at_s": 67,
-      "turn": 5,
-      "active_seat": 1,
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "zones": [
@@ -226,7 +221,7 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "3": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+            "2": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
             "4": {"card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
           }
         },
@@ -259,19 +254,18 @@
     {
       "entry": "look",
       "at_s": 70,
-      "turn": 5,
-      "active_seat": 1,
       "life": {"2": 17},
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "3": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}
+            "2": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}
           }
         }
       ]
     },
+    {"entry": "turn", "at_s": 71, "turn": 6, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 71,
@@ -309,8 +303,6 @@
     {
       "entry": "look",
       "at_s": 80,
-      "turn": 6,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -319,6 +311,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 81, "turn": 7, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 81,
@@ -334,7 +327,7 @@
       "kind": "land",
       "text": "Domínguez makes his fourth Mountain land drop.",
       "evidence": "frame",
-      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 3}]
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -392,8 +385,6 @@
     {
       "entry": "look",
       "at_s": 103,
-      "turn": 7,
-      "active_seat": 1,
       "note": "The players move the traded creatures to the graveyards. The five damage is corroborated by the next life overlay.",
       "zones": [
         {
@@ -409,11 +400,10 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 109, "turn": 8, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 109,
-      "turn": 8,
-      "active_seat": 2,
       "life": {"1": 20, "2": 12},
       "zones": [
         {"seat": 2, "kind": "Hand", "count": 6},
@@ -494,8 +484,6 @@
     {
       "entry": "look",
       "at_s": 117,
-      "turn": 8,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -504,6 +492,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 119, "turn": 9, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 119,
@@ -520,7 +509,7 @@
       "kind": "land",
       "text": "Domínguez plays Sunscorched Desert.",
       "evidence": "both",
-      "moves": [{"card": "Sunscorched Desert", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"], "index": 4}]
+      "moves": [{"card": "Sunscorched Desert", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"]}]
     },
     {
       "entry": "play",
@@ -560,8 +549,6 @@
     {
       "entry": "look",
       "at_s": 134,
-      "turn": 9,
-      "active_seat": 1,
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "life": {"2": 11},
@@ -570,8 +557,8 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "5": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
-            "6": {"card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": true, "tapped": true},
+            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+            "5": {"card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": true, "tapped": true},
             "7": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": true, "tapped": true},
             "8": {"card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
           }
@@ -611,20 +598,19 @@
     {
       "entry": "look",
       "at_s": 179,
-      "turn": 9,
-      "active_seat": 1,
       "life": {"2": 3},
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "5": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
+            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
             "6": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": true}
           }
         }
       ]
     },
+    {"entry": "turn", "at_s": 181, "turn": 10, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 181,
@@ -640,7 +626,7 @@
       "kind": "land",
       "text": "Jensen plays Mountain.",
       "evidence": "frame",
-      "moves": [{"card": "Mountain", "to_zone": [2, "Battlefield"], "index": 4}]
+      "moves": [{"card": "Mountain", "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -662,8 +648,6 @@
     {
       "entry": "look",
       "at_s": 200,
-      "turn": 10,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -672,6 +656,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 204, "turn": 11, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 204,
@@ -702,15 +687,13 @@
     {
       "entry": "look",
       "at_s": 216,
-      "turn": 11,
-      "active_seat": 1,
       "life": {"2": 1},
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "5": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null},
+            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null},
             "6": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": null}
           }
         }

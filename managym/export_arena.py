@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 import managym
 from managym.arena_log import (
+    ARENA_RESULT_REASONS,
     ARENA_ZONES,
     ArenaGame,
     ArenaObject,
@@ -171,11 +172,7 @@ def export_capture(
             winner_seat=None if winner is None else SEATS[winner],
             result="draw" if winner is None else "win_loss",
             states=tuple(states),
-            reason=(
-                ArenaResultReason.CONCEDE
-                if reason == "concession"
-                else ArenaResultReason.GAME
-            ),
+            reason=ARENA_RESULT_REASONS.get(reason, ArenaResultReason.GAME),
         )
     )
 

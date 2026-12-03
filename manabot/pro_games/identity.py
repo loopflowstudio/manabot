@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from manabot.pro_games.positions import Position
+from manabot.pro_games.schema import Look
 from managym.arena_log import ArenaSeat
 
 type PositionIds = tuple[tuple[int, ...], ...]
@@ -25,7 +26,8 @@ def match_objects(
     next_id = 1
     for position in positions:
         in_zone = defaultdict[tuple[ArenaSeat, str, int], list[int]](list)
-        if previous is not None and position.look.gap_before is None:
+        cut = isinstance(position.entry, Look) and position.entry.gap_before is not None
+        if previous is not None and not cut:
             for zone, ids in zip(previous.zones, results[-1], strict=True):
                 for card, identity in zip(zone.cards, ids, strict=True):
                     in_zone[*zone.address, card_ids[card.card]].append(identity)

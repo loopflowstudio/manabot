@@ -217,7 +217,6 @@ class ZoneLook(Record):
     details: dict[Annotated[int, Field(ge=0)], ObservedCard] = Field(
         default_factory=dict
     )
-    index: Annotated[int, Field(ge=0)] | None = None
 
     @property
     def address(self) -> ZoneAddress:
@@ -230,11 +229,16 @@ class ZoneLook(Record):
         return self
 
 
-class Look(Record):
-    entry: Literal["look"]
+class Turn(Record):
+    entry: Literal["turn"]
     at_s: Seconds
     turn: int = Field(ge=1)
     active_seat: ArenaSeat
+
+
+class Look(Record):
+    entry: Literal["look"]
+    at_s: Seconds
     phase: ArenaPhase | None = None
     step: ArenaStep | None = None
     life: dict[SeatNumber, int] = Field(default_factory=dict)
@@ -255,7 +259,6 @@ class CardMove(Record):
     card: CardReference | None = None
     from_zone: ZoneAddress | None = None
     to_zone: ZoneAddress | None = None
-    index: Annotated[int, Field(ge=0)] | None = None
     concealed: bool = False
 
     @model_validator(mode="after")
@@ -265,8 +268,6 @@ class CardMove(Record):
         named_arrival = self.to_zone is not None and self.card is not None
         if self.concealed and not named_arrival:
             raise ValueError("only a named arrival can be concealed")
-        if self.index is not None and (not named_arrival or self.concealed):
-            raise ValueError("a destination index needs a visible named arrival")
         return self
 
 
@@ -294,12 +295,12 @@ class Play(Record):
     life_change: dict[SeatNumber, int] = Field(default_factory=dict)
 
 
-type TimelineEntry = Annotated[Play | Look, Field(discriminator="entry")]
+type TimelineEntry = Annotated[Turn | Play | Look, Field(discriminator="entry")]
 
 
 class Ending(Record):
     at_s: Seconds
-    how: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    how: Literal["concession", "lethal_damage"]
     text: str = Field(min_length=1)
     evidence: Evidence
 
@@ -317,6 +318,10 @@ class GameTranscript(Record):
     def looks(self) -> tuple[Look, ...]:
         return tuple(entry for entry in self.timeline if isinstance(entry, Look))
 
+    @property
+    def plays(self) -> tuple[Play, ...]:
+        return tuple(entry for entry in self.timeline if isinstance(entry, Play))
+
     def card_references(self) -> set[str]:
         references: set[str] = set()
         for entry in self.timeline:
@@ -324,7 +329,7 @@ class GameTranscript(Record):
                 references.update(
                     move.card for move in entry.moves if move.card is not None
                 )
-            else:
+            elif isinstance(entry, Look):
                 for zone in entry.zones:
                     for card in (*(zone.cards or ()), *zone.details.values()):
                         references.add(card.card)

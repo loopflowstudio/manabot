@@ -7,10 +7,17 @@ from collections import Counter
 from pathlib import Path
 
 from manabot.pro_games.admit import admit
+from manabot.pro_games.cards import read_cards
 from manabot.pro_games.compile import compile_game
 from manabot.pro_games.schema import ROSTER
 from manabot.pro_games.sources import look
-from manabot.pro_games.validate import load_catalog, load_corpus, load_transcripts
+from manabot.pro_games.validate import (
+    load_catalog,
+    load_corpus,
+    load_transcripts,
+    unchecked_plays,
+    validate,
+)
 
 
 def main() -> None:
@@ -52,7 +59,7 @@ def main() -> None:
             games = load_catalog(args.corpus).games()
             transcript = admit(args.game_id, games, args.corpus, args.cache, args.file)
             print(
-                f"{args.game_id}: {len(transcript.looks)} looks, {len(transcript.timeline) - len(transcript.looks)} plays"
+                f"{args.game_id}: {len(transcript.looks)} looks, {len(transcript.plays)} plays"
             )
         elif args.command == "report":
             catalog = load_catalog(args.corpus)
@@ -92,15 +99,26 @@ def main() -> None:
                 for state in game.looks
             )
             print(
-                f"Timeline: {sum(len(game.looks) for game in transcripts.values())} looks, {sum(len(game.timeline) - len(game.looks) for game in transcripts.values())} plays, {gaps} gaps"
+                f"Timeline: {sum(len(game.looks) for game in transcripts.values())} looks, {sum(len(game.plays) for game in transcripts.values())} plays, {gaps} gaps"
             )
+            cards = read_cards(args.corpus / "cards.json") if transcripts else {}
             for game_id, transcript in transcripts.items():
+                validate(game_id, transcript, games, cards)
                 source = games[game_id].video_source(transcript.video)
                 print(
                     f"  {game_id} · {source.video} · "
                     f"catalog {source.start_s}–{source.end_s}s · "
                     f"first look {transcript.looks[0].at_s}s · ending {transcript.ending.at_s}s"
                 )
+                unchecked = unchecked_plays(game_id, transcript, games, cards)
+                changes = sum(
+                    bool(play.moves or play.life_change) for play in transcript.plays
+                )
+                print(
+                    f"    Erasure unnoticed: {len(unchecked)}/{changes} plays with moves or life changes"
+                )
+                for play in unchecked:
+                    print(f"      {play.at_s}s · {play.text}")
         else:
             corpus = load_corpus(args.corpus, args.game_ids)
             if args.command == "compile":

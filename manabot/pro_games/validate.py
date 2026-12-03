@@ -14,6 +14,7 @@ from manabot.pro_games.schema import (
     GameTranscript,
     Look,
     Play,
+    Turn,
 )
 
 
@@ -73,46 +74,42 @@ def validate(
             raise ValueError("result and winner disagree")
 
         looks = transcript.looks
-        if (
-            not looks
-            or looks[0].gap_before
-            or (looks[0].turn == 1 and looks[0].active_seat != transcript.starting_seat)
-        ):
+        if not looks or looks[0].gap_before:
             raise ValueError("invalid opening look")
         previous: Look | None = None
+        turn: Turn | None = None
         last_second = video.start_s
         last_play = looks[0].at_s
-        pending = False
+        plays_since_look = False
         for entry in transcript.timeline:
             if not last_second <= entry.at_s <= video.end_s:
                 raise ValueError(
                     f"{entry.entry} at {entry.at_s}s is out of order or outside its VOD range"
                 )
             last_second = entry.at_s
+            if isinstance(entry, Turn):
+                if turn is not None and entry.turn <= turn.turn:
+                    raise ValueError(f"game turns must increase at {entry.at_s}s")
+                if entry.turn == 1 and entry.active_seat != transcript.starting_seat:
+                    raise ValueError("turn 1 belongs to the starting seat")
+                turn = entry
+                continue
             if isinstance(entry, Play):
                 if previous is None and (entry.moves or entry.life_change):
                     raise ValueError(
                         f"play at {entry.at_s}s changes the position before the opening look"
                     )
                 last_play = max(last_play, entry.at_s)
-                pending = True
+                plays_since_look = True
                 continue
-            if previous is not None:
-                if entry.at_s <= previous.at_s or entry.turn < previous.turn:
-                    raise ValueError(f"looks out of order at {entry.at_s}s")
-                if (
-                    entry.turn == previous.turn
-                    and entry.active_seat != previous.active_seat
-                ):
-                    raise ValueError(
-                        f"active seat changed within turn {entry.turn} at {entry.at_s}s"
-                    )
-            if entry.gap_before and pending:
+            if turn is None:
+                raise ValueError("opening look requires a turn entry")
+            if previous is not None and entry.at_s <= previous.at_s:
+                raise ValueError(f"looks out of order at {entry.at_s}s")
+            if entry.gap_before and plays_since_look:
                 raise ValueError(f"camera gap at {entry.at_s}s contains plays")
             previous = entry
-            pending = False
-        if pending:
-            raise ValueError("plays follow the final look")
+            plays_since_look = False
         if not last_play <= transcript.ending.at_s <= video.end_s:
             raise ValueError("ending is outside the narrated game interval")
         card_ids = resolve_cards(transcript.card_references(), cards)
@@ -120,3 +117,33 @@ def validate(
             pass
     except (ValueError, KeyError) as error:
         raise ValueError(f"{game_id}: {error}") from error
+
+
+def unchecked_plays(
+    game_id: str,
+    transcript: GameTranscript,
+    catalog: dict[str, GameSource],
+    cards: CardTable,
+) -> tuple[Play, ...]:
+    """Find plays whose moves and life changes can be erased without rejection."""
+    unchecked = []
+    for index, entry in enumerate(transcript.timeline):
+        if not isinstance(entry, Play) or not (entry.moves or entry.life_change):
+            continue
+        erased = entry.model_copy(update={"moves": (), "life_change": {}})
+        timeline = (
+            *transcript.timeline[:index],
+            erased,
+            *transcript.timeline[index + 1 :],
+        )
+        try:
+            validate(
+                game_id,
+                transcript.model_copy(update={"timeline": timeline}),
+                catalog,
+                cards,
+            )
+        except ValueError:
+            continue
+        unchecked.append(entry)
+    return tuple(unchecked)

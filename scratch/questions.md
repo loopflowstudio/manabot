@@ -93,3 +93,10 @@ Concept review 5 (`5621b604d`), answered headless with the recommended option:
 
 16. Timeline becomes `turn | play | look`; a position after every entry; looks hold only what was seen. *Passed over:* emit per play in `compile` only, keeping empty looks; leave as built.
 17. Fix findings 2 (erasure coverage in `report`) and 4 (`Ending.how` literal + one reason table) now; 3 (drop `ZoneLook.index`/`CardMove.index`) with 16.
+
+Pass 11 moved turn markers to already narrated turn actions where those precede
+the first look of that turn. The existing look marks the boundary where earlier
+plays belong to the previous turn or the transition is off camera. Kaldheim
+turn 7 starts at the first confirmed draw at 194s. Watch opens on the first
+look with a board, while the play-by-play retains earlier narration. The ending
+vocabulary covers the two finishes present in the nine reviewed games.

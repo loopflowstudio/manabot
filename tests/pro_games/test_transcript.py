@@ -17,15 +17,18 @@ from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
     Card,
     CardMove,
+    Ending,
     GameTranscript,
     Look,
     ObservedCard,
     Play,
+    Turn,
     ZoneLook,
 )
 from manabot.pro_games.validate import (
     load_catalog,
     load_corpus,
+    unchecked_plays,
     validate,
 )
 from managym.arena_log import format_line, write_log
@@ -134,7 +137,8 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
     card = ObservedCard(card="Treasure")
     hand = ZoneLook(seat=1, kind="Hand", cards=(card, card), count=2)
     field = ZoneLook(seat=1, kind="Battlefield", cards=(card,), count=1)
-    opening = Look(entry="look", at_s=5, turn=1, active_seat=1, zones=(hand,))
+    turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
+    opening = Look(entry="look", at_s=5, zones=(hand,))
     moved = Play(
         entry="play",
         at_s=6,
@@ -145,7 +149,7 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
             CardMove(card="ttrk/26", from_zone=(1, "Hand"), to_zone=(1, "Battlefield")),
         ),
     )
-    played = Look(entry="look", at_s=7, turn=1, active_seat=1, zones=(field,))
+    played = Look(entry="look", at_s=7, zones=(field,))
     reset_hand = hand.model_copy(update={"cards": (card,), "count": 1})
     cut = played.model_copy(
         update={
@@ -155,32 +159,42 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
         }
     )
     game = corpus.transcripts[PILOT].model_copy(
-        update={"timeline": (opening, moved, played, cut)}
+        update={"timeline": (turn, opening, moved, played, cut)}
     )
     ids = {"Treasure": -1, "ttrk/26": -1}
     assert match_objects(positions(game, ids), ids) == (
+        (),
         ((1, 2),),
+        ((1,), (3,)),
         ((1,), (3,)),
         ((4,), (5,)),
     )
 
 
-def test_active_seat_change_requires_a_new_game_turn() -> None:
+def test_turn_entries_increase_and_start_with_the_player_on_the_play() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
     game = corpus.transcripts[PILOT]
-    look = next(e for e in game.looks if e.active_seat != game.starting_seat)
-    timeline = tuple(
-        e.model_copy(update={"turn": 1}) if e is look else e for e in game.timeline
-    )
-    with pytest.raises(
-        ValueError, match=f"active seat changed within turn 1 at {look.at_s}s"
+    first, second, *_ = (e for e in game.timeline if isinstance(e, Turn))
+    for old, replacement, message in (
+        (
+            first,
+            first.model_copy(update={"active_seat": second.active_seat}),
+            "turn 1 belongs to the starting seat",
+        ),
+        (
+            second,
+            second.model_copy(update={"turn": first.turn}),
+            "game turns must increase",
+        ),
     ):
-        validate(
-            PILOT,
-            game.model_copy(update={"timeline": timeline}),
-            corpus.games,
-            corpus.cards,
-        )
+        timeline = tuple(replacement if e is old else e for e in game.timeline)
+        with pytest.raises(ValueError, match=message):
+            validate(
+                PILOT,
+                game.model_copy(update={"timeline": timeline}),
+                corpus.games,
+                corpus.cards,
+            )
     assert GameTranscript.model_validate_json(game.model_dump_json()) == game
 
 
@@ -188,8 +202,7 @@ def test_unnamed_draw_only_changes_the_hand_count() -> None:
     game_id = "worlds-2026/sf/drake-schutz/g4"
     corpus = load_corpus(CORPUS, [game_id])
     transcript = corpus.transcripts[game_id]
-    draw = next(entry for entry in transcript.timeline if entry.at_s == 2385)
-    assert isinstance(draw, Play)
+    draw = next(play for play in transcript.plays if play.at_s == 2385)
     assert draw.moves == (CardMove(from_zone=(2, "Library"), to_zone=(2, "Hand")),)
     revised = tuple(entry for entry in transcript.timeline if entry is not draw)
     with pytest.raises(
@@ -201,6 +214,39 @@ def test_unnamed_draw_only_changes_the_hand_count() -> None:
             corpus.games,
             corpus.cards,
         )
+    assert draw not in unchecked_plays(game_id, transcript, corpus.games, corpus.cards)
+
+
+def test_terminal_play_is_compiled_at_its_timestamp_and_reported_if_unchecked() -> None:
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    damage = Play(
+        entry="play",
+        at_s=game.ending.at_s + 1,
+        kind="damage",
+        text="Shark hits for one.",
+        evidence="frame",
+        life_change={2: -1},
+    )
+    ended_on_play = game.model_copy(
+        update={
+            "timeline": (*game.timeline, damage),
+            "ending": game.ending.model_copy(update={"at_s": damage.at_s}),
+        }
+    )
+    validate(PILOT, ended_on_play, corpus.games, corpus.cards)
+    before = arena_game(PILOT, corpus).states
+    after = arena_game(
+        PILOT, replace(corpus, transcripts={PILOT: ended_on_play})
+    ).states
+    assert len(after) == len(before) + 1
+    assert after[:-1] == before
+    assert before[-1].timestamp is not None
+    assert after[-1].timestamp == before[-1].timestamp + timedelta(seconds=1)
+    assert after[-1].life == {1: 20, 2: 18}
+    assert damage in unchecked_plays(PILOT, ended_on_play, corpus.games, corpus.cards)
+    with pytest.raises(ValueError, match="concession.*lethal_damage"):
+        Ending.model_validate({**game.ending.model_dump(), "how": "unknown"})
 
 
 def test_catalog_range_is_the_source_for_validation_and_reporting(
@@ -224,7 +270,9 @@ def test_catalog_range_is_the_source_for_validation_and_reporting(
         )
     monkeypatch.setattr(sys, "argv", ["pro_games", "report", "--corpus", str(CORPUS)])
     main()
-    assert "catalog 179–616s · first look 183s · ending 443s" in capsys.readouterr().out
+    report = capsys.readouterr().out
+    assert "catalog 179–616s · first look 183s · ending 443s" in report
+    assert report.count("Erasure unnoticed:") == 9
 
 
 def test_transcript_seat_order_survives_catalog_reordering() -> None:
@@ -334,19 +382,19 @@ def test_admit_refreshes_a_transcript_edited_in_place(
                 "video": source.video,
                 "players": ["steuer", "duke"],
                 "starting_seat": 1,
-                "result": "draw",
+                "result": "win_loss",
+                "winner_seat": 1,
                 "ending": {
                     "at_s": 5048,
-                    "how": "draw_agreement",
-                    "text": "The players agree to draw.",
+                    "how": "concession",
+                    "text": "Duke concedes.",
                     "evidence": "caption",
                 },
                 "timeline": [
+                    {"entry": "turn", "at_s": 5042, "turn": 1, "active_seat": 1},
                     {
                         "entry": "look",
                         "at_s": 5042,
-                        "turn": 1,
-                        "active_seat": 1,
                         "zones": [
                             {
                                 "seat": 1,
@@ -356,7 +404,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
                             }
                         ],
                     },
-                    {"entry": "look", "at_s": 5048, "turn": 2, "active_seat": 1},
+                    {"entry": "turn", "at_s": 5048, "turn": 2, "active_seat": 1},
                 ],
             },
             indent=4,
@@ -368,9 +416,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     assert len(fetched) == 2
     transcript_path = tmp_path / "transcripts" / f"{PILOT}.json"
     assert transcript_path.read_bytes() == file.read_bytes()
-    edited = file.read_text().replace(
-        "The players agree to draw.", "Both confirm the draw."
-    )
+    edited = file.read_text().replace("Duke concedes.", "Duke extends his hand.")
     transcript_path.write_text(edited)
     readable = tmp_path / "readable" / f"{PILOT}.md"
     index = tmp_path / "INDEX.md"
@@ -387,9 +433,9 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     hand = game.looks[0].zones[0]
     assert hand.cards and hand.cards[0].card == "Make Disappear"
     assert hand.count == 7
-    assert game.winner_seat is None
+    assert game.winner_seat == 1
     assert len(corpus.decks) == 2
-    assert "Both confirm the draw." in readable.read_text()
+    assert "Duke extends his hand." in readable.read_text()
     assert "Turn 2 · Nathan Steuer" in readable.read_text()
     assert index.read_text() == render_index(corpus.games, corpus.transcripts)
 
@@ -414,7 +460,11 @@ def test_admit_rejects_the_wrong_draw_at_the_next_hand_look(
     }
     replacement = tmp_path / "wrong-draw.json"
     transcript = json.loads(path.read_bytes())
-    draw = next(entry for entry in transcript["timeline"] if entry["at_s"] == 5060)
+    draw = next(
+        entry
+        for entry in transcript["timeline"]
+        if entry["at_s"] == 5060 and entry["entry"] == "play"
+    )
     draw["moves"][0]["card"] = "Steam Vents"
     draw["text"] = "Steuer draws Steam Vents."
     replacement.write_text(json.dumps(transcript))
@@ -519,6 +569,8 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
     harness = CORPUS.parents[1] / "tests/eval/arena_log_harness.py"
     for game_id, transcript in corpus.transcripts.items():
         game = arena_game(game_id, corpus)
+        opening = transcript.timeline.index(transcript.looks[0])
+        assert len(game.states) == len(transcript.timeline) - opening
         log = write_log(game)
         path = tmp_path / "game.log"
         path.write_text(log)
@@ -606,7 +658,14 @@ def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
     )
     assert jensen_hand.object_count == 7 and not jensen_hand.objects
     (gap,) = (state for state in transcript.looks if state.gap_before)
-    assert (gap.turn, gap.active_seat) == (8, 2)
+    cut = next(
+        frame
+        for frame in positions(
+            transcript, resolve_cards(transcript.card_references(), corpus.cards)
+        )
+        if frame.entry is gap
+    )
+    assert cut.turn and (cut.turn.turn, cut.turn.active_seat) == (8, 2)
     (discard,) = (
         play
         for play in transcript.timeline

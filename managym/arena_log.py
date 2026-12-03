@@ -27,6 +27,12 @@ class ArenaResultReason(StrEnum):
     CONCEDE = "ResultReason_Concede"
 
 
+ARENA_RESULT_REASONS: Mapping[str | None, ArenaResultReason] = {
+    "concession": ArenaResultReason.CONCEDE,
+    "lethal_damage": ArenaResultReason.GAME,
+}
+
+
 type ArenaPhase = Literal[
     "Phase_Beginning", "Phase_Main1", "Phase_Combat", "Phase_Main2", "Phase_Ending"
 ]

@@ -9,13 +9,15 @@ from dataclasses import dataclass, replace
 from manabot.pro_games.schema import (
     CardMove,
     GameTranscript,
-    Look,
     ObservedCard,
     Play,
     SeatNumber,
+    TimelineEntry,
+    Turn,
     ZoneAddress,
     ZoneLook,
 )
+from managym.arena_log import ArenaPhase, ArenaStep
 
 
 @dataclass(frozen=True)
@@ -27,7 +29,10 @@ class ZonePosition:
 
 @dataclass(frozen=True)
 class Position:
-    look: Look
+    entry: TimelineEntry
+    turn: Turn | None
+    phase: ArenaPhase | None
+    step: ArenaStep | None
     zones: tuple[ZonePosition, ...]
     life: dict[SeatNumber, int]
 
@@ -61,10 +66,7 @@ def apply_move(
         destination = zones.get(move.to_zone, ZonePosition(move.to_zone))
         cards = list(destination.cards)
         if move.card is not None and not move.concealed:
-            index = len(cards) if move.index is None else move.index
-            if index > len(cards):
-                raise ValueError(f"destination index outside {destination.address}")
-            cards.insert(index, ObservedCard(card=move.card))
+            cards.append(ObservedCard(card=move.card))
         zones[destination.address] = replace(
             destination,
             cards=tuple(cards),
@@ -104,40 +106,40 @@ def check_zone(
 def positions(
     transcript: GameTranscript, card_ids: dict[str, int]
 ) -> Iterator[Position]:
-    """Keep prior facts until moves change them or a cut starts a new position."""
+    """Yield the known position after each timeline entry, including the prelude."""
     zones: dict[ZoneAddress, ZonePosition] = {}
     life: dict[SeatNumber, int] = {}
+    turn: Turn | None = None
+    phase: ArenaPhase | None = None
+    step: ArenaStep | None = None
     for entry in transcript.timeline:
         try:
-            if isinstance(entry, Play):
+            if isinstance(entry, Turn):
+                turn = entry
+                phase = step = None
+            elif isinstance(entry, Play):
                 for move in entry.moves:
                     apply_move(zones, move, card_ids)
                 for seat, change in entry.life_change.items():
                     if seat in life:
                         life[seat] += change
-                continue
-            if entry.gap_before:
-                zones.clear()
-                life.clear()
-            for address in entry.unobserved:
-                zones.pop(address, None)
-            for seen in entry.zones:
-                prior = zones.get(seen.address)
-                zone = check_zone(seen, prior, card_ids)
-                if seen.index is None:
-                    zones[seen.address] = zone
-                else:
-                    if prior is not None or seen.index > len(zones):
-                        raise ValueError(f"invalid index for new zone {seen.address}")
-                    ordered = list(zones.items())
-                    ordered.insert(seen.index, (seen.address, zone))
-                    zones = dict(ordered)
-            for seat, total in entry.life.items():
-                if seat in life and life[seat] != total:
-                    raise ValueError(
-                        f"seat {seat} life is {total}, expected {life[seat]}"
+            else:
+                phase, step = entry.phase, entry.step
+                if entry.gap_before:
+                    zones.clear()
+                    life.clear()
+                for address in entry.unobserved:
+                    zones.pop(address, None)
+                for seen in entry.zones:
+                    zones[seen.address] = check_zone(
+                        seen, zones.get(seen.address), card_ids
                     )
-                life[seat] = total
+                for seat, total in entry.life.items():
+                    if seat in life and life[seat] != total:
+                        raise ValueError(
+                            f"seat {seat} life is {total}, expected {life[seat]}"
+                        )
+                    life[seat] = total
         except ValueError as error:
             raise ValueError(f"{entry.entry} at {entry.at_s}s: {error}") from error
-        yield Position(entry, tuple(zones.values()), life.copy())
+        yield Position(entry, turn, phase, step, tuple(zones.values()), life.copy())

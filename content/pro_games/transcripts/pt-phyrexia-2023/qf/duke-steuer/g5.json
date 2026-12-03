@@ -46,11 +46,10 @@
       "text": "Steuer keeps five on the play and bottoms Bala Ged Recovery and Hidden Strings.",
       "evidence": "both"
     },
+    {"entry": "turn", "at_s": 5041, "turn": 1, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 5041,
-      "turn": 1,
-      "active_seat": 2,
       "life": {"1": 20, "2": 20},
       "zones": [
         {
@@ -101,8 +100,6 @@
     {
       "entry": "look",
       "at_s": 5047,
-      "turn": 1,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -118,6 +115,7 @@
         {"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Breeding Pool", "tapped": true}}}
       ]
     },
+    {"entry": "turn", "at_s": 5051, "turn": 2, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5051,
@@ -139,11 +137,10 @@
     {
       "entry": "look",
       "at_s": 5058,
-      "turn": 2,
-      "active_seat": 1,
       "note": "Steam Vents is identified by its Return to Ravnica art.",
       "zones": [{"seat": 1, "kind": "Battlefield", "details": {"0": {"card": "Steam Vents", "tapped": true}}}]
     },
+    {"entry": "turn", "at_s": 5060, "turn": 3, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5060,
@@ -174,8 +171,6 @@
     {
       "entry": "look",
       "at_s": 5064,
-      "turn": 3,
-      "active_seat": 2,
       "note": "The captioned discussion about Aether Gust here is hypothetical.",
       "zones": [
         {
@@ -206,8 +201,6 @@
     {
       "entry": "look",
       "at_s": 5070,
-      "turn": 3,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -222,6 +215,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5077, "turn": 4, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5077,
@@ -243,8 +237,6 @@
     {
       "entry": "look",
       "at_s": 5086,
-      "turn": 4,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -267,6 +259,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5110, "turn": 5, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5110,
@@ -279,8 +272,6 @@
     {
       "entry": "look",
       "at_s": 5115,
-      "turn": 5,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -311,7 +302,7 @@
       "seat": 2,
       "text": "Steuer plays Lotus Field, which enters tapped.",
       "evidence": "both",
-      "moves": [{"card": "Lotus Field", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 0}]
+      "moves": [{"card": "Lotus Field", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -328,8 +319,6 @@
     {
       "entry": "look",
       "at_s": 5158,
-      "turn": 5,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -357,8 +346,6 @@
     {
       "entry": "look",
       "at_s": 5167,
-      "turn": 5,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -395,8 +382,6 @@
     {
       "entry": "look",
       "at_s": 5198,
-      "turn": 5,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -414,6 +399,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5208, "turn": 6, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5208,
@@ -435,8 +421,6 @@
     {
       "entry": "look",
       "at_s": 5212,
-      "turn": 6,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -463,6 +447,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5216, "turn": 7, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5216,
@@ -484,8 +469,6 @@
     {
       "entry": "look",
       "at_s": 5235,
-      "turn": 7,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -537,8 +520,6 @@
     {
       "entry": "look",
       "at_s": 5275,
-      "turn": 7,
-      "active_seat": 2,
       "note": "The card popup replaces both hand overlays. The order of Steuer’s cycling draws is uncertain.",
       "unobserved": [[1, "Hand"], [2, "Hand"]],
       "zones": [
@@ -570,8 +551,6 @@
     {
       "entry": "look",
       "at_s": 5291,
-      "turn": 7,
-      "active_seat": 2,
       "note": "The popup is still up. Steuer redraws Dromoka on his next turn, corroborating the top-of-library choice.",
       "zones": [
         {
@@ -581,6 +560,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5307, "turn": 8, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5307,
@@ -592,13 +572,10 @@
     {
       "entry": "look",
       "at_s": 5322,
-      "turn": 8,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
           "kind": "Hand",
-          "index": 0,
           "cards": [
             {"card": "Disdainful Stroke"},
             {"card": "Shark Typhoon"},
@@ -613,7 +590,6 @@
         {
           "seat": 2,
           "kind": "Hand",
-          "index": 1,
           "cards": [{"card": "Voyaging Satyr"}, {"card": "Omniscience"}, {"card": "Sphinx of the Final Word"}],
           "count": 3
         },
@@ -636,8 +612,6 @@
     {
       "entry": "look",
       "at_s": 5346,
-      "turn": 8,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -659,6 +633,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5350, "turn": 9, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5350,
@@ -671,8 +646,6 @@
     {
       "entry": "look",
       "at_s": 5356,
-      "turn": 9,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 2,
@@ -707,8 +680,6 @@
     {
       "entry": "look",
       "at_s": 5364,
-      "turn": 9,
-      "active_seat": 2,
       "note": "The two subsequent hand sightings identify the cycling draw and turn draw as Big Score and Riverglide Pathway in an uncertain order.",
       "unobserved": [[1, "Hand"], [2, "Hand"]],
       "zones": [
@@ -724,6 +695,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5378, "turn": 10, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5378,
@@ -752,14 +724,11 @@
     {
       "entry": "look",
       "at_s": 5387,
-      "turn": 10,
-      "active_seat": 1,
       "life": {"2": 19},
       "zones": [
         {
           "seat": 1,
           "kind": "Hand",
-          "index": 0,
           "cards": [
             {"card": "Disdainful Stroke"},
             {"card": "Sokenzan, Crucible of Defiance"},
@@ -774,7 +743,6 @@
         {
           "seat": 2,
           "kind": "Hand",
-          "index": 1,
           "cards": [
             {"card": "Voyaging Satyr"},
             {"card": "Omniscience"},
@@ -802,7 +770,7 @@
       "seat": 1,
       "text": "Duke plays a second blue Riverglide Pathway.",
       "evidence": "frame",
-      "moves": [{"card": "Riverglide Pathway", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 2}]
+      "moves": [{"card": "Riverglide Pathway", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -815,8 +783,6 @@
     {
       "entry": "look",
       "at_s": 5408,
-      "turn": 10,
-      "active_seat": 1,
       "note": "The paper card stays on the battlefield with a Lotus Field label.",
       "zones": [
         {
@@ -832,7 +798,7 @@
           ],
           "count": 6
         },
-        {"seat": 1, "kind": "Battlefield", "details": {"2": {"card": "Riverglide Pathway", "tapped": false}}},
+        {"seat": 1, "kind": "Battlefield", "details": {"5": {"card": "Riverglide Pathway", "tapped": false}}},
         {
           "seat": 2,
           "kind": "Battlefield",
@@ -843,6 +809,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5412, "turn": 11, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5412,
@@ -850,7 +817,7 @@
       "seat": 2,
       "text": "Steuer draws Arboreal Grazer.",
       "evidence": "frame",
-      "moves": [{"card": "Arboreal Grazer", "to_zone": [2, "Hand"], "index": 3, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Arboreal Grazer", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -864,8 +831,6 @@
     {
       "entry": "look",
       "at_s": 5416,
-      "turn": 11,
-      "active_seat": 2,
       "note": "The hand overlay still lists the Dromoka being cast.",
       "zones": [
         {
@@ -919,8 +884,6 @@
     {
       "entry": "look",
       "at_s": 5439,
-      "turn": 11,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -940,9 +903,9 @@
           "kind": "Battlefield",
           "details": {
             "1": {"card": "Riverglide Pathway", "tapped": true},
-            "2": {"card": "Riverglide Pathway", "tapped": true},
-            "3": {"card": "Mountain", "tapped": true},
-            "4": {"card": "Spikefield Hazard", "tapped": true, "face": "back"},
+            "5": {"card": "Riverglide Pathway", "tapped": true},
+            "2": {"card": "Mountain", "tapped": true},
+            "3": {"card": "Spikefield Hazard", "tapped": true, "face": "back"},
             "6": {"card": "Treasure", "tapped": false},
             "7": {"card": "Treasure", "tapped": false}
           }
@@ -954,6 +917,7 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 5460, "turn": 12, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 5460,
@@ -966,8 +930,6 @@
     {
       "entry": "look",
       "at_s": 5466,
-      "turn": 12,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -988,10 +950,10 @@
           "kind": "Battlefield",
           "details": {
             "1": {"card": "Riverglide Pathway", "tapped": false},
-            "2": {"card": "Riverglide Pathway", "tapped": false},
-            "3": {"card": "Mountain", "tapped": false},
-            "4": {"card": "Spikefield Hazard", "tapped": false, "face": "back"},
-            "5": {"card": "Shark", "tapped": false, "power": 1, "toughness": 1}
+            "5": {"card": "Riverglide Pathway", "tapped": false},
+            "2": {"card": "Mountain", "tapped": false},
+            "3": {"card": "Spikefield Hazard", "tapped": false, "face": "back"},
+            "4": {"card": "Shark", "tapped": false, "power": 1, "toughness": 1}
           }
         }
       ]
@@ -1008,8 +970,6 @@
     {
       "entry": "look",
       "at_s": 5488,
-      "turn": 12,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
@@ -1030,9 +990,9 @@
           "details": {
             "0": {"card": "Steam Vents", "tapped": true},
             "1": {"card": "Riverglide Pathway", "tapped": true},
-            "2": {"card": "Riverglide Pathway", "tapped": true},
-            "3": {"card": "Mountain", "tapped": true},
-            "4": {"card": "Spikefield Hazard", "tapped": true, "face": "back"}
+            "5": {"card": "Riverglide Pathway", "tapped": true},
+            "2": {"card": "Mountain", "tapped": true},
+            "3": {"card": "Spikefield Hazard", "tapped": true, "face": "back"}
           }
         }
       ]
@@ -1055,8 +1015,6 @@
     {
       "entry": "look",
       "at_s": 5528,
-      "turn": 12,
-      "active_seat": 1,
       "note": "The Xenagos and Wurm popups replace both hand overlays during resolution.",
       "unobserved": [[1, "Hand"], [2, "Hand"]],
       "zones": [
@@ -1089,8 +1047,6 @@
     {
       "entry": "look",
       "at_s": 5534,
-      "turn": 12,
-      "active_seat": 1,
       "note": "The broadcast still shows 19–20 at the handshake. No block or combat damage is recorded.",
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
@@ -1098,7 +1054,6 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "index": 0,
           "cards": [
             {"card": "Disdainful Stroke"},
             {"card": "Shark Typhoon"},
@@ -1112,7 +1067,6 @@
         {
           "seat": 2,
           "kind": "Hand",
-          "index": 1,
           "cards": [
             {"card": "Voyaging Satyr"},
             {"card": "Omniscience"},
@@ -1125,7 +1079,7 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "5": {"card": "Shark", "tapped": true, "power": 1, "toughness": 1, "attacking": true},
+            "4": {"card": "Shark", "tapped": true, "power": 1, "toughness": 1, "attacking": true},
             "7": {"card": "Worldspine Wurm", "tapped": true, "power": 30, "toughness": 30, "attacking": true}
           }
         }

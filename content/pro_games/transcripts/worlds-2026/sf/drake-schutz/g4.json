@@ -30,11 +30,10 @@
       "text": "Schütz keeps seven cards.",
       "evidence": "frame"
     },
+    {"entry": "turn", "at_s": 2368, "turn": 1, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2368,
-      "turn": 1,
-      "active_seat": 2,
       "life": {"1": 20, "2": 20},
       "zones": [
         {"seat": 1, "kind": "Battlefield", "count": 0},
@@ -66,7 +65,7 @@
       "evidence": "both",
       "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2373, "turn": 2, "active_seat": 1},
+    {"entry": "turn", "at_s": 2373, "turn": 2, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 2374,
@@ -97,7 +96,7 @@
         {"card": "Into the Flood Maw", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}
       ]
     },
-    {"entry": "look", "at_s": 2384, "turn": 3, "active_seat": 2},
+    {"entry": "turn", "at_s": 2384, "turn": 3, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2385,
@@ -125,7 +124,7 @@
       "evidence": "both",
       "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2393, "turn": 4, "active_seat": 1},
+    {"entry": "turn", "at_s": 2393, "turn": 4, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 2395,
@@ -144,7 +143,7 @@
       "evidence": "frame",
       "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2407, "turn": 5, "active_seat": 2},
+    {"entry": "turn", "at_s": 2407, "turn": 5, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2408,
@@ -161,7 +160,7 @@
       "kind": "land",
       "text": "Drake plays Plains.",
       "evidence": "frame",
-      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 2}]
+      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -208,11 +207,10 @@
       "evidence": "both",
       "moves": [{"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
     },
+    {"entry": "turn", "at_s": 2436, "turn": 6, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2436,
-      "turn": 6,
-      "active_seat": 1,
       "note": "The booth identifies Drake’s four cards as Mightform Harmonizer, Llanowar Elves and two lands.",
       "life": {"1": 19},
       "zones": [{"seat": 2, "kind": "Hand", "count": 4}]
@@ -244,7 +242,7 @@
       "evidence": "both",
       "moves": [{"card": "Anthropological Mission", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2481, "turn": 7, "active_seat": 2},
+    {"entry": "turn", "at_s": 2481, "turn": 7, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2482,
@@ -272,7 +270,7 @@
       "evidence": "frame",
       "moves": [
         {"card": "Fabled Passage", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
-        {"card": "Forest", "to_zone": [2, "Battlefield"], "index": 3}
+        {"card": "Forest", "to_zone": [2, "Battlefield"]}
       ]
     },
     {
@@ -293,7 +291,7 @@
       "evidence": "both",
       "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2538, "turn": 8, "active_seat": 1},
+    {"entry": "turn", "at_s": 2538, "turn": 8, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 2540,
@@ -314,8 +312,7 @@
         {
           "card": "Great Hall of the Biblioplex",
           "from_zone": [1, "Hand"],
-          "to_zone": [1, "Battlefield"],
-          "index": 3
+          "to_zone": [1, "Battlefield"]
         }
       ]
     },
@@ -328,7 +325,7 @@
       "evidence": "both",
       "moves": [{"card": "Bothersome Noisemaker", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2575, "turn": 9, "active_seat": 2},
+    {"entry": "turn", "at_s": 2575, "turn": 9, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2576,
@@ -345,7 +342,7 @@
       "kind": "land",
       "text": "Drake plays Escape Tunnel.",
       "evidence": "frame",
-      "moves": [{"card": "Escape Tunnel", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"], "index": 4}]
+      "moves": [{"card": "Escape Tunnel", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -411,11 +408,10 @@
       "evidence": "frame",
       "moves": [{"card": "Spirebluff Canal", "to_zone": [1, "Graveyard"]}]
     },
+    {"entry": "turn", "at_s": 2638, "turn": 10, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2638,
-      "turn": 10,
-      "active_seat": 1,
       "life": {"1": 12},
       "zones": [
         {
@@ -482,11 +478,10 @@
       "evidence": "frame",
       "moves": [{"to_zone": [1, "Hand"]}]
     },
+    {"entry": "turn", "at_s": 2689, "turn": 11, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2689,
-      "turn": 11,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -611,11 +606,10 @@
       "evidence": "frame",
       "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 2891, "turn": 12, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2891,
-      "turn": 12,
-      "active_seat": 1,
       "note": "The booth identifies Schütz’s hand as Spell Snare, Ral, Crackling Wit and a land.",
       "life": {"1": 8},
       "zones": [
@@ -726,7 +720,7 @@
       "kind": "land",
       "text": "Schütz plays Riverpyre Verge.",
       "evidence": "frame",
-      "moves": [{"card": "Riverpyre Verge", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 4}]
+      "moves": [{"card": "Riverpyre Verge", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -772,17 +766,16 @@
       "evidence": "both",
       "life_change": {"2": -2}
     },
+    {"entry": "turn", "at_s": 2966, "turn": 13, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2966,
-      "turn": 13,
-      "active_seat": 2,
       "life": {"2": 18},
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
-          "details": {"7": {"card": "thob/4", "power": 6, "toughness": 6, "tapped": false, "attacking": false}}
+          "details": {"6": {"card": "thob/4", "power": 6, "toughness": 6, "tapped": false, "attacking": false}}
         }
       ]
     },
@@ -839,16 +832,15 @@
       "evidence": "frame",
       "moves": [{"to_zone": [1, "Hand"]}]
     },
+    {"entry": "turn", "at_s": 2990, "turn": 14, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2990,
-      "turn": 14,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
-          "details": {"7": {"card": "thob/4", "power": 7, "toughness": 7, "tapped": false, "attacking": false}}
+          "details": {"6": {"card": "thob/4", "power": 7, "toughness": 7, "tapped": false, "attacking": false}}
         }
       ]
     },
@@ -903,7 +895,7 @@
       "kind": "land",
       "text": "Schütz plays Island.",
       "evidence": "frame",
-      "moves": [{"card": "Island", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 5}]
+      "moves": [{"card": "Island", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -940,16 +932,15 @@
       "evidence": "frame",
       "moves": [{"to_zone": [1, "Hand"]}]
     },
+    {"entry": "turn", "at_s": 3056, "turn": 15, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 3056,
-      "turn": 15,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
-          "details": {"8": {"card": "thob/4", "power": 9, "toughness": 9, "tapped": false, "attacking": false}}
+          "details": {"6": {"card": "thob/4", "power": 9, "toughness": 9, "tapped": false, "attacking": false}}
         }
       ]
     },
@@ -998,16 +989,15 @@
       "evidence": "frame",
       "moves": [{"card": "Earthbender Ascension", "to_zone": [2, "Graveyard"]}]
     },
+    {"entry": "turn", "at_s": 3076, "turn": 16, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 3076,
-      "turn": 16,
-      "active_seat": 1,
       "zones": [
         {
           "seat": 1,
           "kind": "Battlefield",
-          "details": {"8": {"card": "thob/4", "power": 10, "toughness": 10, "tapped": false, "attacking": false}}
+          "details": {"6": {"card": "thob/4", "power": 10, "toughness": 10, "tapped": false, "attacking": false}}
         }
       ]
     },
@@ -1088,7 +1078,7 @@
       "kind": "land",
       "text": "Schütz plays Petrified Hamlet.",
       "evidence": "frame",
-      "moves": [{"card": "Petrified Hamlet", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 6}]
+      "moves": [{"card": "Petrified Hamlet", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -1105,7 +1095,7 @@
       "kind": "cast",
       "text": "Schütz casts Ral, Crackling Wit.",
       "evidence": "both",
-      "moves": [{"card": "Ral, Crackling Wit", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"], "index": 9}]
+      "moves": [{"card": "Ral, Crackling Wit", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -1131,7 +1121,7 @@
       "kind": "activate",
       "text": "Schütz adds a loyalty counter to Ral and creates a 1/1 Otter with prowess.",
       "evidence": "both",
-      "moves": [{"card": "tblb/25", "to_zone": [1, "Battlefield"], "index": 10}]
+      "moves": [{"card": "tblb/25", "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -1162,8 +1152,6 @@
     {
       "entry": "look",
       "at_s": 3162,
-      "turn": 16,
-      "active_seat": 1,
       "phase": "Phase_Combat",
       "step": "Step_CombatDamage",
       "note": "The overhead view shows a 13/13 Army, Bothersome Noisemaker, Ral and the new Otter. The last displayed life totals are 8–16, in seat order.",
@@ -1173,8 +1161,8 @@
           "seat": 1,
           "kind": "Battlefield",
           "details": {
-            "8": {"card": "Bothersome Noisemaker", "tapped": true, "attacking": true, "power": 2, "toughness": 2},
-            "11": {"card": "thob/4", "power": 13, "toughness": 13, "tapped": true, "attacking": true}
+            "5": {"card": "Bothersome Noisemaker", "tapped": true, "attacking": true, "power": 2, "toughness": 2},
+            "6": {"card": "thob/4", "power": 13, "toughness": 13, "tapped": true, "attacking": true}
           }
         }
       ]

@@ -30,11 +30,10 @@
       "text": "Manfield starts with six cards on the draw.",
       "evidence": "inferred"
     },
+    {"entry": "turn", "at_s": 4232, "turn": 1, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 4232,
-      "turn": 1,
-      "active_seat": 2,
       "life": {"1": 20, "2": 20},
       "zones": [
         {"seat": 1, "kind": "Battlefield", "count": 0},
@@ -81,7 +80,7 @@
       "evidence": "both",
       "moves": [{"card": "Sacred Foundry", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4236, "turn": 2, "active_seat": 1},
+    {"entry": "turn", "at_s": 4236, "turn": 2, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 4238,
@@ -118,7 +117,7 @@
       "evidence": "both",
       "moves": [{"card": "Monstrous Rage", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}]
     },
-    {"entry": "look", "at_s": 4296, "turn": 3, "active_seat": 2},
+    {"entry": "turn", "at_s": 4296, "turn": 3, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 4298,
@@ -146,7 +145,7 @@
       "evidence": "both",
       "moves": [{"card": "Illuminator Virtuoso", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4315, "turn": 4, "active_seat": 1},
+    {"entry": "turn", "at_s": 4315, "turn": 4, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 4320,
@@ -165,7 +164,7 @@
       "evidence": "both",
       "moves": [{"card": "Mutavault", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4333, "turn": 5, "active_seat": 2},
+    {"entry": "turn", "at_s": 4333, "turn": 5, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 4336,
@@ -173,7 +172,7 @@
       "kind": "draw",
       "text": "Nielsen draws Favored Hoplite.",
       "evidence": "frame",
-      "moves": [{"card": "Favored Hoplite", "to_zone": [2, "Hand"], "index": 0, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Favored Hoplite", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -204,7 +203,7 @@
       "text": "The Virtuoso’s connive still resolves. Nielsen draws Eiganjo.",
       "evidence": "frame",
       "moves": [
-        {"card": "Eiganjo, Seat of the Empire", "to_zone": [2, "Hand"], "index": 1, "from_zone": [2, "Library"]}
+        {"card": "Eiganjo, Seat of the Empire", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}
       ]
     },
     {
@@ -249,11 +248,10 @@
       "evidence": "both",
       "life_change": {"1": -2}
     },
+    {"entry": "turn", "at_s": 4460, "turn": 6, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 4460,
-      "turn": 6,
-      "active_seat": 1,
       "life": {"1": 18},
       "zones": [
         {
@@ -313,11 +311,10 @@
       "evidence": "both",
       "life_change": {"2": -2}
     },
+    {"entry": "turn", "at_s": 4520, "turn": 7, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 4520,
-      "turn": 7,
-      "active_seat": 2,
       "life": {"2": 18},
       "zones": [{"seat": 1, "kind": "Battlefield", "details": {"1": {"card": "Mutavault", "tapped": true}}}]
     },
@@ -374,11 +371,10 @@
       "evidence": "both",
       "moves": [{"card": "Homestead Courage", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
     },
+    {"entry": "turn", "at_s": 4576, "turn": 8, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 4576,
-      "turn": 8,
-      "active_seat": 1,
       "note": "The fourth land is visible in the overhead, but its identity is unclear.",
       "zones": [
         {"seat": 1, "kind": "Battlefield", "details": {"1": {"card": "Mutavault"}}},
@@ -432,7 +428,7 @@
       "evidence": "both",
       "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4601, "turn": 9, "active_seat": 2},
+    {"entry": "turn", "at_s": 4601, "turn": 9, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 4605,
@@ -483,7 +479,8 @@
       "evidence": "frame",
       "moves": [{"from_zone": [2, "Exile"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4666, "turn": 10, "active_seat": 1, "life": {"1": 14}},
+    {"entry": "turn", "at_s": 4666, "turn": 10, "active_seat": 1},
+    {"entry": "look", "at_s": 4666, "life": {"1": 14}},
     {
       "entry": "play",
       "at_s": 4670,
@@ -509,7 +506,7 @@
       "kind": "draw",
       "text": "Manfield draws Thoughtseize from the Fable chapter.",
       "evidence": "frame",
-      "moves": [{"card": "Thoughtseize", "to_zone": [1, "Hand"], "index": 0, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Thoughtseize", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -538,7 +535,9 @@
       "evidence": "both",
       "moves": [{"card": "Vein Ripper", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 4726, "turn": 11, "active_seat": 2, "life": {"2": 16}},
+    {"entry": "turn", "at_s": 4726, "turn": 11, "active_seat": 2},
+    {"entry": "look", "at_s": 4726, "life": {"2": 16}},
+    {"entry": "turn", "at_s": 4737, "turn": 12, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 4737,
@@ -651,8 +650,6 @@
     {
       "entry": "look",
       "at_s": 5120,
-      "turn": 12,
-      "active_seat": 1,
       "life": {"1": 2},
       "zones": [
         {
@@ -708,11 +705,10 @@
       "text": "Nielsen turns over the top card of his library and sees no trample spell.",
       "evidence": "both"
     },
+    {"entry": "turn", "at_s": 5315, "turn": 13, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 5315,
-      "turn": 13,
-      "active_seat": 2,
       "note": "Nielsen reveals the top card just before extending his hand.",
       "zones": [
         {

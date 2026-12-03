@@ -30,11 +30,10 @@
       "text": "Kassis keeps seven, including the rebalanced 2/1 Adventurer and the two-mana Drop.",
       "evidence": "frame"
     },
+    {"entry": "turn", "at_s": 61, "turn": 1, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 61,
-      "turn": 1,
-      "active_seat": 1,
       "life": {"1": 20, "2": 20},
       "zones": [
         {"seat": 1, "kind": "Battlefield", "count": 0},
@@ -84,11 +83,10 @@
       "evidence": "frame",
       "moves": [{"card": "Stormcarved Coast", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 76, "turn": 2, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 76,
-      "turn": 2,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -143,7 +141,7 @@
         {"card": "Duress", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
       ]
     },
-    {"entry": "look", "at_s": 105, "turn": 3, "active_seat": 1},
+    {"entry": "turn", "at_s": 105, "turn": 3, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 108,
@@ -180,7 +178,7 @@
       "evidence": "frame",
       "moves": [{"card": "tvow/17", "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 117, "turn": 4, "active_seat": 2},
+    {"entry": "turn", "at_s": 117, "turn": 4, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 120,
@@ -214,7 +212,7 @@
       "evidence": "frame",
       "moves": [{"card": "A-Triumphant Adventurer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 136, "turn": 5, "active_seat": 1},
+    {"entry": "turn", "at_s": 136, "turn": 5, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 137,
@@ -222,7 +220,7 @@
       "kind": "draw",
       "text": "Davis draws Power Word Kill.",
       "evidence": "frame",
-      "moves": [{"card": "Power Word Kill", "to_zone": [1, "Hand"], "index": 3, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Power Word Kill", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -275,11 +273,10 @@
       "evidence": "frame",
       "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 179, "turn": 6, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 179,
-      "turn": 6,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -295,7 +292,7 @@
       "kind": "draw",
       "text": "Kassis draws Plains.",
       "evidence": "frame",
-      "moves": [{"card": "Plains", "to_zone": [2, "Hand"], "index": 4, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Plains", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -314,7 +311,7 @@
       "text": "Kassis chooses to scry and keeps Nadaar, Selfless Paladin on top.",
       "evidence": "frame"
     },
-    {"entry": "look", "at_s": 226, "turn": 7, "active_seat": 1},
+    {"entry": "turn", "at_s": 226, "turn": 7, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 228,
@@ -340,7 +337,7 @@
       "kind": "draw",
       "text": "Davis draws Haunted Ridge from Fable.",
       "evidence": "frame",
-      "moves": [{"card": "Haunted Ridge", "to_zone": [1, "Hand"], "index": 2, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Haunted Ridge", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -384,7 +381,7 @@
         {"card": "tvow/17", "to_zone": [1, "Battlefield"]}
       ]
     },
-    {"entry": "look", "at_s": 276, "turn": 8, "active_seat": 2},
+    {"entry": "turn", "at_s": 276, "turn": 8, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 278,
@@ -421,7 +418,7 @@
       "evidence": "both",
       "moves": [{"card": "Lost Mine of Phandelver", "to_zone": [2, "Command"]}]
     },
-    {"entry": "look", "at_s": 297, "turn": 9, "active_seat": 1},
+    {"entry": "turn", "at_s": 297, "turn": 9, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 298,
@@ -433,7 +430,6 @@
         {
           "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
           "to_zone": [1, "Hand"],
-          "index": 1,
           "from_zone": [1, "Library"]
         }
       ]
@@ -506,11 +502,10 @@
       "evidence": "frame",
       "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 375, "turn": 10, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 375,
-      "turn": 10,
-      "active_seat": 2,
       "life": {"2": 17},
       "zones": [
         {
@@ -527,7 +522,7 @@
       "kind": "draw",
       "text": "Kassis draws Vanishing Verse.",
       "evidence": "frame",
-      "moves": [{"card": "Vanishing Verse", "to_zone": [2, "Hand"], "index": 0, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Vanishing Verse", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -580,11 +575,10 @@
       "evidence": "frame",
       "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 417, "turn": 11, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 417,
-      "turn": 11,
-      "active_seat": 1,
       "life": {"1": 17},
       "zones": [{"seat": 2, "kind": "Battlefield", "details": {"5": {"card": "tafr/12", "power": 2, "toughness": 2}}}]
     },
@@ -619,7 +613,7 @@
       "kind": "draw",
       "text": "Fable draws a second Stormcarved Coast.",
       "evidence": "frame",
-      "moves": [{"card": "Stormcarved Coast", "to_zone": [1, "Hand"], "index": 0, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Stormcarved Coast", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -668,7 +662,8 @@
       "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
       "life_change": {"2": -2}
     },
-    {"entry": "look", "at_s": 521, "turn": 12, "active_seat": 2, "life": {"2": 15}},
+    {"entry": "turn", "at_s": 521, "turn": 12, "active_seat": 2},
+    {"entry": "look", "at_s": 521, "life": {"2": 15}},
     {
       "entry": "play",
       "at_s": 523,
@@ -687,7 +682,7 @@
       "evidence": "frame",
       "moves": [{"card": "A-Triumphant Adventurer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 533, "turn": 13, "active_seat": 1},
+    {"entry": "turn", "at_s": 533, "turn": 13, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 534,
@@ -695,7 +690,7 @@
       "kind": "draw",
       "text": "Davis draws Mountain.",
       "evidence": "frame",
-      "moves": [{"card": "Mountain", "to_zone": [1, "Hand"], "index": 0, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Mountain", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -749,11 +744,10 @@
       "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
       "life_change": {"2": -5}
     },
+    {"entry": "turn", "at_s": 576, "turn": 14, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 576,
-      "turn": 14,
-      "active_seat": 2,
       "life": {"2": 10},
       "zones": [
         {
@@ -841,7 +835,8 @@
       "evidence": "frame",
       "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 613, "turn": 15, "active_seat": 1, "life": {"1": 15}},
+    {"entry": "turn", "at_s": 613, "turn": 15, "active_seat": 1},
+    {"entry": "look", "at_s": 613, "life": {"1": 15}},
     {
       "entry": "play",
       "at_s": 615,
@@ -881,7 +876,7 @@
       "evidence": "frame",
       "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 636, "turn": 16, "active_seat": 2},
+    {"entry": "turn", "at_s": 636, "turn": 16, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 638,
@@ -938,7 +933,8 @@
         {"card": "tvow/17", "to_zone": [2, "Battlefield"]}
       ]
     },
-    {"entry": "look", "at_s": 674, "turn": 17, "active_seat": 1, "life": {"1": 13}},
+    {"entry": "turn", "at_s": 674, "turn": 17, "active_seat": 1},
+    {"entry": "look", "at_s": 674, "life": {"1": 13}},
     {
       "entry": "play",
       "at_s": 676,
@@ -1003,7 +999,7 @@
       "text": "Rahilda makes it day as it enters.",
       "evidence": "frame"
     },
-    {"entry": "look", "at_s": 704, "turn": 18, "active_seat": 2},
+    {"entry": "turn", "at_s": 704, "turn": 18, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 713,
@@ -1066,11 +1062,10 @@
       "evidence": "frame",
       "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
+    {"entry": "turn", "at_s": 784, "turn": 19, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 784,
-      "turn": 19,
-      "active_seat": 1,
       "life": {"1": 10},
       "zones": [
         {
@@ -1131,11 +1126,10 @@
       "evidence": "frame",
       "life_change": {"2": -3}
     },
+    {"entry": "turn", "at_s": 832, "turn": 20, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 832,
-      "turn": 20,
-      "active_seat": 2,
       "life": {"2": 7},
       "zones": [
         {
@@ -1208,7 +1202,8 @@
       "evidence": "frame",
       "life_change": {"1": -2}
     },
-    {"entry": "look", "at_s": 866, "turn": 21, "active_seat": 1, "life": {"1": 8}},
+    {"entry": "turn", "at_s": 866, "turn": 21, "active_seat": 1},
+    {"entry": "look", "at_s": 866, "life": {"1": 8}},
     {
       "entry": "play",
       "at_s": 869,
@@ -1253,7 +1248,8 @@
       "moves": [{"card": "tafr/12", "from_zone": [2, "Battlefield"]}],
       "life_change": {"2": -3}
     },
-    {"entry": "look", "at_s": 934, "turn": 22, "active_seat": 2, "life": {"2": 4}},
+    {"entry": "turn", "at_s": 934, "turn": 22, "active_seat": 2},
+    {"entry": "look", "at_s": 934, "life": {"2": 4}},
     {
       "entry": "play",
       "at_s": 938,
@@ -1306,7 +1302,8 @@
       "evidence": "frame",
       "life_change": {"1": -2}
     },
-    {"entry": "look", "at_s": 953, "turn": 23, "active_seat": 1, "life": {"1": 6}},
+    {"entry": "turn", "at_s": 953, "turn": 23, "active_seat": 1},
+    {"entry": "look", "at_s": 953, "life": {"1": 6}},
     {
       "entry": "play",
       "at_s": 955,
@@ -1370,11 +1367,10 @@
         }
       ]
     },
+    {"entry": "turn", "at_s": 1026, "turn": 24, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 1026,
-      "turn": 24,
-      "active_seat": 2,
       "zones": [
         {
           "seat": 1,
@@ -1401,7 +1397,8 @@
       "evidence": "frame",
       "life_change": {"1": -2}
     },
-    {"entry": "look", "at_s": 1046, "turn": 25, "active_seat": 1, "life": {"1": 4}},
+    {"entry": "turn", "at_s": 1046, "turn": 25, "active_seat": 1},
+    {"entry": "look", "at_s": 1046, "life": {"1": 4}},
     {
       "entry": "play",
       "at_s": 1048,
@@ -1446,7 +1443,7 @@
       "evidence": "frame",
       "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 1103, "turn": 26, "active_seat": 2},
+    {"entry": "turn", "at_s": 1103, "turn": 26, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 1105,
@@ -1494,7 +1491,8 @@
       "evidence": "frame",
       "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 1133, "turn": 27, "active_seat": 1, "life": {"1": 2}},
+    {"entry": "turn", "at_s": 1133, "turn": 27, "active_seat": 1},
+    {"entry": "look", "at_s": 1133, "life": {"1": 2}},
     {
       "entry": "play",
       "at_s": 1137,
@@ -1542,11 +1540,10 @@
       "text": "Kaito phases out at the end of Davis’s turn.",
       "evidence": "frame"
     },
+    {"entry": "turn", "at_s": 1156, "turn": 28, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 1156,
-      "turn": 28,
-      "active_seat": 2,
       "note": "Kaito is phased out. Academy shows the recorded card on the battlefield; the narration records its status."
     },
     {
@@ -1578,8 +1575,6 @@
     {
       "entry": "look",
       "at_s": 1160,
-      "turn": 28,
-      "active_seat": 2,
       "phase": "Phase_Combat",
       "step": "Step_CombatDamage",
       "life": {"1": -2},

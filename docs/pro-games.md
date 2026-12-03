@@ -23,7 +23,7 @@ uv run python -m manabot.pro_games validate
 # Compile Arena GRE logs under .runs/pro-games/
 uv run python -m manabot.pro_games compile --out .runs/pro-games
 
-# Print coverage, gaps, and each reviewed game's VOD offsets
+# Print coverage, gaps, reviewed VOD offsets, and unchecked plays
 uv run python -m manabot.pro_games report
 ```
 
@@ -46,12 +46,12 @@ expand **Open a recorded game file**. Select a compiled `.arena.log` from
 table (optional)**, and click **Open Arena log**. The card table supplies names
 and metadata for cards outside Arena's catalog.
 
-Use **Next** to step through the recorded board positions. Consecutive snapshots
-of the same position share a timeline stop. **Show both hands**
-reveals the hand identities recorded by the broadcast. Cards with unknown
+Use **Next** to step through turns, plays that change the board, and broadcast
+looks. Consecutive snapshots of the same position share a timeline stop.
+**Show both hands** reveals the hand identities recorded by the broadcast. Cards with unknown
 identities appear as card backs when the hand count is known. Read the linked
-play-by-play for actions between positions, camera gaps, and uncertainty notes.
-Turn headings follow the last recorded look. The linked timestamps identify
+play-by-play for narration, camera gaps, and uncertainty notes.
+Turn headings come from the transcript's turn entries. Linked timestamps identify
 each play and observation within the broadcast.
 
 ### Transcribe a cataloged game
@@ -99,7 +99,7 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
 | `admit <game_id> [reviewed.json]` | Supplied or already committed transcript | Checks the game, records newly resolved cards and lists, and refreshes the play-by-play and index. |
 | `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
 | `validate [game_id...]` | Offline | Checks catalog and card references, timeline order, turn changes, and agreement with the looks. |
-| `report` | Offline | Counts selections, transcribed games and gaps, and compares the first look and ending with the catalog's VOD range. |
+| `report` | Offline | Counts selections, transcribed games and gaps, compares the first look and ending with the catalog's VOD range, and lists plays whose recorded changes can be erased without failing validation. |
 
 ## Roster (2016–2026)
 
@@ -127,7 +127,7 @@ content/pro_games/
 ├── decks.json                                         # registered lists keyed by catalog decklist link
 ├── INDEX.md                                           # generated summary table of transcribed games
 ├── transcripts/
-│   └── pt-phyrexia-2023/qf/duke-steuer/g5.json        # timeline of plays and looks
+│   └── pt-phyrexia-2023/qf/duke-steuer/g5.json        # timeline of turns, plays and looks
 └── readable/
     └── pt-phyrexia-2023/qf/duke-steuer/g5.md          # generated turn-by-turn play-by-play
 
@@ -202,6 +202,10 @@ the `starting_seat`, the `result` (`win_loss` or `draw`) and the
 Write one ordered `timeline` with a VOD second `at_s` on each entry.
 The game catalog supplies the range for the transcript's `video` ID.
 
+- **`entry: "turn"`** records the game `turn` and `active_seat` at the first
+  evidence of that turn. Record the first visible turn before the opening
+  look. Turn numbers increase and turn 1 belongs to the starting seat.
+  An extra turn can keep the same active seat.
 - **`entry: "play"`** describes an action with its `kind`, `text` and
   `evidence` (`frame`, `caption`, `both`, or `inferred`). Put its card
   moves under `moves` and signed life changes under `life_change`, keyed by
@@ -210,31 +214,32 @@ The game catalog supplies the range for the transcript's `video` ID.
   Omit `card` for an unnamed card and omit an endpoint when the broadcast
   leaves it unknown or an object enters or leaves the game. Use
   `concealed: true` if a named card arrives outside the visible part of a
-  tracked zone. Arrivals append in zone order unless a zero-based `index`
-  places them elsewhere. Mulligans and keeps before the opening look
-  contribute narration.
-- **`entry: "look"`** records the game `turn`, `active_seat` and any phase,
-  step, or facts seen at that time. A seat change requires a higher game
-  turn. An extra turn can keep the same active seat. Record the visible
-  starting position on the first look. Later looks can check only a life
-  total, a zone `count`, or the zone's visible `cards`. Comparisons use
+  tracked zone. Arrivals append to the destination. Mulligans and keeps before
+  the opening look contribute narration.
+- **`entry: "look"`** records the phase, step, or other facts seen at that time.
+  Record the visible starting position on the first look. A later look can
+  check a single life total, a zone `count`, or the zone's visible `cards`. Comparisons use
   resolved printings and include duplicate copies. Use zone `details` keyed
   by zero-based visible card index for observed changes such as a creature's
-  power or a transformed face. An omitted field carries forward from the
-  derived position. Use `unobserved` with a list of zone addresses when the
-  log should leave a zone out. A newly seen zone can specify its zero-based
-  display `index`.
+  power or a transformed face. Omitted life and zone facts carry forward
+  from the derived position. Phase and step carry between looks within a
+  turn. Use `unobserved` with a list of zone addresses when the log should
+  leave a zone out.
 - **Camera gaps** start with a look containing `gap_before` and the visible
   position after the cut. It starts from the facts on the new frame.
   Use a look's `note` for uncertainty or context.
 - **`ending`** records when and how the game ended using `at_s`, `how`,
-  `text` and `evidence`. Use `concession` for a concession and record lethal
-  damage as a play. The writer uses Arena's result labels.
+  `text` and `evidence`. Set `how` to `concession` or `lethal_damage`, and
+  record lethal damage as a play. The writer uses Arena's result labels.
 
 Validation applies the moves and checks the derived positions against
 the facts in each look. A discrepancy identifies the VOD second.
-Compilation writes one GRE position per look and links unique visible
-copies across positions. Use the frame or caption as the source for each check.
+Compilation opens on the first look and writes a GRE position after each
+subsequent turn, play, and look. It links unique visible copies across positions.
+Use the frame or caption as the source for each check. The erasure report
+identifies plays whose effects could be erased one at a time without a
+validation failure. Use it to find places where another look could verify a
+card move or life total.
 
 ## Sources and boundaries
 

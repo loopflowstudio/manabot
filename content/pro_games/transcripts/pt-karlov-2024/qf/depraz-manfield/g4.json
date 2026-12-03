@@ -30,11 +30,10 @@
       "text": "Manfield keeps six cards, including Leyline of the Void.",
       "evidence": "frame"
     },
+    {"entry": "turn", "at_s": 2772, "turn": 1, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2772,
-      "turn": 1,
-      "active_seat": 1,
       "life": {"1": 20, "2": 20},
       "zones": [
         {"seat": 1, "kind": "Battlefield", "count": 0},
@@ -90,7 +89,7 @@
       "evidence": "frame",
       "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2786, "turn": 2, "active_seat": 2},
+    {"entry": "turn", "at_s": 2786, "turn": 2, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2787,
@@ -146,11 +145,10 @@
       "evidence": "frame",
       "moves": [{"card": "Steam Vents", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
+    {"entry": "turn", "at_s": 2869, "turn": 3, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 2869,
-      "turn": 3,
-      "active_seat": 1,
       "note": "The opening overlay labels Manfield’s first land as Sulfurous Springs. The overhead shows the purple showcase printing of Hive of the Eye Tyrant.",
       "life": {"2": 18}
     },
@@ -161,7 +159,7 @@
       "kind": "draw",
       "text": "Depraz draws Negate.",
       "evidence": "frame",
-      "moves": [{"card": "Negate", "to_zone": [1, "Hand"], "index": 4, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Negate", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -182,7 +180,8 @@
       "evidence": "both",
       "moves": [{"card": "Ledger Shredder", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2882, "turn": 4, "active_seat": 2, "life": {"1": 18}},
+    {"entry": "turn", "at_s": 2882, "turn": 4, "active_seat": 2},
+    {"entry": "look", "at_s": 2882, "life": {"1": 18}},
     {
       "entry": "play",
       "at_s": 2883,
@@ -213,7 +212,7 @@
         {"card": "Fatal Push", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
       ]
     },
-    {"entry": "look", "at_s": 2889, "turn": 5, "active_seat": 1},
+    {"entry": "turn", "at_s": 2889, "turn": 5, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 2892,
@@ -223,11 +222,10 @@
       "evidence": "frame",
       "moves": [{"card": "Spell Pierce", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
+    {"entry": "turn", "at_s": 2897, "turn": 6, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2897,
-      "turn": 6,
-      "active_seat": 2,
       "note": "Depraz has two lands and passes without a land drop."
     },
     {
@@ -273,7 +271,8 @@
       "evidence": "both",
       "moves": [{"card": "Spell Pierce", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]}]
     },
-    {"entry": "look", "at_s": 2929, "turn": 7, "active_seat": 1, "life": {"2": 17}},
+    {"entry": "turn", "at_s": 2929, "turn": 7, "active_seat": 1},
+    {"entry": "look", "at_s": 2929, "life": {"2": 17}},
     {
       "entry": "play",
       "at_s": 2932,
@@ -292,7 +291,7 @@
       "evidence": "both",
       "moves": [{"card": "Young Pyromancer", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 2958, "turn": 8, "active_seat": 2},
+    {"entry": "turn", "at_s": 2958, "turn": 8, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 2960,
@@ -342,7 +341,8 @@
       ],
       "life_change": {"2": -4}
     },
-    {"entry": "look", "at_s": 2989, "turn": 9, "active_seat": 1, "life": {"2": 13}},
+    {"entry": "turn", "at_s": 2989, "turn": 9, "active_seat": 1},
+    {"entry": "look", "at_s": 2989, "life": {"2": 13}},
     {
       "entry": "play",
       "at_s": 2993,
@@ -352,11 +352,10 @@
       "evidence": "frame",
       "moves": [{"card": "Treasure Cruise", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
+    {"entry": "turn", "at_s": 2997, "turn": 10, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2997,
-      "turn": 10,
-      "active_seat": 2,
       "note": "Depraz misses a third land again. Leyline has left his two Treasure Cruises without cards in his graveyard to delve."
     },
     {
@@ -407,7 +406,8 @@
       "evidence": "frame",
       "moves": [{"card": "Cavern of Souls", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3086, "turn": 11, "active_seat": 1, "life": {"1": 15}},
+    {"entry": "turn", "at_s": 3086, "turn": 11, "active_seat": 1},
+    {"entry": "look", "at_s": 3086, "life": {"1": 15}},
     {
       "entry": "play",
       "at_s": 3088,
@@ -426,7 +426,7 @@
       "evidence": "frame",
       "moves": [{"card": "Otawara, Soaring City", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3097, "turn": 12, "active_seat": 2},
+    {"entry": "turn", "at_s": 3097, "turn": 12, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 3100,
@@ -462,7 +462,8 @@
       "evidence": "frame",
       "moves": [{"card": "Blackcleave Cliffs", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3131, "turn": 13, "active_seat": 1, "life": {"1": 9}},
+    {"entry": "turn", "at_s": 3131, "turn": 13, "active_seat": 1},
+    {"entry": "look", "at_s": 3131, "life": {"1": 9}},
     {
       "entry": "play",
       "at_s": 3135,
@@ -507,7 +508,7 @@
       "evidence": "frame",
       "moves": [{"card": "Spirebluff Canal", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
-    {"entry": "look", "at_s": 3160, "turn": 14, "active_seat": 2},
+    {"entry": "turn", "at_s": 3160, "turn": 14, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 3162,
@@ -534,7 +535,8 @@
       "evidence": "both",
       "life_change": {"1": -3}
     },
-    {"entry": "look", "at_s": 3250, "turn": 15, "active_seat": 1, "life": {"1": 6}},
+    {"entry": "turn", "at_s": 3250, "turn": 15, "active_seat": 1},
+    {"entry": "look", "at_s": 3250, "life": {"1": 6}},
     {
       "entry": "play",
       "at_s": 3253,
@@ -562,7 +564,7 @@
       "evidence": "both",
       "moves": [{"card": "Arclight Phoenix", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3267, "turn": 16, "active_seat": 2},
+    {"entry": "turn", "at_s": 3267, "turn": 16, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 3272,
@@ -574,7 +576,6 @@
         {
           "card": "Sokenzan, Crucible of Defiance",
           "to_zone": [2, "Hand"],
-          "index": 0,
           "from_zone": [2, "Library"]
         }
       ]
@@ -616,7 +617,7 @@
       "evidence": "frame",
       "moves": [{"card": "Blood Crypt", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3344, "turn": 17, "active_seat": 1},
+    {"entry": "turn", "at_s": 3344, "turn": 17, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 3353,
@@ -624,7 +625,7 @@
       "kind": "draw",
       "text": "Depraz draws Treasure Cruise.",
       "evidence": "frame",
-      "moves": [{"card": "Treasure Cruise", "to_zone": [1, "Hand"], "index": 3, "from_zone": [1, "Library"]}]
+      "moves": [{"card": "Treasure Cruise", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -635,7 +636,7 @@
       "evidence": "frame",
       "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
-    {"entry": "look", "at_s": 3416, "turn": 18, "active_seat": 2},
+    {"entry": "turn", "at_s": 3416, "turn": 18, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 3423,
@@ -664,7 +665,8 @@
       "evidence": "both",
       "life_change": {"1": -3}
     },
-    {"entry": "look", "at_s": 3498, "turn": 19, "active_seat": 1, "life": {"1": 3}},
+    {"entry": "turn", "at_s": 3498, "turn": 19, "active_seat": 1},
+    {"entry": "look", "at_s": 3498, "life": {"1": 3}},
     {
       "entry": "play",
       "at_s": 3505,
@@ -697,11 +699,10 @@
         {"to_zone": [1, "Exile"]}
       ]
     },
+    {"entry": "turn", "at_s": 3617, "turn": 20, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 3617,
-      "turn": 20,
-      "active_seat": 2,
       "note": "Depraz leaves the Pranksters uncast and holds up Free the Fae. One Crackling Drake faces Bloodtithe Harvester and the remaining Hive."
     },
     {
@@ -711,7 +712,7 @@
       "kind": "draw",
       "text": "Manfield draws Bloodtithe Harvester.",
       "evidence": "frame",
-      "moves": [{"card": "Bloodtithe Harvester", "to_zone": [2, "Hand"], "index": 1, "from_zone": [2, "Library"]}]
+      "moves": [{"card": "Bloodtithe Harvester", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
     },
     {
       "entry": "play",
@@ -774,8 +775,6 @@
     {
       "entry": "look",
       "at_s": 3696,
-      "turn": 20,
-      "active_seat": 2,
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "note": "The life overlay stays 3–13 while Depraz reveals the Steam Vents draw and gives up the game. The footage cuts to the results without showing a final damage update.",
