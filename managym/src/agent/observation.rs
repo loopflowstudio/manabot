@@ -1407,13 +1407,7 @@ impl Observation {
                                     .into_iter()
                                     .map(|id| id.0 as i32)
                                     .collect(),
-                                declared: match action {
-                                    Action::DeclareAttacker { attack, .. } => Some(attack.is_some()),
-                                    Action::DeclareBlocker { attacker, .. } => {
-                                        Some(attacker.is_some())
-                                    }
-                                    _ => None,
-                                },
+                                declared: action.declared(),
                                 name_index,
                                 name_definition,
                                 name_group,

@@ -791,6 +791,37 @@ impl VectorEnv {
             .collect()
     }
 
+    #[cfg(feature = "python")]
+    pub fn scene_rows(
+        &mut self,
+        active: &[bool],
+        capacity: usize,
+        overflow: crate::agent::observation_encoder::ActionOverflow,
+    ) -> Result<Vec<Option<crate::Scene>>, ObservationWriteError> {
+        self.validate_actions_len(active.len())?;
+        self.map_active_slots(
+            Some(active),
+            || None,
+            |slot, env, state| {
+                state.readable()?;
+                let count = crate::agent::observation_encoder::policy_action_count(
+                    env.action_count()?,
+                    capacity,
+                    overflow,
+                )?;
+                env.scene_with_offer_limit(count)
+                    .map(Some)
+                    .map_err(|error| {
+                        AgentError(format!(
+                            "Scene projection at slot {slot} (seed {}): {error}",
+                            env.reset_seed(),
+                        ))
+                        .into()
+                    })
+            },
+        )
+    }
+
     /// Retain the exact surfaced offers before a strict batch can mutate any row.
     /// Paused streams need no frame and must not be queried for a live decision.
     pub fn semantic_decision_frames_json(

@@ -23,7 +23,8 @@ import torch
 from torch import Tensor
 from torch.nn import functional as F
 
-from manabot.backends.torch.scene_policy import Encoder, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.config import Encoder
 from manabot.scene.input import SceneInput
 from manabot.verify.scene_modes import (
     AZULA,

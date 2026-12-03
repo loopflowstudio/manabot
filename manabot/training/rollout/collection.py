@@ -61,6 +61,7 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import BatchRow, ObservationSelection
+from manabot.scene.rows import RecordedScenes, SceneRows, SceneSpace
 from manabot.sim.rollout import (
     BatchedSampler,
     RandomBatchController,
@@ -271,13 +272,13 @@ class RolloutBatch:
     scalar fields and packed behavior with explicit `trajectory_spans`.
     """
 
-    observation_selection: ObservationSelection
+    observation_selection: ObservationSelection | SceneRows
     actions: np.ndarray
     logprobs: np.ndarray
     rewards: np.ndarray
     dones: np.ndarray
     values: np.ndarray
-    next_obs: ObservationSelection
+    next_obs: ObservationSelection | SceneRows
     next_done: np.ndarray
     action_data: PackedActions
     # Collection-time loss/draw/win probabilities [T,E,3], absent for scalar.
@@ -315,8 +316,12 @@ class RolloutBatch:
         if not ranges:
             return (), []
         heads = np.asarray([rows.start for rows in ranges], np.intp)
-        players = self.observation_selection.select(heads).project("agent_player")
-        seats = players[:, 0, column("agent_player", "seat")]
+        selection = self.observation_selection.select(heads)
+        if isinstance(selection, SceneRows):
+            seats = [scene.viewer for scene in selection.scenes]
+        else:
+            players = selection.project("agent_player")
+            seats = players[:, 0, column("agent_player", "seat")]
         ends = self.dones.ravel()
         start = 0
         spans = []
@@ -401,7 +406,7 @@ class RolloutBatch:
                     "dones; call as_trajectories() on each batch first"
                 )
             if (
-                len(batch.observation_selection.coordinates) != shape[0]
+                len(batch.observation_selection) != shape[0]
                 or len(batch.action_data.offsets) != shape[0] + 1
             ):
                 raise ValueError(
@@ -429,9 +434,8 @@ class RolloutBatch:
                 batch.as_trajectories() if batch.trajectories is None else batch
                 for batch in batches
             ]
-        selection = ObservationSelection.concatenate(
-            [batch.observation_selection for batch in batches]
-        )
+        selections = [batch.observation_selection for batch in batches]
+        selection = concatenate_observations(selections)
         if len(batches) == 1:
             return batches[0]
         needs = None
@@ -458,7 +462,7 @@ class RolloutBatch:
 
         if explicit:
             spans: list[TrajectorySpan] = []
-            bootstraps: list[ObservationSelection] = []
+            bootstraps: list[ObservationSelection | SceneRows] = []
             row_offset = bootstrap_offset = 0
             for batch in batches:
                 assert batch.trajectories is not None
@@ -479,7 +483,7 @@ class RolloutBatch:
                 bootstrap_offset += len(batch.next_done)
             trajectories: tuple[TrajectorySpan, ...] | None = tuple(spans)
             next_obs = (
-                ObservationSelection.concatenate(bootstraps)
+                concatenate_observations(bootstraps)
                 if bootstraps
                 else batches[0].next_obs
             )
@@ -594,6 +598,22 @@ class RolloutBatch:
         return self.observation_needs[indexes]
 
 
+def concatenate_observations(
+    rows: Sequence[ObservationSelection | SceneRows],
+) -> ObservationSelection | SceneRows:
+    if isinstance(rows[0], SceneRows):
+        scenes = [selection for selection in rows if isinstance(selection, SceneRows)]
+        if len(scenes) != len(rows):
+            raise ValueError("cannot combine rollouts from different policy inputs")
+        return SceneRows.concatenate(scenes)
+    selections = [
+        selection for selection in rows if isinstance(selection, ObservationSelection)
+    ]
+    if len(selections) != len(rows):
+        raise ValueError("cannot combine rollouts from different policy inputs")
+    return ObservationSelection.concatenate(selections)
+
+
 def offset_worker_groups(groups: np.ndarray, batches: Sequence[RolloutBatch]) -> None:
     """Shift worker-local group ids in the joined array in place, preserving absent ids."""
     offset = next_group = 0
@@ -610,7 +630,7 @@ def offset_worker_groups(groups: np.ndarray, batches: Sequence[RolloutBatch]) ->
 
 def validate_rollout_metadata(batch: RolloutBatch) -> None:
     """Verify the packed rows and frozen observations describe the same trajectories."""
-    if len(batch.observation_selection.coordinates) != batch.actions.size:
+    if len(batch.observation_selection) != batch.actions.size:
         raise ValueError("observation_selection must match actions.size")
     if batch.observation_needs is not None and batch.observation_needs.shape != (
         batch.actions.size,
@@ -658,7 +678,7 @@ def validate_rollout_metadata(batch: RolloutBatch) -> None:
     if batch.next_done.ndim != 1 or batch.next_done.any():
         raise ValueError("packed bootstrap observations must all be nonterminal")
     count = len(batch.next_done)
-    if len(batch.next_obs.coordinates) != count:
+    if len(batch.next_obs) != count:
         raise ValueError("packed bootstrap observation count differs from next_done")
     previous = 0
     used: set[int] = set()
@@ -829,7 +849,7 @@ class Collector:
     or `2 * stream + seat` when both seats learn.
     """
 
-    observation_space: ObservationSpace
+    observation_space: ObservationSpace | SceneSpace
     match: Match
     reward: Reward
     num_envs: int
@@ -856,7 +876,7 @@ class Collector:
     # Native streams, an injected snapshot vector, or a diagnostic root.
     _env: Any
     _buffers: dict[str, np.ndarray]
-    _observations: RecordedSpans
+    _observations: RecordedSpans | RecordedScenes
     _behavior_steps: list[PackedActions]
     # Shared immutable prefix chunks of the opponent decision log; None when
     # the observation space has no decision-record capacity.
@@ -1086,7 +1106,7 @@ def _reverse_cells(adaptive: AdaptiveConfig) -> list[int]:
 
 
 def open_collector(
-    observation_space: ObservationSpace,
+    observation_space: ObservationSpace | SceneSpace,
     match: Match,
     reward: Reward,
     *,
@@ -1130,6 +1150,21 @@ def open_collector(
     collector with `close_collector`.
     """
     snapshots = snapshots or snapshot_bank is not None or snapshot_vector is not None
+    scene = isinstance(observation_space, SceneSpace)
+    if scene and (
+        snapshots
+        or adaptive is not None
+        or root is not None
+        or opponent_mode != "self"
+        or learning_seats == "one"
+        or batch_closure != "complete-games"
+        or observation_space.config.max_decision_records
+        or observation_space.config.decision_memory_include_own
+        or observation_space.config.policy_history_version == 1
+    ):
+        raise ValueError(
+            "Scene collection requires both-seat complete games without history"
+        )
     if snapshot_vector is not None and workers != 1:
         raise ValueError("a custom snapshot vector requires workers=1")
     if snapshots and (
@@ -1274,7 +1309,16 @@ def open_collector(
                 )
         buffers = step_buffers(num_envs)
         slots = num_envs * (2 if learning_seats == "both" else 1)
-        observations = RecordedSpans(observation_space)
+        observations = (
+            RecordedScenes(observation_space)
+            if isinstance(observation_space, SceneSpace)
+            else RecordedSpans(observation_space)
+        )
+        capacities = (
+            observations.memory_capacities
+            if isinstance(observations, RecordedSpans)
+            else None
+        )
         collector = Collector(
             observation_space=observation_space,
             match=match,
@@ -1298,11 +1342,7 @@ def open_collector(
             _buffers=buffers,
             _observations=observations,
             _behavior_steps=[],
-            _memory_store=(
-                MemoryStore(observations.memory_capacities)
-                if observations.memory_capacities is not None
-                else None
-            ),
+            _memory_store=MemoryStore(capacities) if capacities is not None else None,
             _record_attempt=record_attempt,
             decks_digest=deck_source.digest if deck_source is not None else None,
             uniform_roster=uniform_roster,
@@ -1326,11 +1366,14 @@ def open_collector(
             if snapshots
             else [],
         )
-        env.set_observation_layout(
-            buffers,
-            action_overflow=observation_space.config.action_overflow,
-            layout=observation_space.layout,
-        )
+        if isinstance(observation_space, SceneSpace):
+            env.set_scene_outcomes(buffers, observation_space.config)
+        else:
+            env.set_observation_layout(
+                buffers,
+                action_overflow=observation_space.config.action_overflow,
+                layout=observation_space.layout,
+            )
         if sampler is not None:
             collector.stream_matches = [
                 _assigned_match(collector, a) for a in assignments
@@ -1520,9 +1563,10 @@ def _capture_memory(
 
 
 def live_observations(collector: Collector) -> ObservationSelection:
-    return ObservationSelection(
-        collector.observation_space, tuple(collector._env.observation_rows())
-    )
+    space = collector.observation_space
+    if isinstance(space, SceneSpace):
+        raise ValueError("a Scene collector has no v11 observation rows")
+    return ObservationSelection(space, tuple(collector._env.observation_rows()))
 
 
 def retain_spans(
@@ -1542,19 +1586,26 @@ def retain_spans(
     return ObservationSelection.from_batch(selected.space, batch, memory)
 
 
-def _retain_obs_rows(collector: Collector, rows: np.ndarray) -> ObservationSelection:
+def _retain_obs_rows(
+    collector: Collector, rows: np.ndarray
+) -> ObservationSelection | SceneRows:
     """Retain the selected live rows with their decision-memory prefixes."""
     with collector.profiler.track("Observation retention"):
+        space = collector.observation_space
+        if isinstance(space, SceneSpace):
+            with collector.profiler.track("Observation encoding"):
+                scenes = collector._env.scene_rows(rows, space.config)
+            return SceneRows(scenes, space.config.max_actions)
         return retain_spans(collector, live_observations(collector).select(rows), rows)
 
 
 def _count_action_types(
     collector: Collector,
     counter: dict[str, int],
+    live: ObservationSelection | SceneRows,
     rows: np.ndarray,
     actions: np.ndarray,
 ) -> None:
-    live = live_observations(collector)
     chosen = live.action_columns(rows, actions, range(ACTION_TYPE_DIM))
     type_indices = chosen.argmax(axis=1)
     # At priority all additional mana abilities, fixed and choice-output,
@@ -1563,13 +1614,20 @@ def _count_action_types(
         chosen[:, ActionEnum.PRIORITY_ACTIVATE_ABILITY] > 0
     )
     if floats.any():
-        spans = live.select(rows[floats]).spans.tables["actions"]
-        passes = spans.scatter(
-            spans.integers[:, ActionEnum.PRIORITY_PASS_PRIORITY],
-            int(spans.counts.max()),
+        floating_rows = rows[floats]
+        counts = live.action_counts[floating_rows]
+        ends = counts.cumsum()
+        slots = np.arange(ends[-1]) - np.repeat(ends - counts, counts)
+        offers = live.action_columns(
+            np.repeat(floating_rows, counts),
+            slots,
+            (ActionEnum.PRIORITY_PASS_PRIORITY,),
+        )
+        preceding_pass = (offers[:, 0] > 0) & (
+            slots < np.repeat(actions[floats], counts)
         )
         collector.stats.priority_taps += int(
-            (passes.any(axis=1) & (actions[floats] > passes.argmax(axis=1))).sum()
+            np.count_nonzero(np.add.reduceat(preceding_pass, ends - counts))
         )
     typed = chosen.max(axis=1) > 0
     for idx, has_type in zip(type_indices, typed):
@@ -1687,8 +1745,7 @@ def _collect(
     # Update boundaries hold no pending row, so nothing live refers to the
     # previous store; returned batches keep their own reference to it.
     if all(pending is None for pending in collector._pending):
-        collector._observations = RecordedSpans(collector.observation_space)
-        collector._behavior_steps.clear()
+        _clear_observations(collector)
     if snapshot_plan is not None:
         if snapshot_starts is not None or not collector._episodes:
             raise ValueError(
@@ -1747,13 +1804,11 @@ def _collect(
             opp_rows = np.flatnonzero(active & ~learner_turn)
         if len(learner_rows):
             actions[learner_rows] = _sample_learning_rows(
-                collector, learner_rows, acting, inference
-            )
-            _count_action_types(
                 collector,
-                collector.stats.learner_action_types,
                 learner_rows,
-                actions[learner_rows],
+                acting,
+                inference,
+                collector.stats.learner_action_types,
             )
 
         if len(opp_rows):
@@ -1765,16 +1820,21 @@ def _collect(
                         opp_rows,
                         acting,
                         opponent_inference,
+                        collector.stats.opponent_action_types,
                         "opponent_inference",
                     )
                 else:
                     opp_acts = _opponent_actions(collector, opp_rows, inference)
+                    _count_action_types(
+                        collector,
+                        collector.stats.opponent_action_types,
+                        live_observations(collector),
+                        opp_rows,
+                        opp_acts,
+                    )
             actions[opp_rows] = opp_acts
             if not both:
                 collector.stats.opponent_decisions += len(opp_rows)
-            _count_action_types(
-                collector, collector.stats.opponent_action_types, opp_rows, opp_acts
-            )
 
         if snapshot_plan is not None:
             snapshot_plan.capture(
@@ -1842,12 +1902,12 @@ def _collect(
                     list(range(len(collector._streams))),
                     snapshots=snapshots,
                     frozen=frozen_cuts,
-                    explicit_spans=two_seat_exact,
+                    explicit_spans=two_seat_exact
+                    or isinstance(collector.observation_space, SceneSpace),
                 )
         else:
             batch = _build_rectangular_batch(collector, num_steps)
-        collector._behavior_steps.clear()
-        collector._observations = RecordedSpans(collector.observation_space)
+        _clear_observations(collector)
     if snapshot_plan is not None:
         stats, receipt = collector.stats.snapshot, snapshot_plan.receipt
         assert stats is not None and receipt is not None
@@ -1860,6 +1920,14 @@ def _collect(
         assert isinstance(batch, RolloutBatch)
         collector._uncommitted_batch = batch
     return batch
+
+
+def _clear_observations(collector: Collector) -> None:
+    space = collector.observation_space
+    collector._observations = (
+        RecordedScenes(space) if isinstance(space, SceneSpace) else RecordedSpans(space)
+    )
+    collector._behavior_steps.clear()
 
 
 def _check_collection_stop(
@@ -2712,6 +2780,7 @@ def _sample_learning_rows(
     rows: np.ndarray,
     acting: np.ndarray,
     inference: CollectionScope,
+    action_types: dict[str, int],
     operation: str = "learner_inference",
 ) -> np.ndarray:
     with collector.operation(operation, per_step=True):
@@ -2722,7 +2791,16 @@ def _sample_learning_rows(
     acts, logprobs, values = sampled.actions, sampled.logprobs, sampled.values
     outcomes, needs = sampled.outcomes, sampled.needs
     with collector.profiler.track("Rollout recording"):
-        first = collector._observations.append(observation, needs)
+        store = collector._observations
+        if isinstance(store, RecordedScenes):
+            assert isinstance(observation, SceneRows)
+            first = store.append(observation)
+        else:
+            assert isinstance(observation, ObservationSelection)
+            first = store.append(observation, needs)
+        _count_action_types(
+            collector, action_types, observation, np.arange(len(observation)), acts
+        )
         packed = PackedActions.pack(
             observation,
             sampled.log_probabilities,
@@ -2857,12 +2935,14 @@ def _build_packed_batch(
 def frozen_bootstraps(
     frozen: RecordedSpans | None,
     spans: list[TrajectorySpan],
-    space: ObservationSpace,
-) -> tuple[ObservationSelection, tuple[TrajectorySpan, ...], int]:
+    space: ObservationSpace | SceneSpace,
+) -> tuple[ObservationSelection | SceneRows, tuple[TrajectorySpan, ...], int]:
     """Keep the frozen observations referenced by surviving trajectories."""
     if frozen is None:
         return (
-            ObservationSelection(space, ()),
+            SceneRows((), space.config.max_actions)
+            if isinstance(space, SceneSpace)
+            else ObservationSelection(space, ()),
             tuple(spans),
             0,
         )
@@ -2927,7 +3007,9 @@ def _build_batch(
     recorded = collector._observations
     indexes = np.asarray([p.obs_row for p in pending], np.int64)
     observation_selection = recorded.arrays(indexes)
-    observation_needs = recorded.needs()[indexes]
+    observation_needs = (
+        recorded.needs()[indexes] if isinstance(recorded, RecordedSpans) else None
+    )
     batch = RolloutBatch(
         observation_selection=observation_selection,
         actions=np.asarray([p.action for p in pending], np.int64).reshape(shape),

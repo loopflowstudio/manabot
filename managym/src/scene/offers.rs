@@ -733,6 +733,8 @@ impl<'game> Projection<'game> {
             let (operands, focus) = read(self, native)?;
             self.scene.offers.push(Offer {
                 action,
+                action_type: native.action_type() as i32,
+                declared: native.declared().unwrap_or(false),
                 operands,
                 focus,
             });

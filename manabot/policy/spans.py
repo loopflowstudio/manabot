@@ -185,6 +185,13 @@ class ObservationSelection:
         ):
             raise ValueError("decision-memory prefix batch mismatch")
 
+    def __len__(self) -> int:
+        return len(self.coordinates)
+
+    @property
+    def action_capacity(self) -> int:
+        return self.layout.limits.actions
+
     def __reduce__(
         self,
     ) -> tuple[

@@ -5,7 +5,8 @@ from dataclasses import replace
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import Encoder, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.config import Encoder
 from manabot.scene.input import ProgramRanges, SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay

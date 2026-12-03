@@ -11,9 +11,10 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+import numpy as np
 from pydantic import BaseModel
 
 from manabot.infra.log import getLogger
@@ -21,6 +22,10 @@ from manabot.infra.run_settings import RunSettings
 import managym
 from managym import recording
 from managym.diagnostics import Diagnostics, Operation
+
+if TYPE_CHECKING:
+    from manabot.infra.config import ObservationConfig
+    from managym._managym import _Scene
 
 
 class ActionCutoffCounts(BaseModel):
@@ -251,6 +256,38 @@ class ScalarCapture(_TrainingCapture, recording.ScalarCapture):
 
 class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
     """Engine recording with run scope and policy accounting."""
+
+    def set_scene_outcomes(
+        self, buffers: dict[str, np.ndarray], config: "ObservationConfig"
+    ) -> None:
+        self.native._set_step_outcomes(buffers)
+        self._register_outcomes(buffers, config.action_overflow, config.max_actions)
+        self.identities["policy_input"] = "scene"
+
+    def scene_rows(
+        self, slots: np.ndarray, config: "ObservationConfig"
+    ) -> tuple["_Scene", ...]:
+        """Read only the chosen slots and retain their current replay on failure."""
+        active = np.zeros(len(self.games), dtype=bool)
+        active[slots] = True
+        mask = active.tolist()
+
+        def evidence() -> recording.GameRecord:
+            frames = self.native.semantic_decision_frames_json(mask)
+            games = [
+                self.game_inputs(int(slot)).model_copy(update={"frame": frames[slot]})
+                for slot in slots
+            ]
+            return self._evidence_for(games, "step")
+
+        with self._guard(evidence):
+            rows = self.native._scene_rows(
+                mask, config.max_actions, config.action_overflow
+            )
+            selected = tuple(rows[slot] for slot in slots)
+            if any(row is None for row in selected):
+                raise ValueError("missing Scene for a selected slot")
+            return selected
 
 
 class CapturedSearch(_TrainingCapture, recording.CapturedSearch):

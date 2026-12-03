@@ -68,6 +68,8 @@ struct Edge {
 #[derive(Clone)]
 struct Offer {
     action: usize,
+    action_type: i32,
+    declared: bool,
     operands: Vec<Operand>,
     focus: Vec<usize>,
 }
@@ -76,6 +78,7 @@ struct Offer {
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 pub struct Scene {
     nodes: Vec<Node>,
+    viewer: usize,
     prompt_kind: Word,
     edges: Vec<Edge>,
     offers: Vec<Offer>,
@@ -656,7 +659,12 @@ impl Projection<'_> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
+    project_with_offer_limit(game, usize::MAX)
+}
+
+pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scene, AgentError> {
     let space = game
         .action_space()
         .ok_or_else(|| AgentError("Scene requires a decision".into()))?;
@@ -673,6 +681,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         prompt_edges: Vec::new(),
         scene: Scene {
             nodes: vec![],
+            viewer: viewer.0,
             prompt_kind: PromptKind::Priority.word(),
             edges: vec![],
             offers: vec![],
@@ -681,7 +690,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
     view.board()?;
     view.exile_permissions()?;
     view.delayed_triggers()?;
-    view.decision(space.kind, &space.actions)?;
+    view.decision(space.kind, &space.actions[..space.actions.len().min(limit)])?;
     let turn = &game.state.turn;
     let playing = game.state.opening().is_none();
     let prompt = Prompt {

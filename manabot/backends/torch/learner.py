@@ -32,7 +32,6 @@ from manabot.training.updates.health import (
 if TYPE_CHECKING:
     # Annotations only: the update step and EMA serve any model, so importing
     # them loads neither the player's network nor the training configuration.
-    from manabot.backends.torch.policy import ActorCritic
     from manabot.policy.checkpoint import ParameterArrays
     from manabot.training.learning import Precision
     from manabot.training.updates.health import StepRecorder, StepSample
@@ -231,7 +230,7 @@ def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> boo
     )
 
 
-class Learner:
+class Learner[M: nn.Module]:
     """Trainable policy and Adam state shared by every update.
 
     The profiler times learning phases between existing device waits; it adds
@@ -240,7 +239,7 @@ class Learner:
 
     def __init__(
         self,
-        agent: "ActorCritic",
+        agent: M,
         device: torch.device | str,
         *,
         minibatch_rows: int,

@@ -2220,6 +2220,13 @@ amount when present.
 The two output projections start at zero. A newly initialized policy begins
 using these relations as the output weights learn.
 
+In vector self-play, the collector reads Scene for each active chooser and
+retains those rows with the sampled actions and their behavior probabilities.
+Scene applies the same action capacity as v11. A first-legal prefix keeps
+the engine's original indexes, and the native action kinds determine the
+action-type-uniform learning reference. Step outcomes and replay records use
+the ordinary vector game path.
+
 ## Resolution contracts
 
 Three boundaries inside a transition have fixed contracts.

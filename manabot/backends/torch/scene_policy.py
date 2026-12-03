@@ -6,8 +6,9 @@ between its current endpoints, conditioned on its role and instruction.
 
 from collections.abc import Sequence
 from itertools import accumulate
-from typing import Literal, NamedTuple
+from typing import NamedTuple, overload
 
+import numpy as np
 import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
@@ -17,11 +18,20 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import layer_init
+from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
-from manabot.scene.input import ProgramTable, SceneInput, prepare, program_vocabulary
+from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.input import (
+    PreparedScene,
+    ProgramTable,
+    SceneInput,
+    SceneNodes,
+    prepare,
+    prepare_batch,
+    program_vocabulary,
+)
+from manabot.scene.rows import SceneRows
 from managym._managym import _Scene
-
-type Encoder = Literal["transformer", "gru", "separate-gru"]
 
 
 class Edges(NamedTuple):
@@ -127,7 +137,7 @@ class ScenePolicy(nn.Module):
         self.cards = nn.Embedding(len(self.vocabulary.cards) + 1, width, padding_idx=0)
         self.number = nn.Linear(1, width, bias=False)
         self.identity_dropout = nn.Dropout(identity_dropout)
-        self.encoder = encoder
+        self.config = SceneConfig(width, heads, depth, encoder, identity_dropout)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
         )
@@ -155,8 +165,44 @@ class ScenePolicy(nn.Module):
         )
         self.value = nn.Linear(width, 1)
 
-    def prepare(self, scene: _Scene) -> SceneInput[Tensor]:
+    @property
+    def device_type(self) -> str:
+        return self.words.weight.device.type
+
+    @overload
+    def prepare(self, scene: _Scene) -> SceneInput[Tensor]: ...
+
+    @overload
+    def prepare(
+        self, scene: SceneRows, *, inference: bool = False
+    ) -> PreparedScene[np.ndarray]: ...
+
+    def prepare(
+        self, scene: _Scene | SceneRows, *, inference: bool = False
+    ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
+        if isinstance(scene, SceneRows):
+            self.check_observation(scene)
+            return self.prepare_admitted(scene)
         return self.prepare_many([scene])[0]
+
+    def check_observation(self, rows: SceneRows) -> None:
+        if not isinstance(rows, SceneRows):
+            raise TypeError("ScenePolicy requires native Scene rows")
+        counts = rows.action_counts
+        if ((counts < 1) | (counts > rows.action_capacity)).any():
+            raise ValueError("Scene offers exceed the admitted action support")
+
+    def prepare_admitted(
+        self, rows: SceneRows, *, needs: np.ndarray | None = None
+    ) -> PreparedScene[np.ndarray]:
+        nodes, programs = prepare_batch(
+            rows.scenes,
+            self.vocabulary,
+            np.asarray,
+            separate_spans=self.config.encoder == "separate-gru",
+        )
+        legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
+        return PreparedScene(len(rows), legal, nodes, programs)
 
     def prepare_many(self, scenes: Sequence[_Scene]) -> list[SceneInput[Tensor]]:
         device = self.words.weight.device
@@ -164,7 +210,7 @@ class ScenePolicy(nn.Module):
             scenes,
             self.vocabulary,
             lambda array: from_numpy(array, device),
-            separate_spans=self.encoder == "separate-gru",
+            separate_spans=self.config.encoder == "separate-gru",
         )
 
     def card_identity(self, indices: Tensor) -> Tensor:
@@ -205,7 +251,7 @@ class ScenePolicy(nn.Module):
             / table.divisor[:, None]
         )
 
-    def encode_nodes(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
+    def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
         nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
         # Each kind projects only its own columns; attention sees all nodes together.
@@ -230,6 +276,21 @@ class ScenePolicy(nn.Module):
         table = scenes[0].programs
         if any(scene.programs is not table for scene in scenes):
             raise ValueError("Scene minibatch must be prepared together")
+        return self.score_batch(scenes, table)
+
+    def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
+        if not isinstance(obs, PreparedScene):
+            raise TypeError("ScenePolicy requires prepared Scene rows")
+        scores = self.score_batch(obs.nodes, obs.programs)
+        logits, values = zip(*scores, strict=True)
+        padded = torch.nn.utils.rnn.pad_sequence(logits, batch_first=True)
+        return F.pad(padded, (0, obs.legal.shape[1] - padded.shape[1])), torch.stack(
+            values
+        )[:, None]
+
+    def score_batch(
+        self, scenes: Sequence[SceneNodes[Tensor]], table: ProgramTable[Tensor]
+    ) -> list[tuple[Tensor, Tensor]]:
         programs = self.encode_programs(table)
         attended = self.attend_nodes(scenes, programs)
         return [
@@ -238,7 +299,7 @@ class ScenePolicy(nn.Module):
         ]
 
     def attend_nodes(
-        self, scenes: Sequence[SceneInput[Tensor]], programs: Tensor
+        self, scenes: Sequence[SceneNodes[Tensor]], programs: Tensor
     ) -> tuple[Tensor, ...]:
         lengths = [len(scene.node_kind) for scene in scenes]
         offsets = list(accumulate(lengths, initial=0))
@@ -267,7 +328,7 @@ class ScenePolicy(nn.Module):
         return self.norm(nodes).split(lengths)
 
     def readout(
-        self, scene: SceneInput[Tensor], programs: Tensor, attended: Tensor
+        self, scene: SceneNodes[Tensor], programs: Tensor, attended: Tensor
     ) -> tuple[Tensor, Tensor]:
         context = attended[-1]
         empty = context.new_zeros((len(scene.actions), context.shape[0]))

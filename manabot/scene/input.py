@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from manabot.policy.prepare import pack
+from manabot.policy.prepare import Prepared, pack
 from manabot.policy.readings import (
     ColumnKind,
     ColumnReading,
@@ -215,6 +215,16 @@ class SceneInput[A](SceneNodes[A]):
     programs: ProgramTable[A]
 
 
+@dataclass(frozen=True)
+class PreparedScene[A](Prepared[A]):
+    batch: int
+    legal: A
+    nodes: tuple[SceneNodes[A], ...]
+    programs: ProgramTable[A]
+    legal_support: bool = True
+    bucket_needs: None = None
+
+
 def prepare_nodes[A](
     scene: _Scene,
     vocabulary: Vocabulary,
@@ -312,7 +322,19 @@ def prepare[A](
     *,
     separate_spans: bool,
 ) -> list[SceneInput[A]]:
-    ranges = ProgramRanges(separate_spans)
-    nodes = [prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes]
-    table = ranges.table(vocabulary, array)
+    nodes, table = prepare_batch(
+        scenes, vocabulary, array, separate_spans=separate_spans
+    )
     return [SceneInput(**vars(node), programs=table) for node in nodes]
+
+
+def prepare_batch[A](
+    scenes: Sequence[_Scene],
+    vocabulary: Vocabulary,
+    array: Callable[[np.ndarray], A],
+    *,
+    separate_spans: bool,
+) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
+    ranges = ProgramRanges(separate_spans)
+    nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
+    return nodes, ranges.table(vocabulary, array)
