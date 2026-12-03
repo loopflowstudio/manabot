@@ -549,3 +549,23 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   missing learning settings. Verify that the refusal names the save's commit
   and leaves `out/` untouched. For a warm start from its published policy,
   use a fresh experiment name and the checkpoint's model settings.
+- Warm forks and LR warmup (`SelfPlay.pretrained` with a learner file,
+  `checkpoint_learner`, `DampedPolicyLearning.warmup_updates`): copy
+  `manabot/recipes/local.py` into `.runs/` as a parent that `model_copy`s
+  `checkpoint_learner=True` and train `--config '{"updates":4}'` (about 25 s);
+  `out/policies/00000002-learner.safetensors` survives after the rolling save
+  moves to update 4. An arm recipe builds `settings(LocalConfig(updates=4))`,
+  holds the parent's rates with `learning.rates(fork + 1)` and sets
+  `pretrained` to the learner path; give each arm its own `--experiment`.
+  Check `learning_fork` in `out/runs/<arm>/_training/attempts/0.json`,
+  `coordinates/optimizer_updates` starting above the parent's Adam step, and
+  compare the arm's `00000000-raw` tensors with the parent's milestone by
+  safetensors byte slices. For retry before the first save, kill the arm's
+  process group once `learning_rate` has one point (no save exists yet),
+  delete the staged start file and `--resume`; same seed reproduces the
+  uninterrupted arm's optimizer counts exactly. For saves from before
+  `warmup_updates`, `git archive <base> | tar -x` into `.runs/`, copy the
+  current `_managym*.so` into its `managym/`, run `etude train` from inside
+  that tree with `PYTHONPATH=$PWD` (a `-c` check confirms the import path),
+  then `--resume` on the branch. Do not name a helper script `inspect.py`:
+  it shadows the stdlib and NumPy fails to import.
