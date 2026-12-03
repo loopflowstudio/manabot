@@ -1792,6 +1792,11 @@ fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
     );
     move_card(&mut s, payer, ZoneType::Graveyard);
     resolve_top(&mut s);
+    for remaining in (1..=4).rev() {
+        let recipients = offered_cards(&s);
+        assert_eq!(recipients.len(), remaining);
+        select_card(&mut s, recipients[0]);
+    }
     assert_eq!(
         s.game().state.stack_objects.len(),
         5,
