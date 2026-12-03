@@ -753,6 +753,38 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
 }
 
 #[test]
+fn coupled_upfront_fee_can_need_another_source_even_when_the_pool_covers_it() {
+    let mut game = payment_game(365, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("BB"))],
+        ..Default::default()
+    }];
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("R"), None);
+    pay_during_resolution(&mut game, "RBB", 0);
+
+    // The floating red could pay the generic fee, but only the Forest
+    // can pay it and leave the red for the enclosing payment.
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, Action::PayCost { player: PAYER }).unwrap();
+    assert!(game.live_permanent(forest).tapped);
+    assert_eq!(game.pooled_mana(PAYER), Mana::parse("R"));
+    choose_mana(&mut game, "BB");
+    finish_payment(&mut game);
+}
+
+#[test]
 fn coupled_upfront_spending_checks_life_and_source_presence() {
     let mut game = payment_game(364, [("Forest", 39), ("Gray Ogre", 1)]);
     game.keep_opening_hands();

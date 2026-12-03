@@ -739,9 +739,12 @@ impl CoupledSearch<'_, '_> {
         result
     }
 
-    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
-        let player = self.payment.player;
-        let mut model = game.pure_payment_model(player);
+    fn reserved_model<'a>(
+        &self,
+        game: &'a Game,
+        obligations: &[Obligation],
+    ) -> (PaymentModel<'a>, BoardArithmeticProfile) {
+        let mut model = game.pure_payment_model(self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
@@ -754,6 +757,11 @@ impl CoupledSearch<'_, '_> {
         {
             model.close_mana_abilities(profile);
         }
+        (model, profile)
+    }
+
+    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+        let player = self.payment.player;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
@@ -813,6 +821,7 @@ impl CoupledSearch<'_, '_> {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
                         let asker = Asker::if_present(game.permanent_object(*permanent));
+                        let (model, _) = self.reserved_model(&game, obligations);
                         return game
                             .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()
@@ -847,6 +856,7 @@ impl CoupledSearch<'_, '_> {
         if !funding && obligations.is_empty() {
             return self.graveyard_holds(&game).then(Vec::new);
         }
+        let (model, profile) = self.reserved_model(&game, obligations);
         let loses_rules = model
             .sources
             .iter()
