@@ -3,6 +3,8 @@ requires: completed runs and their results
 produces: updated `experiments/reports/<name>.md`
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` before starting.
+
 Write what the runs showed in `experiments/reports/<name>.md`, the experiment's only report.
 
 1. Section order: question, method, results, what they support,

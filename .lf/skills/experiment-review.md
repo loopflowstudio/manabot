@@ -3,6 +3,8 @@ requires: an updated experiment report and its run results
 produces: a recorded conclusion, or the specific missing portion to run
 action_style: conversational
 ---
+Read `experiments/AGENTS.md` before starting.
+
 Review with a person what the experiment showed and whether it is done.
 
 1. Read `experiments/reports/<name>.md` from the top as a reader. It must

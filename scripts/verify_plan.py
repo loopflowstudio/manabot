@@ -88,7 +88,7 @@ class VerificationPlan:
     cargo_metadata: Command | None = None
 
     def extension_command(self) -> Command | None:
-        if not self.python:
+        if PYTHON_WITHOUT_EXTENSION.issuperset(self.python):
             return None
         return Command(
             CARGO_CWD,
@@ -279,7 +279,13 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
-# Source-only routes that need Python tests after rebuilding the extension.
+CONTEXT_DOCS = "tests/infra/test_context_docs.py"
+PYTHON_WITHOUT_EXTENSION = {
+    CONTEXT_DOCS,
+    "tests/infra/test_ci_selection.py",
+    "tests/infra/test_release.py",
+    "tests/infra/test_verify_plan.py",
+}
 PYTHON_CHECKS = {
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
@@ -294,6 +300,8 @@ PYTHON_CHECKS = {
     ),
     "scripts/bench_card_rebuild.py": ("tests/infra/test_bench_card_rebuild.py",),
     "scripts/verify_plan.py": ("tests/infra/test_verify_plan.py",),
+    "scripts/release/prepare.py": ("tests/infra/test_release.py",),
+    ".github/ci/select-tests.sh": ("tests/infra/test_ci_selection.py",),
 }
 SHARED_TEST_CONFIG = {
     "managym/Cargo.toml",
@@ -391,14 +399,17 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     card_sources: dict[str, Path] = {}
     cargo_metadata = None
     shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed)
-    changed_inputs = {
-        path: {path, *(parent.as_posix() for parent in Path(path).parents)}
-        for path in changed
-    }
+    changed_inputs: dict[str, set[str]] = {}
+    for path in changed:
+        file = Path(path)
+        if file.name in {"AGENTS.md", "CLAUDE.md"} or path == "experiments/ledger.tsv":
+            python.add(CONTEXT_DOCS)
+            continue
+        changed_inputs[path] = {path, *(parent.as_posix() for parent in file.parents)}
     # Enabling benchmark compiles all of these engine modules together.
     benchmark_paths = {
         path
-        for path in changed
+        for path in changed_inputs
         if re.fullmatch(r"managym/src/benchmark_[^/]*\.rs", path)
     }
     examples: tuple[RustTestTarget, ...] = ()
@@ -409,7 +420,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             or path.startswith(("managym/state/", "managym/tests/support/"))
             or CURATED_EXAMPLE_INPUTS in changed_inputs[path]
             or Path(path).is_relative_to(card_tests.CARD_ROOT)
-            for path in changed
+            for path in changed_inputs
             if path not in ALLOCATION_TARGET.inputs
         )
     ):
@@ -750,10 +761,13 @@ PYTHON_SETUP = (
 )
 
 
-def require_python_tools() -> None:
+def require_python_tools(*, build_native_extension: bool) -> None:
     """Name the setup command before any build when Maturin or pytest is missing."""
     missing = []
-    if which("maturin", path=str(Path(sys.executable).parent)) is None:
+    if (
+        build_native_extension
+        and which("maturin", path=str(Path(sys.executable).parent)) is None
+    ):
         missing.append("maturin")
     if find_spec("pytest") is None:
         missing.append("pytest")
@@ -771,6 +785,7 @@ def execute_plan(
     python_files: dict[str, PythonOutcome] = {}
     if extension_command := plan.extension_command():
         commands.append(build_extension(root, extension_command, env))
+    if plan.python:
         with TemporaryDirectory(prefix="verify-plan-") as temp:
             report = Path(temp) / "pytest.xml"
             command = plan.python_command().with_args("--junitxml", str(report))
@@ -799,7 +814,9 @@ def run(root: Path, base: str | None) -> None:
             return
 
         if plan.python:
-            require_python_tools()
+            require_python_tools(
+                build_native_extension=plan.extension_command() is not None
+            )
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
         env.pop("PYTEST_ADDOPTS", None)
         executed = execute_plan(root, plan, env)

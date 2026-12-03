@@ -3,6 +3,8 @@ requires: a question and the current integrated source
 produces: the experiment module (`experiments/<name>.py`) and the opening of its report
 action_style: exploratory
 ---
+Read `experiments/AGENTS.md` before starting.
+
 Design the smallest experiment that answers the question.
 
 1. Classify the run as a **finding** or **exploratory**. A finding will be

@@ -3,6 +3,8 @@ requires: a training or evaluation speed question and its workloads
 produces: a measured bottleneck and comparison plan in `scratch/plan.md`
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before planning.
+
 Measure where training and evaluation spend time, then plan only a software speedup backed by numbers.
 
 1. Read [training and evaluation performance](../../docs/workflows.md#training-and-evaluation-performance),

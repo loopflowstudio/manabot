@@ -3,6 +3,8 @@ requires: the comparison plan, the optimization diff and its run receipts
 produces: supported gains, void comparisons and remaining work in `scratch/plan.md`
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before reviewing.
+
 Review the evidence for throughput and playing strength.
 
 1. Read the receipts directly, not a summary. Baseline and candidate must
