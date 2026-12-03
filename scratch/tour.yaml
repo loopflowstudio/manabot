@@ -1,13 +1,13 @@
-at: e8abaf1c22a267174dbbe5cdb96a2d4ba8753d42
+at: 882ae941e6949e09b4fb6cec7a8cf5020d8545c1
 first:
   - path: docs/engine.md
-    why: Describes Perforating Artist’s resolving sacrifice choice
-  - path: managym/src/scene/nodes.rs
-    why: Defines the permanent choice word
+    why: Describes mana output choices and interrupted costs
   - path: managym/src/scene/offers.rs
-    why: Binds the resolving instruction to each legal selection
-  - path: tests/model/test_scene_permanent_choices.py
-    why: Scores and executes both sacrifices and decline
+    why: Binds native mana outputs, sources and pending payments
+  - path: tests/model/test_scene_spending.py
+    why: Scores restricted colors and executes a filtered offer
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Verifies both bonus colors and the resumed payments
   - path: scratch/plan.md
-    why: Records verification and the next mana choice pass
+    why: Records verification and the next coverage pass
 hide: []

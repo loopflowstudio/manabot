@@ -317,3 +317,15 @@ rules engine's public hand knowledge without assigning it to a hidden slot.
 I reused the selection operand with the bound effect as its program so the
 same projection can serve sacrifice, tap and other permanent choices. A
 decline skips that effect and resumes the instructions on the resolving node.
+
+## Mana output choices
+
+I attached each interrupted mana balance to the spell or ability that owes
+it. The prompt links those subjects separately from the source offering the
+mana and the permanent that caused a triggered bonus. This keeps each
+balance with its subject when activations are nested.
+
+The earlier Foundations seed stops at 806 and 813 lacked the complete walk
+setup. The first two playable train pools with the native heuristic reached
+game over on both seeds before any mana production choice. White Lotus
+Hideout and Heartbeat of Spring supply directed evidence for the pass.
