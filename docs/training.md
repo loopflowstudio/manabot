@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw and EMA policies, named by update and never rewritten
+    policies/             raw and EMA policies (plus optional learner files), named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -258,7 +258,11 @@ or digest before using it.
 - **`attempts/<start_update>.json`** holds that attempt's full resolved
   settings and input references, its `target_updates` after applying `--until`,
   and the producing `source_commit` and `source_dirty` marker. An attempt
-  that restores state records `restored_state_sha256`. A retry at the same
+  that restores state records `restored_state_sha256`. A fresh run started from
+  a learner file records `learning_fork` with `parent_learning` (the parent
+  header's learning record, or `null` if absent) and `changed` (the sorted list
+  of differing learning keys, empty for a matched control arm), copied into
+  `config.json` from the first committed attempt. A retry at the same
   starting update keeps earlier attempts of that run in `prior_attempts`, oldest
   first. Same-run retries follow Etude's rolling save retention.
 - **`out/inputs/`** holds content-addressed companions.
@@ -287,13 +291,14 @@ or digest before using it.
     settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies.** When a recipe supplies a policy,
+  - **Pretrained and teacher policies.** When a recipe supplies a policy or
+    learner file,
     the saved settings omit its worker path. Read the reference from
     `inputs.pretrained` or `inputs.teacher`. It records the SHA-256 of the bytes the
     learner loads, their `path` relative to the consuming run's `out/`
     (`inputs/policy-<sha256>.safetensors`), and any known producer
     experiment, run and update. A verified local Etude source also records
-    its exact raw or EMA `Input` in `artifact`.
+    its exact raw, EMA or learner `Input` in `artifact`.
 
     To recreate the run, fetch each policy with `etude fetch RUN NAME` using
     its recorded `path` as `NAME`. Verify the SHA-256 and set `pretrained` or
@@ -668,9 +673,21 @@ Learning(horizon=64)
 DampedPolicyLearning(gradient="damped_policy", iteration_schedule=IterationSchedule(steps=3200))
 # Damped policy on learner decisions: the same curves over 8.8M collected rows.
 DampedPolicyLearning(gradient="damped_policy", decision_schedule=LearnerDecisionSchedule(transitions=8_800_000))
+# Linear LR warmup for a weight-only warm start (update 1 at LR 0, full rate at update 21).
+DampedPolicyLearning(gradient="damped_policy", warmup_updates=20)
 ```
 
 To advance the learning rate and τ by one reference iteration per batch of B learner decisions, set `transitions = B × (reference_steps − 1)`.
+
+`DampedPolicyLearning.warmup_updates` (default `0`, serialized explicitly)
+scales the damped-policy learning rate linearly over the first `N` absolute
+updates: update `k ≤ N` multiplies the clamped rate by `(k − 1) / N`, so update
+1 runs at learning rate `0` (populating Adam's moments without moving weights)
+and update `N + 1` reaches the full scheduled rate. Warmup applies after the
+`[learning_rate_min, learning_rate_max]` clamp, leaves `tau` unchanged, reads
+the absolute update count (so a resumed run past `N` never re-warms), and is
+not offered on PPO `Learning`. When `warmup_updates=0`, rates are unchanged bit
+for bit.
 
 | Learning record | What its rates read | Past the horizon |
 | --- | --- | --- |
@@ -784,7 +801,9 @@ Each update logs collection and optimization time separately from
 evaluation, with complete games, environment decisions, `learner_transitions`,
 `optimizer_updates` (completed `optimizer.step()` calls) and
 `optimizer_exposures` (sample uses across minibatches); `updates` is the
-absolute completed update count. An empty-filter iteration is a completed
+absolute completed update count. A fresh run forked from a learner file starts
+`updates` and `learner_transitions` at `0`, while `optimizer_updates` starts at
+the parent's saved Adam step (above zero). An empty-filter iteration is a completed
 update with zero optimizer calls. Hours and dollars are Etude's: they span every
 attempt of a run, including work repeated after an interruption. Reproducibility
 relies on the config, seed, the revision that wrote each checkpoint (and its
@@ -832,15 +851,108 @@ policy published before cards were added still loads
 ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 An EMA policy never loads as raw.
 
-`SelfPlay.pretrained` (a checkpoint path) starts self-play from a published
-policy instead of random weights. Only the policy is inherited: Adam, EMA,
-streams and the schedule start fresh, so choose a schedule meant for a trained
-policy. To continue a run with its Adam and EMA, continue the run
-([recovery](#recovery)). The published model must equal the run's, with one
-exception: a control that keeps the decision log may seed a memory encoder
-([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
-A fresh learner uses the checkpoint's weights and readings with the run's row
-budgets. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+`SelfPlay.pretrained` accepts either a published policy file
+(`NNNNNNNN-{raw,ema}.safetensors`, weights only) or a *learner file*
+(`NNNNNNNN-learner.safetensors`, carrying raw weights, EMA weights and Adam
+moments). What the new run inherits follows from what the file holds:
+
+- **Published policy file (weights only).** Only the policy weights are
+  inherited: Adam, EMA, streams and the schedule start fresh. The published
+  model must equal the run's, with one exception: a control that keeps the
+  decision log may seed a memory encoder
+  ([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
+  A fresh learner uses the checkpoint's weights and readings with the run's row
+  budgets. Set `warmup_updates` on `DampedPolicyLearning` when starting a fresh
+  Adam optimizer on trained weights so update 1 fills Adam's moments at rate `0`
+  before weights move:
+
+  ```python
+  arm = base.model_copy(
+      update={
+          "pretrained": Path(run.input("start").path),
+          "learning": base.learning.model_copy(
+              update={"warmup_updates": 20, "filter_scope": "actor"}
+          ),
+      }
+  )
+  ```
+
+- **Learner file (warm-optimizer fork).** Set `checkpoint_learner=True` on the
+  parent's `SelfPlay` (default `False`, serialized explicitly) so each
+  milestone writes `out/policies/NNNNNNNN-learner.safetensors` beside `-raw`
+  and `-ema`. Because Etude deletes rolling saves under `out/state/` as a run
+  advances, milestone learner files keep earlier fork points reachable even
+  after the parent trains past them (each learner file roughly triples
+  milestone bytes). Learner files stay out of `run.checkpoints` so evaluation
+  jobs and `run.final` remain policy-only; `load_checkpoint`, `manabot.eval`,
+  Academy and `SelfPlay.teacher` refuse a learner file cleanly.
+
+  ```python
+  # Parent recipe: publish learner files at each milestone.
+  parent_settings = base.model_copy(
+      update={"checkpoint_every": 400, "checkpoint_learner": True}
+  )
+
+  # Experiment declaration: hand a shipped parent's u400 learner file to each arm.
+  learner = parent.out.file("policies/00000400-learner.safetensors").input("start")
+  arm_job = TrainingJob(
+      name="actor-only",
+      train=train_arm,
+      config=ArmConfig(filter_scope="actor", logit_z_loss=0.0),
+      inputs=(learner,),
+      seeds=(parent.seed,),
+      max_hours=6,
+      max_usd=Decimal(5),
+  )
+
+  # Arm training function: pass the same `pretrained` field and change learning settings.
+  def train_arm(config: ArmConfig) -> None:
+      with track(config=config) as run:
+          arm = base.model_copy(
+              update={
+                  "pretrained": Path(run.input("start").path),
+                  "learning": base.learning.model_copy(
+                      update={
+                          "filter_scope": config.filter_scope,
+                          "logit_z_loss": config.logit_z_loss,
+                      }
+                  ),
+              }
+          )
+          self_play(arm, run, updates=800)
+  ```
+
+  For a local run without Etude remote shipping, point `pretrained` directly at
+  the parent's `out/policies/00000400-learner.safetensors`. The forked arm
+  starts a fresh run at `updates=0` and `learner_transitions=0` with its own
+  seed, streams and schedule clock (choose the arm's schedule for its forked
+  horizon), while inheriting raw weights, EMA (or initializing EMA from raw
+  when the file has none and the arm enables EMA) and warm Adam state
+  (`exp_avg`, `exp_avg_sq`, per-parameter step counts and global `adam.step`).
+  Its `counts.optimizer_updates` starts at the parent's `adam.step`, so the
+  arm's `optimizer_updates` curve begins above zero.
+
+  Admission checks the learner file's header for matching model, observation,
+  readings and lookup-buffer digests — architecture or value-head changes are
+  not supported from a learner file (use a published policy file with
+  `warmup_updates` instead), and belief trainers are not carried. The arm
+  retains the learner bytes in `out/inputs/policy-<sha256>.safetensors` and
+  records `learning_fork` in `attempts/0.json` and `config.json`:
+
+  ```json
+  {
+    "parent_learning": { "filter_scope": "actor_critic", "logit_z_loss": 0.0001, "...": "..." },
+    "changed": ["filter_scope", "logit_z_loss"]
+  }
+  ```
+
+  A matched control arm forked from the same file records `"changed": []`. A
+  retry before the arm's first save reloads the retained companion even if the
+  source path disappears; once the arm writes its first save it is an ordinary
+  run, and ordinary resume refuses further learning changes. To continue the
+  same run without changing learning settings or resetting streams and clocks,
+  use `--resume` or `etude continue` ([recovery](#recovery)).
+  [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 ## Experiments
 
@@ -1107,7 +1219,11 @@ checkpoint is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
 `checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
-or EMA weights only; `state/` carries what resuming needs. A failed write
+or EMA weights only; `state/` carries what resuming needs. Setting
+`SelfPlay.checkpoint_learner=True` also writes
+`out/policies/NNNNNNNN-learner.safetensors` beside each milestone for
+warm-optimizer forks without adding it to `run.checkpoints`
+([reuse a published policy](#reuse-a-published-policy)). A failed write
 fails the update rather than leaving a silent gap. `run.checkpoints()` lists
 what a run has published, oldest first, the same records evaluation reads.
 
@@ -1475,8 +1591,9 @@ at that starting update or later. If a save folder or a positive policy
 milestone survives but `out/state/current.json` is missing, self-play stops
 before writing a new attempt and reports the surviving output.
 
-Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`)
-stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
+Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`,
+plus optional `NNNNNNNN-learner.safetensors` when `checkpoint_learner=True`)
+stay separate from `out/state/save-NNNNNNNN/`. Policy milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
 and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 Before installing the learner tensors, resume validates
@@ -1489,7 +1606,9 @@ digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `sampling.safetensors` digests. A save with `updates > 0` that predates
 `Counts.learning` is refused so a resumed run cannot silently pick up changed
 learning defaults (such as `logit_z_loss`). Resume it from the revision that
-started the run. Older portable saves can carry readings in `Counts` and
+started the run. A save whose `Counts.learning` omits `warmup_updates` resumes
+when the current run keeps `warmup_updates=0` and is refused when
+`warmup_updates > 0`. Older portable saves can carry readings in `Counts` and
 lookup-buffer digests in the learner header. The collector then replays and
 verifies the native game roots before the loop can commit the run record,
 publish a milestone or advance the saved update.
@@ -1558,8 +1677,10 @@ settings, policy input contract, rollout behavior and collection procedure.
 Its inherited save binds the authored match or sampled deck population and identifies retained
 pretrained and teacher policies to load. Saves written before these fields
 were recorded use the recipe settings and verify the fields the save carries.
-Use a fresh run warm-started from a published policy to change the learning
-objective. The child applies compatible `--config JSON`
+Use a fresh run started via `SelfPlay.pretrained` — from a milestone learner
+file to keep warm Adam and EMA, or from a published policy with
+`warmup_updates` — to change the learning objective
+([reuse a published policy](#reuse-a-published-policy)). The child applies compatible `--config JSON`
 overrides and `run.steps` counts to the new target. On its first update in
 the new sampling domain, the child logs `run/sampling_reseeded=1` (and
 `run/adam_steps_aligned` on Torch → MLX if any conditional parameter's step
