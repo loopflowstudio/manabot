@@ -10,7 +10,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @pytest.fixture(scope="module")
@@ -27,10 +27,10 @@ def token(kind: str, name: str) -> tuple[int, int]:
 def source_permanent(scene: _Scene) -> int:
     (source,) = [
         arrow.target
-        for arrow in scene.arrows
-        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Source")
+        for arrow in scene.edges
+        if arrow.source == about(scene) and arrow.role == word("EdgeRole", "Source")
     ]
-    assert scene.rows[source].kind == word("RowKind", "Permanent")
+    assert scene.nodes[source].kind == word("NodeKind", "Permanent")
     return source
 
 
@@ -43,9 +43,9 @@ def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
     caster = env.decision_observation().agent.player_index
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "CastCost")
-    assert scene.about is not None
-    assert printing(definition_names(env), scene, scene.about) == "Burst Lightning"
-    assert token("variant", "AdditionalCost::Kicker") in scene.rows[-1].programs[0]
+
+    assert printing(definition_names(env), scene, about(scene)) == "Burst Lightning"
+    assert token("variant", "AdditionalCost::Kicker") in scene.nodes[-1].programs[0]
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite()
@@ -66,16 +66,10 @@ def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
         branch = env.clone_env()
         branch.step(position.actions[offer.action])
         target = observe(branch)
-        assert (
-            target.about is not None
-            and columns(target, target.about)["kicked"] == kicked
-        )
+        assert columns(target, about(target))["kicked"] == kicked
         choose(branch, "Target Opponent")
         stacked = observe(branch)
-        assert (
-            stacked.about is not None
-            and columns(stacked, stacked.about)["kicked"] == kicked
-        )
+        assert columns(stacked, about(stacked))["kicked"] == kicked
         (spell,) = branch.decision_observation().stack_objects
         assert spell.mana_spent == mana
         resolve(branch)
@@ -121,8 +115,8 @@ def test_drill_offers_the_reflexive_trigger_only_on_the_tap_branch(
             assert printing(names, stacked, source_permanent(stacked)) == drill
             (victim,) = [
                 a.target
-                for a in stacked.arrows
-                if a.source == stacked.about and a.role == word("ArrowRole", "Target")
+                for a in stacked.edges
+                if a.source == about(stacked) and a.role == word("EdgeRole", "Target")
             ]
             assert printing(names, stacked, victim) == "Gray Ogre"
             resolve(branch)
@@ -147,7 +141,7 @@ def test_ward_decline_names_the_spell_it_counters(policy: ScenePolicy) -> None:
     choose(env, "(Sire of Seven Deaths)")
     resolve(env)
     scene = observe(env)
-    (price,) = scene.rows[-1].programs
+    (price,) = scene.nodes[-1].programs
     assert (
         token("variant", "PaymentCost::Life") in price
         and (TOKEN_KINDS["integer"], 7) in price
@@ -175,8 +169,8 @@ def test_crew_shows_selected_creatures_until_the_finish_offer_commits() -> None:
     assert scene.prompt_kind == word("PromptKind", "Crew")
     (selected,) = [
         arrow.target
-        for arrow in scene.arrows
-        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Selected")
+        for arrow in scene.edges
+        if arrow.source == about(scene) and arrow.role == word("EdgeRole", "Selected")
     ]
     assert printing(names, scene, selected) == "Hill Giant"
     assert columns(scene, selected)["tapped"] == 0
@@ -189,9 +183,9 @@ def test_crew_shows_selected_creatures_until_the_finish_offer_commits() -> None:
     scene = observe(env)
     (paid,) = [
         arrow.target
-        for arrow in scene.arrows
-        if arrow.source == scene.about
-        and arrow.role == word("ArrowRole", "TappedForPower")
+        for arrow in scene.edges
+        if arrow.source == about(scene)
+        and arrow.role == word("EdgeRole", "TappedForPower")
     ]
     assert printing(names, scene, paid) == "Hill Giant"
     assert columns(scene, paid)["tapped"] == 1
@@ -206,7 +200,7 @@ def test_waterbend_taps_pay_down_the_remaining_cost(policy: ScenePolicy) -> None
     names = definition_names(env)
     for name, remaining in [("Gray Ogre", 2), ("Prophetic Prism", 1)]:
         scene = observe(env)
-        (price,) = scene.rows[-1].programs
+        (price,) = scene.nodes[-1].programs
         assert token("variant", "PaymentCost::Waterbend") in price
         assert (TOKEN_KINDS["integer"], remaining) in price
         assert any(
@@ -248,11 +242,12 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
     names = definition_names(env)
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "SacrificeCost")
-    assert scene.about is not None and printing(names, scene, scene.about) == spell
+    announcement = about(scene)
+    assert printing(names, scene, announcement) == spell
     (target,) = [
-        arrow.target
-        for arrow in scene.arrows
-        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Target")
+        edge.target
+        for edge in scene.edges
+        if edge.source == announcement and edge.role == word("EdgeRole", "Target")
     ]
     assert printing(names, scene, target) == victim
     position = policy.prepare(scene)
@@ -277,12 +272,13 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
         branch.step(position.actions[offer.action])
         payment = observe(branch)
         assert payment.prompt_kind == word("PromptKind", "PayMana")
-        assert payment.rows[-1].programs == [operand.program]
+        assert payment.nodes[-1].programs == [operand.program]
+        announcement = about(payment)
         assert [
-            printing(names, payment, arrow.target)
-            for arrow in payment.arrows
-            if arrow.source == payment.about
-            and arrow.role == word("ArrowRole", "ReservedSacrifice")
+            printing(names, payment, edge.target)
+            for edge in payment.edges
+            if edge.source == announcement
+            and edge.role == word("EdgeRole", "ReservedSacrifice")
         ] == ([] if sacrifice is None else [sacrifice])
         before = branch.observation_for_player(caster)
         assert candidates <= {p.characteristics.name for p in before.agent_permanents}
@@ -347,10 +343,8 @@ def test_announced_waterbend_taps_pay_for_activation_and_exile_cast(
     for remaining, helper in zip(range(len(helpers), 0, -1), helpers, strict=True):
         scene = observe(env)
         assert scene.prompt_kind == word("PromptKind", "PayMana")
-        assert (
-            scene.about is not None and printing(names, scene, scene.about) == subject
-        )
-        assert mana_value(scene.rows[-1].programs[0]) == remaining
+        assert printing(names, scene, about(scene)) == subject
+        assert mana_value(scene.nodes[-1].programs[0]) == remaining
         (tap,) = [
             o
             for o in scene.offers
@@ -421,11 +415,8 @@ def test_convoke_tap_offers_each_pip_and_steps_both_payments(
 
     choose_pip = observe(env)
     assert choose_pip.prompt_kind == word("PromptKind", "ChooseTapPayment")
-    assert (
-        choose_pip.about is not None
-        and printing(names, choose_pip, choose_pip.about) == spell
-    )
-    assert choose_pip.rows[-1].programs == scene.rows[-1].programs
+    assert printing(names, choose_pip, about(choose_pip)) == spell
+    assert choose_pip.nodes[-1].programs == scene.nodes[-1].programs
     position = policy.prepare(choose_pip)
     logits, value = policy(position)
     assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite()
@@ -442,7 +433,7 @@ def test_convoke_tap_offers_each_pip_and_steps_both_payments(
         branch.step(position.actions[choice.action])
         payment = observe(branch)
         assert payment.prompt_kind == word("PromptKind", "PayMana")
-        (remaining,) = payment.rows[-1].programs
+        (remaining,) = payment.nodes[-1].programs
         assert mana_value(remaining) == 3
         assert selected.program[-len(remaining) :] == remaining
         remainders.add(tuple(remaining))

@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
@@ -24,29 +24,28 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     scene = observe(env)
     names = definition_names(env)
     assert scene.prompt_kind == word("PromptKind", "Modes")
-    assert scene.about is not None
-    spell = scene.rows[scene.about]
+    spell = scene.nodes[about(scene)]
     assert (
         spell.definition is not None and names[spell.definition] == "Uncharted Voyage"
     )
-    assert columns(scene, scene.about)["viewer_controls"] == 0
+    assert columns(scene, about(scene))["viewer_controls"] == 0
     (instructions,) = spell.programs
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("Effect::Surveil"),
     ) in instructions
     bindings = [
-        arrow
-        for arrow in scene.arrows
-        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Target")
+        edge
+        for edge in scene.edges
+        if edge.source == about(scene) and edge.role == word("EdgeRole", "Target")
     ]
-    (target,) = {arrow.target for arrow in bindings}
+    (target,) = {edge.target for edge in bindings}
     assert len(bindings) == len(scene.offers) == 2
-    for arrow, offer in zip(bindings, scene.offers, strict=True):
-        assert arrow.span is not None
-        start, end = arrow.span
+    for edge, offer in zip(bindings, scene.offers, strict=True):
+        assert edge.span is not None
+        start, end = edge.span
         assert instructions[start:end] == offer.operands[0].program
-    ogre = scene.rows[target].definition
+    ogre = scene.nodes[target].definition
     assert ogre is not None and names[ogre] == "Gray Ogre"
 
     with torch.random.fork_rng(devices=[]), torch.no_grad():
@@ -94,9 +93,9 @@ def test_discard_marks_the_first_card_until_the_whole_choice_commits() -> None:
     env.step(selected.action)
     second = observe(env)
     assert second.prompt_kind == first.prompt_kind
-    assert first.rows[-1].programs != second.rows[-1].programs
+    assert first.nodes[-1].programs != second.nodes[-1].programs
     (marked,) = [
-        a.target for a in second.arrows if a.role == word("ArrowRole", "Selected")
+        a.target for a in second.edges if a.role == word("EdgeRole", "Selected")
     ]
     assert printing(names, second, marked) == "Plains"
     assert all(marked not in o.focus for o in second.offers)

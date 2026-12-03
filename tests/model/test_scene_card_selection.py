@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -25,17 +25,17 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     raw = env.decision_observation()
     seat = raw.agent.player_index
     assert scene.prompt_kind == word("PromptKind", "SelectCards")
-    assert scene.about is not None and printing(names, scene, scene.about) == archers
-    (prompt,) = scene.rows[-1].programs
+    assert printing(names, scene, about(scene)) == archers
+    (prompt,) = scene.nodes[-1].programs
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("ZoneType::Hand"),
     ) in prompt
     (owner,) = [
-        edge for edge in scene.arrows if edge.role == word("ArrowRole", "SelectsFrom")
+        edge for edge in scene.edges if edge.role == word("EdgeRole", "SelectsFrom")
     ]
     assert (
-        owner.source == len(scene.rows) - 1
+        owner.source == len(scene.nodes) - 1
         and columns(scene, owner.target)["is_viewer"]
     )
     assert not env.observation_for_player(1 - seat).opponent.known_hand

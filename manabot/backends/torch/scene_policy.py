@@ -1,19 +1,22 @@
-"""Score a scalar Scene with one program encoder and one attention sequence.
+"""Score a batch of Scene graphs with shared program encodings.
 
-A target receives the instruction that consumes it. The reverse message
-combines that instruction with the target before summing at the spell or
-ability, preserving which mode went where even with the same two targets.
+Nodes attend within their own game. At every depth an edge exchanges messages
+between its current endpoints, conditioned on its role and instruction.
 """
 
 from collections.abc import Sequence
-from typing import Literal
+from itertools import accumulate
+from typing import Literal, NamedTuple
 
 import torch
 from torch import Tensor, nn
+from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy
+from manabot.backends.torch.live_tokens import attend_jagged
+from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
-from manabot.backends.torch.policy import GameObjectAttention
+from manabot.backends.torch.policy import layer_init
 from manabot.policy.readings import input_width
 from manabot.scene.input import ProgramTable, SceneInput, prepare, program_vocabulary
 from managym._managym import _Scene
@@ -21,17 +24,104 @@ from managym._managym import _Scene
 type Encoder = Literal["transformer", "gru", "separate-gru"]
 
 
+class Edges(NamedTuple):
+    source: Tensor
+    target: Tensor
+    binding: Tensor
+    source_count: Tensor
+    target_count: Tensor
+
+
+class SceneBlock(nn.Module):
+    def __init__(self, width: int, heads: int) -> None:
+        super().__init__()
+        self.heads = heads
+        self.attention_norm = nn.LayerNorm(width)
+        self.qkv = nn.Linear(width, 3 * width)
+        self.output = nn.Linear(width, width)
+        # Match MultiheadAttention's initialization for the packed Q/K/V map.
+        nn.init.xavier_uniform_(self.qkv.weight)
+        nn.init.zeros_(self.qkv.bias)
+        nn.init.zeros_(self.output.bias)
+        self.message_norm = nn.LayerNorm(width)
+        self.source = nn.Linear(width, width, bias=False)
+        self.target = nn.Linear(width, width, bias=False)
+        self.binding = nn.Linear(width, width)
+        self.forward_message = nn.Linear(width, width, bias=False)
+        self.reverse_message = nn.Linear(width, width, bias=False)
+        nn.init.zeros_(self.forward_message.weight)
+        nn.init.zeros_(self.reverse_message.weight)
+        self.mlp_norm = nn.LayerNorm(width)
+        self.mlp = nn.Sequential(
+            layer_init(nn.Linear(width, heads * width)),
+            nn.ReLU(),
+            layer_init(nn.Linear(heads * width, width)),
+        )
+
+    def forward(
+        self, nodes: Tensor, edges: Edges, offsets: Tensor, lengths: list[int]
+    ) -> Tensor:
+        q, k, v = (
+            self.qkv(self.attention_norm(nodes))
+            .unflatten(-1, (3, self.heads, -1))
+            .unbind(1)
+        )
+        q, k = qk_rms_norm(q, k, 1.3)
+        if len(lengths) == 1:
+            attention = (
+                F.scaled_dot_product_attention(
+                    *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
+                )
+                .squeeze(0)
+                .transpose(0, 1)
+            )
+        elif nodes.device.type == "mps":
+            # Jagged SDPA is unavailable on MPS.
+            attention = torch.cat(
+                [
+                    F.scaled_dot_product_attention(
+                        a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
+                    ).transpose(0, 1)
+                    for a, b, c in zip(
+                        q.split(lengths),
+                        k.split(lengths),
+                        v.split(lengths),
+                        strict=True,
+                    )
+                ]
+            )
+        else:
+            attention = attend_jagged(q, k, v, offsets, max(lengths))
+        nodes = nodes + self.output(attention.reshape_as(nodes))
+        state = self.message_norm(nodes)
+        message = F.gelu(
+            self.source(state[edges.source])
+            + self.target(state[edges.target])
+            + self.binding(edges.binding)
+        )
+        incoming = self.forward_message(message) * edges.source_count
+        outgoing = self.reverse_message(message) * edges.target_count
+        nodes = nodes.index_add(0, edges.target, incoming.to(nodes.dtype))
+        nodes = nodes.index_add(0, edges.source, outgoing.to(nodes.dtype))
+        return nodes + self.mlp(self.mlp_norm(nodes))
+
+
 class ScenePolicy(nn.Module):
     def __init__(
         self,
         width: int = 160,
-        heads: int = 8,
+        heads: int | None = None,
         *,
         depth: int = 8,
         encoder: Encoder = "transformer",
         identity_dropout: float = 0.5,
     ) -> None:
         super().__init__()
+        if heads is None:
+            head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
+            heads = width // head_width
+        if heads <= 0 or width % heads:
+            raise ValueError("Scene attention heads must divide its width")
         self.vocabulary = program_vocabulary()
         self.words = nn.Embedding(len(self.vocabulary.words), width)
         self.cards = nn.Embedding(len(self.vocabulary.cards) + 1, width, padding_idx=0)
@@ -56,13 +146,9 @@ class ScenePolicy(nn.Module):
             nn.Linear(sum(map(input_width, readings)), width, bias=False)
             for readings in self.vocabulary.columns.values()
         )
-        self.to_target = nn.Linear(2 * width + 1, width)
-        self.to_source = nn.Linear(2 * width + 1, width)
-        self.about = nn.Linear(width, width, bias=False)
-        self.attention = nn.ModuleList(
-            GameObjectAttention(width, heads, ownership=False, pre_norm=True)
-            for _ in range(depth)
-        )
+        self.operand = nn.Linear(1, width, bias=False)
+        self.edge_norm = nn.LayerNorm(width)
+        self.blocks = nn.ModuleList(SceneBlock(width, heads) for _ in range(depth))
         self.norm = nn.LayerNorm(width)
         self.score = nn.Sequential(
             nn.Linear(3 * width, width), nn.Tanh(), nn.Linear(width, 1)
@@ -119,38 +205,20 @@ class ScenePolicy(nn.Module):
             / table.divisor[:, None]
         )
 
-    def encode_rows(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
-        rows = self.words(scene.row_kind) + self.card_identity(scene.row_cards)
-        rows = rows.index_add(0, scene.text_row, programs[scene.row_text])
-        # Each kind projects only its own columns; attention sees all rows together.
+    def encode_nodes(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
+        nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
+        nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
+        # Each kind projects only its own columns; attention sees all nodes together.
         projected = torch.cat(
             [
                 layer(values)
-                for layer, values in zip(self.values, scene.row_values, strict=True)
+                for layer, values in zip(self.values, scene.node_values, strict=True)
             ]
         )
-        rows = rows.index_add(0, torch.cat(scene.value_rows), projected)
-        rows = torch.cat((rows[:-1], rows[-1:] + self.words(scene.prompt_kind)))
-        binding = torch.cat(
-            (
-                programs[scene.arrow_text] + self.words(scene.arrow_role),
-                scene.arrow_operand[:, None],
-            ),
-            dim=1,
+        nodes = nodes.index_add(
+            0, torch.cat(scene.value_nodes), projected.to(nodes.dtype)
         )
-        incoming = self.to_target(
-            torch.cat((rows[scene.arrow_source], binding), dim=1)
-        ).tanh()
-        outgoing = self.to_source(
-            torch.cat((rows[scene.arrow_target], binding), dim=1)
-        ).tanh()
-        rows = rows.index_add(0, scene.arrow_target, incoming).index_add(
-            0, scene.arrow_source, outgoing
-        )
-        if scene.about is not None:
-            prompt = rows[-1] + self.about(rows[scene.about])
-            rows = torch.cat((rows[:-1], prompt.unsqueeze(0)))
-        return rows
+        return torch.cat((nodes[:-1], nodes[-1:] + self.words(scene.prompt_kind)))
 
     def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
         return self.forward_many([scene])[0]
@@ -163,18 +231,39 @@ class ScenePolicy(nn.Module):
         if any(scene.programs is not table for scene in scenes):
             raise ValueError("Scene minibatch must be prepared together")
         programs = self.encode_programs(table)
-        rows = [self.encode_rows(scene, programs) for scene in scenes]
-        counts = [len(group) for group in rows]
-        hidden = nn.utils.rnn.pad_sequence(rows, batch_first=True)
-        lengths = torch.tensor(counts, device=hidden.device)
-        mask = torch.arange(hidden.size(1), device=hidden.device) >= lengths[:, None]
-        for layer in self.attention:
-            hidden = layer(hidden, mask, mask)
-        hidden = self.norm(hidden)
+        attended = self.attend_nodes(scenes, programs)
         return [
-            self.readout(scene, programs, group[:count])
-            for scene, group, count in zip(scenes, hidden, counts, strict=True)
+            self.readout(scene, programs, nodes)
+            for scene, nodes in zip(scenes, attended, strict=True)
         ]
+
+    def attend_nodes(
+        self, scenes: Sequence[SceneInput[Tensor]], programs: Tensor
+    ) -> tuple[Tensor, ...]:
+        lengths = [len(scene.node_kind) for scene in scenes]
+        offsets = list(accumulate(lengths, initial=0))
+        nodes = torch.cat([self.encode_nodes(scene, programs) for scene in scenes])
+        source = torch.cat(
+            [s.edge_source + i for s, i in zip(scenes, offsets[:-1], strict=True)]
+        )
+        target = torch.cat(
+            [s.edge_target + i for s, i in zip(scenes, offsets[:-1], strict=True)]
+        )
+        roles = self.words(torch.cat([s.edge_role for s in scenes]))
+        texts = programs[torch.cat([s.edge_text for s in scenes])]
+        operands = self.operand(torch.cat([s.edge_operand for s in scenes])[:, None])
+        counts = torch.cat([s.node_count for s in scenes])[:, None]
+        edges = Edges(
+            source,
+            target,
+            self.edge_norm(roles + texts + operands),
+            counts[source],
+            counts[target],
+        )
+        boundaries = torch.tensor(offsets, device=nodes.device)
+        for block in self.blocks:
+            nodes = block(nodes, edges, boundaries, lengths)
+        return self.norm(nodes).split(lengths)
 
     def readout(
         self, scene: SceneInput[Tensor], programs: Tensor, attended: Tensor
@@ -186,7 +275,7 @@ class ScenePolicy(nn.Module):
             scene.operand_offer,
             (self.words(scene.operand_role) + programs[scene.offer_text]).tanh(),
         )
-        focus = empty.index_add(0, scene.focus_offer, attended[scene.focus_row])
+        focus = empty.index_add(0, scene.focus_offer, attended[scene.focus_node])
         logits = self.score(
             torch.cat((operands, focus, context.expand_as(operands)), dim=1)
         )

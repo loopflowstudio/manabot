@@ -10,7 +10,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, word
+from tests.fixtures.scene_nodes import columns, word
 
 
 def opening_game() -> managym.Env:
@@ -22,7 +22,7 @@ def opening_game() -> managym.Env:
 
 def known_library(scene: _Scene, seat_row: int) -> dict[int, int]:
     facts = {}
-    for program in scene.rows[seat_row].programs:
+    for program in scene.nodes[seat_row].programs:
         if program[0] == word("PlayerFact", "KnownLibrary"):
             _, (rank_kind, depth), (card_kind, card) = program
             assert (rank_kind, card_kind) == (
@@ -58,7 +58,7 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
             == columns(scene, -1)["step"]
             == 0
         )
-        assert scene.rows[-1].programs == (
+        assert scene.nodes[-1].programs == (
             [[(TOKEN_KINDS["integer"], remaining)]] if remaining else []
         )
         view = env.observation_for_player(seat)
@@ -75,7 +75,7 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
                 (target,) = offer.focus
                 assert columns(scene, target)["viewer_owns"]
                 assert columns(scene, target)["zone"] == int(managym.ZoneEnum.HAND) + 1
-                name = names[scene.rows[target].definition]
+                name = names[scene.nodes[target].definition]
             if offer.operands[0].role == word("OfferRole", role) and name == card:
                 matching.append(index)
         (selected,) = matching
@@ -116,8 +116,8 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
         assert columns(scene, -1)["turn"] == 1
         assert {
             names[row.definition]
-            for row in scene.rows
-            if row.kind == word("RowKind", "Permanent")
+            for row in scene.nodes
+            if row.kind == word("NodeKind", "Permanent")
         } == {axe, quicksilver}
         assert len(known_library(scene, 0)) == 2 and not known_library(scene, 1)
 
@@ -126,5 +126,5 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
     left, right = policy.prepare_many(private_inputs)
     programs = policy.encode_programs(left.programs)
     assert not torch.equal(
-        policy.encode_rows(left, programs)[0], policy.encode_rows(right, programs)[0]
+        policy.encode_nodes(left, programs)[0], policy.encode_nodes(right, programs)[0]
     )

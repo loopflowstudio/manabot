@@ -99,3 +99,9 @@ Jack Heart asked "what do you think about calling arrows edges and conceptualzii
 Jack Heart, on vocabulary: "i agree with calling rows nodes too" (so Scene rows become nodes and arrows become edges).
 
 Jack Heart asked "would an aura have an edge to a creature" and "what about o ring to its exile taret". At 2026-12-02 neither exists on the board: `AttachedTo` is emitted only for a replacement's enters-attached choice (`managym/src/scene/replacements.rs:108`), and the only remembered-object edge comes from delayed triggers (`managym/src/scene/delayed.rs:56`). Transition worker scope: every relation Arena draws or highlights between two things is an edge, derived from engine state, with the Aura and the Oblivion Ring links as acceptance tests.
+
+The transition projects standing attachment, linked-exile and sustained-effect
+edges, with Pacifism, Banishing Light and Ty Lee as directed examples. Every
+trunk block exchanges instruction-conditioned messages between endpoint
+nodes. See [Graph transformer research](graph-transformers.md) and the
+implementation and verification in [the plan](plan.md).

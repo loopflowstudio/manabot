@@ -17,19 +17,19 @@ pub(crate) fn check_execution_choice(
     second: PermanentId,
 ) {
     let scene = project(game).unwrap();
-    let prompt = scene.rows.len() - 1;
+    let prompt = scene.nodes.len() - 1;
     let viewer = game.action_space().unwrap().player.unwrap();
-    let words = rows::words();
-    let columns: HashMap<_, _> = rows::columns().into_iter().collect();
-    for row in &scene.rows {
-        let kind = row.data.kind().word();
+    let words = nodes::words();
+    let columns: HashMap<_, _> = nodes::columns().into_iter().collect();
+    for node in &scene.nodes {
+        let kind = node.data.kind().word();
         assert!(words.contains(&kind));
-        for text in &row.programs {
+        for text in &node.programs {
             for missing in crate::agent::record_vocabulary::missing_program_tokens(text) {
                 assert!(words.contains(&missing), "{case}: unadmitted {missing:?}");
             }
         }
-        assert_eq!(row.data.values().len(), columns[&kind].len());
+        assert_eq!(node.data.values().len(), columns[&kind].len());
     }
     assert_eq!(scene.prompt_kind, PromptKind::Modes.word());
     let [empty, gain] = scene.offers.as_slice() else {
@@ -43,39 +43,39 @@ pub(crate) fn check_execution_choice(
         assert_eq!(bullet.program, program(&effects).unwrap());
         assert!(offer.focus.is_empty());
     }
-    let link = |source, role: ArrowRole| {
+    let link = |source, role: EdgeRole| {
         let mut matching = scene
-            .arrows
+            .edges
             .iter()
             .filter(|a| a.source == source && a.role == role.word());
-        let arrow = matching.next().expect("missing public operand");
+        let edge = matching.next().expect("missing public operand");
         assert!(matching.next().is_none());
-        arrow
+        edge
     };
-    let about = scene.about.unwrap();
-    let (row, proposed) = if matches!(case, "counter_cause" | "token_count") {
+    let about = link(prompt, EdgeRole::About).target;
+    let (node, proposed) = if matches!(case, "counter_cause" | "token_count") {
         (
-            link(prompt, ArrowRole::Resolves).target,
-            Some(&scene.rows[prompt].programs[0]),
+            link(prompt, EdgeRole::Resolves).target,
+            Some(&scene.nodes[prompt].programs[0]),
         )
     } else {
         (about, None)
     };
-    let resolving = &scene.rows[row];
-    assert!(matches!(&resolving.data, RowData::Resolving(_)));
+    let resolving = &scene.nodes[node];
+    assert!(matches!(&resolving.data, NodeData::Resolving(_)));
     let subject = if choice == 0 { first } else { second };
     // Join the exact battlefield occurrence. Both Gray Ogres have the same printing.
-    let permanent_row = |id| {
+    let permanent_node = |id| {
         let ids = [viewer, game.next_player(viewer)]
             .into_iter()
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
-        let rows = scene
-            .rows
+        let nodes = scene
+            .nodes
             .iter()
             .enumerate()
-            .filter(|(_, r)| matches!(r.data, RowData::Permanent(_)));
-        ids.zip(rows)
-            .find_map(|(p, (row, _))| (p == id).then_some(row))
+            .filter(|(_, r)| matches!(r.data, NodeData::Permanent(_)));
+        ids.zip(nodes)
+            .find_map(|(p, (node, _))| (p == id).then_some(node))
             .unwrap()
     };
     let mut branch = game.clone();
@@ -84,8 +84,8 @@ pub(crate) fn check_execution_choice(
     match case {
         "selected" => {
             assert_eq!(
-                link(row, ArrowRole::Selected).target,
-                permanent_row(subject)
+                link(node, EdgeRole::Selected).target,
+                permanent_node(subject)
             );
             assert_eq!(
                 resolving.programs,
@@ -97,10 +97,10 @@ pub(crate) fn check_execution_choice(
             assert!(branch.state.permanents[subject].as_ref().unwrap().tapped);
         }
         "iteration" => {
-            let arrow = link(row, ArrowRole::RemainingTarget);
-            assert_eq!(arrow.target, permanent_row(subject));
-            let (start, end) = arrow.span.unwrap();
-            assert_eq!(arrow.operand, 0);
+            let edge = link(node, EdgeRole::RemainingTarget);
+            assert_eq!(edge.target, permanent_node(subject));
+            let (start, end) = edge.span.unwrap();
+            assert_eq!(edge.operand, 0);
             assert_eq!(
                 resolving.programs[0][start..end],
                 program(&[Effect::Tap {
@@ -120,7 +120,7 @@ pub(crate) fn check_execution_choice(
                 .programs
                 .contains(&vec![(TokenKind::Variant as u16, name_value(word))]));
             assert!(
-                matches!(&scene.rows[link(row, ArrowRole::CompletesFor).target].data, RowData::Player(p) if p.is_viewer == 1)
+                matches!(&scene.nodes[link(node, EdgeRole::CompletesFor).target].data, NodeData::Player(p) if p.is_viewer == 1)
             );
             assert!(branch.drain_events().iter().any(|e| match e {
                 GameEvent::Scried { player } => choice == 0 && *player == viewer,
@@ -129,7 +129,7 @@ pub(crate) fn check_execution_choice(
             }));
         }
         "counter_cause" => {
-            assert_eq!(about, permanent_row(first));
+            assert_eq!(about, permanent_node(first));
             let cause = if choice == 0 {
                 EventCause::Effect
             } else {
@@ -147,7 +147,7 @@ pub(crate) fn check_execution_choice(
             );
         }
         "token_count" => {
-            assert!(matches!(&scene.rows[about].data, RowData::Player(p) if p.is_viewer == 1));
+            assert!(matches!(&scene.nodes[about].data, NodeData::Player(p) if p.is_viewer == 1));
             let food = default_content_pack().token_id("token.food").unwrap();
             assert_eq!(
                 *proposed.unwrap(),

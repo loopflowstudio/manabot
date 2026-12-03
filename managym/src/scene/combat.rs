@@ -1,5 +1,5 @@
 //! Combatants, their defenders and the damage assigned so far this step.
-use super::{offers::unsupported, ArrowRole, OfferRole, Projection, PromptKind};
+use super::{offers::unsupported, EdgeRole, OfferRole, Projection, PromptKind};
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::TokenKind,
@@ -19,12 +19,12 @@ impl Projection<'_> {
             };
             if let Some(defender) = defender.and_then(|t| game.attack_target_subject(t)) {
                 let target = self.target(defender);
-                self.arrow(source, target, ArrowRole::Attacks);
+                self.edge(source, target, EdgeRole::Attacks);
             }
             if let Some(blockers) = combat.attacker_to_blockers.get(&attacker) {
                 for &blocker in blockers {
-                    if let Some(&row) = self.targets.get(&Target::Permanent(blocker)) {
-                        self.arrow(row, source, ArrowRole::Blocks);
+                    if let Some(&node) = self.targets.get(&Target::Permanent(blocker)) {
+                        self.edge(node, source, EdgeRole::Blocks);
                     }
                 }
             }
@@ -45,15 +45,16 @@ impl Projection<'_> {
                     ProposedDamageTarget::Player(seat) => self.targets[&Target::Player(seat)],
                     ProposedDamageTarget::Object(object) => self.cards[&object],
                 };
-                self.arrow(source, target, ArrowRole::AssignedDamage).amount = Some(amount);
+                self.edge(source, target, EdgeRole::AssignedDamage).amount = Some(amount);
             })
             .ok_or_else(|| AgentError("combat damage assignments already complete".into()))?;
         self.scene.prompt_kind = PromptKind::AssignCombatDamage.word();
-        self.scene.about = Some(self.card(split.attacker)?);
+        self.prompt_edges
+            .push((EdgeRole::About, self.card(split.attacker)?));
         let blocker = self.card(split.blocker)?;
         let number = |n| vec![(TokenKind::Integer as u16, n)];
         self.prompt_program = number(split.remaining);
-        self.prompt_arrows.push((ArrowRole::Target, blocker));
+        self.prompt_edges.push((EdgeRole::Target, blocker));
         if split.last {
             // A discretionary split at the last blocker can only send the
             // balance to the trampler's actual defender.
@@ -64,7 +65,7 @@ impl Projection<'_> {
                 .and_then(|defender| game.attack_target_subject(defender))
                 .ok_or_else(|| AgentError("missing combat damage defender".into()))?;
             let target = self.target(defender);
-            self.prompt_arrows.push((ArrowRole::RemainderTo, target));
+            self.prompt_edges.push((EdgeRole::RemainderTo, target));
         }
         self.offers(actions, |_, action| {
             let Action::ChooseMode { mode, .. } = action else {

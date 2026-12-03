@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -23,7 +23,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     assert activate.operands[0].role == word("OfferRole", "Activate")
     assert passed.operands[0].role == word("OfferRole", "Pass")
     (source,) = activate.focus
-    clue = scene.rows[source].definition
+    clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
     _, printed = policy.vocabulary.printed[clue]
@@ -31,7 +31,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     position = policy.prepare(scene)
     assert (
         position.offer_text[activate.action]
-        in position.row_text[position.text_row == source]
+        in position.node_text[position.text_node == source]
     )
     logits, value = policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
@@ -47,9 +47,9 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
         p.tapped for p in before.agent_permanents
     )
     stacked = observe(env)
-    assert stacked.about is not None
-    ability = stacked.rows[stacked.about]
-    assert ability.kind == word("RowKind", "Ability") and ability.definition == clue
+
+    ability = stacked.nodes[about(stacked)]
+    assert ability.kind == word("NodeKind", "Ability") and ability.definition == clue
     (body,) = ability.programs
     assert any(printed[i : i + len(body)] == tuple(body) for i in range(len(printed)))
     resolve(env)
@@ -97,14 +97,14 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     (source,) = activate.focus
     assert printing(names, scene, source) == crawler
     assert columns(scene, source)["zone"] == int(managym.ZoneEnum.HAND) + 1
-    definition = scene.rows[source].definition
+    definition = scene.nodes[source].definition
     assert definition is not None
     policy = ScenePolicy(32, 4).eval()
     assert tuple(activate.operands[0].program) in policy.vocabulary.printed[definition]
     position = policy.prepare(scene)
     assert (
         position.offer_text[activate.action]
-        in position.row_text[position.text_row == source]
+        in position.node_text[position.text_node == source]
     )
     logits, value = policy(position)
     assert (
@@ -117,7 +117,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     resolve(env)
     search = observe(env)
     assert search.prompt_kind == word("PromptKind", "SearchLibrary")
-    assert search.about is not None and printing(names, search, search.about) == crawler
+    assert printing(names, search, about(search)) == crawler
     raw = env.decision_observation()
     assert raw.agent.zone_counts[managym.ZoneEnum.HAND] == 0
     assert all(p.tapped for p in raw.agent_permanents)
@@ -131,7 +131,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     }
     pick = next(o for o in search.offers if o.focus)
     (decline,) = [o for o in search.offers if not o.focus]
-    swamp = search.rows[pick.focus[0]].definition
+    swamp = search.nodes[pick.focus[0]].definition
     assert swamp is not None
     position = policy.prepare(search)
     logits, value = policy(position)
@@ -159,16 +159,16 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
     scene = observe(env)
     names = definition_names(env)
     assert scene.prompt_kind == word("PromptKind", "Target")
-    assert scene.about is not None and printing(names, scene, scene.about) == kaito
+    assert printing(names, scene, about(scene)) == kaito
     (source,) = [
         edge.target
-        for edge in scene.arrows
-        if edge.source == scene.about and edge.role == word("ArrowRole", "Source")
+        for edge in scene.edges
+        if edge.source == about(scene) and edge.role == word("EdgeRole", "Source")
     ]
-    assert scene.rows[source].kind == word("RowKind", "Permanent")
+    assert scene.nodes[source].kind == word("NodeKind", "Permanent")
     assert printing(names, scene, source) == kaito
-    body = scene.rows[scene.about].programs[0]
-    assert scene.rows[-1].programs == [body]
+    body = scene.nodes[about(scene)].programs[0]
+    assert scene.nodes[-1].programs == [body]
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
@@ -185,11 +185,11 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
         branch = env.clone_env()
         branch.step(position.actions[offer.action])
         stacked = observe(branch)
-        assert stacked.about is not None
+
         bound = [
             edge
-            for edge in stacked.arrows
-            if edge.source == stacked.about and edge.role == word("ArrowRole", "Target")
+            for edge in stacked.edges
+            if edge.source == about(stacked) and edge.role == word("EdgeRole", "Target")
         ]
         assert [printing(names, stacked, e.target) for e in bound] == (
             [target] if target else []
@@ -207,15 +207,15 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
             if p.cant_be_blocked_this_turn
         ] == ([target] if target else [])
         affected = [
-            edge for edge in discard.arrows if edge.role == word("ArrowRole", "Affects")
+            edge for edge in discard.edges if edge.role == word("EdgeRole", "Affects")
         ]
         assert [printing(names, discard, edge.target) for edge in affected] == (
             [target] if target else []
         )
         for edge in affected:
-            assert discard.rows[edge.source].kind == word("RowKind", "Effect")
+            assert discard.nodes[edge.source].kind == word("NodeKind", "Effect")
             assert printing(names, discard, edge.source) == kaito
-            (effect,) = discard.rows[edge.source].programs
+            (effect,) = discard.nodes[edge.source].programs
             for token in ("Modification::CantBeBlocked", "EffectDuration::EndOfTurn"):
                 assert (
                     TOKEN_KINDS["variant"],

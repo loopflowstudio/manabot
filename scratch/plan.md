@@ -132,6 +132,15 @@ Offers carry resolved operands; target arrows carry the consuming instruction sp
 
 ## Design
 
+The Scene graph transition uses nodes for visible occurrences and edges for
+their relations, from the native viewer projection through Torch. The
+implementation is in `bc898a3ea`, `c878eefd1`, `758bb5229` and `3535350a4`.
+[Graph transformer research](graph-transformers.md) records the comparison
+that led to messages in every trunk block. The graph branch's verification
+at `257ae6ba7` covered 58 Scene tests, including batched and scalar parity,
+gradients in both directions, and the standing board links, plus 97 Rust
+observability tests and the public API check.
+
 ### Families and the fork
 
 - A family owns space, native encoder, host preparation, model, checkpoint
@@ -158,7 +167,7 @@ Offers carry resolved operands; target arrows carry the consuming instruction sp
 - Shared-catalog embeddings and one attention stream are fixed at the Scene
   family boundary; no v11 `ModelConfig` knob can switch them off.
 
-### Rows (one attention sequence)
+### Nodes (one attention sequence)
 
 Typed native columns in separate buffers, one learned sequence. Columns below
 are starting points; Pass 1 decides them against real decisions.
@@ -170,17 +179,18 @@ are starting points; Pass 1 decides them against real decisions.
   visible object are three cases; a hidden card has no definition join.
 - **permanents**: effective (layered) characteristics of the face this viewer
   sees; **owner and controller separately**; tapped, combat, damage,
-  counters summary. A face-down permanent is a targetable row with no printing.
-- **pending**: one row per visible occurrence: stack items, announcements in
+  counters summary. A face-down permanent is a targetable node with no printing.
+- **pending**: one node per visible occurrence: stack items, announcements in
   flight, the resolving item, waiting triggers, delayed triggers, scheduled
   turns/combats. Each has `text_ref` (the program it will run), controller,
   snapshotted numbers, the **public colors spent** on it (exact contributions
   where an effect reads them), and for a delayed trigger its **event predicate,
-  frequency and expiry** as text plus a `watches` arrow to the one object
+  frequency and expiry** as text plus a `Watches` edge to the one object
   incarnation it follows. A scheduled combat carries its restriction text
-  ("only land creatures can attack"). No opening-hand row.
+  ("only land creatures can attack"). Opening-hand state belongs to the player
+  and prompt nodes.
 - **effects**: continuous effects with their own duration or several affected
-  objects; modification text plus `affects` arrows.
+  objects; modification text plus `Affects` edges.
 - **prompt** (always 1): decision kind (exhaustive over `Decision`,
   `PendingChoice`, `ActionSpaceKind`), turn/phase/step, the active instruction,
   the **remaining cost as a structured program** (hybrid pips keep their
@@ -189,7 +199,7 @@ are starting points; Pass 1 decides them against real decisions.
   versus Surveilled), and for a replacement order the proposed event's kind,
   amount and **cause**.
 
-### Stacked rows (×N)
+### Stacked nodes (×N)
 
 Like Arena's "×5" token piles, rows that are indistinguishable to the viewer collapse into one row with a multiplicity `count`. Two rows are indistinguishable when their typed columns, installed badge programs and every arrow in and out are equal (a native content key computed after viewer projection). This covers identical untapped tokens, identical waiting or stacked triggers with no distinguishing target, source or "that creature", and an opponent's hidden hand cards.
 
@@ -204,20 +214,25 @@ Stacking reads managym's existing equivalence module, `managym/src/flow/intercha
 ### Sequence-length budget
 
 Per layer, attention costs about 2·n²·d and the projections plus feed-forward about 20·n·d² (feed-forward width 8d), so the quadratic term only dominates past n ≈ 10·d (≈1,600 rows at d = 160). For expected boards the cost of more rows is mostly linear. Levers, in order:
-1. Stacked rows (above).
-2. Rows only for things a player can see or act on; hidden library and unseen deck contents stay counts and `decklists` knowledge, not rows.
-3. Arrows and badges add no tokens (pre-attention messages and host sums); offers are scored after attention.
+1. Stacked nodes (above).
+2. Use nodes for things a player can see or act on. Hidden library and unseen deck contents stay counts and `decklists` knowledge.
+3. Attention runs over nodes. Badges add to their hosts, and each block exchanges messages along edges. The offer scorer reads the trunk's output.
 4. Live-token jagged attention is the CUDA training layout. Measured: on an L4 learner step it was 1.45× (w160l8) and 1.91× (w384l8) faster than bucketed shapes (`experiments/reports/live_token_attention.md`); it was slower for ~9-row served evaluation (15%, `eval_forward_layout.md`) and CPU collection (1.7–1.9×), and has no BF16 training run (`bf16_behavior_logs.md`). Jack Heart: "large CUDA batches, to be fair, are the biggest thing so that makes me actually pretty positive on it." Scene supports it from the start on CUDA training; Pass 4 verifies it on Scene's own sequences in BF16, and small-batch evaluation keeps the padded/bucketed forward.
 5. If Pass 2 shows large peripheral zones (graveyards, exile), give them a cheaper path: they read the main stream through cross-attention in fewer layers and are summarised back, instead of full self-attention in every layer. Decided from measurements, not now.
 6. Content-interned program encodings cached across a batch and across inference steps.
 Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and without stacking; Pass 4 times both families on L4.
 
-### Arrows (one row per relation, stored once)
+### Edges (one record per relation)
 
-`from`, `to` (row or, when the object departed, a definition), `role`,
+`from`, `to` (node or, when the object departed, a definition), `role`,
 `amount`, `legal`, `text_ref`, `operand`.
 
-- A target arrow's `text_ref` is the **mode/instruction span that consumes the
+- The prompt points to its subject with `About`. Attached permanents point
+  to their hosts with `AttachedTo`, and a permanent holding a visible card
+  in exile uses `Holds`. `Sustains` links a live source to the permanent its
+  effect acts on. Each uses the engine's exact object appearances.
+
+- A target edge's `text_ref` is the **mode/instruction span that consumes the
   target** from the effective chosen program, and `operand` is the target's
   local position inside that span. No global ordinal.
 - Roles derive from native enums. They include attached/blocking/attacking
@@ -226,8 +241,8 @@ Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and wi
   **definition**, exceptions as text), the prompt's `about`/selected/ordered
   top and bottom, and **damage already assigned** to each earlier recipient
   during combat assignment.
-- Bolt Bend over two activations of one Invoker targets an activation row.
-- Suspended work follows live public dependencies within row capacity and
+- Bolt Bend over two activations of one Invoker targets an activation node.
+- Suspended work follows live public dependencies within node capacity and
   raises a capacity error on overflow; there is no nesting cap.
 
 ### Badges are programs
@@ -268,11 +283,15 @@ consequences are identical to this viewer may share a score.
 
 ### Model
 
-Program encoder → typed row projections plus definition and text embeddings →
-badge scatter → nonlinear arrow messages in both directions (a linear message
-is additively separable and hides which target got which mode from the spell's
-row) → the existing shared attention blocks → offer scorer and value head.
-Pairwise attention bias, encoder choice and depth stay empirical.
+Program encoder → typed node projections plus definition and text embeddings
+→ badge scatter → shared trunk → offer scorer and value head. Each trunk
+block runs pre-norm attention with QK RMS normalization, exchanges
+instruction-conditioned messages in both directions along the edges, then
+runs its feedforward layer. Node counts are one until stacking is measured.
+The messages read the current state of both endpoints, so a later block can
+carry a target's board context back to the spell and the prompt. The message
+output projections start at zero. Pairwise attention bias, encoder choice
+and depth stay empirical.
 
 ### Viewer safety
 
@@ -309,14 +328,14 @@ item without private operands.
    offers. Permuting offers permutes scores and the selected native action is
    unchanged.
 2. **Mode-to-target swap** (Azula and Epiphany). On a legal pair where both creatures qualify for
-   both modes and only the bindings are exchanged: each target's row differs
-   before attention by the instruction it receives; with distinguishable
-   creatures the spell's row differs too. A probe trained on balanced pairs,
-   with held-out boards and card identities and with storage rows and offer
-   order permuted, exceeds 95% on target-focused actions and on the
-   spell-focused counter/pass decision on every probe seed (five in Pass 2a; 609, 612 and 614 in the encoder comparison). Blanking only the arrow instruction
-   drops it to chance. Bumi (including zero modes) passes as a composition
-   case.
+   both modes and only the bindings are exchanged: each target's node differs
+   after edge exchange by the instruction it receives. With distinguishable
+   creatures the spell's node differs too. Blanking the edge instruction
+   makes the exchanged bindings equivalent. Bumi (including zero modes)
+   passes as a composition case. The pre-graph supervised comparisons fell
+   short of the 95% criterion across seeds on held-out boards and printings.
+   The graph branch verifies the binding and its gradient. The learning
+   comparison belongs to the self-play experiment in Pass 4.
 3. **Pending at priority.** With a real choice between pass and another
    action, and two pending items present, varying one visible occurrence (a
    delayed trigger's body, its predicate alone, a prepared-spell copy's
@@ -385,8 +404,9 @@ item without private operands.
    - **2b trigger ordering built in `f46fcbf44`.** Both Ashroot Animists placed first, bound targets and resolved with their own power. Five focused Python tests on the debug extension and the public API check passed. Seed 609 Foundations advanced from 225 choices to game over at 274, and TLA ended at 193. The Foundations ordering prompt (57 rows, 2 offers) took 1,518 / 3,752 / 61,940 µs median for projection / preparation / forward (one CPU thread, default width 160 and eight blocks, 30 calls after five warmups).
    - **2b hand activations and card selections built in `83093da9a`.** Canyon Crawler paid and found or declined a Swamp, and Yuyan Archers discarded either offered card and drew or declined. Eight focused tests (including the pinned v11 game) and the public API check passed. TLA seeds 610–613 advanced from 6, 10, 9 and 8 choices to 21, 194, 131 and 30, respectively.
    - **2b announced payment taps built in `f57b06d40`.** Invasion Submersible and Hama's exiled Lightning Strike resolved after waterbend payments. A white convoke creature paid either offered pip and left the corresponding balance. One focused Rust test, 11 Python tests including the pinned v11 replay, and the public API check passed. TLA seeds 610–612 advanced from 21 / 194 / 131 choices to game over at 174 / 249 / 258. Seed 613 advanced from 30 to 36. A constructed Submersible payment with 23 rows and 14 offers took 893 µs median for native Scene projection in the dev build (30 calls after five warmups).
-   - **2b next: announced sacrifice or mana.** At choice 36 on TLA seed 613, Deadly Precision targets Invasion Submersible and offers to reserve Fire Navy Trebuchet or Fire Nation Cadets as the sacrifice, or pay {4} extra. Project `CostComponent::Sacrifice` in `managym/src/scene/offers.rs` using the current obligation and reservation from `managym/src/flow/payment.rs`. Verify both payment branches through resolution, then rerun `uv run --no-sync python scratch/walk.py --suite TLA 613`.
-   - Foundations seeds 610–612 ended after 62, 213 and 139 choices in the preceding pass’s projection-only checks. Seed 613 stops after 8 at Wary Thespian’s surveil. The same-source trigger fixture in `managym/src/flow/target_authority_tests.rs` still needs Scene event-context joins. The standalone Rust suite and CUDA learning checks remain pending.
+   - **2b announced sacrifice or mana built in `0fc8edcbb`.** Deadly Precision offered both sacrifice candidates for {B}, or {4}{B} alone. All three offers resolved; both sacrifices stayed reserved until the payment completed. After the Scene graph merge, TLA seed 613 advanced from 36 choices to game over at 272.
+   - **2b next: surveil.** Foundations seed 613 stops after 8 choices at Wary Thespian's offer to put Nessian Hornbeetle into its owner's graveyard or keep it on top. Project the suspended `Decision::Surveil` in `managym/src/scene/offers.rs` using the native inspected-card and completion authorities, test both branches, then rerun `uv run --no-sync python scratch/walk.py --suite FDN 613`. Foundations seeds 610–612 ended after 62, 213 and 139 choices in the previous projection-only checks.
+   - The same-source trigger fixture in `managym/src/flow/target_authority_tests.rs` still needs Scene event-context joins. The standalone Rust suite and CUDA learning checks remain pending.
    - **2b decision coverage remaining.** Extend `managym/src/scene/` over `Decision`, `PendingChoice` and `ActionSpaceKind` (each arm gets a position); cover done-when 3–6 (done-when 3 over five seeds), strict capacity errors, random TLA and Foundations games without overflow, and p50/p95 rows with and without stacking. *Teaches* the real row, arrow and text sizes that set the caps. When assessing binding after the typed combat columns land, retain seed 614’s training failure and use another fresh holdout for generalization.
 3. **Checkpoints and two-family games.** Family admission, vocabulary rebinding by word (finding 6), packed
    capture and re-scoring, save/reopen, mixed evaluation through the child, scalar `sim`, native game child, Academy

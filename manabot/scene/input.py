@@ -1,7 +1,7 @@
 """Bind one native Scene to shared program and definition rows.
 
-A minibatch interns visible printed and runtime text together. Row, offer and
-arrow references select ranges in this table. Zero always denotes absent text.
+A minibatch interns visible printed and runtime text together. Node, offer and
+edge references select ranges in this table. Zero always denotes absent text.
 """
 
 from collections.abc import Callable, Sequence
@@ -185,116 +185,115 @@ class ProgramRanges:
 
 
 @dataclass(frozen=True)
-class SceneRows[A]:
-    # Gather each distinct program once per use, then sum at its owning row.
-    row_text: A
-    text_row: A
-    row_kind: A
+class SceneNodes[A]:
+    # Gather each distinct program once per use, then sum at its owning node.
+    node_text: A
+    text_node: A
+    node_kind: A
     prompt_kind: A
-    row_cards: A
+    node_count: A
+    node_cards: A
     # One matrix per native column set, with its destinations in the shared sequence.
-    value_rows: tuple[A, ...]
-    row_values: tuple[A, ...]
-    about: int | None
-    arrow_source: A
-    arrow_target: A
-    arrow_text: A
-    arrow_role: A
-    arrow_operand: A
+    value_nodes: tuple[A, ...]
+    node_values: tuple[A, ...]
+    edge_source: A
+    edge_target: A
+    edge_text: A
+    edge_role: A
+    edge_operand: A
     offer_text: A
     operand_role: A
     operand_offer: A
-    focus_row: A
+    focus_node: A
     focus_offer: A
     actions: tuple[int, ...]
 
 
 @dataclass(frozen=True)
-class SceneInput[A](SceneRows[A]):
+class SceneInput[A](SceneNodes[A]):
     programs: ProgramTable[A]
 
 
-def prepare_rows[A](
+def prepare_nodes[A](
     scene: _Scene,
     vocabulary: Vocabulary,
     ranges: ProgramRanges,
     array: Callable[[np.ndarray], A],
-) -> SceneRows[A]:
+) -> SceneNodes[A]:
     def indices(values: list[int]) -> A:
         return array(np.asarray(values, dtype=np.int64))
 
-    rows, arrows, offers = scene.rows, scene.arrows, scene.offers
-    row_text, text_row = [], []
-    for i, row in enumerate(rows):
-        texts = [tuple(text) for text in row.programs]
-        if row.definition is not None:
-            texts.extend(vocabulary.printed[row.definition])
+    nodes, edges, offers = scene.nodes, scene.edges, scene.offers
+    node_text, text_node = [], []
+    for i, node in enumerate(nodes):
+        texts = [tuple(text) for text in node.programs]
+        if node.definition is not None:
+            texts.extend(vocabulary.printed[node.definition])
         for text in texts:
-            row_text.append(ranges.reference(text))
-            text_row.append(i)
-    row_kinds = [row.kind for row in rows]
+            node_text.append(ranges.reference(text))
+            text_node.append(i)
+    node_kinds = [node.kind for node in nodes]
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
-    for i, kind in enumerate(row_kinds):
+    for i, kind in enumerate(node_kinds):
         by_kind[kind].append(i)
-    arrow_text = []
-    for arrow in arrows:
-        if arrow.span is not None:
-            text = tuple(rows[arrow.source].programs[0])
-            arrow_text.append(ranges.reference(text, arrow.span))
-        elif arrow.amount is not None:
-            arrow_text.append(
-                ranges.reference(((TOKEN_KINDS["integer"], arrow.amount),))
-            )
+    edge_text = []
+    for edge in edges:
+        if edge.span is not None:
+            text = tuple(nodes[edge.source].programs[0])
+            edge_text.append(ranges.reference(text, edge.span))
+        elif edge.amount is not None:
+            edge_text.append(ranges.reference(((TOKEN_KINDS["integer"], edge.amount),)))
         else:
-            arrow_text.append(0)
+            edge_text.append(0)
     offer_text: list[int] = []
     operand_role: list[int] = []
     operand_offer: list[int] = []
-    focus_row: list[int] = []
+    focus_node: list[int] = []
     focus_offer: list[int] = []
     for i, offer in enumerate(offers):
         for operand in offer.operands:
             offer_text.append(ranges.reference(tuple(operand.program)))
             operand_role.append(vocabulary.words[operand.role])
             operand_offer.append(i)
-        for row in offer.focus:
-            focus_row.append(row)
+        for node in offer.focus:
+            focus_node.append(node)
             focus_offer.append(i)
 
     values = []
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
         if selected:
-            raw = np.asarray([rows[i].values for i in selected], dtype=np.float32)
+            raw = np.asarray([nodes[i].values for i in selected], dtype=np.float32)
             features = read_numeric(raw, readings)
         else:
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
         values.append(array(features))
-    return SceneRows(
-        row_text=indices(row_text),
-        text_row=indices(text_row),
-        row_kind=indices([vocabulary.words[kind] for kind in row_kinds]),
+    return SceneNodes(
+        node_text=indices(node_text),
+        text_node=indices(text_node),
+        node_kind=indices([vocabulary.words[kind] for kind in node_kinds]),
         prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
-        row_cards=indices(
+        # Each native node currently denotes one occurrence.
+        node_count=array(np.ones(len(nodes), dtype=np.float32)),
+        node_cards=indices(
             [
-                0 if row.definition is None else vocabulary.cards[row.definition]
-                for row in rows
+                0 if node.definition is None else vocabulary.cards[node.definition]
+                for node in nodes
             ]
         ),
-        value_rows=tuple(indices(selected) for selected in by_kind.values()),
-        row_values=tuple(values),
-        about=scene.about,
-        arrow_source=indices([a.source for a in arrows]),
-        arrow_target=indices([a.target for a in arrows]),
-        arrow_text=indices(arrow_text),
-        arrow_role=indices([vocabulary.words[a.role] for a in arrows]),
-        arrow_operand=array(
-            np.asarray([a.operand for a in arrows], dtype=np.float32) / 128
+        value_nodes=tuple(indices(selected) for selected in by_kind.values()),
+        node_values=tuple(values),
+        edge_source=indices([a.source for a in edges]),
+        edge_target=indices([a.target for a in edges]),
+        edge_text=indices(edge_text),
+        edge_role=indices([vocabulary.words[a.role] for a in edges]),
+        edge_operand=array(
+            np.asarray([a.operand for a in edges], dtype=np.float32) / 128
         ),
         offer_text=indices(offer_text),
         operand_role=indices(operand_role),
         operand_offer=indices(operand_offer),
-        focus_row=indices(focus_row),
+        focus_node=indices(focus_node),
         focus_offer=indices(focus_offer),
         actions=tuple(offer.action for offer in offers),
     )
@@ -308,6 +307,6 @@ def prepare[A](
     separate_spans: bool,
 ) -> list[SceneInput[A]]:
     ranges = ProgramRanges(separate_spans)
-    rows = [prepare_rows(scene, vocabulary, ranges, array) for scene in scenes]
+    nodes = [prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes]
     table = ranges.table(vocabulary, array)
-    return [SceneInput(**vars(row), programs=table) for row in rows]
+    return [SceneInput(**vars(node), programs=table) for node in nodes]

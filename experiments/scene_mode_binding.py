@@ -1,7 +1,7 @@
 """Fit the scalar Scene actor on two legal responses to a modal spell.
 
 Run with `uv run python -m experiments.scene_mode_binding`. A training example
-and its opposite binding share everything except the two arrow endpoints and
+and its opposite binding share everything except the two edge endpoints and
 the correct native action. Each minibatch contains both bindings at both
 decisions. Native action indices serve only to look up supervised labels.
 """
@@ -66,23 +66,23 @@ class Example:
 
 
 def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
-    """Renumber all physical object and offer joins. The prompt is the last row."""
+    """Renumber all physical object and offer joins. The prompt is the last node."""
     rng = torch.Generator().manual_seed(seed)
-    n = len(scene.row_kind) - 1
-    rows = torch.cat((torch.randperm(n, generator=rng), torch.tensor([n])))
+    n = len(scene.node_kind) - 1
+    nodes = torch.cat((torch.randperm(n, generator=rng), torch.tensor([n])))
     offers = torch.randperm(len(scene.actions), generator=rng)
-    row_index = rows.argsort().to(scene.row_kind.device)
-    offer_index = offers.argsort().to(scene.row_kind.device)
+    node_index = nodes.argsort().to(scene.node_kind.device)
+    offer_index = offers.argsort().to(scene.node_kind.device)
     return replace(
         scene,
-        text_row=row_index[scene.text_row],
-        row_kind=scene.row_kind[rows],
-        value_rows=tuple(row_index[group] for group in scene.value_rows),
-        row_cards=scene.row_cards[rows],
-        about=None if scene.about is None else int(row_index[scene.about]),
-        arrow_source=row_index[scene.arrow_source],
-        arrow_target=row_index[scene.arrow_target],
-        focus_row=row_index[scene.focus_row],
+        text_node=node_index[scene.text_node],
+        node_kind=scene.node_kind[nodes],
+        node_count=scene.node_count[nodes],
+        value_nodes=tuple(node_index[group] for group in scene.value_nodes),
+        node_cards=scene.node_cards[nodes],
+        edge_source=node_index[scene.edge_source],
+        edge_target=node_index[scene.edge_target],
+        focus_node=node_index[scene.focus_node],
         operand_offer=offer_index[scene.operand_offer],
         focus_offer=offer_index[scene.focus_offer],
         actions=tuple(scene.actions[i] for i in offers.tolist()),
@@ -166,7 +166,7 @@ def score(policy: ScenePolicy, pairs: list[list[Example]]) -> dict[str, dict[str
     results: dict[str, Counter[str]] = {}
     for pair in pairs:
         scenes = [e.scene for e in pair]
-        blanks = [replace(s, arrow_text=torch.zeros_like(s.arrow_text)) for s in scenes]
+        blanks = [replace(s, edge_text=torch.zeros_like(s.edge_text)) for s in scenes]
         decisions = policy.forward_many(scenes + blanks)
         for i, example in enumerate(pair):
             counts = results.setdefault(

@@ -1,14 +1,17 @@
 """What a target can read from the program containing its instruction."""
 
+from dataclasses import replace
+
 import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import Encoder, ScenePolicy
-from manabot.scene.input import ProgramRanges
+from manabot.scene.input import ProgramRanges, SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 from managym._managym import _scene as observe
+from tests.fixtures.scene_nodes import enable_messages
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -60,13 +63,24 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
     encoder: Encoder,
 ) -> None:
     model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
-    env = priority_root(("Opt", "Consider"), ("Island", "Island"))
+    for block in model.blocks:
+        assert not block.forward_message.weight.count_nonzero()
+        assert not block.reverse_message.weight.count_nonzero()
+    enable_messages(model)
+    env = priority_root(("Unsummon", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = observe(env)
-    choose(env, "(Opt)")
+    choose(env, "(Unsummon)")
+    choose(env, "(Hill Giant)")
     pay(env)
+    choose(env, "(Unsummon)")
+    # The second spell can target the first spell's target. Its offer reads a
+    # forward message at the creature, and the prompt reads its reverse About message.
     after = observe(env)
-    scalar = [model.prepare(native) for native in (before, after)]
-    together = model.prepare_many([before, after])
+    smaller = observe(priority_root(("Forest",), ()))
+    assert len(smaller.nodes) != len(after.nodes)
+    native = [before, after, smaller]
+    scalar = [model.prepare(scene) for scene in native]
+    together = model.prepare_many(native)
     assert together[0].programs is together[1].programs
     assert len(together[0].programs.words) < sum(
         len(scene.programs.words) for scene in scalar
@@ -75,12 +89,80 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
     batched = model.forward_many(together)
     torch.testing.assert_close(batched, separate, atol=2e-6, rtol=1e-5)
 
-    def derivative(outputs: list[tuple[torch.Tensor, torch.Tensor]]) -> torch.Tensor:
+    def derivative(
+        outputs: list[tuple[torch.Tensor, torch.Tensor]],
+    ) -> tuple[torch.Tensor, ...]:
         objective = torch.stack(
             [logits.sum() + value for logits, value in outputs]
         ).sum()
-        return torch.autograd.grad(objective, model.words.weight)[0]
+        weights = [model.words.weight]
+        for block in model.blocks:
+            weights.extend(
+                (
+                    block.source.weight,
+                    block.target.weight,
+                    block.binding.weight,
+                    block.forward_message.weight,
+                    block.reverse_message.weight,
+                )
+            )
+        grads = torch.autograd.grad(objective, weights)
+        assert all(g.count_nonzero() for g in grads)
+        return grads
 
     torch.testing.assert_close(
         derivative(batched), derivative(separate), atol=2e-6, rtol=1e-5
     )
+
+
+def test_messages_scale_with_the_sending_endpoints_count() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    choose(env, "(Opt)")
+    pay(env)
+    policy = ScenePolicy(32, 4, depth=1).eval()
+    enable_messages(policy)
+    scene = policy.prepare(observe(env))
+    # This priority prompt has one About edge to the pending spell.
+    (source,), (target,) = scene.edge_source, scene.edge_target
+    counts = scene.node_count.clone()
+    counts[source] = 3
+    counts[target] = 2
+    programs = policy.encode_programs(scene.programs)
+
+    def copies(n: int) -> SceneInput[torch.Tensor]:
+        return replace(
+            scene,
+            edge_source=scene.edge_source.repeat(n),
+            edge_target=scene.edge_target.repeat(n),
+            edge_role=scene.edge_role.repeat(n),
+            edge_text=scene.edge_text.repeat(n),
+            edge_operand=scene.edge_operand.repeat(n),
+        )
+
+    weighted, twice, thrice = policy.attend_nodes(
+        [replace(scene, node_count=counts), copies(2), copies(3)], programs
+    )
+    torch.testing.assert_close(weighted[source], twice[source])
+    torch.testing.assert_close(weighted[target], thrice[target])
+    assert not torch.allclose(weighted[source], thrice[source])
+    assert not torch.allclose(weighted[target], twice[target])
+
+
+@pytest.mark.parametrize(("width", "heads"), [(160, 5), (384, 6)])
+def test_scene_trunk_uses_aligned_heads(width: int, heads: int) -> None:
+    policy = ScenePolicy(width, depth=1)
+    assert policy.blocks[0].heads == heads
+
+
+def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    before = observe(env)
+    choose(env, "(Opt)")
+    pay(env)
+    model = ScenePolicy(32, 4, depth=1)
+    batch = model.prepare_many([before, observe(env)])
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        scores = model.forward_many(batch)
+        loss = sum(logits.sum() + value for logits, value in scores)
+    (grad,) = torch.autograd.grad(loss, model.blocks[0].reverse_message.weight)
+    assert grad.isfinite().all() and grad.count_nonzero()

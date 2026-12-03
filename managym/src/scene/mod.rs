@@ -1,18 +1,18 @@
-//! Scalar policy view at the published chooser's decision. Row and action
+//! Scalar policy view at the published chooser's decision. Node and action
 //! coordinates are gathers only. Every learned word describes public content.
 mod combat;
 mod delayed;
 mod execution;
 mod instructions;
+mod nodes;
 mod offers;
 mod replacements;
-mod rows;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use rows::{
-    Ability, ArrowRole, Card, EventWord, OfferRole, Operand, Permanent, Player, Prompt, PromptKind,
-    Row, RowData,
+use nodes::{
+    Ability, Card, EdgeRole, EventWord, Node, NodeData, OfferRole, Operand, Permanent, Player,
+    Prompt, PromptKind,
 };
 
 use self::instructions::Instructions;
@@ -52,7 +52,7 @@ type Program = Vec<Word>;
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
 #[derive(Clone)]
-struct Arrow {
+struct Edge {
     role: Word,
     source: usize,
     target: usize,
@@ -71,10 +71,9 @@ struct Offer {
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all, name = "_Scene"))]
 pub struct Scene {
-    rows: Vec<Row>,
+    nodes: Vec<Node>,
     prompt_kind: Word,
-    about: Option<usize>,
-    arrows: Vec<Arrow>,
+    edges: Vec<Edge>,
     offers: Vec<Offer>,
 }
 
@@ -83,12 +82,12 @@ pub struct Scene {
 impl Scene {
     #[staticmethod]
     fn words() -> Vec<Word> {
-        rows::words()
+        nodes::words()
     }
 
     #[staticmethod]
-    fn columns() -> Vec<(Word, Vec<rows::Column>)> {
-        rows::columns()
+    fn columns() -> Vec<(Word, Vec<nodes::Column>)> {
+        nodes::columns()
     }
 }
 
@@ -114,13 +113,13 @@ struct Projection<'a> {
     scene: Scene,
     prompt_program: Program,
     prompt_operand: usize,
-    prompt_arrows: Vec<(ArrowRole, usize)>,
+    prompt_edges: Vec<(EdgeRole, usize)>,
 }
 
 impl Projection<'_> {
-    fn row(&mut self, data: RowData, definition: Option<CardDefId>, program: Program) -> usize {
-        let index = self.scene.rows.len();
-        self.scene.rows.push(Row {
+    fn node(&mut self, data: NodeData, definition: Option<CardDefId>, program: Program) -> usize {
+        let index = self.scene.nodes.len();
+        self.scene.nodes.push(Node {
             data,
             programs: if program.is_empty() {
                 Vec::new()
@@ -134,18 +133,18 @@ impl Projection<'_> {
 
     /// The program belongs to the current face. A prepared inset and its
     /// stack copy can both retain their source creature's catalog identity.
-    fn spell_row(
+    fn spell_node(
         &mut self,
-        data: rows::Spell,
+        data: nodes::Spell,
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
     ) -> Result<usize, AgentError> {
-        let row = self.row(RowData::Spell(data), Some(definition), program(&effects)?);
+        let node = self.node(NodeData::Spell(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
-            self.scene.rows[row].programs.push(vec![word]);
+            self.scene.nodes[node].programs.push(vec![word]);
         }
-        Ok(row)
+        Ok(node)
     }
 
     fn permission_program(
@@ -177,9 +176,9 @@ impl Projection<'_> {
                 self.permission_program(grant, caster, game.grant_card_cast_cost(grant))?,
             );
             let grantee = self.target(Target::Player(caster));
-            self.instruction_arrow(card, span, ArrowRole::MayCast, grantee, 0);
+            self.instruction_edge(card, span, EdgeRole::MayCast, grantee, 0);
             if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {
-                self.instruction_arrow(card, span, ArrowRole::GrantedBy, source, 0);
+                self.instruction_edge(card, span, EdgeRole::GrantedBy, source, 0);
             }
         }
         Ok(())
@@ -203,8 +202,8 @@ impl Projection<'_> {
         let opening = game.state.opening();
         for seat in seats {
             let player = &game.state.players[seat.0];
-            let row = self.row(
-                RowData::Player(Player {
+            let node = self.node(
+                NodeData::Player(Player {
                     life: player.life,
                     is_viewer: (seat == self.viewer).into(),
                     active: (seat == game.active_player()).into(),
@@ -219,14 +218,14 @@ impl Projection<'_> {
             // A remembered printing at a depth identifies no particular object.
             for (position, definition) in game.library_facts(seat, self.viewer) {
                 if let Some(card) = definition.catalog_id() {
-                    self.scene.rows[row].programs.push(vec![
-                        rows::PlayerFact::KnownLibrary.word(),
+                    self.scene.nodes[node].programs.push(vec![
+                        nodes::PlayerFact::KnownLibrary.word(),
                         (TokenKind::Integer as u16, position as i32 + 1),
                         (TokenKind::DefinitionRef as u16, card.0 as i32),
                     ]);
                 }
             }
-            self.targets.insert(Target::Player(seat), row);
+            self.targets.insert(Target::Player(seat), node);
         }
         let combat = game.state.combat.as_ref();
         let blockers: HashSet<_> = combat
@@ -242,8 +241,8 @@ impl Projection<'_> {
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
         for (id, view) in game.characteristics_many(permanents) {
             let perm = game.state.permanents[id].as_ref().unwrap();
-            let row = self.row(
-                RowData::Permanent(Permanent {
+            let node = self.node(
+                NodeData::Permanent(Permanent {
                     power: view.power,
                     toughness: view.toughness,
                     damage: perm.damage,
@@ -258,10 +257,10 @@ impl Projection<'_> {
                 vec![],
             );
             for counter in perm.counters.iter() {
-                self.scene.rows[row].programs.push(program(&counter)?);
+                self.scene.nodes[node].programs.push(program(&counter)?);
             }
-            self.targets.insert(Target::Permanent(id), row);
-            self.cards.insert(perm.object, row);
+            self.targets.insert(Target::Permanent(id), node);
+            self.cards.insert(perm.object, node);
         }
         for effect in game.state.effects.iter() {
             let Affected::Object(object) = effect.affected else {
@@ -274,20 +273,21 @@ impl Projection<'_> {
                 continue;
             }
             if let Some(&creature) = self.cards.get(&object) {
-                let row = self.row(
-                    RowData::Effect(rows::Controlled {
+                let node = self.node(
+                    NodeData::Effect(nodes::Controlled {
                         viewer_controls: (effect.controller == self.viewer).into(),
                     }),
                     effect.source,
                     program(&(&effect.modification, effect.duration))?,
                 );
-                self.arrow(row, creature, ArrowRole::Affects);
+                self.edge(node, creature, EdgeRole::Affects);
                 if let Some(source) = effect.source_object {
-                    self.object_arrow(row, source, ArrowRole::Source);
+                    self.object_edge(node, source, EdgeRole::Source);
                 }
             }
         }
         self.combat_relations();
+        self.standing_edges();
         // Concealed cards have public multiplicity but no object or printing join.
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
@@ -305,17 +305,24 @@ impl Projection<'_> {
                 ZoneType::Exile => concealed[other][1] -= 1,
                 _ => {}
             }
-            let row = self.zone_card(zone, record.owner, Some(record.definition_id));
-            self.cards.insert(object, row);
+            let node = self.zone_card(zone, record.owner, Some(record.definition_id));
+            self.cards.insert(object, node);
             if let Some(source) = game.preparation_source(object) {
-                preparations.push((row, object, source));
+                preparations.push((node, object, source));
             }
         });
-        for (row, object, source) in preparations {
-            self.scene.rows[row]
+        for link in &game.state.exile_links {
+            if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
+                if let Some(&holder) = self.cards.get(&link.source) {
+                    self.object_edge(holder, link.exiled_object, EdgeRole::Holds);
+                }
+            }
+        }
+        for (node, object, source) in preparations {
+            self.scene.nodes[node]
                 .programs
                 .push(program(&game.state[object].spell_effects)?);
-            self.object_arrow(row, source, ArrowRole::PreparedBy);
+            self.object_edge(node, source, EdgeRole::PreparedBy);
         }
         for (seat, counts) in seats.into_iter().zip(concealed) {
             for (zone, count) in [ZoneType::Hand, ZoneType::Exile].into_iter().zip(counts) {
@@ -324,18 +331,18 @@ impl Projection<'_> {
                 }
             }
         }
-        // Allocate all occurrences first: a target may itself be a stack row.
+        // Allocate all occurrences first: a target may itself be a stack node.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
             let pending = Ability {
                 viewer_controls: (item.controller() == self.viewer).into(),
                 stack_depth: (depth + 1) as i32,
                 x: 0,
             };
-            let row = match item {
+            let node = match item {
                 StackObject::Spell(s) => {
                     let card = &game.state[s.object];
-                    let row = self.spell_row(
-                        rows::Spell {
+                    let node = self.spell_node(
+                        nodes::Spell {
                             viewer_controls: pending.viewer_controls,
                             stack_depth: pending.stack_depth,
                             is_copy: (!card.is_card()).into(),
@@ -347,21 +354,21 @@ impl Projection<'_> {
                         s.profile,
                         &card.spell_effects_for_modes(&s.chosen_modes),
                     )?;
-                    self.cards.insert(s.object, row);
-                    row
+                    self.cards.insert(s.object, node);
+                    node
                 }
-                StackObject::TriggeredAbility(t) => self.row(
-                    RowData::Ability(pending),
+                StackObject::TriggeredAbility(t) => self.node(
+                    NodeData::Ability(pending),
                     Some(t.source_definition_id),
                     program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
                 ),
-                StackObject::ActivatedAbility(a) => self.row(
-                    RowData::Ability(Ability { x: a.x, ..pending }),
+                StackObject::ActivatedAbility(a) => self.node(
+                    NodeData::Ability(Ability { x: a.x, ..pending }),
                     Some(a.source_definition_id),
                     program(&a.effects)?,
                 ),
             };
-            self.targets.insert(item.as_target(), row);
+            self.targets.insert(item.as_target(), node);
         }
         for item in game.state.stack_objects.iter() {
             let source = self.targets[&item.as_target()];
@@ -371,13 +378,13 @@ impl Projection<'_> {
                     self.bind(source, &text, &s.targets, &s.target_req_indices)?;
                 }
                 StackObject::TriggeredAbility(t) => {
-                    self.object_arrow(source, t.source_object(), ArrowRole::Source);
+                    self.object_edge(source, t.source_object(), EdgeRole::Source);
                     let rule = stacked_trigger_rule(t);
                     let text = Instructions::new(rule.effects, &t.chosen_modes);
                     self.bind(source, &text, &t.targets, &t.target_req_indices)?;
                 }
                 StackObject::ActivatedAbility(a) => {
-                    self.object_arrow(source, a.source_object, ArrowRole::Source);
+                    self.object_edge(source, a.source_object, EdgeRole::Source);
                     self.tapped_for_power(source, &a.paid);
                     self.bind(
                         source,
@@ -391,10 +398,32 @@ impl Projection<'_> {
         Ok(())
     }
 
+    /// Join exact battlefield appearances after both seats have nodes.
+    fn standing_edges(&mut self) {
+        let game = self.game;
+        for seat in [self.viewer, game.next_player(self.viewer)] {
+            for id in game.iter_battlefield_including_phased_out(seat) {
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                if let Some(host) = permanent.attached_to {
+                    self.object_edge(self.cards[&permanent.object], host, EdgeRole::AttachedTo);
+                }
+            }
+        }
+        for effect in game.state.effects.as_slice() {
+            if let (Some(source), crate::state::effect::Affected::Object(affected)) =
+                (effect.source_object, effect.affected)
+            {
+                if let Some(&node) = self.cards.get(&source) {
+                    self.object_edge(node, affected, EdgeRole::Sustains);
+                }
+            }
+        }
+    }
+
     fn tapped_for_power(&mut self, ability: usize, receipt: &PaymentReceipt) {
         for paid in receipt.contributions() {
             if paid.how == How::Tapped && matches!(paid.toward, Toward::Crew | Toward::Saddle) {
-                self.object_arrow(ability, paid.object, ArrowRole::TappedForPower);
+                self.object_edge(ability, paid.object, EdgeRole::TappedForPower);
             }
         }
     }
@@ -405,8 +434,8 @@ impl Projection<'_> {
         owner: PlayerId,
         definition: Option<CardDefId>,
     ) -> usize {
-        self.row(
-            RowData::Card(Card {
+        self.node(
+            NodeData::Card(Card {
                 zone: zone as i32 + 1,
                 viewer_owns: (owner == self.viewer).into(),
             }),
@@ -423,24 +452,24 @@ impl Projection<'_> {
     }
 
     fn target(&mut self, target: Target) -> usize {
-        if let Some(&row) = self.targets.get(&target) {
-            return row;
+        if let Some(&node) = self.targets.get(&target) {
+            return node;
         }
         if let Target::GraveyardCard(object) = target {
-            if let Some(&row) = self.cards.get(&object) {
-                return row;
+            if let Some(&node) = self.cards.get(&object) {
+                return node;
             }
         }
         // Only departed targets are materialized while binding an instruction.
         let reference = self.game.target_reference(target, self.viewer);
-        let row = self.reference_row(reference.definition);
-        self.targets.insert(target, row);
-        row
+        let node = self.reference_node(reference.definition);
+        self.targets.insert(target, node);
+        node
     }
 
-    fn reference_row(&mut self, definition: Option<u32>) -> usize {
-        self.row(
-            RowData::Card(Card {
+    fn reference_node(&mut self, definition: Option<u32>) -> usize {
+        self.node(
+            NodeData::Card(Card {
                 zone: 0,
                 viewer_owns: 0,
             }),
@@ -449,8 +478,8 @@ impl Projection<'_> {
         )
     }
 
-    fn arrow(&mut self, source: usize, target: usize, role: ArrowRole) -> &mut Arrow {
-        self.scene.arrows.push(Arrow {
+    fn edge(&mut self, source: usize, target: usize, role: EdgeRole) -> &mut Edge {
+        self.scene.edges.push(Edge {
             role: role.word(),
             source,
             target,
@@ -458,19 +487,19 @@ impl Projection<'_> {
             operand: 0,
             amount: None,
         });
-        self.scene.arrows.last_mut().unwrap()
+        self.scene.edges.last_mut().unwrap()
     }
 
-    fn instruction_arrow(
+    fn instruction_edge(
         &mut self,
-        row: usize,
+        node: usize,
         span: (usize, usize),
-        role: ArrowRole,
+        role: EdgeRole,
         target: usize,
         operand: usize,
     ) {
-        self.scene.arrows.push(Arrow {
-            source: row,
+        self.scene.edges.push(Edge {
+            source: node,
             target,
             role: role.word(),
             span: Some(span),
@@ -479,9 +508,9 @@ impl Projection<'_> {
         });
     }
 
-    fn object_arrow(&mut self, source: usize, object: ObjectId, role: ArrowRole) {
+    fn object_edge(&mut self, source: usize, object: ObjectId, role: EdgeRole) {
         if let Some(&target) = self.cards.get(&object) {
-            self.arrow(source, target, role);
+            self.edge(source, target, role);
         }
     }
 
@@ -495,12 +524,12 @@ impl Projection<'_> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
             let (span, operand) =
-                text.binding(requirement, &self.scene.rows[source].programs[0])?;
+                text.binding(requirement, &self.scene.nodes[source].programs[0])?;
             let target = self.target(*target);
-            self.instruction_arrow(
+            self.instruction_edge(
                 source,
                 (span.start, span.end),
-                ArrowRole::Target,
+                EdgeRole::Target,
                 target,
                 operand,
             );
@@ -523,12 +552,11 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         cards: HashMap::new(),
         prompt_program: vec![],
         prompt_operand: 0,
-        prompt_arrows: Vec::new(),
+        prompt_edges: Vec::new(),
         scene: Scene {
-            rows: vec![],
-            about: None,
+            nodes: vec![],
             prompt_kind: PromptKind::Priority.word(),
-            arrows: vec![],
+            edges: vec![],
             offers: vec![],
         },
     };
@@ -551,7 +579,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
             0
         },
         step_after_passes: if view.scene.prompt_kind == PromptKind::Priority.word()
-            && view.scene.about.is_none()
+            && game.state.stack_objects.is_empty()
         {
             game.step_after_passes() as i32 + 1
         } else {
@@ -560,9 +588,9 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         operand: view.prompt_operand as i32,
     };
     let program = std::mem::take(&mut view.prompt_program);
-    let source = view.row(RowData::Prompt(prompt), None, program);
-    for (role, target) in std::mem::take(&mut view.prompt_arrows) {
-        view.arrow(source, target, role);
+    let source = view.node(NodeData::Prompt(prompt), None, program);
+    for (role, target) in std::mem::take(&mut view.prompt_edges) {
+        view.edge(source, target, role);
     }
     Ok(view.scene)
 }

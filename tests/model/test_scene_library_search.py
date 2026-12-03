@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -31,13 +31,13 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
     resolve(env)
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "SearchLibrary")
-    assert scene.about is not None
+
     names = definition_names(env)
-    assert printing(names, scene, scene.about) == "Bushwhack"
+    assert printing(names, scene, about(scene)) == "Bushwhack"
     assert any(
-        edge.role == word("ArrowRole", "Searches")
+        edge.role == word("EdgeRole", "Searches")
         and columns(scene, edge.target)["is_viewer"]
-        for edge in scene.arrows
+        for edge in scene.edges
     )
     raw = env.decision_observation()
     assert raw.agent.known_library
@@ -79,7 +79,7 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
         assert not after.agent.known_library
         assert not after.stack_objects
         if name is not None:
-            definition = scene.rows[scene.offers[index].focus[0]].definition
+            definition = scene.nodes[scene.offers[index].focus[0]].definition
             assert definition is not None and after.agent.known_hand[definition] == 1
 
 
@@ -95,9 +95,9 @@ def test_finishing_a_partial_search_applies_the_selected_branch() -> None:
     assert scene.offers[-1].operands[0].program != take
     env.step(first.action)
     partial = observe(env)
-    assert partial.rows[-1].programs != scene.rows[-1].programs
+    assert partial.nodes[-1].programs != scene.nodes[-1].programs
     (selected,) = [
-        e.target for e in partial.arrows if e.role == word("ArrowRole", "Selected")
+        e.target for e in partial.edges if e.role == word("EdgeRole", "Selected")
     ]
     assert all(selected not in o.focus for o in partial.offers)
     finish = partial.offers[-1]
@@ -125,12 +125,12 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     raw = env.decision_observation()
     actor = raw.agent.player_index
     assert scene.prompt_kind == word("PromptKind", "LookAndSelect")
-    assert scene.about is not None
-    assert printing(names, scene, scene.about) == "Squad Rallier"
+
+    assert printing(names, scene, about(scene)) == "Squad Rallier"
     inspected = sorted(
         (edge.operand, printing(names, scene, edge.target))
-        for edge in scene.arrows
-        if edge.role == word("ArrowRole", "Inspected") and edge.source == scene.about
+        for edge in scene.edges
+        if edge.role == word("EdgeRole", "Inspected") and edge.source == about(scene)
     )
     assert len(inspected) == 4
     assert inspected == sorted(
@@ -163,7 +163,7 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     logits, value = policy(prepared)
     assert logits.shape == (env.action_count(),)
     assert logits.isfinite().all() and value.isfinite()
-    definition = scene.rows[picks[0].focus[0]].definition
+    definition = scene.nodes[picks[0].focus[0]].definition
     assert definition is not None
     for offer in (picks[0], decline):
         branch = env.clone_env()
@@ -191,7 +191,7 @@ def test_loot_projects_resolved_mana_value_and_battlefield_destination() -> None
     resolve(env)
     scene = observe(env)
     assert scene.prompt_kind == word("PromptKind", "LookAndSelect")
-    (prompt,) = scene.rows[-1].programs
+    (prompt,) = scene.nodes[-1].programs
     limit = prompt.index(
         (TOKEN_KINDS["field"], managym.catalog_token_value("max_mana_value"))
     )
@@ -236,9 +236,9 @@ def test_accumulate_wisdom_projects_and_commits_both_bottom_orders() -> None:
     env.step(pick.action)
     order = observe(env)
     assert order.prompt_kind == word("PromptKind", "OrderLibrary")
-    assert order.about is not None
-    assert printing(names, order, order.about) == "Accumulate Wisdom"
-    assert order.rows[-1].programs == [
+
+    assert printing(names, order, about(order)) == "Accumulate Wisdom"
+    assert order.nodes[-1].programs == [
         [(TOKEN_KINDS["variant"], managym.catalog_token_value("LibraryEnd::Bottom"))]
     ]
     assert {printing(names, order, offer.focus[0]) for offer in order.offers} == {
@@ -251,9 +251,9 @@ def test_accumulate_wisdom_projects_and_commits_both_bottom_orders() -> None:
         branch.step(offer.action)
         partial = observe(branch)
         (edge,) = [
-            edge for edge in partial.arrows if edge.role == word("ArrowRole", "Ordered")
+            edge for edge in partial.edges if edge.role == word("EdgeRole", "Ordered")
         ]
-        assert edge.source == partial.about and edge.operand == 0
+        assert edge.source == about(partial) and edge.operand == 0
         first = printing(names, partial, edge.target)
         assert first == printing(names, order, offer.focus[0])
         (last,) = partial.offers

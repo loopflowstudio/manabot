@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -41,23 +41,23 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
         scene = observe(env)
         assert env.current_agent_index() != caster
         assert scene.prompt_kind == word("PromptKind", "ExileLinked")
-        assert scene.about is not None and printing(names, scene, scene.about) == azula
+        assert printing(names, scene, about(scene)) == azula
         assert (
             TOKEN_KINDS["variant"],
             managym.catalog_token_value("LinkedGrant::FlashAnyMana"),
-        ) in scene.rows[-1].programs[0]
-        assert scene.rows[scene.about].kind == word("RowKind", "Resolving")
+        ) in scene.nodes[-1].programs[0]
+        assert scene.nodes[about(scene)].kind == word("NodeKind", "Resolving")
         for role, viewer in [("MayCast", 0), ("ExileFrom", 1)]:
             (seat,) = [
                 a.target
-                for a in scene.arrows
-                if a.source == len(scene.rows) - 1 and a.role == word("ArrowRole", role)
+                for a in scene.edges
+                if a.source == len(scene.nodes) - 1 and a.role == word("EdgeRole", role)
             ]
             assert columns(scene, seat)["is_viewer"] == viewer
         choices = {}
         for offer in scene.offers:
             (card,) = offer.focus
-            assert scene.rows[card].kind == word("RowKind", kind)
+            assert scene.nodes[card].kind == word("NodeKind", kind)
             if kind == "Card":
                 assert (
                     columns(scene, card)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
@@ -76,7 +76,7 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
 
     scene = observe(env)
     assert env.current_agent_index() == caster
-    sources = [a for a in scene.arrows if a.role == word("ArrowRole", "GrantedBy")]
+    sources = [a for a in scene.edges if a.role == word("EdgeRole", "GrantedBy")]
     assert {printing(names, scene, a.source) for a in sources} == {
         "Fire Sages",
         "Gray Ogre",
@@ -85,8 +85,8 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
         assert printing(names, scene, edge.target) == azula
         (grantee,) = [
             a
-            for a in scene.arrows
-            if a.role == word("ArrowRole", "MayCast") and a.source == edge.source
+            for a in scene.edges
+            if a.role == word("EdgeRole", "MayCast") and a.source == edge.source
         ]
         assert columns(scene, grantee.target)["is_viewer"] == 1
         assert edge.span == grantee.span
@@ -99,7 +99,7 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
     assert printing(names, scene, source) == azula
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
     assert cast.operands[1].role == word("OfferRole", "Permission")
-    assert scene.rows[card].programs == [cast.operands[1].program]
+    assert scene.nodes[card].programs == [cast.operands[1].program]
 
     # Removing the exact source ends the permission with both cards still in exile.
     raw = env.decision_observation()
@@ -112,7 +112,7 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
         )
     )
     gone = observe(departed)
-    assert not any(a.role == word("ArrowRole", "GrantedBy") for a in gone.arrows)
+    assert not any(a.role == word("EdgeRole", "GrantedBy") for a in gone.edges)
     assert not any(o.operands[0].role == word("OfferRole", "Cast") for o in gone.offers)
     assert (
         departed.decision_observation().opponent.zone_counts[managym.ZoneEnum.EXILE]
@@ -146,9 +146,9 @@ def test_hama_can_decline_the_graveyard_exile_after_milling() -> None:
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("LinkedGrant::WaterbendManaValue"),
-    ) in scene.rows[-1].programs[0]
+    ) in scene.nodes[-1].programs[0]
     (grantee,) = [
-        a.target for a in scene.arrows if a.role == word("ArrowRole", "MayCast")
+        a.target for a in scene.edges if a.role == word("EdgeRole", "MayCast")
     ]
     assert columns(scene, grantee)["is_viewer"]
     take = next(o for o in scene.offers if o.focus)
@@ -162,8 +162,6 @@ def test_hama_can_decline_the_graveyard_exile_after_milling() -> None:
             == count
         )
         assert (
-            sum(
-                a.role == word("ArrowRole", "GrantedBy") for a in observe(branch).arrows
-            )
+            sum(a.role == word("EdgeRole", "GrantedBy") for a in observe(branch).edges)
             == count
         )

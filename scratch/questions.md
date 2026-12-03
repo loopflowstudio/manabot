@@ -239,3 +239,22 @@ player who owns it, and its card joins come from the existing viewer walk.
 Scene keeps each eligible tap payment and its projected balance in one
 operand. When the tap opens a pip choice, the same operand moves to its own
 offer. The Scene projection resolves all offered taps with one payment model.
+
+## Announced sacrifice
+
+The sacrifice offer gives the remaining mana for that branch. The pay offer
+includes the additional pips in that same balance. While mana is being paid,
+the exact reserved permanent reaches the announcement through
+`ReservedSacrifice`, read from the engine's payment receipt.
+
+## Scene graph implementation
+
+Scene currently emits one node per occurrence. Preparation supplies a count
+of one per node. Each layer weights an edge's message by the count at its
+sending endpoint. The count test uses repeated identical edges to check both
+directions independently. Node stacking remains in Pass 2b.
+
+The edge-output projections start at zero. The swap, attachment, exile, and
+gradient tests assign them deterministic nonzero weights when testing what a
+learned message can carry. For the two board acceptance tests one block's
+global attention output is disabled, isolating the specific link.

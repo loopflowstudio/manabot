@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, program, rows::Spell, Ability, ArrowRole,
-    Instructions, Offer, OfferRole, Operand, Program, Projection, PromptKind, RowData,
+    inset_word, instructions::effect_program, nodes::Spell, program, Ability, EdgeRole,
+    Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -82,8 +82,8 @@ impl Projection<'_> {
         program: Program,
         x: i32,
     ) -> usize {
-        self.row(
-            RowData::Ability(Ability {
+        self.node(
+            NodeData::Ability(Ability {
                 viewer_controls: (player == self.viewer).into(),
                 stack_depth: 0,
                 x,
@@ -103,17 +103,17 @@ impl Projection<'_> {
         let object = self.game.activation_object(source);
         let definition =
             object.and_then(|id| self.game.object_reference(id, self.viewer).definition);
-        let row = self.announced_ability(
+        let node = self.announced_ability(
             player,
             definition.map(crate::state::card::CardDefId),
             program(&effects)?,
             x,
         );
         if let Some(object) = object {
-            self.object_arrow(row, object, ArrowRole::Source);
+            self.object_edge(node, object, EdgeRole::Source);
         }
-        self.scene.about = Some(row);
-        Ok(row)
+        self.prompt_edges.push((EdgeRole::About, node));
+        Ok(node)
     }
 
     fn announce(
@@ -127,7 +127,7 @@ impl Projection<'_> {
         let (definition, face) = default_content_pack()
             .spell_printing(card, cast.profile)
             .ok_or_else(|| AgentError("missing announced Scene face".into()))?;
-        let row = self.spell_row(
+        let node = self.spell_node(
             Spell {
                 viewer_controls: (self.viewer == player).into(),
                 stack_depth: 0,
@@ -140,8 +140,8 @@ impl Projection<'_> {
             cast.profile,
             &face.spell_effects_for_modes(chosen),
         )?;
-        self.scene.about = Some(row);
-        Ok(row)
+        self.prompt_edges.push((EdgeRole::About, node));
+        Ok(node)
     }
 
     fn play_offer(
@@ -182,7 +182,7 @@ impl Projection<'_> {
         player: PlayerId,
         payment: &Payment,
     ) -> Result<usize, AgentError> {
-        let row = match &payment.operation {
+        let node = match &payment.operation {
             Operation::Spell(s) => {
                 let face = s.cast.spell(&self.game.state[s.object]);
                 let source = self.announce(s.object, player, s.cast, &s.chosen_modes)?;
@@ -202,21 +202,21 @@ impl Projection<'_> {
                 target_req_indices,
                 ..
             } => {
-                let row = self.announce_activation(player, *source, &ability.effects, *x)?;
+                let node = self.announce_activation(player, *source, &ability.effects, *x)?;
                 self.bind(
-                    row,
+                    node,
                     &Instructions::whole(&ability.effects),
                     targets,
                     target_req_indices,
                 )?;
-                row
+                node
             }
         };
-        self.tapped_for_power(row, &payment.receipt);
+        self.tapped_for_power(node, &payment.receipt);
         for object in payment.receipt.paid_as(How::Sacrificed) {
-            self.object_arrow(row, object, ArrowRole::ReservedSacrifice);
+            self.object_edge(node, object, EdgeRole::ReservedSacrifice);
         }
-        Ok(row)
+        Ok(node)
     }
 
     fn announced_mana_payment(
@@ -434,14 +434,14 @@ impl Projection<'_> {
         trigger: &PendingTrigger,
         rule: TriggerRule<'_>,
     ) -> Result<usize, AgentError> {
-        let row = self.announced_ability(
+        let node = self.announced_ability(
             trigger.controller,
             Some(self.game.pending_trigger_definition(trigger)),
             program(&rule.shown(trigger.final_modes()))?,
             trigger.x,
         );
-        self.object_arrow(row, trigger.source_object(), ArrowRole::Source);
-        Ok(row)
+        self.object_edge(node, trigger.source_object(), EdgeRole::Source);
+        Ok(node)
     }
 
     fn trigger_placement(
@@ -461,13 +461,13 @@ impl Projection<'_> {
             .iter()
             .filter(|t| placement.in_current_group(t))
         {
-            let row = self.pending_trigger(trigger, rule(trigger)?)?;
-            waiting.insert(trigger.id, row);
+            let node = self.pending_trigger(trigger, rule(trigger)?)?;
+            waiting.insert(trigger.id, node);
         }
         if let Some(trigger) = &placement.placing {
             let rule = rule(trigger)?;
-            let row = self.pending_trigger(trigger, rule)?;
-            self.scene.about = Some(row);
+            let node = self.pending_trigger(trigger, rule)?;
+            self.prompt_edges.push((EdgeRole::About, node));
             if kind == ActionSpaceKind::Modal {
                 let modes = rule
                     .modes()
@@ -475,7 +475,7 @@ impl Projection<'_> {
                 return self.modes(actions, &modes.modes);
             }
             let text = Instructions::new(rule.effects, &trigger.chosen_modes);
-            self.bind(row, &text, &trigger.targets, &trigger.target_req_indices)?;
+            self.bind(node, &text, &trigger.targets, &trigger.target_req_indices)?;
             return self.choose_target(actions, &text, trigger.requirement_index);
         }
         self.scene.prompt_kind = PromptKind::OrderTriggers.word();
@@ -483,10 +483,10 @@ impl Projection<'_> {
             let Action::ChooseTrigger { trigger_id, .. } = action else {
                 return Err(unsupported(action));
             };
-            let row = waiting.get(trigger_id).copied().ok_or_else(|| {
+            let node = waiting.get(trigger_id).copied().ok_or_else(|| {
                 AgentError("Scene offer names a trigger outside the group".into())
             })?;
-            Ok((vec![OfferRole::PlaceTrigger.bare()], vec![row]))
+            Ok((vec![OfferRole::PlaceTrigger.bare()], vec![node]))
         })
     }
 
@@ -555,15 +555,15 @@ impl Projection<'_> {
                     if let Some(from) = from {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
-                            ArrowRole::Searches
+                            EdgeRole::Searches
                         } else {
-                            ArrowRole::SelectsFrom
+                            EdgeRole::SelectsFrom
                         };
-                        self.prompt_arrows.push((role, owner));
+                        self.prompt_edges.push((role, owner));
                     }
                     for &object in selected {
                         let card = self.card(object)?;
-                        self.prompt_arrows.push((ArrowRole::Selected, card));
+                        self.prompt_edges.push((EdgeRole::Selected, card));
                     }
                     let take = effect_program(effects)?;
                     let finish = if selected.is_empty() {
@@ -588,7 +588,7 @@ impl Projection<'_> {
                     max_select,
                     ..
                 } => {
-                    let row = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.scene.prompt_kind = PromptKind::LookAndSelect.word();
                     // The live predicate already includes any computed mana value bound.
                     self.prompt_program = program(&Effect::LookAndSelect {
@@ -603,7 +603,7 @@ impl Projection<'_> {
                     })?;
                     for (rank, &object) in looked.iter().enumerate() {
                         let card = self.card(object)?;
-                        self.arrow(row, card, ArrowRole::Inspected).operand = rank;
+                        self.edge(node, card, EdgeRole::Inspected).operand = rank;
                     }
                     let destination = if *to_battlefield {
                         ZoneType::Battlefield
@@ -624,12 +624,12 @@ impl Projection<'_> {
                     end,
                     ..
                 } => {
-                    let row = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.scene.prompt_kind = PromptKind::OrderLibrary.word();
                     self.prompt_program = program(end)?;
                     for (rank, &object) in object_ids[..*next].iter().enumerate() {
                         let card = self.card(object)?;
-                        self.arrow(row, card, ArrowRole::Ordered).operand = rank;
+                        self.edge(node, card, EdgeRole::Ordered).operand = rank;
                     }
                     return self.select_cards(actions, OfferRole::OrderCard.bare(), None);
                 }
@@ -643,7 +643,7 @@ impl Projection<'_> {
                     self.prompt_program = program(remaining)?;
                     for &object in selected {
                         let card = self.card(object)?;
-                        self.prompt_arrows.push((ArrowRole::Selected, card));
+                        self.prompt_edges.push((EdgeRole::Selected, card));
                     }
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                 }
@@ -660,10 +660,10 @@ impl Projection<'_> {
                     self.scene.prompt_kind = PromptKind::ExileLinked.word();
                     self.prompt_program = program(&(zone, predicate, up_to, grant))?;
                     for (role, player) in
-                        [(ArrowRole::ExileFrom, owner), (ArrowRole::MayCast, grantee)]
+                        [(EdgeRole::ExileFrom, owner), (EdgeRole::MayCast, grantee)]
                     {
-                        let row = self.target(Target::Player(*player));
-                        self.prompt_arrows.push((role, row));
+                        let node = self.target(Target::Player(*player));
+                        self.prompt_edges.push((role, node));
                     }
                     return self.select_cards(
                         actions,
@@ -719,7 +719,8 @@ impl Projection<'_> {
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
-                    self.scene.about = Some(self.card(*object)?);
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.card(*object)?));
                     self.prompt_program = program(&(Effect::Cascade, below))?;
                     return self.offers(actions, |view, action| match action {
                         Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
@@ -742,7 +743,8 @@ impl Projection<'_> {
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::Partition.word();
-                    self.scene.about = Some(self.card(looked[*next])?);
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.card(looked[*next])?));
                     let roles = if *public {
                         [OfferRole::FirstPile, OfferRole::SecondPile]
                     } else {
@@ -885,7 +887,7 @@ impl Projection<'_> {
                 self.prompt_program = program(power)?;
                 let ability = self.payment_subject(*player, payment)?;
                 for &object in selected {
-                    self.object_arrow(ability, object, ArrowRole::Selected);
+                    self.object_edge(ability, object, EdgeRole::Selected);
                 }
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
@@ -933,7 +935,8 @@ impl Projection<'_> {
                 else {
                     return Err(AgentError("Scene combat prompt has no declarer".into()));
                 };
-                self.scene.about = Some(self.target(Target::Permanent(creature)));
+                let creature = self.target(Target::Permanent(creature));
+                self.prompt_edges.push((EdgeRole::About, creature));
                 self.scene.prompt_kind = if kind == ActionSpaceKind::DeclareAttacker {
                     PromptKind::DeclareAttacker
                 } else {
@@ -964,11 +967,10 @@ impl Projection<'_> {
             }
             (None, None) if kind == ActionSpaceKind::Priority => {
                 self.scene.prompt_kind = PromptKind::Priority.word();
-                self.scene.about = game
-                    .state
-                    .stack_objects
-                    .last()
-                    .map(|item| self.targets[&item.as_target()]);
+                if let Some(item) = game.state.stack_objects.last() {
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.targets[&item.as_target()]));
+                }
                 self.offers(actions, |view, a| match a {
                     Action::PassPriority { .. } => Ok((vec![OfferRole::Pass.bare()], vec![])),
                     Action::ActivateCardAbility {

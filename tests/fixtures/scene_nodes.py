@@ -17,14 +17,23 @@ def word(group: str, name: str) -> tuple[int, int]:
     )
 
 
+def about(scene: _Scene) -> int:
+    (subject,) = [
+        e.target
+        for e in scene.edges
+        if e.source == len(scene.nodes) - 1 and e.role == word("EdgeRole", "About")
+    ]
+    return subject
+
+
 def columns(scene: _Scene, index: int) -> dict[str, int]:
-    row = scene.rows[index]
-    schema = dict(scene.columns())[row.kind]
-    return dict(zip((field[0] for field in schema), row.values, strict=True))
+    node = scene.nodes[index]
+    schema = dict(scene.columns())[node.kind]
+    return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
-def printing(names: dict[int, str], scene: _Scene, row: int) -> str:
-    definition = scene.rows[row].definition
+def printing(names: dict[int, str], scene: _Scene, node: int) -> str:
+    definition = scene.nodes[node].definition
     assert definition is not None
     return names[definition]
 
@@ -33,6 +42,13 @@ def resolve(env: managym.Env) -> None:
     pay(env)
     for _ in range(2):
         choose(env, "Pass priority")
+
+
+def enable_messages(policy: ScenePolicy) -> None:
+    """Exercise learned edge paths with nonzero weights, without fitting the policy."""
+    for block in policy.blocks:
+        nn.init.xavier_uniform_(block.forward_message.weight)
+        nn.init.xavier_uniform_(block.reverse_message.weight)
 
 
 def read_priority(
@@ -48,10 +64,10 @@ def read_priority(
     def capture_prompt(
         module: nn.Module, args: tuple[Tensor, ...], output: Tensor
     ) -> None:
-        prompts.append(output[0, -1].detach())
+        prompts.append(output[-1].detach())
 
     with (
-        policy.attention[0].register_forward_pre_hook(capture_input),
+        policy.blocks[0].register_forward_pre_hook(capture_input),
         policy.norm.register_forward_hook(capture_prompt),
     ):
         logits, value = policy(position)
@@ -60,5 +76,5 @@ def read_priority(
         (gradient,) = torch.autograd.grad(
             head, inputs[0], retain_graph=head is counter_minus_pass
         )
-        assert gradient[0, pending].norm() > 0
+        assert gradient[pending].norm() > 0
     return prompts[0], counter_minus_pass.detach(), value.detach()

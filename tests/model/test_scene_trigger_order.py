@@ -9,14 +9,14 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, printing, resolve, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 def trigger_source(scene: _Scene, occurrence: int) -> int:
     (source,) = [
         edge.target
-        for edge in scene.arrows
-        if edge.source == occurrence and edge.role == word("ArrowRole", "Source")
+        for edge in scene.edges
+        if edge.source == occurrence and edge.role == word("EdgeRole", "Source")
     ]
     return source
 
@@ -51,7 +51,7 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
     ] * 2
     order = observe(env)
     assert order.prompt_kind == word("PromptKind", "OrderTriggers")
-    assert order.about is None
+    assert all(edge.role != word("EdgeRole", "About") for edge in order.edges)
     names = definition_names(env)
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(order)
@@ -70,8 +70,8 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         placed.append((columns(order, source)["power"], occurrence))
     (power_a, row_a), (power_b, row_b) = placed
     assert {power_a, power_b} == {4, 5}
-    body = order.rows[row_a].programs
-    assert body == order.rows[row_b].programs
+    body = order.nodes[row_a].programs
+    assert body == order.nodes[row_b].programs
     (instructions,) = body
     assert (
         TOKEN_KINDS["variant"],
@@ -83,17 +83,17 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         branch.step(position.actions[slot])
         targeting = observe(branch)
         assert targeting.prompt_kind == word("PromptKind", "Target")
-        assert targeting.about is not None
+
         assert (
-            columns(targeting, trigger_source(targeting, targeting.about))["power"]
+            columns(targeting, trigger_source(targeting, about(targeting)))["power"]
             == first
         )
-        assert targeting.rows[targeting.about].programs == body
-        assert targeting.rows[-1].programs == body
+        assert targeting.nodes[about(targeting)].programs == body
+        assert targeting.nodes[-1].programs == body
         waiting = [
             i
-            for i, row in enumerate(targeting.rows)
-            if row.kind == word("RowKind", "Ability") and i != targeting.about
+            for i, row in enumerate(targeting.nodes)
+            if row.kind == word("NodeKind", "Ability") and i != about(targeting)
         ]
         (pending,) = waiting
         assert columns(targeting, trigger_source(targeting, pending))["power"] == second

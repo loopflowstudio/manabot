@@ -1841,7 +1841,7 @@ In Scene, both cascade casts point to the same card in exile. Each offer
 carries the instructions of the face it casts. A paid Exude Toxin offers
 the legal values of X, and the chosen value follows the spell through payment
 and onto the stack. An Adventure such as Spew Flame keeps its own instructions
-on the target arrow. After it resolves, the cast from exile offers Smaug.
+on the target edge. After it resolves, the cast from exile offers Smaug.
 A modal back face has its own catalog entry even when both faces have empty
 spell instructions, as with Monica Rambeau and Photon, Living Light. Playing
 Tidal Haven uses the back land's entry and puts it directly onto the battlefield.
@@ -2115,6 +2115,26 @@ zone.
   reads "not a card", which is what a viewer can tell. The match-state hash
   likewise records a token's or copy's characteristics with `is_token` set.
 
+## Experimental Scene graph
+
+At a decision, Scene gives each visible game object and the prompt a node.
+An edge joins exact occurrences. Two copies of the same printing can have
+different attachments, held cards, or targets. A prompt's `About` edge
+points to its subject. A modal spell's target edge carries the span of the
+instruction that consumes that target.
+
+An attached permanent points to its host with `AttachedTo`. Banishing Light
+points to the visible card it holds in exile with `Holds` until the link ends.
+A continuous effect with a live source that sustains it, such as Ty Lee's
+untap restriction, links that source to the affected permanent with
+`Sustains`. Concealed cards have no object join.
+
+The Scene policy exchanges messages in both directions in every trunk
+block, after attention and before the feedforward layer. Each message reads
+both current endpoint states and the edge's role, instruction and operand.
+The two output projections start at zero. A newly initialized policy begins
+using these relations as the output weights learn.
+
 ## Resolution contracts
 
 Three boundaries inside a transition have fixed contracts.
@@ -2199,7 +2219,7 @@ resolving Voyage to that Ogre and shows the caster’s remaining surveil
 instruction. A resolving effect can also point to a selected object or to
 the next subjects of a repeated instruction. A pending scry or surveil
 completion identifies the event and its player. If a remaining instruction
-uses a departed source’s power, the resolving row carries the power the
+uses a departed source’s power, the resolving node carries the power the
 rules will use.
 
 When Bushwhack resolves its search mode, Scene shows the chooser their
@@ -2223,7 +2243,7 @@ placement and marks the order chosen so far. The other player sees none
 of those private library choices.
 
 When several triggers from the same placement group are waiting, Scene gives
-each occurrence its own row with its instructions and a link to its visible
+each occurrence its own node with its instructions and a link to its visible
 source. Each order offer places one occurrence next. If that trigger asks for
 a mode or target, the prompt points to it while the others still wait. The
 first placed trigger sits below the next one on the stack.
