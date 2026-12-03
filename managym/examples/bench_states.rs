@@ -22,7 +22,7 @@ use managym::{
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, turn::StepKind},
     state::{
-        game_object::PlayerId,
+        game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
         zone::ZoneType,
@@ -33,6 +33,11 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
+    ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
+    ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
+    ("comber-aura", "Radiant Grace targets Brine Comber under two Brinebound Gifts, Ghastly Mimicry and N Hallowed Hauntings; resolve a Spirit Cleric trigger beside two Nurturing Presences. Each Haunting grants flying and vigilance to the same five creatures at priority"),
+    ("fleeting-exile", "Fleeting Spirit pays with three sequential picks among N distinct graveyard cards"),
     ("exploit-watchers", "Rot-Tide Gargantua exploits among N Zombies beside Skull Skaab, two Headless Riders and Necroduality"),
     ("training-attack", "Torens, Savior, Cloaked Cadet, a 5/5 and N training Soldiers attack together"),
     ("initiate-payment", "Hopeful Initiate removes two counters from among N creatures"),
@@ -249,6 +254,55 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        "disturb-offers" => {
+            seats[0].graveyard = [
+                "Lantern Bearer",
+                "Drogskol Infantry",
+                "Kindly Ancestor",
+                "Binding Geist",
+                "Brine Comber",
+            ]
+            .into_iter()
+            .cycle()
+            .take(size)
+            .map(String::from)
+            .collect();
+            seats[0].add("Plains", 3);
+            seats[0].add("Island", 3);
+            seats[0].cycle(&["Gray Ogre", "Hill Giant"], 8);
+        }
+        "rallier-attack" => {
+            seats[0].add("Militia Rallier", size);
+            seats[0].add("Gray Ogre", size);
+            seats[0].add("Flamewake Phoenix", 2);
+        }
+        "katilda-protection" => {
+            seats[0].add("Katilda, Dawnhart Martyr", 2);
+            seats[0].add("Gray Ogre", 1);
+            seats[0].add("Drogskol Infantry", size);
+            seats[1].cycle(&["Vampire Nighthawk", "Taurean Mauler"], size);
+            seats[1].add("Olivia Voldaren", 1);
+            seats[1].add("Mountain", 2);
+        }
+        "comber-aura" => {
+            seats[0].add("Brine Comber", 5); // The last two become Brinebound Gift.
+            seats[0].add("Mirrorhall Mimic", 1);
+            seats[0].add("Stormchaser Drake", 2);
+            seats[0].add("Hallowed Haunting", size);
+            seats[0].add("Nurturing Presence", 2);
+            seats[0].add("Plains", 1);
+            seats[0].hand.push("Radiant Grace".into());
+        }
+        "fleeting-exile" => {
+            seats[0].add("Fleeting Spirit", 1);
+            seats[0].add("Plains", 1);
+            seats[0].graveyard = default_content_pack()
+                .definitions()
+                .filter(|d| d.key.starts_with("fdn."))
+                .take(size)
+                .map(|d| d.printed.name.clone())
+                .collect();
+        }
         "exploit-watchers"
         | "training-attack"
         | "initiate-payment"
@@ -1061,6 +1115,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "tutelage-mill-chain"
             | "dominating-vampire"
             | "authority-entry"
+            | "comber-aura"
             | "krothuss-attack"
             | "blood-listeners"
             | "olivia-grants"
@@ -1244,7 +1299,8 @@ fn build(recipe: &Recipe) -> Env {
                     if ogre && recipe.state == "attachments" {
                         p.change_counters(CounterKind::PlusOnePlusOne, 1);
                     } else if !ogre && !land {
-                        p.attached_to = Some(targets[index % targets.len()]);
+                        p.attached_to =
+                            Some(AttachmentTarget::Permanent(targets[index % targets.len()]));
                         index += 1;
                     }
                 }
@@ -1272,6 +1328,44 @@ fn build(recipe: &Recipe) -> Env {
             .as_mut()
             .unwrap()
             .change_counters(counter, 1);
+    }
+    if matches!(recipe.state.as_str(), "comber-aura" | "katilda-protection") {
+        let game = env.fixture_game_mut();
+        let (host_name, auras): (&str, &[(&str, usize, bool)]) = if recipe.state == "comber-aura" {
+            // Keep three Combers on their front face. Attach both Gifts to the target.
+            (
+                "Brine Comber",
+                &[
+                    ("Brine Comber", 3, true),
+                    ("Mirrorhall Mimic", 0, true),
+                    ("Nurturing Presence", 0, false),
+                ],
+            )
+        } else {
+            ("Gray Ogre", &[("Katilda, Dawnhart Martyr", 1, true)])
+        };
+        let objects = game.state.zones.battlefield_objects(PlayerId(0)).to_vec();
+        let host = objects
+            .iter()
+            .copied()
+            .find(|&o| game.state[o].name == host_name)
+            .unwrap();
+        let attachment = AttachmentTarget::Permanent(game.state.live(host).unwrap());
+        for &(name, keep, transform) in auras {
+            let auras: Vec<_> = objects
+                .iter()
+                .copied()
+                .filter(|&o| game.state[o].name == name)
+                .skip(keep)
+                .map(|o| game.state.permanent_of(o).unwrap())
+                .collect();
+            for id in auras {
+                if transform {
+                    game.transform_permanent(id, managym::flow::zones::TransformCause::Instruction);
+                }
+                game.state.permanents[id].as_mut().unwrap().attached_to = Some(attachment);
+            }
+        }
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
@@ -1323,7 +1417,7 @@ fn build(recipe: &Recipe) -> Env {
             game.state.permanents[attachment]
                 .as_mut()
                 .unwrap()
-                .attached_to = game.state.live(squire);
+                .attached_to = game.state.live(squire).map(AttachmentTarget::Permanent);
         }
     }
     if recipe.state == "krothuss-attack" {
@@ -1736,6 +1830,90 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "disturb-offers" => {
+            let targets = follow(root, &[("cast", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("aura-targets".into(), targets));
+            return result;
+        }
+        "rallier-attack" => {
+            let attack = combat(root, false).expect("Militia Rallier declaration");
+            result.push(("attack".into(), attack));
+            return result;
+        }
+        "katilda-protection" => {
+            let response = follow(root, &[("resolve", 0)]);
+            assert_eq!(response.current_agent_index(), Some(1));
+            let targets = follow(&response, &[("activate", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("olivia-priority".into(), response));
+            result.push(("olivia-targets".into(), targets));
+            result.push((
+                "block".into(),
+                combat(root, true).expect("Vampire block declaration"),
+            ));
+            return result;
+        }
+        "comber-aura" => {
+            let mut targets = follow(root, &[("cast", 0)]);
+            let Action::ChooseTarget {
+                target: Target::Permanent(id),
+                ..
+            } = actions(&mut targets)[0]
+            else {
+                panic!("expected the enchanted Comber as the first Aura target");
+            };
+            let game = targets.fixture_game_mut();
+            assert_eq!(
+                game.permanent_object(id),
+                game.state
+                    .zones
+                    .battlefield_objects(PlayerId(0))
+                    .first()
+                    .copied()
+            );
+            result.push(("aura-targets".into(), targets.fork().unwrap()));
+            targets.step(0).unwrap();
+            let mut triggers = reach(&targets, "order");
+            assert_eq!(actions(&mut triggers).len(), recipe.size + 3);
+            result.push(("order".into(), triggers.fork().unwrap()));
+            // Stop on the last pass before a Haunting creates a Spirit Cleric.
+            for _ in 0..(4 * recipe.size + 32) {
+                let game = triggers.fixture_game_mut();
+                if game.state.priority.consecutive_passes == 1
+                    && game.state.stack_objects.last().is_some_and(|top| {
+                        game.state[top.source_object()].name == "Hallowed Haunting"
+                    })
+                    && triggers.action_space_kind() == Some(ActionSpaceKind::Priority)
+                {
+                    result.push(("resolution".into(), triggers));
+                    return result;
+                }
+                let index = first_action(&mut triggers, "resolve").unwrap_or(0);
+                triggers.step(index as i64).unwrap();
+            }
+            panic!("missed the Spirit Cleric trigger");
+        }
+        "fleeting-exile" => {
+            if recipe.size >= 3 {
+                let mut pick = follow(root, &[("activate", 0)]);
+                for n in 0..3 {
+                    if pick.action_space_kind() != Some(ActionSpaceKind::LookAndSelect) {
+                        break; // A forced last pick may be skipped.
+                    }
+                    assert_eq!(actions(&mut pick).len(), recipe.size - n);
+                    result.push((format!("exile-{}", n + 1), pick.fork().unwrap()));
+                    pick = follow(&pick, &[("choice", 0)]);
+                }
+            }
+            return result;
+        }
         "exploit-watchers"
         | "training-attack"
         | "initiate-payment"

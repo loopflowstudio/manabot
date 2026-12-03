@@ -4932,7 +4932,7 @@ fn returned_auras_attach_only_to_permanents_already_on_the_battlefield() {
                 s.game().state.permanents[permanent]
                     .as_ref()
                     .unwrap()
-                    .attached_to,
+                    .attached_object(),
                 s.game().permanent_object(existing)
             );
         } else {
