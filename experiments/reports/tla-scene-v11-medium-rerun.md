@@ -47,8 +47,9 @@ one matched update-50 point and no v11 update-400 checkpoints.
 
 Scene scored 17 of 64 against v11 at update 400 on seed 40904, below the
 predicted 55% threshold. It reached the milestone in 1.20× v11's active
-training time on that seed. Seed 40903 is still training. Intervals resample
-the 16 deals as blocks of four games.
+training time on that seed. Scene seed 40903 also delivered update 400 in
+9,556.60 active seconds, 2.43× v11's time. Its update-400 score is pending.
+Intervals resample the 16 deals as blocks of four games.
 
 | Seed | Update | Scene score | 95% interval | Scene active seconds | v11 active seconds | Time ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -91,3 +92,9 @@ its rental `mtg344-l4-bf29cfe8844e` at 18:18 UTC. RunPod also confirmed
 deletion of the v11 seed 40904 rental `mtg344-l4-3f87048138c8` at 18:36 UTC
 and the Scene seed 40904 rental `mtg344-l4-9f067cd78baf` at 18:52 UTC after
 the same delivery checks.
+
+2026-12-03 19:53 UTC. RunPod confirmed that all four rentals, including
+Scene seed 40903's `mtg344-l4-0e2ac84c8169`, were absent. Etude marked all
+four runs succeeded with their rentals ended and zero dollars reserved.
+The launcher showed USD 3.79 committed, still estimated during RunPod's
+billing settlement window.
