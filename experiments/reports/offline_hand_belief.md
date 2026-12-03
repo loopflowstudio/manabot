@@ -55,3 +55,9 @@ rate limit. Etude quoted a Colab L4 under the same USD 8 job limit. Colab
 refused allocation for launch `d8eb6461ea94` because of active sessions or
 capacity. Etude recorded no admitted run and USD 0.00 committed. The scored
 `w160l8` result and the board comparison await L4 capacity.
+
+2026-12-03. Relaunched the same job at `f1a3023a3a1c7219aba73d32cbe5991a7e96d0d7`
+on a Vast RTX 5090 (on-demand `mtg213-vast5090-097`, USD 0.92/hour, quoted
+USD 3.90) because no L4 was available. Lium could not be quoted: Etude
+rejected its availability reply. The question, data and settings are
+unchanged.
