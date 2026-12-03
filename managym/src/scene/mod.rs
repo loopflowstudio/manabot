@@ -239,7 +239,9 @@ impl Projection<'_> {
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
         let payer = match decision {
-            Some(Decision::ManaSpend { player, .. }) => Some(*player),
+            Some(Decision::ManaSpend { player, .. } | Decision::ManaUpfront { player, .. }) => {
+                Some(*player)
+            }
             Some(Decision::Payment(payment)) => Some(payment.player),
             None => match game.pending_choice.as_ref() {
                 Some(

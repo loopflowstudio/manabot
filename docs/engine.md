@@ -2333,6 +2333,13 @@ are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.
 
+Before White Lotus Hideout adds unrestricted mana, Scene points to the
+announced activation and shows its {1} fee. The native offers can pay the
+fee or tap another source. When two pooled colors can pay it, the spending
+prompt keeps the same activation in view. Supportive Parents instead asks
+which creatures to tap. The prompt gives the required kind and number still
+owed, and each offer points to one eligible creature.
+
 When a source asks which mana to add, each Scene offer names the source
 and carries the mana it will add with any spending restrictions or riders.
 A triggered mana choice also links to the permanent that caused it and

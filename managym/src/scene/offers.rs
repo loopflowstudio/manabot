@@ -14,8 +14,8 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute},
         combat::AttackTarget,
         decision::{
-            pile_members, Decision, ManaProduction, ResolutionCastOffer, SpendCompletion,
-            SuspendedResolution,
+            pile_members, Decision, ManaProduction, ManaUpfrontActivation, ResolutionCastOffer,
+            SpendCompletion, SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
@@ -29,7 +29,7 @@ use crate::{
     state::{
         ability::{Effect, LibraryEnd, PaymentCost, TriggerRule},
         card::{ActivatedAbilityDefinition, SpellProfile},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
         zone::ZoneType,
@@ -126,23 +126,23 @@ impl<'game> Projection<'game> {
         &mut self,
         player: PlayerId,
         source: ActivationSource,
-        effects: &[Effect],
+        text: Program,
         x: i32,
-    ) -> Result<usize, AgentError> {
+    ) -> usize {
         let object = self.game.activation_object(source);
         let definition =
             object.and_then(|id| self.game.object_reference(id, self.viewer).definition);
         let node = self.announced_ability(
             player,
             definition.map(crate::state::card::CardDefId),
-            program(&effects)?,
+            text,
             x,
         );
         if let Some(object) = object {
             self.object_edge(node, object, EdgeRole::Source);
         }
         self.prompt_edges.push((EdgeRole::About, node));
-        Ok(node)
+        node
     }
 
     fn announce(
@@ -218,7 +218,7 @@ impl<'game> Projection<'game> {
     ) -> Result<Instructions<'game>, AgentError> {
         let t = targeting;
         let effects = &t.ability.effects;
-        let node = self.announce_activation(t.player, t.source, effects, t.x)?;
+        let node = self.announce_activation(t.player, t.source, program(effects)?, t.x);
         let text = Instructions::whole(effects);
         self.bind(
             node,
@@ -279,7 +279,8 @@ impl<'game> Projection<'game> {
                 target_divisions,
                 ..
             } => {
-                let node = self.announce_activation(player, *source, &ability.effects, *x)?;
+                let node =
+                    self.announce_activation(player, *source, program(&ability.effects)?, *x);
                 self.bind(
                     node,
                     &Instructions::whole(&ability.effects),
@@ -400,6 +401,68 @@ impl<'game> Projection<'game> {
         Some(node)
     }
 
+    fn upfront_subject(
+        &mut self,
+        player: PlayerId,
+        permanent: PermanentId,
+        activation: &ManaUpfrontActivation,
+    ) -> Result<usize, AgentError> {
+        // Payment can change the source's abilities. Show the terms the engine retained.
+        let terms = ActivatedAbilityDefinition {
+            mana_cost: activation.mana_cost.clone(),
+            tap_cost: activation.tap_cost.clone(),
+            tap_source: activation.tap_source,
+            remove_counters: activation.remove_counters,
+            add_counters: activation.add_counters,
+            life_cost: activation.life_cost,
+            sacrifice_source: activation.sacrifice_source,
+            effects: std::iter::once(&activation.output)
+                .chain(&activation.suffix)
+                .cloned()
+                .collect(),
+            ..Default::default()
+        };
+        Ok(self.announce_activation(
+            player,
+            ActivationSource::Permanent(permanent),
+            activation_program(&terms, None)?,
+            0,
+        ))
+    }
+
+    fn mana_upfront(
+        &mut self,
+        suspended: &SuspendedResolution,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let Decision::ManaUpfront {
+            player,
+            permanent,
+            activation,
+            tap_remaining,
+            resume,
+            ..
+        } = &suspended.decision
+        else {
+            unreachable!("expected a mana activation fee");
+        };
+        self.upfront_subject(*player, *permanent, activation)?;
+        self.interrupted_payment(*player, suspended, resume.as_deref())?;
+        if *tap_remaining > 0 {
+            let tap = activation.tap_cost.as_ref().expect("counted tap cost");
+            self.scene.prompt_kind = PromptKind::TapCost.word();
+            self.prompt_program = program(&(tap_remaining, &tap.predicate))?;
+            return self.select_cards(actions, OfferRole::Tap.bare(), None);
+        }
+
+        self.scene.prompt_kind = PromptKind::PayMana.word();
+        self.prompt_program = pips(&activation.mana_cost)?;
+        self.offers(actions, |view, action| match action {
+            Action::PayCost { .. } => Ok((vec![OfferRole::Pay.bare()], vec![])),
+            _ => view.permanent_ability_offer(action),
+        })
+    }
+
     fn interrupted_payment(
         &mut self,
         player: PlayerId,
@@ -419,14 +482,7 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     caller = resume.as_deref();
-                    let mut effects = vec![activation.output.clone()];
-                    effects.extend_from_slice(&activation.suffix);
-                    let node = self.announce_activation(
-                        *player,
-                        ActivationSource::Permanent(*permanent),
-                        &effects,
-                        0,
-                    )?;
+                    let node = self.upfront_subject(*player, *permanent, activation)?;
                     (node, pips(&activation.mana_cost)?)
                 }
                 Decision::Payment(payment) => {
@@ -1101,6 +1157,7 @@ impl<'game> Projection<'game> {
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
+                Decision::ManaUpfront { .. } => return self.mana_upfront(suspended, actions),
                 Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),
                 Decision::ManaSpend {
                     player,
@@ -1110,8 +1167,24 @@ impl<'game> Projection<'game> {
                 } => {
                     self.scene.prompt_kind = PromptKind::Spend.word();
                     self.prompt_program = pips(cost)?;
-                    if let SpendCompletion::Announced(payment) = completion.as_ref() {
-                        self.payment_subject(*player, payment)?;
+                    match completion.as_ref() {
+                        SpendCompletion::Announced(payment) => {
+                            self.payment_subject(*player, payment)?;
+                        }
+                        SpendCompletion::Upfront(upfront) => {
+                            let Decision::ManaUpfront {
+                                permanent,
+                                activation,
+                                resume,
+                                ..
+                            } = upfront.as_ref()
+                            else {
+                                unreachable!("expected a mana activation fee");
+                            };
+                            self.upfront_subject(*player, *permanent, activation)?;
+                            self.interrupted_payment(*player, suspended, resume.as_deref())?;
+                        }
+                        _ => {}
                     }
                     let choices = game.mana_spend_choices(*player, cost);
                     return self.offers(actions, |_, a| {

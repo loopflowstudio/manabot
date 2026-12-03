@@ -117,7 +117,8 @@ words!(PromptKind {
     Scry,
     Learn,
     ChooseObject,
-    AddMana
+    AddMana,
+    TapCost
 });
 words!(OfferRole {
     Cast,

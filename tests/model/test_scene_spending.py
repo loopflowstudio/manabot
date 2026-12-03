@@ -3,8 +3,9 @@ from dataclasses import replace
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision, submit_response
-from manabot.verify.scene_modes import choose
+from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
@@ -168,3 +169,124 @@ def test_scene_mana_output_keeps_filtered_mode_and_announced_payment() -> None:
     assert spell.characteristics is not None
     assert spell.characteristics.name == "Seismic Sense"
     assert spell.mana_spent == 1
+
+
+@torch.no_grad()
+def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
+    env = priority_root(
+        (), ("White Lotus Hideout", "Island", "Mountain"), mana_floats="all"
+    )
+    choose(env, "(Mountain)")
+    priority = observe(env)
+    activate = choose(env, "Activate ability")
+    (announced,) = priority.offers[activate].operands
+    fee = observe(env)
+    subject = about(fee)
+    names = definition_names(env)
+    assert fee.prompt_kind == word("PromptKind", "PayMana")
+    assert columns(fee, 0)["payer"] == 1
+    (balance,) = fee.nodes[-1].programs
+    assert (TOKEN_KINDS["integer"], 1) in balance
+    assert fee.nodes[subject].programs == [announced.program]
+    (source,) = [
+        e.target
+        for e in fee.edges
+        if e.source == subject and e.role == word("EdgeRole", "Source")
+    ]
+    assert printing(names, fee, source) == "White Lotus Hideout"
+
+    labels = choices(env)
+    pay = next(
+        offer for offer in fee.offers if labels[offer.action] == "Pay the offered cost"
+    )
+    tap = next(offer for offer in fee.offers if "(Island)" in labels[offer.action])
+    assert len(fee.offers) == 2
+    assert [operand.role for operand in pay.operands] == [word("OfferRole", "Pay")]
+    assert [operand.role for operand in tap.operands] == [word("OfferRole", "Tap")]
+    (island,) = tap.focus
+    assert printing(names, fee, island) == "Island"
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4).eval()
+    logits, value = model(model.prepare(fee))
+    assert logits.shape == (2,) and logits.unique().numel() == 2 and value.isfinite()
+
+    floated = env.clone_env()
+    floated.step(tap.action)
+    spend = observe(floated)
+    assert spend.prompt_kind == word("PromptKind", "Spend")
+    assert spend.nodes[about(spend)].programs == [announced.program]
+    assert spend.nodes[-1].programs == fee.nodes[-1].programs
+    logits, _ = model(model.prepare(spend))
+    assert logits.shape == (2,) and logits.unique().numel() == 2
+    spend_labels = choices(floated)
+    (red,) = [
+        offer for offer in spend.offers if "Spend {R}" in spend_labels[offer.action]
+    ]
+    floated.step(red.action)
+    env.step(pay.action)
+
+    output_programs = []
+    for branch, blue_left in ((env, 0), (floated, 1)):
+        output = observe(branch)
+        assert output.prompt_kind == word("PromptKind", "AddMana")
+        assert len(output.offers) == 5
+        output_programs.append([offer.operands[0].program for offer in output.offers])
+        output_labels = choices(branch)
+        (green,) = [
+            offer for offer in output.offers if "Add {G}" in output_labels[offer.action]
+        ]
+        after = branch.step(green.action)[0]
+        assert tuple(after.agent.mana) == (0, blue_left, 0, 0, 1, 0)
+        assert not any(after.agent.lesson_mana) and not after.stack_objects
+        assert {p.characteristics.name: p.tapped for p in after.agent_permanents} == {
+            "White Lotus Hideout": True,
+            "Island": bool(blue_left),
+            "Mountain": True,
+        }
+    assert output_programs[0] == output_programs[1]
+
+
+@torch.no_grad()
+def test_scene_mana_activation_taps_the_selected_creatures() -> None:
+    env = priority_root(
+        (),
+        ("Supportive Parents", "Gray Ogre", "Llanowar Elves", "Island"),
+        mana_floats="all",
+    )
+    choose(env, "(Supportive Parents)")
+    names = definition_names(env)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4).eval()
+    remaining = {"Supportive Parents", "Gray Ogre", "Llanowar Elves"}
+    for amount, selected in ((2, "Gray Ogre"), (1, "Llanowar Elves")):
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "TapCost")
+        assert columns(scene, 0)["payer"] == 1
+        assert printing(names, scene, about(scene)) == "Supportive Parents"
+        (cost,) = scene.nodes[-1].programs
+        assert (TOKEN_KINDS["integer"], amount) in cost
+        offers = {
+            printing(names, scene, offer.focus[0]): offer for offer in scene.offers
+        }
+        assert offers.keys() == remaining
+        assert all(
+            offer.operands[0].role == word("OfferRole", "Tap")
+            for offer in offers.values()
+        )
+        logits, value = model(model.prepare(scene))
+        assert logits.shape == (amount + 1,) and value.isfinite()
+        env.step(offers[selected].action)
+        remaining.remove(selected)
+
+    output = observe(env)
+    assert output.prompt_kind == word("PromptKind", "AddMana")
+    labels = choices(env)
+    (blue,) = [offer for offer in output.offers if "Add {U}" in labels[offer.action]]
+    after = env.step(blue.action)[0]
+    assert tuple(after.agent.mana) == (0, 1, 0, 0, 0, 0) and not after.stack_objects
+    assert {p.characteristics.name for p in after.agent_permanents if p.tapped} == {
+        "Gray Ogre",
+        "Llanowar Elves",
+    }
