@@ -559,12 +559,7 @@ fn most_decrepit_old_bird() -> CardDefinition {
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
                 condition: Some(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
                     7,
                 )),
                 characteristic_defining: false,

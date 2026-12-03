@@ -78,11 +78,8 @@ fn dragonmaster_outcast() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })
-                    .count(),
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
                     6,
                 )),
                 effects: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],

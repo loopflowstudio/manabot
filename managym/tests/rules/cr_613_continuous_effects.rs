@@ -681,21 +681,13 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 characteristic_defining: true,
                 modifications: vec![Modification::SetBasePt {
                     power: Some(
-                        ObjectSelector::zone_matching(
-                            ZoneType::Graveyard,
-                            Actor::AnyPlayer,
-                            CardPredicate::default(),
-                        )
-                        .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
                     ),
                     toughness: Some(
-                        ObjectSelector::zone_matching(
-                            ZoneType::Graveyard,
-                            Actor::AnyPlayer,
-                            CardPredicate::default(),
-                        )
-                        .property(ObjectProperty::CardTypes, Aggregate::Distinct)
-                        .plus(1),
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct)
+                            .plus(1),
                     ),
                 }],
             },

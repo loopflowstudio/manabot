@@ -596,22 +596,48 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32> {
-        let game = self.game;
-        let read = |player| game.player_quantity(player, quantity);
-        if let Some(players) = game.board_players(who, self.controller) {
-            return Some(players.into_iter().flatten().map(read).sum());
-        }
-        Some(
-            game.selected_players(who, self.frame?)
-                .into_iter()
-                .map(read)
-                .sum(),
-        )
+        self.game
+            .player_value(who, quantity, self.controller, self.frame)
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
-        self.game
-            .frame_value_atom(value, self.frame?, self.slot, self.asker)
+        let frame = self.frame?;
+        Some(match value {
+            EffectValue::X => frame.x,
+            EffectValue::TargetShare => self
+                .slot
+                .or_else(|| frame.active_targets().next())
+                .map_or(0, |slot| i32::from(slot.share)),
+            EffectValue::TriggeringAmount => frame.triggering_amount,
+            EffectValue::ExcessDamage => frame.excess_damage,
+            EffectValue::LifeLostThisWay => frame.life_lost,
+            EffectValue::CardsDrawnThisWay => frame.cards_drawn,
+            EffectValue::ManaSpentToCast => i32::from(frame.spent.total()),
+            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
+            EffectValue::TargetDivision => frame
+                .active_targets()
+                .next()
+                .map_or(0, |slot| slot.division),
+            EffectValue::SpellsCastBeforeTriggering(predicate) => {
+                let Some(Target::StackSpell(spell)) = frame.context else {
+                    return Some(0);
+                };
+                self.game
+                    .state
+                    .turn
+                    .casts_before(frame.controller, spell)
+                    .map_or(0, |casts| {
+                        casts
+                            .iter()
+                            .filter(|cast| {
+                                self.game
+                                    .recorded_cast_matches_predicate(**cast, predicate, self.asker)
+                            })
+                            .count() as i32
+                    })
+            }
+            _ => return None,
+        })
     }
 }
 
@@ -834,48 +860,6 @@ impl Game {
             ..GameValueEnv::resolving(self, frame)
         };
         evaluate_value(&env, value)
-    }
-
-    fn frame_value_atom(
-        &self,
-        value: &EffectValue,
-        frame: &EffectFrame,
-        slot: Option<ResolutionTarget>,
-        asker: Asker<'_>,
-    ) -> Option<i32> {
-        Some(match value {
-            EffectValue::X => frame.x,
-            EffectValue::TargetShare => slot
-                .or_else(|| frame.active_targets().next())
-                .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TriggeringAmount => frame.triggering_amount,
-            EffectValue::ExcessDamage => frame.excess_damage,
-            EffectValue::LifeLostThisWay => frame.life_lost,
-            EffectValue::CardsDrawnThisWay => frame.cards_drawn,
-            EffectValue::ManaSpentToCast => i32::from(frame.spent.total()),
-            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
-            EffectValue::TargetDivision => frame
-                .active_targets()
-                .next()
-                .map_or(0, |slot| slot.division),
-            EffectValue::SpellsCastBeforeTriggering(predicate) => {
-                let Some(Target::StackSpell(spell)) = frame.context else {
-                    return Some(0);
-                };
-                self.state
-                    .turn
-                    .casts_before(frame.controller, spell)
-                    .map_or(0, |casts| {
-                        casts
-                            .iter()
-                            .filter(|cast| {
-                                self.recorded_cast_matches_predicate(**cast, predicate, asker)
-                            })
-                            .count() as i32
-                    })
-            }
-            _ => return None,
-        })
     }
 
     /// Evaluate an amount a pending ability reads from what paid its cost.
@@ -1457,40 +1441,57 @@ impl Game {
 
     /// The players a selector names as the effect resolves; a target player
     /// that is no longer a legal target is skipped.
-    fn selected_players(&self, selector: &PlayerSelector, frame: &EffectFrame) -> Vec<PlayerId> {
-        match selector {
-            PlayerSelector::You => vec![frame.controller],
-            PlayerSelector::EachOpponent => vec![PlayerId(1 - frame.controller.0)],
-            PlayerSelector::EachPlayer => vec![self.active_player(), self.non_active_player()],
-            PlayerSelector::TriggeringPlayer => frame.triggering_player.into_iter().collect(),
-            PlayerSelector::TriggeringPlayersOpponents => frame
+    fn selected_players(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+    ) -> impl DoubleEndedIterator<Item = PlayerId> + Clone {
+        self.players_for_selector(who, frame.controller, Some(frame))
+            .expect("a resolution frame supplies every player selector")
+    }
+
+    fn selected_player(&self, who: &PlayerSelector, frame: &EffectFrame) -> Option<PlayerId> {
+        let mut players = self.selected_players(who, frame);
+        let first = players.next()?;
+        players.next().is_none().then_some(first)
+    }
+
+    /// Both seats fit on the stack. A missing frame leaves frame-dependent selectors
+    /// unavailable, while an absent target in a bound frame selects nobody.
+    pub(super) fn players_for_selector(
+        &self,
+        who: &PlayerSelector,
+        controller: PlayerId,
+        frame: Option<&EffectFrame>,
+    ) -> Option<impl DoubleEndedIterator<Item = PlayerId> + Clone> {
+        let both = || [self.active_player(), self.non_active_player()];
+        let player = match who {
+            PlayerSelector::EachPlayer => return Some(both().map(Some).into_iter().flatten()),
+            PlayerSelector::Accepting => {
+                let accepting = &frame?.accepting;
+                let seats = both().map(|seat| accepting[seat.0].then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
+            PlayerSelector::You => Some(controller),
+            PlayerSelector::EachOpponent => Some(PlayerId(1 - controller.0)),
+            PlayerSelector::TriggeringPlayer => frame?.triggering_player,
+            PlayerSelector::TriggeringPlayersOpponents => frame?
                 .triggering_player
-                .map(|player| PlayerId(1 - player.0))
-                .into_iter()
-                .collect(),
-            PlayerSelector::Target(_) => match self.present_primary_target(frame) {
-                Some(Target::Player(player)) => vec![player],
-                _ => Vec::new(),
+                .map(|player| PlayerId(1 - player.0)),
+            PlayerSelector::Target(_) => match self.present_primary_target(frame?) {
+                Some(Target::Player(player)) => Some(player),
+                _ => None,
             },
-            PlayerSelector::TargetClause(index) => frame
-                .targets
-                .iter()
-                .find_map(|slot| match slot.target {
+            PlayerSelector::TargetClause(index) => {
+                frame?.targets.iter().find_map(|slot| match slot.target {
                     Target::Player(player) if slot.requirement == *index && slot.legal => {
                         Some(player)
                     }
                     _ => None,
                 })
-                .into_iter()
-                .collect(),
-            PlayerSelector::Accepting => [self.active_player(), self.non_active_player()]
-                .into_iter()
-                .filter(|seat| frame.accepting[seat.0])
-                .collect(),
-            PlayerSelector::Owner => Vec::new(),
-            PlayerSelector::TargetOwner => frame
-                .primary_target()
-                .and_then(|target| match target {
+            }
+            PlayerSelector::TargetOwner => {
+                frame?.primary_target().and_then(|target| match target {
                     Target::Permanent(id) => self.with_permanent_or_lki(
                         id,
                         |permanent| self.state[permanent.object].owner,
@@ -1502,19 +1503,21 @@ impl Game {
                         .map(|object| self.state[object].owner),
                     _ => None,
                 })
-                .into_iter()
-                .collect(),
-            PlayerSelector::TargetController => match frame.primary_target() {
-                Some(Target::Permanent(id)) => self.last_known_controller(id).into_iter().collect(),
-                // A countered, uncounterable, copied or stolen spell alike.
-                Some(Target::StackSpell(object)) => self
-                    .spell_info(object)
-                    .map(|spell| spell.controller)
-                    .into_iter()
-                    .collect(),
-                _ => Vec::new(),
+            }
+            PlayerSelector::TargetController => match frame?.primary_target() {
+                Some(Target::Permanent(id)) => self.last_known_controller(id),
+                Some(Target::StackSpell(object)) => {
+                    self.spell_info(object).map(|spell| spell.controller)
+                }
+                _ => None,
             },
-        }
+            // Owner names a moved card's owner at its Move site, never a set of players.
+            PlayerSelector::Owner => {
+                frame?;
+                None
+            }
+        };
+        Some([player, None].into_iter().flatten())
     }
 
     /// The owner and zone a zone selector reads: the resolving player's,
@@ -1753,11 +1756,12 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        players.contains(&permanent.controller).then_some(
-                            ProposedEvent::Sacrifice {
+                        players
+                            .clone()
+                            .any(|player| player == permanent.controller)
+                            .then_some(ProposedEvent::Sacrifice {
                                 target: permanent.object,
-                            },
-                        )
+                            })
                     })
                     .collect::<Vec<_>>();
                 // "If you do" reads only what the resolving player sacrificed.
@@ -1821,10 +1825,7 @@ impl Game {
                 let controller = match under {
                     None => Some(frame.controller),
                     Some(PlayerSelector::Owner) => None,
-                    Some(selector) => match self.selected_players(selector, frame)[..] {
-                        [player] => Some(player),
-                        _ => return None,
-                    },
+                    Some(selector) => Some(self.selected_player(selector, frame)?),
                 };
                 let mut counters = Counters::default();
                 if let Some(entry) = with_counter {
@@ -1999,7 +2000,6 @@ impl Game {
                     self.event_batch(
                         EventBinding::None,
                         self.selected_players(player, frame)
-                            .into_iter()
                             .map(|player| ProposedEvent::Damage {
                                 source: frame.source_ref(),
                                 target: ProposedDamageTarget::Player(player),
@@ -2033,7 +2033,7 @@ impl Game {
                 player,
             } => {
                 let players = match (player, target) {
-                    (Some(player), _) => self.selected_players(player, frame),
+                    (Some(player), _) => self.selected_players(player, frame).collect(),
                     (None, Some(_)) => match self.present_primary_target(frame) {
                         Some(Target::Player(player)) => vec![player],
                         _ => Vec::new(),
@@ -2224,7 +2224,7 @@ impl Game {
             }
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
-                let hands = players.into_iter().flat_map(|player| {
+                let hands = players.flat_map(|player| {
                     self.state
                         .zone_cards(ZoneType::Hand, player)
                         .map(|card| self.state.object_of(card))
@@ -2399,9 +2399,7 @@ impl Game {
                 what,
                 duration,
             } => {
-                let [player] = self.selected_players(player, frame)[..] else {
-                    return None;
-                };
+                let player = self.selected_player(player, frame)?;
                 let affected: Vec<_> = self
                     .selected_permanents(what, frame)
                     .into_iter()
@@ -2737,13 +2735,12 @@ impl Game {
             }
             Effect::LoseLife { player, amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
-                let events = self
-                    .selected_players(player, frame)
-                    .into_iter()
-                    .map(|player| ProposedEvent::LifeChange {
-                        player,
-                        delta: -amount,
-                    });
+                let events =
+                    self.selected_players(player, frame)
+                        .map(|player| ProposedEvent::LifeChange {
+                            player,
+                            delta: -amount,
+                        });
                 frame.batch = Some(self.event_batch(EventBinding::LifeLost, events));
                 None
             }
@@ -3011,7 +3008,7 @@ impl Game {
             Effect::ForPlayer { player, effects } => {
                 // Build the queue backwards. Each player's effects restore the
                 // next controller, including when a choice suspends the frame.
-                for player in self.selected_players(player, frame).into_iter().rev() {
+                for player in self.selected_players(player, frame).rev() {
                     frame
                         .queue
                         .push_front(Effect::RestoreController(frame.controller));

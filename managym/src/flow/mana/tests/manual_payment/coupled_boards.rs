@@ -800,12 +800,7 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
                 condition: Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
                     1,
                 ),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
@@ -1061,12 +1056,7 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
         Some(Condition::at_least(
-            ObjectSelector::zone_matching(
-                ZoneType::Graveyard,
-                Actor::You,
-                CardPredicate::default(),
-            )
-            .count(),
+            ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
             1,
         )),
         vec![Modification::AddTypes(vec![CardType::Artifact])],

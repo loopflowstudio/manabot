@@ -4,7 +4,7 @@ use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+        Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
@@ -14,6 +14,14 @@ use managym_state::{
     effect::Modification,
     mana::{Mana, ManaCost},
 };
+
+/// Threshold (CR 207.2c) checks the controller's graveyard.
+pub fn threshold() -> Condition {
+    Condition::at_least(
+        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+        7,
+    )
+}
 
 /// A Gate of the ten-card cycle: enters tapped and taps for either of its
 /// guild's two colors. The Gatecrash five are filed in `gtc.rs`.

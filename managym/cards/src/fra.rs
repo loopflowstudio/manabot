@@ -1,5 +1,6 @@
 //! Reality Fracture.
 use super::enters_prepared;
+use managym_cards_shared::threshold;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
@@ -672,15 +673,7 @@ fn theorix_metamage() -> CardDefinition {
             toughness: Some(3),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
-                    7,
-                )),
+                condition: Some(threshold()),
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
@@ -739,15 +732,7 @@ fn void_extrapolator() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
-                    7,
-                )),
+                condition: Some(threshold()),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(1),
@@ -3817,15 +3802,7 @@ fn proft_sinister_mastermind() -> CardDefinition {
             statics: vec![StaticAbility::Prohibit {
                 who: Actor::You,
                 what: ProhibitedAction::CastSource,
-                condition: Condition::not(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
-                    7,
-                )),
+                condition: Condition::not(threshold()),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
@@ -3988,15 +3965,7 @@ fn null_summoner() -> CardDefinition {
                     predicate: CardPredicate::nonland(),
                     up_to: false,
                     grant: LinkedGrant::AnyMana {
-                        condition: Box::new(Condition::at_least(
-                            ObjectSelector::zone_matching(
-                                ZoneType::Graveyard,
-                                Actor::You,
-                                CardPredicate::default(),
-                            )
-                            .count(),
-                            7,
-                        )),
+                        condition: Box::new(threshold()),
                     },
                 }],
             }],
@@ -4699,15 +4668,7 @@ fn loot_the_anomaly() -> CardDefinition {
                     predicate: CardPredicate::creature_or_planeswalker(),
                 })],
                 restrictions: ActivationRestrictions {
-                    condition: Some(Condition::at_least(
-                        ObjectSelector::zone_matching(
-                            ZoneType::Graveyard,
-                            Actor::You,
-                            CardPredicate::default(),
-                        )
-                        .count(),
-                        7,
-                    )),
+                    condition: Some(threshold()),
                     ..Default::default()
                 },
                 effects: vec![Effect::until_end_of_turn(
@@ -4742,11 +4703,7 @@ fn dark_matter_manipulator() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
+                    power: ObjectSelector::graveyard(Actor::You, CardPredicate::default())
                     .count()
                     .div_down(7)
                     .times(2),
@@ -5495,15 +5452,7 @@ fn eye_of_jace() -> CardDefinition {
                 effects: vec![
                     Effect::Surveil { count: 1 },
                     Effect::If {
-                        condition: Condition::at_least(
-                            ObjectSelector::zone_matching(
-                                ZoneType::Graveyard,
-                                Actor::You,
-                                CardPredicate::default(),
-                            )
-                            .count(),
-                            7,
-                        ),
+                        condition: threshold(),
                         then: vec![
                             Effect::sacrifice_this(),
                             Effect::DealDamageToPlayer {

@@ -808,11 +808,8 @@ fn emeritus_of_abundance() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })
-                    .count(),
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
                     8,
                 )),
                 effects: vec![Effect::Prepare {

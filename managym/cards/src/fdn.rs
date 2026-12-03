@@ -1,4 +1,5 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use managym_cards_shared::threshold;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
@@ -169,17 +170,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// Threshold (ability word, CR 207.2c): "if there are seven or more cards in your
-/// graveyard", checked as the trigger would trigger and again as it
-/// resolves (CR 603.4).
-fn threshold() -> Condition {
-    Condition::at_least(
-        ObjectSelector::zone_matching(ZoneType::Graveyard, Actor::You, CardPredicate::default())
-            .count(),
-        7,
-    )
-}
-
 fn kiora_the_rising_tide() -> CardDefinition {
     let text_box = "When Kiora enters, draw two cards, then discard two cards.\nThreshold — Whenever Kiora attacks, if there are seven or more cards in your graveyard, you may create Scion of the Deep, a legendary 8/8 blue Octopus creature token.";
     CardDefinition {
@@ -269,13 +259,7 @@ fn revenge_of_the_rats() -> CardDefinition {
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
                 token: "token.black_rat".into(),
-                count: ObjectSelector::ZoneMatching {
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::You,
-                    predicate: CardPredicate::creature(),
-                    except: None,
-                }
-                .count(),
+                count: ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 tapped_and_attacking: false,
                 tapped: true,
             }],
@@ -2658,15 +2642,7 @@ fn billowing_shriekmass() -> CardDefinition {
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::default(),
-                    )
-                    .count(),
-                    7,
-                )),
+                Some(threshold()),
                 vec![Modification::pump(2, 1)],
             )],
             text_box: text_box.into(),
@@ -3634,11 +3610,8 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     max_select: 1,
                     predicate: CardPredicate::creature(),
                     max_mana_value: Some(Box::new(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        })
-                        .count(),
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .count(),
                     )),
                 }],
                 ..Default::default()

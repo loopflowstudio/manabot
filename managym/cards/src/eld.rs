@@ -141,10 +141,9 @@ fn fabled_passage() -> CardDefinition {
                         Effect::ShuffleLibrary,
                         Effect::If {
                             condition: Condition::at_least(
-                                ObjectSelector::each_you_control(CardPredicate {
-                                    card_type: Some(CardType::Land),
-                                    ..Default::default()
-                                })
+                                ObjectSelector::each_you_control(CardPredicate::card_type(
+                                    CardType::Land,
+                                ))
                                 .count(),
                                 4,
                             ),

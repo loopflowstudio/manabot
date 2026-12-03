@@ -1,7 +1,7 @@
 //! Evaluation of numeric card expressions. Each environment supplies the
 //! reads it can answer, while arithmetic and composition have one meaning.
 
-use super::game::Game;
+use super::{decision::EffectFrame, game::Game};
 use crate::state::{
     ability::{
         Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
@@ -79,22 +79,21 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
 }
 
 impl Game {
-    pub(super) fn board_players(
+    pub(super) fn player_value(
         &self,
         who: &PlayerSelector,
+        quantity: PlayerQuantity,
         controller: PlayerId,
-    ) -> Option<[Option<PlayerId>; 2]> {
-        Some(match who {
-            PlayerSelector::You => [Some(controller), None],
-            PlayerSelector::EachOpponent => [Some(PlayerId(1 - controller.0)), None],
-            PlayerSelector::EachPlayer => {
-                [Some(self.active_player()), Some(self.non_active_player())]
-            }
-            _ => return None,
-        })
+        frame: Option<&EffectFrame>,
+    ) -> Option<i32> {
+        Some(
+            self.players_for_selector(who, controller, frame)?
+                .map(|player| self.player_quantity(player, quantity))
+                .sum(),
+        )
     }
 
-    pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
+    fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         let history = &self.state.turn.history[player.0];
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
@@ -150,14 +149,11 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
         EffectValue::Property { of, .. } if **of == ObjectSelector::This => {
             *value = EffectValue::Fixed(evaluate_value(env, value));
         }
-        EffectValue::Arithmetic { left, right, .. } => {
+        EffectValue::Arithmetic { op, left, right } => {
             bind_departed_source(left, env);
             bind_departed_source(right, env);
-            if matches!(
-                (left.as_ref(), right.as_ref()),
-                (EffectValue::Fixed(_), EffectValue::Fixed(_))
-            ) {
-                *value = EffectValue::Fixed(evaluate_value(env, value));
+            if let (EffectValue::Fixed(l), EffectValue::Fixed(r)) = (&**left, &**right) {
+                *value = EffectValue::Fixed(arithmetic(*op, *l, *r));
             }
         }
         _ => {}

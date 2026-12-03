@@ -1813,14 +1813,9 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
     }
 
     fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32> {
-        let game = self.eval.game;
-        Some(
-            game.board_players(who, self.controller)?
-                .into_iter()
-                .flatten()
-                .map(|player| game.player_quantity(player, quantity))
-                .sum(),
-        )
+        self.eval
+            .game
+            .player_value(who, quantity, self.controller, None)
     }
 
     fn atom(&self, _: &EffectValue) -> Option<i32> {

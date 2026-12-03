@@ -1741,15 +1741,6 @@ pub enum Except {
 }
 
 impl ObjectSelector {
-    pub fn zone_matching(zone: ZoneType, owner: Actor, predicate: CardPredicate) -> Self {
-        Self::ZoneMatching {
-            zone,
-            owner,
-            predicate,
-            except: None,
-        }
-    }
-
     pub fn property(self, property: ObjectProperty, aggregate: Aggregate) -> EffectValue {
         EffectValue::Property {
             of: Box::new(self),

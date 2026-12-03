@@ -216,11 +216,8 @@ fn cryptic_caves() -> CardDefinition {
                 ],
                 restrictions: ActivationRestrictions {
                     condition: Some(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        })
-                        .count(),
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .count(),
                         5,
                     )),
                     ..Default::default()

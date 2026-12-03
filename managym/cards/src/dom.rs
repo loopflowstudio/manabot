@@ -1,6 +1,5 @@
 //! Dominaria.
 use managym_state::ability::{Actor, EffectValue, Scope};
-use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
@@ -164,12 +163,8 @@ fn ghitu_lavarunner() -> CardDefinition {
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
                 Some(Condition::at_least(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::instant_or_sorcery(),
-                    )
-                    .count(),
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
                     2,
                 )),
                 vec![

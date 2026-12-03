@@ -9,7 +9,6 @@ use managym_state::card::{
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
-use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -78,12 +77,8 @@ fn tolarian_terror() -> CardDefinition {
             toughness: Some(5),
             statics: vec![
                 StaticAbility::costs_less(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
-                        Actor::You,
-                        CardPredicate::instant_or_sorcery(),
-                    )
-                    .count(),
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
                 ),
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
             ],
