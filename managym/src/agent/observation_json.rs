@@ -983,7 +983,8 @@ pub(super) struct WirePermanentData {
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
-    /// The permanent this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
+    /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<i32>,
     /// Name and creature types set by an effect (Honest Work); absent while

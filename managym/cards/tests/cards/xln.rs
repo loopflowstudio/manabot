@@ -76,7 +76,7 @@ fn foundations_5f_pirate_s_cutlass() {
         s.game().state.permanents[cutlass]
             .as_ref()
             .unwrap()
-            .attached_to,
+            .attached_object(),
         Some(crate::support::inspect::card_of(&s, pirate))
     );
     assert_eq!(s.game().characteristics(pirate).pt(), (4, 2));
@@ -95,7 +95,7 @@ fn foundations_5f_pirate_s_cutlass() {
         alone.game().state.permanents[cutlass]
             .as_ref()
             .unwrap()
-            .attached_to,
+            .attached_object(),
         None
     );
 }

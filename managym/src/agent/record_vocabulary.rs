@@ -23,7 +23,7 @@ use crate::{
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{catalog_tokens, name_value, TokenKind},
+        tokens::{catalog_tokens, name_value, quality_token, TokenKind},
     },
     state::{
         card::{Keyword, SourceQuality},
@@ -168,7 +168,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
     for quality in SourceQuality::ALL {
-        out.variant(&quality.token_name());
+        let leaf = quality.token_leaf();
+        let (kind, name) = quality_token(&leaf);
+        out.record(Token, name, Some((kind, name)));
     }
     out.record(Token, WARD, None);
     out.record(Token, PLAY_GRANT, None);

@@ -17,6 +17,14 @@ use crate::{
     },
 };
 
+/// What one creature may answer in the sequential attack declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttackObligation {
+    Free,
+    MustAttack,
+    CantAttack,
+}
+
 impl Game {
     pub(crate) fn cant_attack_or_block(
         &self,
@@ -69,7 +77,15 @@ impl Game {
                         |predicate| super::layers::matches_view(self, id, predicate, view, None),
                     )
                     && condition.as_ref().is_none_or(|condition| {
-                        self.check_static_condition(condition, source.controller)
+                        // "As long as this creature has three or more
+                        // judgment counters on it" reads its own source.
+                        self.condition_holds(
+                            condition,
+                            source.controller,
+                            None,
+                            Some(source.object),
+                            None,
+                        )
                     })
                 {
                     return std::ops::ControlFlow::Break(());
@@ -140,8 +156,14 @@ impl Game {
         view: &Characteristics,
         controller: PlayerId,
     ) -> bool {
-        self.cant_be_blocked(id) || view.static_abilities.iter().any(|ability| matches!(ability,
-            StaticAbility::CantBeBlockedIf(condition) if self.check_static_condition(condition, controller)))
+        // "As long as it's attacking alone" asks about the creature itself.
+        let source = self.permanent_object(id);
+        self.cant_be_blocked(id)
+            || view.static_abilities.iter().any(|ability| {
+                matches!(ability,
+            StaticAbility::CantBeBlockedIf(condition)
+                if self.condition_holds(condition, controller, None, source, None))
+            })
     }
 
     /// Defenders a creature can attack in a two-player game (CR 508.1b, 508.4).
@@ -191,15 +213,47 @@ impl Game {
         }
     }
 
+    /// What the declaration in progress lets `attacker` do, given the
+    /// creatures already declared this step and those still to answer
+    /// (CR 508.1c-d). Each prefix the offers allow extends to a legal
+    /// declaration that obeys every requirement it still can.
+    ///
+    /// A creature that can't attack alone needs a partner declared in this
+    /// step (CR 506.5): it can't attack when none is declared and none is
+    /// left to answer, and the last creature left to answer must join one
+    /// declared alone.
+    pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
+        if let Some(combat) = &self.state.combat {
+            if combat.attackers_to_declare.is_empty() {
+                let declared = &combat.attack_targets[combat.already_attacking..];
+                let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
+                match declared {
+                    [] if needs_partner(attacker) => return AttackObligation::CantAttack,
+                    [(partner, _)] if needs_partner(*partner) => {
+                        return AttackObligation::MustAttack
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if self.must_attack(attacker) {
+            AttackObligation::MustAttack
+        } else {
+            AttackObligation::Free
+        }
+    }
+
     pub(crate) fn declare_attacker(
         &mut self,
         permanent_id: PermanentId,
         attack: Option<AttackTarget>,
     ) -> Result<(), AgentError> {
+        let obligation = self.attack_obligation(permanent_id);
         let Some(target) = attack else {
-            if self.permanent_can_attack(permanent_id) && self.must_attack(permanent_id) {
+            if self.permanent_can_attack(permanent_id) && obligation == AttackObligation::MustAttack
+            {
                 return Err(AgentError(
-                    "creature attacks each combat if able".to_string(),
+                    "creature must attack to obey the attack requirements".to_string(),
                 ));
             }
             if let Some(combat) = self.state.combat.as_mut() {
@@ -214,6 +268,9 @@ impl Game {
             }
             if !self.permanent_can_attack(permanent_id) {
                 return Err(AgentError("permanent cannot attack".to_string()));
+            }
+            if obligation == AttackObligation::CantAttack {
+                return Err(AgentError("creature can't attack alone".to_string()));
             }
             self.characteristics(permanent_id)
                 .keywords
@@ -317,7 +374,7 @@ impl Game {
     /// Whether a creature recorded in combat still takes part: one that
     /// left the battlefield or phased out is removed from combat, and an
     /// attacker it blocked stays blocked (CR 506.4).
-    fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
+    pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
     }
 
@@ -576,6 +633,10 @@ impl Game {
         }
         let blocker_view = board.view(blocker_id);
         let attacker_view = board.view(attacker_id);
+        let blocker_source = super::resolution::TargetingSource::layered(
+            self.live_permanent(blocker_id).controller,
+            blocker_view,
+        );
 
         if blocker_view.static_abilities.iter().any(|ability| {
             matches!(
@@ -597,9 +658,7 @@ impl Game {
                         Asker::Source(attacker.object),
                     )
                 }
-                _ => ability.protects_from(|quality| {
-                    quality.matches(&blocker_view.colors, &blocker_view.types)
-                }),
+                _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
         {
             return false;
