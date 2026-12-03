@@ -61,7 +61,7 @@ import json
 import os
 from pathlib import Path
 from statistics import median
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal
 
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
@@ -90,10 +90,11 @@ from manabot.eval.agents import (
 )
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
+from manabot.eval.tla_trophy_deals import HEURISTIC, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
-from manabot.infra.provenance import runtime_fingerprints
+from manabot.infra.identity import StrictModel, canonical_sha256
+from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
 from manabot.recipes.tla_trophy_cohort import (
@@ -103,6 +104,11 @@ from manabot.recipes.tla_trophy_cohort import (
 )
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
+from manabot.sim.heuristic import (
+    HEURISTIC_COMPUTE_CLASS,
+    HEURISTIC_VERSION,
+    heuristic_source_paths,
+)
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -143,18 +149,6 @@ PASS_ATTEMPT = "C5FBA4_PASS_ATTEMPT"
 STEP_PHASE = "time/collection/environment_step_and_encoding"
 HOST_UPDATES = range(2, 7)
 
-
-class HeuristicSpec(TypedDict):
-    kind: Literal["heuristic"]
-    max_actions: int
-    action_overflow: Literal["first-legal"]
-
-
-HEURISTIC: HeuristicSpec = {
-    "kind": "heuristic",
-    "max_actions": 64,
-    "action_overflow": "first-legal",
-}
 
 type SizeLabel = Literal["w64", "w160l8"]
 SMALL: SizeLabel = "w64"
@@ -492,14 +486,6 @@ def training_jobs(
     ]
 
 
-def _source() -> list[Path]:
-    return [
-        *sorted((ROOT / "manabot").rglob("*.py")),
-        Path(__file__),
-        CORPUS,
-    ]
-
-
 def environment(
     protocol: Protocol,
     name: str = "tla-frontier-c5fba4-v1",
@@ -831,7 +817,7 @@ def comparison_schedule(
     endpoint is scheduled once, as a milestone. Equal-hours slots need `hours`
     for both sizes' checkpoints; without them they stay unplayable.
     """
-    heuristic = Code(name="heuristic", source=_source(), config=HEURISTIC)
+    heuristic = trophy_heuristic(HEURISTIC_VERSION)
     trained = {label: size_run(state, label) for label in SIZES}
     endpoints = {label: endpoint(run) for label, run in trained.items()}
     saved: dict[SizeLabel, dict[int, CheckpointRecord]] = {
@@ -1167,7 +1153,7 @@ def _registration(
         "challenger" if name == "candidate" else "anchor"
     )
     if isinstance(player, Code):
-        if player.config != HEURISTIC:
+        if player.config != {**HEURISTIC, "version": HEURISTIC_VERSION}:
             raise ValueError("heuristic support differs from frontier protocol")
         # Code players read no policy input; their ABI fields name the fresh space.
         fingerprints = runtime_fingerprints(match_config=setup)
@@ -1182,12 +1168,10 @@ def _registration(
             action_abi_sha256=fingerprints["action_abi_sha256"],
             matchup_sha256=canonical_sha256(setup.model_dump(mode="json")),
             player_seed_derivation_id="arena-pair-deal-player-v1",
-            compute_class_id="policy-cpu-one-thread-one-pass",
+            compute_class_id=HEURISTIC_COMPUTE_CLASS,
             runner_kind="code",
-            player_spec=dict(HEURISTIC),
-            source_sha256=canonical_sha256(
-                {str(p.relative_to(ROOT)): file_sha256(p) for p in _source()}
-            ),
+            player_spec=player.config,
+            source_sha256=source_bundle_sha256(heuristic_source_paths()),
         ), None
     path = player.checkpoint.path
     read = resident_policies().read

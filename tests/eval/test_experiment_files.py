@@ -724,6 +724,13 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
         "heuristic-w64",
         "heuristic-w160l8",
     }
+    heuristic = next(
+        seating.matches()[0].players[1]
+        for seating in job.tournament.seatings
+        if "heuristic-w64" in seating.tags
+    )
+    assert heuristic.config["version"] == HEURISTIC_VERSION
+    assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
 
 
 def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
