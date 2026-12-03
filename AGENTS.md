@@ -1079,6 +1079,11 @@ needed to keep migration/help available without the training SDK.
 
 ### Etude training records
 
+If a direct launch on the shared Etude server cannot see the provider key,
+check availability with the provider's Doppler environment and submit with
+`etude queue` on the same server. Its running scheduler admits and cleans up
+rentals with its own credentials. Confirm placement in `etude status`.
+
 A launched training job's experiment label must match the label supplied to
 Etude tracking by its recipe/stage, including training in a subprocess. Etude
 rejects a mismatch with `experiment_differs_from_launch` before the first update;

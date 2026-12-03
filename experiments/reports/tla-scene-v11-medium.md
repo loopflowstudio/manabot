@@ -33,6 +33,11 @@ unmeasured.
 and USD 20 total, including USD 2 for evaluation. The six-hour window,
 worker revision `2dea9c7fc`, seeds, and prediction are unchanged.
 
+Etude submission `bc449ca637d9` assigned all four runs to separate RunPod
+L4 rentals. The availability check quoted USD 0.69/hour. At the first
+status check all four machines were starting, with windows ending at
+18:58 UTC. Training endpoints and final charges are pending.
+
 ## Host preparation before the rental
 
 On the M4 Max with one Torch thread, collect one complete-games rollout with

@@ -23,6 +23,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R5** `29e18e0e8`, `f38173568` mixed Scene/v11 vector, scalar, evaluation-child and Academy play; both families finished 10 BF16 updates on one Colab L4 (Scene ≈USD 0.04, v11 ≈USD 0.03). Scene update 1.55× v11 (host preparation 5.25 s vs 1.62 s is the widest gap). Eight crossed TLA legs replayed for both CPU and CUDA checkpoints. [Report](../experiments/reports/tla-scene-v11-small.md). Done-when 7, 8 and 9 are met at SMALL size.
 - **R6** `dbf6a938c` puts the decision view in Scene, admits shared settings before collection and play, separates typed edge labels from literal text, and retains the decision when projection aborts collection. The deletion inventory is below.
 - **R7 implementation** `7c265b027` cuts packed host preparation by 28% during collection and 43% in learner chunks on the same TLA rows; `5103dd05c` and `5c9457f0d` declare and freeze the paired 400-update comparison, with R6's remaining training and evaluation readers repaired (`565e66d90`, `5103dd05c`).
+- **R7 admission** `13821863b` raises the rental cap. Etude submission `bc449ca637d9` assigned four single-run RunPod L4s at `2dea9c7fc`.
 
 Spend so far: ≈USD 0.07 of the USD 50 cap.
 
@@ -318,15 +319,13 @@ item without private operands.
 
 ## Next passes
 
-- **R7 measurement — comparison at MEDIUM.** Colab refused two submissions.
-  The 2026-12-03 capacity decision authorizes USD 4.50 per run and a USD 20
-  Etude limit. Use the RunPod L4 fallback with one run per machine.
-  [Admission results](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
-  Resume `experiments/tla_frontier.py` at `2dea9c7fc` as
-  `mtg-609-scene-v11-medium`. Compare matched seeds at raw checkpoints, replay the four
-  crossed legs per deal, and record launcher spend, completion, active CUDA
-  time and head-to-head score in the report. The v11 comparator disables
-  decision memory, event history and belief.
+- **R7 measurement — comparison at MEDIUM.** Wait for the four existing
+  `mtg-609-scene-v11-medium` runs and confirm the rentals terminate. Use
+  `experiments/tla_frontier.py` to compare matched seeds at raw checkpoints
+  and replay the four crossed legs per deal. Record launcher spend once,
+  completion, active CUDA time and head-to-head score in the
+  [report](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
+  The v11 comparator disables decision memory, event history and belief.
 
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 

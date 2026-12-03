@@ -763,12 +763,48 @@ retried once after Etude confirmed the first refusal acquired no machine.
 The retry hit the same capacity limit. The experiment status and run list
 were empty after both refusals. [MEDIUM report](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
 
-The matched-seed declaration test passed. When supply changes, quote this
-frozen source with the same caps. On the selected Etude server, pass the
-storage URI explicitly and get its credentials from Doppler.
+The matched-seed declaration test passed. The first admission attempts used
+the original caps. On the selected Etude server, pass the storage URI
+explicitly and get its credentials from Doppler.
 
 ```sh
 doppler run -p manabot -c prd -- uv run etude launch experiments/tla_frontier.py \
   --experiment mtg-609-scene-v11-medium --revision 2dea9c7fc1a465fdbddfa347925457d2f69b6d50 \
   --rent colab-l4 --source r2://manabot/jobs --quote
 ```
+
+### RunPod fallback
+
+The experiment allowance now reserves USD 4.50 for each of four training
+runs and USD 2 for evaluation. The launch declarations still select
+`2dea9c7fc` for the workers. The matched-seed test and `etude check` verified
+the four six-hour declarations.
+
+I used `mtg344-l4` because it allows four rentals with one run per machine.
+The Doppler-backed availability check returned USD 0.69/hour. The direct
+quote on the selected server failed because its SSH request could not see
+the RunPod key. I submitted through its existing scheduler using
+`etude queue`, which uses the scheduler's installed credentials and
+preserves the remote ledger.
+
+```sh
+doppler run -p manabot -c prd -- uv run etude queue experiments/tla_frontier.py \
+  --experiment mtg-609-scene-v11-medium --revision 2dea9c7fc1a465fdbddfa347925457d2f69b6d50 \
+  --rent mtg344-l4 --source r2://manabot/jobs
+```
+
+The accepted submission is `bc449ca637d9`. Etude reserved USD 18 against
+the USD 20 limit and showed all four rentals starting with worker source
+`2dea9c7fc`:
+
+| Run | Machine |
+| --- | --- |
+| `scene-medium@40901` | `mtg344-l4-298f048c3f0a` |
+| `scene-medium@40902` | `mtg344-l4-f44cd12869a9` |
+| `v11-medium@40901` | `mtg344-l4-c9e8bb417321` |
+| `v11-medium@40902` | `mtg344-l4-2bd62a385e0b` |
+
+Wait on `etude wait --experiment mtg-609-scene-v11-medium` before launching
+one evaluation pass for the retained pairs. Read the active seconds from
+the matched checkpoints' `training_seconds` clock and the final spend from
+Etude after cleanup.
