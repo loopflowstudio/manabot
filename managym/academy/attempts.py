@@ -25,12 +25,14 @@ from typing import Any
 
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
+MTG_ARENA_LOG = "mtg_arena_log"
 ORIGINS = {
     "unknown",
     "human_exploratory",
     "automated_validation",
     "bot_evaluation",
     "training",
+    MTG_ARENA_LOG,
 }
 # Endings of a record import that stopped before game over (`watch.import_record`).
 CLOSED_RECORD_ENDINGS = frozenset({"record_interrupted", "record_diverged"})
@@ -182,6 +184,11 @@ class AttemptStore:
                 CREATE INDEX IF NOT EXISTS arena_source ON attempt_players(
                     json_extract(inference_json, '$.source_sha256'), attempt_id
                 );
+                CREATE TABLE IF NOT EXISTS imported_card_faces (
+                    name TEXT PRIMARY KEY, slug TEXT NOT NULL,
+                    face_json TEXT NOT NULL, printing TEXT
+                );
+                CREATE INDEX IF NOT EXISTS imported_card_face_slug ON imported_card_faces(slug, name);
                 -- A policy's reading of one seat of a game (`analysis.py`): never
                 -- part of the trace, any frame or any export.
                 CREATE TABLE IF NOT EXISTS analyses (
@@ -314,6 +321,7 @@ class AttemptStore:
         finished: bool,
         players: list[RecordedPlayer],
         origin: str | None = None,
+        ended_at: str | None = None,
     ) -> None:
         config = trace["config"]
         ending = trace["end_reason"] if finished else None
@@ -352,10 +360,12 @@ class AttemptStore:
                     attempt,
                     PROCESS_ID,
                     trace["timestamp"],
-                    datetime.now(timezone.utc).isoformat() if finished else None,
+                    (ended_at or datetime.now(timezone.utc).isoformat())
+                    if finished
+                    else None,
                     status,
                     ending,
-                    hex(config["seed"]),
+                    hex(seed) if (seed := config["seed"]) is not None else None,
                     trace["winner"] if ending == "game_over" else None,
                     revision,
                     world_json,
