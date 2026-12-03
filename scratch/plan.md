@@ -78,17 +78,26 @@ The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals neede
 
 ### Pass 10 — Release check complete: Academy at `67db43774` showed all 163 positions across nine games, including all five corrected turn sequences. The public API, Torch-free imports, and 30 focused checks passed. [Release verification](broadcast-review.md#pass-10)
 
-### Concept review 5 (`5621b604d`, `scratch/concept-review.html`) — adopted headless (Q1 (a), Q2 (a)), marked for ship-review
+### Concept review 5 (`5621b604d`) — built in Pass 11: turn entries, a position per play, erasure report, `Ending.how` literal, `ZoneLook.index`/`CardMove.index` deleted.
 
-Finding: `positions()` (`positions.py:104-143`) applies every play but yields only at a `Look`, and `Look` is the only carrier of `turn`/`active_seat`, so 36 of 163 looks saw nothing and exist to mark a turn or force a log position. Watching steps ~3 position-changing plays at once (Karlov QF G4: 21 positions, 69 plays). A throwaway probe erasing each play's moves found 123 of 507 position-changing plays that `validate` would not notice (9%–56% per game; Worlds 2026 SF G4 49/88).
+### Pass 11 — Complete in `ba3afa4c2`; Academy verified per-play stepping across nine games in `e82763d04` (879 GRE states). [Verification](broadcast-review.md#pass-11)
 
-1. **`timeline[]` is `turn | play | look`.** `Turn(entry, at_s, turn, active_seat)`; `Look` loses `turn`/`active_seat` and holds only what was seen. `validate` moves the turn rules onto turn entries (numbers rise; turn 1 belongs to `starting_seat`; active seat changes only at a turn entry) and drops "plays follow the final look" (a game may end on a play). `positions()` yields after every entry that changes or confirms the position, with that entry's `at_s` as the log timestamp; phase/step/tapped/attacking still come only from looks and carry forward. Markdown headings come from turn entries. A play with no moves yields an identical position (Academy folds identical neighbours). *Passed over:* (b) emit after every play in `compile` only, keep empty looks (look keeps three meanings); (c) leave as built.
-2. **`report` prints per game the plays whose erasure `validate` would not notice** (~20 lines over existing functions; no threshold). *Passed over:* requiring a closing full look (broadcasts cut away).
-3. **Delete `ZoneLook.index` and `CardMove.index`** (6 and 62 uses): zones take the writer's order, an arriving card goes last. Existed only for Pass 9's byte comparison.
-4. **`Ending.how` is a `Literal` (`concession`, `lethal_damage`) with one table to `ArenaResultReason`;** `compile.py:101-105` and `managym/export_arena.py:174-178` stop comparing `== "concession"`.
-5. Carried, unchanged: play text in Academy (narrowed: card moves now visible; narration, gaps, VOD links stay with MTG-666), appearance index, 30-game queue — see Deferred findings.
+### Concept review 6 (`13f2c437a`, `scratch/concept-review.html`) — adopted headless (Q1 (a), Q2 (a), Q3 (a)), marked for ship-review
 
-### Pass 11 — Complete in `ba3afa4c2`: nine turn/play/look timelines preserve all 163 former look positions, with 879 GRE states and a per-game erasure report. [Verification](broadcast-review.md#pass-11)
+Pass 11 made each play a watched step, but a play can only move a card or change life; taps, attacks and sizes come only from looks and carry forward. Measured: Worlds 2026 SF G4 shows the Goblin Army 10/10 for six steps whose text says 11/11…13/13; 127 of 879 states show the active player's permanent tapped only on a look from an earlier turn (65/103 in Kaldheim). Moves sit on the wrong play: Kaldheim upper final G1 at 319, 325, 333–340, 359 s (one draw play carries Into the Story's draws; one mill play carries five mills); Worlds 2026 SF G4 at 2852 and 3067 s (amass play carries the draw; draw play carries the Elf bounce). `validate` cannot see this: totals between looks are right.
+
+1. **One card-state type, addressed by name.** "This card in this zone is seen like this": `ObservedCard`'s fields plus zone address and optional `nth` among identical copies. `ZoneLook.details` becomes a list of it (replaces the index-keyed dict; 155 keys rewrite mechanically); `Play` gains the same list (`cards`). `positions()` applies a play's moves, then its card states through the same function looks use (`check_zone`). A look that sets a different value than a play is not an error (the look is what was seen); a state naming a card absent from the zone still is.
+2. **A turn entry forgets:** active seat's battlefield `tapped` → `None` (unknown, not untapped; writer already omits `isTapped` for `None`), `attacking` → false everywhere. No card rules.
+3. **Moves on their own play:** read all nine games' Markdown beside moves and fix; `readable.py` prints each play's moves under its text (e.g. "→ Ruin Crab: library to hand") so misplacement is visible where reviewers read. *Passed over:* a name-in-text validator (wrong four in five).
+4. Carried unchanged: narration in Academy (MTG-666), appearance index, 30-game queue (written after this pass so not converted twice) — see Deferred findings. `Play.kind`/`Play.seat` have no reader; left (seat gains one in the Markdown move line if natural).
+
+*Passed over:* (b) turn-entry forgetting only — the Army stays stale; (c) document it — the watched board contradicts the narration beside it; Q3 (b) land now and open the 30-game Task with these findings.
+
+### Pass 12 — next: card state on plays, forgetting at turns, moves on their plays
+
+Delivers: the schema change above with mechanical conversion of the 155 detail keys; card states added to plays where the narration already states them (Schütz game ≈13 Army sizes; "plays X tapped"; attacks); misplaced moves fixed in all nine games, found by reading the new move lines in the Markdown; tests for name/`nth` addressing, turn forgetting and a look overriding a play; regenerate Markdown and compile all nine logs (pinned parser). Re-run the stale-tap probe (expect ~0 of 127) and the erasure report; record both in `broadcast-review.md`. Academy check of the Army sizes and the Phyrexia Breeding Pool through MTG-666's checkout. Update `docs/pro-games.md`.
+
+Teaches: whether the stepped board now agrees with the narration line by line — the last open question before landing at nine games. After this, the next review should advance unless promised behaviour is broken; further record polish goes to the 30-game Task.
 
 ## Scope (Q3 (a))
 
@@ -97,7 +106,7 @@ Land this Task at nine games covering all ten players with the record fixed; the
 ## Done when
 
 - Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection. (Done, `077d58afb`.)
-- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown and per-play positions; `report` prints erasure coverage; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
+- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown showing each play's moves and per-play positions whose card state (moves, life, taps, attacks, sizes) matches the narration at each step; `report` prints erasure coverage; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings

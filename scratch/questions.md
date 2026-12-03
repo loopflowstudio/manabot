@@ -100,3 +100,9 @@ plays belong to the previous turn or the transition is off camera. Kaldheim
 turn 7 starts at the first confirmed draw at 194s. Watch opens on the first
 look with a board, while the play-by-play retains earlier narration. The ending
 vocabulary covers the two finishes present in the nine reviewed games.
+
+Concept review 6 (`13f2c437a`), answered headless with the recommended option:
+
+18. Plays carry card state (one name-addressed type shared with look details, optional `nth`); turn entries forget the active seat's taps and all attacks. *Passed over:* forget only; document as built.
+19. Read all nine games for moves on the wrong play, fix, and print moves under each play in the Markdown. *Passed over:* fix the two confirmed games; a name-in-text validator.
+20. Fix 1–3 on the nine games, then land. *Passed over:* land now and hand the findings to the 30-game Task.
