@@ -3389,9 +3389,7 @@ impl Game {
         source: ObjectId,
     ) {
         if let Some(predicate) = reduction_per {
-            let count =
-                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
-            *cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
+            *cost = cost.reduced_generic(self.activation_discount(controller, predicate, source));
         }
     }
 

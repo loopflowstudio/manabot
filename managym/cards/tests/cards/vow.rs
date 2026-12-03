@@ -2013,6 +2013,48 @@ fn voldaren_estate_costs_one_less_per_vampire() {
 }
 
 #[test]
+fn voldaren_estates_reprice_when_a_vampire_enters_changes_control_and_leaves() {
+    use managym::state::effect::{EffectDuration, Modification};
+
+    let mut s = five_color_setup(&[
+        "Voldaren Estate",
+        "Belligerent Guest",
+        "Waterbending Scroll",
+    ]);
+    let estates = [0, 0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Voldaren Estate"));
+    let scroll = s.force_permanent_on_battlefield(0, "Waterbending Scroll");
+    s.force_permanent_on_battlefield(0, "Island");
+    let prices = |s: &Scenario| {
+        let price = |id, slot: usize| {
+            s.game().characteristics(id).activated_abilities[slot]
+                .mana_cost
+                .mana_value
+        };
+        [
+            price(estates[0], 1),
+            price(scroll, 0),
+            price(estates[1], 1),
+            price(estates[2], 1),
+        ]
+    };
+    assert_eq!(prices(&s), [5, 5, 5, 5]);
+    let guest = s.force_permanent_on_battlefield(0, "Belligerent Guest");
+    assert_eq!(prices(&s), [4, 5, 4, 5]);
+    let affected = s.game().affected_permanent(guest).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(prices(&s), [5, 5, 5, 4]);
+    let guest = object(&s, guest);
+    move_card(&mut s, guest, ZoneType::Graveyard);
+    assert_eq!(prices(&s), [5, 5, 5, 5]);
+}
+
+#[test]
 fn voldaren_estate_pays_life_for_mana_only_vampire_spells_spend() {
     let mut s = five_color_setup(&["Voldaren Estate", "Voldaren Epicure", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Voldaren Estate");

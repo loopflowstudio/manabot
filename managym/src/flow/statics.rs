@@ -336,15 +336,20 @@ impl Characteristics {
     }
 }
 
+/// Battlefield aggregates requested by dynamic mana outputs and activation costs.
+#[derive(Clone, Default)]
+struct BattlefieldTotals {
+    colors: [Option<u8>; 2],
+    activation_discounts: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
+}
+
 /// Revision-scoped derived values. The raw board feeds explicit rules reads;
 /// final entries additionally price activations and materialize mana outputs.
 #[derive(Clone, Default)]
 pub(crate) struct DerivedCache {
     revisions: Revisions,
     board: Option<Arc<LayerBoard>>,
-    /// Union of effective colors among each player's phased-in permanents.
-    /// Filled on demand and valid for the same revisions as the board.
-    permanent_colors: [Option<u8>; 2],
+    totals: Option<Arc<BattlefieldTotals>>,
     /// Copiable payloads survive unrelated board revisions and are shared by forks.
     sources: Vec<Option<Arc<SourceSeed>>>,
     /// Indexed by PermanentId, as are the authoritative permanent slots.
@@ -596,6 +601,10 @@ impl DerivedCache {
         self
     }
 
+    fn totals_mut(&mut self) -> &mut BattlefieldTotals {
+        Arc::make_mut(self.totals.get_or_insert_default())
+    }
+
     fn invalidate(&mut self, revisions: Revisions) {
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
@@ -630,7 +639,21 @@ impl DerivedCache {
         }
         if board_changed {
             self.board = None;
-            self.permanent_colors = [None; 2];
+            self.totals = None;
+        } else if let Some(totals) = self
+            .totals
+            .as_ref()
+            .filter(|t| !t.activation_discounts.is_empty())
+        {
+            // Only the color unions survive. Drop this fork's reference without
+            // copying the discount table just to clear it.
+            let colors = totals.colors;
+            self.totals = colors.iter().any(Option::is_some).then(|| {
+                Arc::new(BattlefieldTotals {
+                    colors,
+                    ..Default::default()
+                })
+            });
         }
         self.revisions = revisions;
     }
@@ -1117,14 +1140,57 @@ impl Game {
             return scan();
         }
         let revisions = self.state.revisions();
-        let cached = self.derived.borrow_mut().at(revisions).permanent_colors[player.0];
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(revisions)
+            .totals
+            .as_ref()
+            .and_then(|totals| totals.colors[player.0]);
         if let Some(colors) = cached {
             debug_assert_eq!(colors, scan(), "stale permanent colors");
             return colors;
         }
         let colors = scan();
-        self.derived.borrow_mut().permanent_colors[player.0] = Some(colors);
+        self.derived.borrow_mut().totals_mut().colors[player.0] = Some(colors);
         colors
+    }
+
+    pub(super) fn activation_discount(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: ObjectId,
+    ) -> u8 {
+        let scan = || {
+            let count =
+                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
+            u8::try_from(count).unwrap_or(u8::MAX)
+        };
+        if predicate.reads_source() {
+            return scan();
+        }
+        let revisions = self.state.revisions();
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(revisions)
+            .totals
+            .as_ref()
+            .and_then(|totals| totals.activation_discounts.get(predicate))
+            .and_then(|counts| counts[controller.0]);
+        if let Some(count) = cached {
+            debug_assert_eq!(count, scan(), "stale activation discount");
+            return count;
+        }
+        let count = scan();
+        self.derived
+            .borrow_mut()
+            .totals_mut()
+            .activation_discounts
+            .entry(Box::new(predicate.clone()))
+            .or_default()[controller.0] = Some(count);
+        count
     }
 
     /// One immutable board read for a whole-board consumer. In debug this
