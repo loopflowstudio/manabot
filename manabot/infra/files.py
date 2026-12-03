@@ -11,9 +11,9 @@ from typing import BinaryIO
 
 @contextmanager
 def atomic_output(path: Path) -> Iterator[BinaryIO]:
-    """Replace the destination only after the complete sibling file closes."""
+    """Replace the destination after the complete hidden sibling file closes."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, name = mkstemp(dir=path.parent)
+    descriptor, name = mkstemp(dir=path.parent, prefix=".")
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "wb") as output:
@@ -24,12 +24,12 @@ def atomic_output(path: Path) -> Iterator[BinaryIO]:
 
 
 def atomic_json(path: str | Path, value: object) -> None:
-    path = Path(path)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    )
-    os.replace(temporary, path)
+    with atomic_output(Path(path)) as output:
+        output.write(
+            (
+                json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n"
+            ).encode()
+        )
 
 
 @contextmanager

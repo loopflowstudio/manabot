@@ -2,18 +2,21 @@
 
 Pins carry the training clock and content identity, so trial declarations can
 pair checkpoints without opening the control runs or fetching policy weights.
+Control runs reference scoring settings by archived tournament.
 """
 
 from argparse import ArgumentParser
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 
-RECIPE_VERSION = "tla-v2"
+from manabot.sim.registration import EvalPrecision
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,67 @@ class ControlCheckpoint:
         return f"out/policies/{self.updates:08d}-raw.safetensors"
 
 
+type HeuristicTournament = tuple[str, str]  # (experiment, tournament)
+
+
+@dataclass(frozen=True)
+class HeuristicEvaluation:
+    """A stored tournament, its evaluated training job and scoring settings."""
+
+    experiment: str
+    tournament: str
+    version: str
+    precision: EvalPrecision
+    job: str
+
+    @property
+    def key(self) -> HeuristicTournament:
+        return self.experiment, self.tournament
+
+
+def heuristic_archive(
+    *evaluations: HeuristicEvaluation,
+) -> Mapping[HeuristicTournament, HeuristicEvaluation]:
+    """Freeze the scoring settings shared by every comparison."""
+    archive: dict[HeuristicTournament, HeuristicEvaluation] = {}
+    for evaluation in evaluations:
+        previous = archive.setdefault(evaluation.key, evaluation)
+        if previous != evaluation:
+            raise ValueError(
+                "Conflicting heuristic scoring descriptions for "
+                f"{evaluation.experiment}/{evaluation.tournament} "
+                f"({previous.job}: {previous.version} in {previous.precision}, "
+                f"{evaluation.job}: {evaluation.version} in {evaluation.precision})"
+            )
+    return MappingProxyType(archive)
+
+
+V1_MEDIUM_TOURNAMENTS = (
+    ("tla_learning_utilization", "tla-util-held-out-32-control"),
+    ("tla_learning_utilization", "tla-util-held-out-extra-128-control-u400"),
+)
+V1_LARGE_TOURNAMENT = (
+    "tla_trophies_colab_500k_v2",
+    "tla-trophies-colab-held-out-32-w160l8",
+)
+V2_MEDIUM_TOURNAMENTS = (
+    ("tla_aligned_bf16", "tla-bf16-held-out-32-screen-ep2"),
+    ("tla_aligned_bf16", "tla-bf16-held-out-extra-128-screen-ep2-u400"),
+)
+
+HEURISTIC_ARCHIVE = heuristic_archive(
+    *(
+        HeuristicEvaluation(*key, "native-v3", "float32", job="control")
+        for key in V1_MEDIUM_TOURNAMENTS
+    ),
+    HeuristicEvaluation(*V1_LARGE_TOURNAMENT, "native-v3", "float32", job="w160l8"),
+    *(
+        HeuristicEvaluation(*key, "native-v4", "bf16", job="screen-ep2")
+        for key in V2_MEDIUM_TOURNAMENTS
+    ),
+)
+
+
 @dataclass(frozen=True)
 class ControlRun:
     experiment: str
@@ -55,7 +119,11 @@ class ControlRun:
     machine: str
     slots: int
     checkpoints: tuple[ControlCheckpoint, ...]
-    heuristic_tournaments: tuple[str, ...] = ()
+    heuristic_tournaments: tuple[HeuristicTournament, ...] = ()
+
+    @property
+    def heuristic_evaluations(self) -> tuple[HeuristicEvaluation, ...]:
+        return tuple(HEURISTIC_ARCHIVE[key] for key in self.heuristic_tournaments)
 
     @property
     def uri(self) -> str:
@@ -92,11 +160,6 @@ class Cohort:
     large: tuple[ControlRun, ...]
     anchors: tuple[CheckpointPlayer, ...]
     saturation_ceiling: CombatSaturationCeiling
-    heuristic_version: str
-
-    @property
-    def teacher(self) -> CheckpointPlayer:
-        return self.anchors[-1]
 
     def controls(self, preset: Preset) -> tuple[ControlRun, ...]:
         match preset.name:
@@ -110,11 +173,6 @@ class Cohort:
                 )
 
 
-MEDIUM_HEURISTIC_TOURNAMENTS = (
-    "tla-util-held-out-32-control",
-    "tla-util-held-out-extra-128-control-u400",
-)
-
 MEDIUM_40901 = ControlRun(
     experiment="tla_learning_utilization",
     run="control@40901",
@@ -122,7 +180,7 @@ MEDIUM_40901 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_tournaments=V1_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -182,7 +240,7 @@ MEDIUM_40902 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_tournaments=V1_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -243,7 +301,7 @@ LARGE_40902 = ControlRun(
     commit="82c5d1d1b7cf",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=("tla-trophies-colab-held-out-32-w160l8",),
+    heuristic_tournaments=(V1_LARGE_TOURNAMENT,),
     checkpoints=(
         ControlCheckpoint(
             100,
@@ -369,11 +427,6 @@ LARGE_40902 = ControlRun(
 )
 
 
-V2_MEDIUM_HEURISTIC_TOURNAMENTS = (
-    "tla-bf16-held-out-32-screen-ep2",
-    "tla-bf16-held-out-extra-128-screen-ep2-u400",
-)
-
 V2_MEDIUM_40901 = ControlRun(
     experiment="tla_aligned_bf16",
     run="screen-ep2@40901",
@@ -381,7 +434,7 @@ V2_MEDIUM_40901 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_tournaments=V2_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -441,7 +494,7 @@ V2_MEDIUM_40902 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_tournaments=V2_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -495,32 +548,28 @@ V2_MEDIUM_40902 = ControlRun(
 )
 
 
-COHORTS = {
-    "tla-v1": Cohort(
-        version="tla-v1",
-        medium=(MEDIUM_40901, MEDIUM_40902),
-        large=(LARGE_40902,),
-        anchors=(LARGE_40902.player(2000),),
-        # Worst medium control seed's u351–400 mean, per combat probe.
-        saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
-        heuristic_version="native-v3",
-    ),
-    "tla-v2": Cohort(
-        version="tla-v2",
-        medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
-        # Retains the tla-v1 u2000 champion as the LARGE baseline and kickstart
-        # teacher until the first 2,000-update tla-v2 run completes. Clear its
-        # native-v3 heuristic tournaments so native-v4 reports never overlay them.
-        large=(replace(LARGE_40902, heuristic_tournaments=()),),
-        anchors=(LARGE_40902.player(2000),),
-        # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
-        saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
-        heuristic_version="native-v4",
-    ),
-}
+TLA_V1 = Cohort(
+    version="tla-v1",
+    medium=(MEDIUM_40901, MEDIUM_40902),
+    large=(LARGE_40902,),
+    anchors=(LARGE_40902.player(2000),),
+    # Worst medium control seed's u351–400 mean, per combat probe.
+    saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
+)
+TLA_V2 = Cohort(
+    version="tla-v2",
+    medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
+    # The tla-v1 u2000 champion supplies the LARGE baseline and anchor.
+    large=(LARGE_40902,),
+    anchors=(LARGE_40902.player(2000),),
+    # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
+    saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
+)
+
+COHORTS = {cohort.version: cohort for cohort in (TLA_V1, TLA_V2)}
 
 
-def cohort(version: str = RECIPE_VERSION) -> Cohort:
+def cohort(version: str) -> Cohort:
     if version not in COHORTS:
         raise ValueError(f"no TLA trophy control cohort for {version!r}")
     return COHORTS[version]

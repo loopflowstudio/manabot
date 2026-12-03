@@ -9,14 +9,20 @@
 //! condition or an `ActiveIf`.
 
 use managym::state::{
-    ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
-    card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
+    ability::{
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+    },
+    card::{
+        CardType, LayerCount, LayerValue, PrintedCharacteristics, StaticAbility, StaticScope,
+        StaticTypeGrant,
+    },
     effect::Modification,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
+    zone::ZoneType,
 };
-use managym_cards::{catalog, emblem_catalog, token_catalog};
+use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 
 /// Where a condition sits: an `Effect::If` condition may ask anything; an
@@ -65,7 +71,7 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
                 let child = format!("{path}/{key}");
                 let misplaced = match key.as_str() {
                     "TargetMatches" => place != Place::IfCondition,
-                    "SourceCountersAtLeast" | "namesake" => !source_allowed,
+                    "SourceCountersAtLeast" => !source_allowed,
                     _ => false,
                 };
                 if misplaced {
@@ -121,6 +127,228 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// Authored slots evaluated without the ability's source. Keep these aligned
+/// with the pending choices, derived effects and sampling constraints.
+fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bool) -> bool {
+    let kind = path.last().map_or("", String::as_str);
+    match (kind, key) {
+        // Stored permissions and mana or activation costs can outlive the source.
+        (_, "triggered_mana_abilities" | "LoyaltyAtInstantSpeed" | "tap_cost" | "sacrifice") => {
+            true
+        }
+        // Pending choices read their own predicate when listing or submitting offers.
+        (
+            "EachPlayerChoosesToExile"
+            | "EachPlayerSacrifices"
+            | "CastFromHandFree"
+            | "CastFromGraveyard"
+            | "CastExiledWithSource"
+            | "RevealHandDiscardChosen"
+            | "SearchDistinctNames",
+            "predicate",
+        ) => true,
+        ("AdditionalCombatPhase", "attackers") => true,
+        // These quantities and conditions are evaluated for the controller alone.
+        ("CostsLess", "amount" | "condition")
+        | ("SpellsCostLess", "generic" | "condition")
+        | ("AlternativeMana" | "GrantPlay", "condition")
+        | ("Restriction", "unless")
+        | (
+            _,
+            "CostsLessByGreatestPower" | "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender",
+        ) => true,
+        ("KeywordGrant", "condition") => parent
+            .get("scope")
+            .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),
+        ("SpellGainsKeyword" | "CopySpell", "spell") => true,
+        // Only zone selectors store their predicate for selection sampling.
+        ("SelectCards", "predicate") => parent.get("from").is_some_and(|from| {
+            from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
+        }),
+        // Retained printings evaluate characteristic-defining power without an appearance.
+        (_, "SetBasePt") => cda,
+        // Payment can resume a mana activation after the source has left.
+        ("AddManaPerColor", "predicate") => path.iter().any(|part| {
+            matches!(
+                part.as_str(),
+                "activated_abilities" | "AttachedHas" | "GrantActivated"
+            )
+        }),
+        _ => false,
+    }
+}
+
+fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String> {
+    fn visit(
+        value: &Value,
+        path: &mut Vec<String>,
+        sourceless: bool,
+        cda: bool,
+        found: &mut Vec<String>,
+    ) {
+        match value {
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    path.push(index.to_string());
+                    visit(child, path, sourceless, cda, found);
+                    path.pop();
+                }
+            }
+            Value::Object(fields) => {
+                for (key, child) in fields {
+                    let sourceless = sourceless || sourceless_predicate_slot(path, key, value, cda);
+                    path.push(key.clone());
+                    let cda = if key == "Continuous" {
+                        child
+                            .get("characteristic_defining")
+                            .and_then(Value::as_bool)
+                            == Some(true)
+                    } else {
+                        cda
+                    };
+                    if sourceless && key == "source_relation" {
+                        found.push(format!("/{}", path.join("/")));
+                    } else {
+                        visit(child, path, sourceless, cda, found);
+                    }
+                    path.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+    let value = serde_json::to_value(definition).expect("definitions serialize");
+    let mut found = Vec::new();
+    visit(&value, &mut Vec::new(), false, false, &mut found);
+    found
+}
+
+#[test]
+fn authored_predicates_only_read_source_where_available() {
+    let check = |definition: &PrintedCharacteristics| {
+        let misplaced = misplaced_source_relations(definition);
+        assert!(misplaced.is_empty(), "{}: {misplaced:?}", definition.name);
+    };
+    authored_definitions().for_each(check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+}
+
+#[test]
+fn rejects_nested_source_relation_in_sourceless_choice() {
+    let mut definition = PrintedCharacteristics {
+        spell_effects: vec![Effect::EachPlayerChoosesToExile {
+            predicate: CardPredicate::excluding(CardPredicate::namesake()),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation"]
+    );
+    definition.spell_effects.clear();
+    definition
+        .statics
+        .push(StaticAbility::SpellsCantBeCountered(
+            CardPredicate::namesake(),
+        ));
+    assert!(misplaced_source_relations(&definition).is_empty());
+}
+
+#[test]
+fn rejects_source_relation_in_stored_loyalty_permission() {
+    let definition = PrintedCharacteristics {
+        spell_effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::You,
+            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::namesake())),
+        )],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/ApplyContinuous/modification/LoyaltyAtInstantSpeed/source_relation"]
+    );
+}
+
+#[test]
+fn rejects_source_relation_in_frameless_cost_reduction() {
+    let condition = Condition::not(Condition::GraveyardAtLeast {
+        count: 1,
+        predicate: CardPredicate::namesake(),
+    });
+    let definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::CostsLess {
+            amount: EffectValue::GreatestPowerYouControl {
+                predicate: CardPredicate::namesake(),
+            },
+            condition: Some(condition.clone()),
+        }],
+        spell_effects: vec![Effect::If {
+            condition,
+            then: Vec::new(),
+            otherwise: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        [
+            "/statics/0/CostsLess/amount/GreatestPowerYouControl/predicate/source_relation",
+            "/statics/0/CostsLess/condition/Not/GraveyardAtLeast/predicate/source_relation",
+        ]
+    );
+}
+
+#[test]
+fn only_zone_selections_store_the_predicate_without_its_source() {
+    let select = |from| Effect::SelectCards {
+        from,
+        predicate: CardPredicate::namesake(),
+        min: 0,
+        max: EffectValue::Fixed(1),
+        max_mana_value: None,
+        effects: Vec::new(),
+        if_declined: Vec::new(),
+    };
+    let definition = PrintedCharacteristics {
+        spell_effects: vec![
+            select(ObjectSelector::Zone(ZoneType::Library)),
+            select(ObjectSelector::CardsThisWay),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/SelectCards/predicate/source_relation"]
+    );
+}
+
+#[test]
+fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
+    let mut definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
+            predicate: CardPredicate::namesake(),
+            generic: 1,
+        }],
+        ..Default::default()
+    };
+    assert!(misplaced_source_relations(&definition).is_empty());
+
+    definition
+        .statics
+        .push(StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(LayerValue::Count(Box::new(LayerCount::ColorsAmong(
+                CardPredicate::namesake(),
+            )))),
+            toughness: None,
+        }]));
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Count/ColorsAmong/source_relation"]
+    );
 }
 
 /// The printed characteristics of every card face, token and emblem.
@@ -245,6 +473,23 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     );
 }
 
+/// The token each TLA allocation template names, by key.
+const TLA_TOKEN_KEYS: [(&str, &str); 9] = [
+    ("Spirit", "token.spirit"),
+    ("Ally", "token.ally"),
+    ("Dragon", "token.dragon"),
+    ("Monk", "token.monk"),
+    ("Soldier", "token.soldier"),
+    ("Bear", "token.bear"),
+    ("Ballistic Boulder", "token.ballistic_boulder"),
+    ("Clue", "token.clue"),
+    ("Food", "token.food"),
+];
+
+fn catalog_definition(name: &str) -> Option<&'static managym::state::card::CardDefinition> {
+    catalog().iter().find(|card| card.printed.name == name)
+}
+
 /// Planning inventory is audited against the catalog, never used to admit a
 /// card. Back faces and tokens exist but are not independent deck entries.
 #[test]
@@ -278,16 +523,41 @@ fn tla_allocation_has_every_face_and_fixed_token_in_the_catalog() {
             }
             "token_template" if row["in_tla_closure"] == true => {
                 tokens += 1;
-                let token = token_catalog()
+                // Several tokens share a name (`token.flying_spirit` is also a
+                // Spirit Token), so the allocation binds each template by key.
+                let key = *TLA_TOKEN_KEYS
                     .iter()
-                    .find(|token| token.name == name)
-                    .unwrap_or_else(|| panic!("undefined allocated token {name}"));
-                let id = catalog.token_id(token.key).unwrap();
-                assert!(
-                    catalog.definition(id).unwrap().kind
-                        == managym_state::game_object::ObjectKind::Token,
-                    "{name}"
+                    .find_map(|(face, key)| (*face == name).then_some(key))
+                    .unwrap_or_else(|| panic!("no key bound for allocated token {name}"));
+                let id = catalog
+                    .token_id(key)
+                    .unwrap_or_else(|| panic!("undefined allocated token {key}"));
+                let token = catalog.definition(id).unwrap();
+                assert_eq!(
+                    token.kind,
+                    managym_state::game_object::ObjectKind::Token,
+                    "{key}"
                 );
+                assert!(
+                    token.name == name || token.name == format!("{name} Token"),
+                    "{key} is named {}, not {name}",
+                    token.name
+                );
+                for producer in row["producers"].as_array().unwrap() {
+                    let producer = producer.as_str().unwrap();
+                    let front = producer.split(" // ").next().unwrap();
+                    let definition = catalog_definition(front)
+                        .unwrap_or_else(|| panic!("undefined producer {producer}"));
+                    let text = serde_json::to_string(&(
+                        &definition.printed,
+                        definition.back_face.as_deref(),
+                    ))
+                    .unwrap();
+                    assert!(
+                        text.contains(&format!("\"{key}\"")),
+                        "{producer} does not create {key}"
+                    );
+                }
             }
             "copy_marker" => {
                 markers += 1;

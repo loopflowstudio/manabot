@@ -31,10 +31,10 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-named-turns.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-tactics-classic-cards.json"
 )
-AUTHORITY_SHA256 = "67a204bf08ea8a093b5928aef38031210b57e874b144d2c36d6b8650075b89dd"
-TERMINAL_STATE = "f90d16ab054d032252ab6cae61534d4f450d41c95a1ff1d0baff75c907b88b21"
+AUTHORITY_SHA256 = "014d3b116b5dfd9cb348e299aefa17789bb2b3d17c4808188115b0b2002fbce0"
+TERMINAL_STATE = "6eefb996de2d1dc8d98add5305efb7c0f0e0a06d9e05a63bf2140b0b1575f724"
 
 COMMAND_COUNT = 174
 
@@ -668,8 +668,16 @@ def _source_manifest() -> dict[str, Any]:
     }
     paths.update(
         path.relative_to(ROOT).as_posix()
-        for directory in ("managym/src", "managym/state/src", "managym/cards/src")
-        for path in (ROOT / directory).rglob("*.rs")
+        for directory in (
+            "managym/src",
+            "managym/state/src",
+            "managym/cards/src",
+            "managym/cards/sets",
+            "managym/cards/shared",
+            "managym/cards/tokens",
+        )
+        for path in (ROOT / directory).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
     )
     files = [
         {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}

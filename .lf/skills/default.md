@@ -3,8 +3,8 @@ extends: builtin
 ---
 ## In this repository
 
-When work in this checkout becomes a planned Task—or once you create or bind a
-Task here—run its Graph (`lf task run <ID>`) instead of implementing the PR
-inline in this conversation. Keep direct edits here to exploration, small
-fixes, or work asked to skip a Graph, so real changes still go through
-review, compression and QA.
+Run the Graph for work you plan, create or bind as a Task in this checkout.
+Use `coverage` for card batches. For a ledger and tests of Comprehensive Rules
+examples, launch `feature` at `explore`, even when the tests need new cards.
+Use `code` for roadmap or docs-only Tasks in the coverage Wave. Keep direct
+edits here to exploration, small fixes or work explicitly requested outside a Graph.

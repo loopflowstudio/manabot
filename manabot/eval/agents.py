@@ -249,8 +249,8 @@ def policy_cache(device: EvalTarget, capacity: int = 4) -> PolicyCache:
 _worker_policies = lru_cache(maxsize=1)(policy_cache)
 
 
-def resident_policies() -> PolicyCache:
-    return _worker_policies(select_device())
+def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
+    return _worker_policies(device if device is not None else select_device())
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
@@ -311,7 +311,7 @@ class ScalarSampler:
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
         encoded = encode_policy_batch(
-            self.space,
+            env.obs_space,
             [obs],
             blank_decision_memory=self.sampler.blank_decision_memory,
         )

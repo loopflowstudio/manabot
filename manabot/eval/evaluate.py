@@ -23,6 +23,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval.match import play_cell
 from manabot.eval.models import EvaluationKey, MatchRow
 from manabot.eval.rating import bootstrap_population, fit_population
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import (
     REPO_ROOT,
@@ -65,13 +66,18 @@ def source_digest(paths: tuple[str, ...] | list[str]) -> str:
     return source_bundle_sha256([REPO_ROOT / path for path in paths])
 
 
-def evaluation_runtime_fingerprints(**kwargs) -> dict[str, Any]:
+def evaluation_runtime_fingerprints(
+    *,
+    match_config: MatchConfig | None = None,
+    observation_space: ObservationSpace | None = None,
+) -> dict[str, Any]:
     import torch
 
     torch.set_num_threads(1)
-    engine_runtime = runtime_fingerprints(**kwargs)
+    engine_runtime = runtime_fingerprints(
+        match_config=match_config, observation_space=observation_space
+    )
     engine_runtime.pop("matchup")
-    engine_runtime.pop("pilot_source_sha256")
     return {
         **engine_runtime,
         "python_version": platform.python_version(),

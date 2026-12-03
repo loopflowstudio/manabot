@@ -52,7 +52,7 @@ fn regal_caracal_tokens_keep_their_lifelink_after_the_lord_leaves() {
         .characteristics(opponent)
         .keywords
         .has(Keyword::Lifelink));
-    let cats = s.battlefield_permanents_named(0, "Cat");
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
     assert_eq!(cats.len(), 3);
     assert!(cats.contains(&ordinary));
     for &cat in &cats {

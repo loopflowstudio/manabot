@@ -8,7 +8,7 @@ use crate::support::{
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
-    state::zone::ZoneType,
+    state::{game_object::PlayerId, zone::ZoneType},
 };
 
 #[test]
@@ -46,9 +46,9 @@ fn landfall_creates_resources_and_counters() {
         }
     }
     assert_eq!(counters(&s, permanent_named(&s, "Sazh's Chocobo")), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
-    let clue = permanent_named(&s, "Clue");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let clue = permanent_named(&s, "Clue Token");
     activate_first(&mut s, clue);
     settle(&mut s);
     assert_eq!(counters(&s, permanent_named(&s, "Tireless Tracker")), 1);
@@ -495,4 +495,229 @@ fn gatekeeper_of_malakir_triggers_only_when_kicked() {
             assert!(s.game().state.permanents[foe].is_some());
         }
     }
+}
+
+#[test]
+fn goblin_bushwhacker_only_pumps_creatures_present_when_the_kicked_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, permanent_of, top_spell},
+        play::{attack_with_group, cast, cast_card, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Goblin Bushwhacker",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Embercleave",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    let card = cast(&mut s, "Goblin Bushwhacker");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+
+    let mut unkicked = s.clone();
+    assert!(unkicked.take_action_by_type(ActionType::DeclineChoice));
+    resolve_top(&mut unkicked);
+    assert!(unkicked.game().state.stack_objects.is_empty());
+    let plain = permanent_of(&unkicked, card).unwrap();
+    assert_eq!(unkicked.game().characteristics(plain).pt(), (1, 1));
+    assert!(!keywords(&unkicked, plain).has(Keyword::Haste));
+
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    let goblin = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+
+    let mut removal = s.clone();
+    let bolt = force_new_card_in_hand(&mut removal, 1, "Lightning Bolt");
+    removal.set_player_mana_pool(1, "R");
+    removal.pass_priority();
+    cast_card(&mut removal, bolt);
+    assert!(removal.choose_target(Target::Permanent(goblin)));
+    settle(&mut removal);
+    assert!(permanent_of(&removal, card).is_none());
+    assert_eq!(removal.game().characteristics(ogre).pt(), (3, 2));
+    assert!(keywords(&removal, ogre).has(Keyword::Haste));
+
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (id, pt, haste) in [
+        (goblin, (2, 1), true),
+        (ogre, (3, 2), true),
+        (late, (2, 2), false),
+        (opponent, (2, 2), false),
+    ] {
+        assert_eq!(s.game().characteristics(id).pt(), pt);
+        assert_eq!(keywords(&s, id).has(Keyword::Haste), haste);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[goblin, ogre]);
+    let mut combat = s.clone();
+    combat.set_player_mana_pool(0, "2RR");
+    cast(&mut combat, "Embercleave");
+    assert_eq!(top_spell(&combat).spent.total(), 4);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!keywords(&s, goblin).has(Keyword::Haste));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+}
+
+#[test]
+fn cr_603_4_felidar_sovereign_checks_life_at_upkeep_and_resolution() {
+    use crate::support::{game::five_color_setup, play::resolve_top};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let setup = |life| {
+        let mut s = five_color_setup(&["Felidar Sovereign"]);
+        s.force_permanent_on_battlefield(0, "Felidar Sovereign");
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().state.stack_objects.is_empty(), "only your upkeep");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s
+    };
+
+    let low = setup(39);
+    assert!(low.game().state.stack_objects.is_empty());
+
+    let mut high = setup(40);
+    assert_eq!(high.game().state.stack_objects.len(), 1);
+    let mut lowered = high.clone();
+    lowered.game_mut().scenario_set_life(PlayerId(0), 39);
+    resolve_top(&mut lowered);
+    assert!(lowered.game().state.stack_objects.is_empty());
+    lowered.assert_life(0, 39);
+    assert!(!lowered.game().is_game_over());
+
+    resolve_top(&mut high);
+    high.assert_winner(0);
+}
+
+#[test]
+fn cr_111_4_rite_of_replication_copies_a_token_name() {
+    use crate::support::{inspect::card_of, play::cast};
+    use managym::state::game_object::{ObjectKind, Target};
+
+    // A Cadet is a Wizard Soldier named Cadet: a copy that re-derived its name
+    // from those subtypes would be "Wizard Soldier Token".
+    let mut s = five_color_setup(&["Rite of Replication"]);
+    let cadet = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    cast(&mut s, "Rite of Replication");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(cadet)));
+    settle(&mut s);
+    // CR 707.2: the copy takes the copied token's name, not one of its own.
+    let cadets = s.battlefield_permanents_named(0, "Cadet");
+    assert_eq!(cadets.len(), 2);
+    for id in cadets {
+        assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+        assert_eq!(s.game().characteristics(id).name, "Cadet");
+    }
+}
+
+/// With two Doubling Seasons, Rite of Replication's copy waits on the
+/// controller's replacement order. Its pending line names the copy, and
+/// either order makes four new Cadets (CR 616.1, 707.2).
+#[test]
+fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
+    use crate::support::{inspect::card_of, play::cast};
+    use managym::state::game_object::{ObjectKind, Target};
+    use std::collections::BTreeSet;
+
+    for order in [0, 1] {
+        let mut s = five_color_setup(&["Rite of Replication", "Doubling Season"]);
+        // Placed before the Seasons, whose order the direct creation can't ask.
+        let cadet = s
+            .game_mut()
+            .create_token("token.cadet", PlayerId(0))
+            .unwrap();
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        cast(&mut s, "Rite of Replication");
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(cadet)));
+        let mut pending = Vec::new();
+        for _ in 0..20 {
+            let context = s.game().decision_context(PlayerId(0));
+            let ordering = context
+                .as_ref()
+                .is_some_and(|context| context.stage == "order_replacement");
+            if ordering {
+                pending.extend(context.unwrap().pending);
+                s.step_action(order);
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert!(
+            pending.contains(&"Pending: create 1 token copy of Cadet.".to_owned()),
+            "order {order}: {pending:?}"
+        );
+        let cadets = s.battlefield_permanents_named(0, "Cadet");
+        let distinct: BTreeSet<_> = cadets.iter().copied().collect();
+        assert_eq!((cadets.len(), distinct.len()), (5, 5), "order {order}");
+        for id in cadets {
+            assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+            assert_eq!(s.game().characteristics(id).name, "Cadet");
+        }
+    }
+}
+
+/// With two Doubling Seasons the controller orders the replacements; the
+/// pending creation reads one Soldier token, in the singular.
+#[test]
+fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
+    use crate::support::play::cast;
+
+    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast(&mut s, "Resolute Reinforcements");
+    let mut lines = Vec::new();
+    for _ in 0..20 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if !lines.is_empty() || settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
 }

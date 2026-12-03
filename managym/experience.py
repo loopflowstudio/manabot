@@ -366,6 +366,14 @@ class PlayerTurnHistoryView(ProtocolModel):
     loyalty_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    cards_discarded: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cards_from_library_to_graveyard: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    scried: bool = Field(default=False, exclude_if=lambda value: not value)
+    surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
+    searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
+    noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -519,6 +527,7 @@ class LegacyPermanentView(ProtocolModel):
     first_strike_participant: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    dealt_combat_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     attacking: bool = Field(default=False, exclude_if=lambda value: not value)
     attacked_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -653,6 +662,9 @@ class LegacyPlayerView(ProtocolModel):
         default_factory=PlayerTurnHistoryView,
         exclude_if=lambda value: value == PlayerTurnHistoryView(),
     )
+    noncombat_damage_taken_last_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -694,7 +706,16 @@ class StackEntryView(ProtocolModel):
     kind: str
     controller: UInt8
     label: str
+    # A spell's object id: the `id` of its card in the owner's `stack` list.
+    object_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     source_permanent: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # An ability's source while that exact appearance is in a public zone,
+    # a spell on the stack included: the `id` the board draws for it.
+    source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     ability_index: UInt32 | None = Field(

@@ -36,10 +36,9 @@ fn midnight_reaper() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 // Includes its own death (CR 603.10a).
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![
@@ -142,10 +141,7 @@ fn circuitous_route() -> CardDefinition {
                     ..Default::default()
                 },
                 EffectValue::Fixed(2),
-                vec![Effect::return_to_battlefield(
-                    ObjectSelector::Selected,
-                    true,
-                )],
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
             text_box: text_box.into(),
             ..Default::default()

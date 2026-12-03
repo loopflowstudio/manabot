@@ -46,9 +46,11 @@ for seed-and-action replays) for unrelated concepts, even internally, and avoid
 duplicating module filenames across packages. When renaming or replacing a
 published API, rename surviving core modules and functions into the new
 vocabulary, convert callers, and keep the old names only on thin compatibility
-wrappers emitting a `DeprecationWarning` targeting the next minor release (e.g.
-`0.3.0` on `0.2.x`), tagged as one deletable compatibility graph; serialized
-keys, checkpoint fields and frozen evidence keep their spelling.
+wrappers emitting a `DeprecationWarning` targeting the next minor release.
+Tag each removal site, including temporary readers for older checkpoints and
+training saves, with the release-tested `# compatibility: remove in X.Y.Z (graph name)`
+marker (`//` in Rust).
+Serialized keys, checkpoint fields and frozen evidence keep their spelling.
 
 Published library API and patch-clean `main`: `manabot`'s published surface is
 the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in
@@ -69,6 +71,8 @@ run `uv run python scripts/public_api.py check`, use plain
 (`--allow-break --reason "<why>"` is break-glass only), and hold PRs that remove
 `0.(Y+1).0`-deprecated compatibility graphs to merge together immediately before
 cutting `0.(Y+1).0` ([patch-clean main](docs/development.md#patch-clean-main)).
+For additive output keys on a published `TypedDict`, use `NotRequired` on the
+patch line so existing code can still construct values with the previous keys.
 
 Code dependencies flow `managym.academy` → `managym` and `manabot` → `managym`.
 Academy never imports manabot or Torch; optional bot capabilities are discovered
@@ -152,6 +156,10 @@ it.
 
 ### Experiments
 
+- Etude's launcher-backed smoke training can publish Git source refs. For a
+  local smoke that needs no GitHub publication, run `uv run etude train` with
+  the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
+  directory to `uv run etude smoke --step eval --step report --source`.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call
@@ -166,11 +174,11 @@ it.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
-- Exploratory runs (calibration, throughput, capacity, pilots) need no
-  prediction, protocol or review; the report ends them. Findings (cited claims
-  about a method or playing strength) open their report with one committed
-  paragraph before scoring: question, numeric prediction, refuting result and
-  cost cap. When unsure, treat a run as exploratory.
+- Every experiment publishes its report in a PR for human review and lands
+  it on `main` through `deliver`. Exploratory runs need no prediction or
+  protocol. For a finding about a method or playing strength, commit the
+  report's opening paragraph before scoring. Give the question, numeric
+  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
@@ -184,6 +192,54 @@ it.
   regime, digest check or schedule test suite. Put reusable machinery in
   `manabot/` or Etude. Keep paired deals, replay verification, checkpoint
   compatibility and training seeds as the unit of evidence.
+- **Explicit saved configs and run records:** Active fields on `ModelConfig`,
+  `ObservationConfig`, `DampedPolicyLearning`, `Learning`, `Kickstart`, and
+  `SelfPlay` (except retired `world`) serialize explicitly—do not hide active
+  model or training fields with `exclude_if`. Keep `exclude_if` only on stored
+  eval/replay/wire identity models (`MatchConfig`, `UniformDecks`, `Deal`,
+  `AuthoredMatchup`/`DeckMatchup`, `EvaluationKey`/`PlayerRegistration`/
+  `MonitorProtocol`, `Counts`, `GameErrorPolicy`/`GameAttempt`/
+  `GameErrorState`, `GameInputs`) and Etude declaration models (`RunSettings`,
+  `SelfPlayRecipe`). Preserve historical `architecture_identity` hashes in
+  `manabot/model/architecture.py` through its historical-omission projection,
+  and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
+  `self_play` / `fresh_iteration` run commits `attempts/<start_update>.json`
+  after root validation and materializes `config.json` from the first
+  committed attempt. Etude runs write these under
+  `out/runs/<etude-address>/_training/`, using the stored `RunRecord.id`
+  verbatim. The reserved leaf keeps compact and qualified addresses distinct.
+  Standalone iterations write directly under `out/`. Each attempt carries
+  its settings and input references, with earlier attempts at that update in
+  `prior_attempts`. `out/inputs/` holds content-addressed companions for
+  sampled rosters (`decks-<digest>.json`) and input policies
+  (`policy-<sha256>.safetensors`). Continued children retain their
+  starting save (`state-<sha256>/`) after root validation and record Etude's
+  continuation source key. Ordinary retries follow Etude's rolling retention.
+  Remote fetch is eventually consistent. Verify referenced inputs before use.
+  Load from the same admitted policy bytes used for the recorded checksums.
+  On retry, verify and load the first committed attempt's policy companions.
+  A recipe path with different bytes needs a new run address. Repair invalid
+  roster companions atomically from the admitted roster.
+  The first attempt and portable save share one admitted setup with the full
+  authored match or sampled roster reference, policy references, readings,
+  lookup-buffer digests, rollout behavior and collection procedure. The first
+  attempt also binds model, observation and learning settings before the first
+  save. `Counts.inputs_sha256` binds the save's setup, which governs a child's
+  first admission. Older saves use recipe values for fields they did not
+  record. Read historic counts readings and header buffer digests for older
+  layouts. Require a selected save at or beyond the latest committed starting
+  update once an attempt starts past zero. A surviving save folder or positive
+  policy milestone also requires Etude's selection. On a child retry, verify
+  the inherited digest until the child writes its own save. Counts bind the
+  producing run so a child's save can resume at the inherited update. Name
+  the child's inherited archive if the selection is missing or differs.
+  Resume compares `Counts.learning` and refuses changed learning settings
+  or record-less old saves.
+- **Promote proven wins to defaults:** Turn proven training and architecture
+  wins on by default at the deepest config layer
+  (`ModelConfig.attention_qk_norm=True` when `attention_on=True`,
+  `DampedPolicyLearning.logit_z_loss=1e-4`); reproducing an old training recipe
+  runs its commit rather than keeping stale defaults on `main`.
 
 ### Python structure and documentation
 
@@ -273,6 +329,9 @@ avoid; write the loop as a function whose body shows each step
 That step updates the learner, EMA and counters in place. Etude restores the
 registered counts before calling the self-play restore callback. Register the
 live exporter with `run.save(export=...)` once the collector has opened.
+Etude 0.5.1 declares implicit `track()` clocks on first use. Log the restored
+coordinates before reading `run.until` or publishing the initial policy.
+Recipes declaring their clocks in `track(clocks=...)` already have them.
 
 Where classes are valuable here, with the examples to copy:
 
@@ -399,8 +458,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   (the last flag is always "above the size", never a real value), a count or
   number stored in tenths reads `steps:8`. Scaled player mana pools keep one
   scalar (`as_is`), and unscaled mana reads `log`. Every `rank` is rank / 128
-  independent of fact and effect capacity, references are gathered and ids
-  looked up. No category or index reaches a projection as a magnitude. A new
+  independent of fact and effect capacity. Gather references and look up ids
+  before projection. When compacting policy facts, keep the facts each frame
+  reads in that frame unless an explicit gather supplies them from elsewhere.
+  No category or index reaches a projection as a magnitude. A new
   column declares its kind (`scale` when the encoder divides it, `size` for a
   category); add no Python column table and no per-backend scaling. The one
   table is `PLACED_READINGS` (`manabot/policy/readings.py`): validity flags,
@@ -440,6 +501,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   library, face-down exile and manifests jointly from the remaining deck copies,
   respecting each slot's constraints. Unexposed pending moves keep their source
   zones and draw their printings from that deal.
+- Face-down exile can emit `CardMoved` before the caller attaches its
+  concealed play grant. Public board capture must honor the event's
+  `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at
@@ -447,8 +511,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   reference, then a group's first and last name rows, all one-based. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
-  (`ModelConfig.record_vocabulary="catalog"`, the fresh default, omitted from
-  regimes). Register hashed fact and shared-effect names in native
+  (`ModelConfig.record_vocabulary="catalog"`, the fresh default). Register hashed fact and shared-effect names in native
   `agent/record_vocabulary.rs`. Program admission uses the union of
   `catalog_tokens()` and `runtime_tokens()`, including every program token
   aliased by a record name. Decision-memory names live in native
@@ -480,9 +543,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   otherwise applies group-specific CPU/CUDA indexes across platform branches.
   Keep those markers aligned with the runtime groups; validate a locked sync,
   since lock resolution alone can select an unusable platform wheel.
-- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild from the repository root so
-  uv uses the pinned root environment instead of creating a nested venv:
-  `uv run --extra play maturin build --release -i .venv/bin/python -m managym/Cargo.toml -o managym/target/wheels`,
+- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild
+  from `managym/` with the root uv project:
+  `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`,
   then place the matching interpreter/platform `.so` from the wheel in
   `managym/`, preserving its filename (for example,
   `_managym.cpython-313-darwin.so` for the macOS development interpreter).
@@ -490,8 +553,16 @@ change already touches it; do not rewrite a module only for style. Rust in
   Replace it atomically (write a new
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
+- Use `cargo check -p managym --features python` from `managym/` to check the
+  bindings without linking. Maturin supplies the macOS linker flags that let
+  the extension resolve Python symbols at load time.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
-  formatting only the root package does not format the `state` and `cards` crates.
+  formatting only the root package skips workspace members (`src`, `state`,
+  `cards`, `tests/support`).
+- Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `managym/src/extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -572,6 +643,27 @@ benchmarks or demos, on local, CI or remote hosts. No CPU burners (`yes`),
 busy loops, stress tools or artificial resource pressure. Use controlled
 fixtures and injected measurements; see [TESTING.md](TESTING.md).
 
+**Keep full-size workloads off the development host.** The laptop runs many
+Tasks, builds and a person's applications at once, and one process that
+exhausts memory resets all of them. On 2026-12-01 a single local MLX
+self-play update (256 streams, w384l8 student with a w160l8 teacher) reached
+102.8 GiB on the 128 GiB M4 Max and reset the machine; Loopflow then restarted
+every interrupted run, including the one that caused it.
+
+- Run training updates, throughput benchmarks and learner probes at recipe
+  size (hundreds of streams, wide models) on a rented GPU. Locally run the
+  small fixtures in `tests/` and reduced shapes that preserve the comparison.
+- Before a local run larger than a test fixture, measure its peak RSS at a
+  small size (a few streams, one update) and scale only if the projected peak,
+  added to what the host is already using, leaves one eighth of its RAM free.
+  MLX and MPS allocations count: unified memory is host memory.
+- Start one such process at a time and never in a retry loop. After a kill,
+  hang or reset, read `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips`
+  before starting anything again, and move the workload off the host rather
+  than repeat it.
+- A plan that names the laptop as a measurement host states the expected peak
+  memory beside it.
+
 **No test runs for five minutes.** Keep learning tests bounded under CI's
 parallel workers. Use bucketed shapes for small boards when they preserve the
 comparison, and restore any Torch thread limit changed by the test.
@@ -635,9 +727,19 @@ admission. Admission-rejection fixtures must mark the config as submitted
   lookup and a heap allocation on every `GameState::clone`.
 - **CI runs the Rust suite in debug, so validate in debug before landing.**
   The dev profile is opt-level 1 with debug assertions on; CI runs it with
-  `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
+  `cargo nextest run --profile ci --ignore-default-filter`, which terminates
+  any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
+  The diff verifier and CI keep the checked-in `ci` timeouts and use
+  `--ignore-default-filter` for every Rust check. Explicit test filters still
+  apply. `--tool-config-file` gives each nextest run a fresh report store.
+  While editing cards, run `cargo check -p managym-cards` from `managym/`.
+  Run the affected card test roots together with
+  `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
+  changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
+  Cargo names the active card test root. Mount behavior files there with an
+  unconditional `#[path]` and the module name matching the file stem.
   `cargo test --release` alone is not enough: the engine guards its invariants
   with `debug_assert!`, which compiles out of release entirely, so a test can
   pass green in release and still fail CI. `create_token` is the live example —
@@ -662,9 +764,12 @@ Each card is one function in the set file of its first printing under
 are `lea.*`), returning the engine's own `CardDefinition` written in its rules
 types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
-(`managym/state/`) and are re-exported as `managym::state`. The engine reaches
-the sets only through `managym_cards::catalog()` and `token_catalog()`. Keywords are `Keyword`
-variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
+(`managym/state/`) and are re-exported as `managym::state`. Set crates compile the first-printing
+files in place. `managym-cards` collects their definitions and exports
+`managym_card_sets() -> CardSets`. The engine's `ContentPack` uses this
+provider for cards, tokens, emblems, meld results and printing lookups. The thin top crate (`managym`,
+`managym/src/extension.rs`) links `managym-engine` and `managym-cards`.
+Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
 compiler, IR or card JSON. What cards and tokens share (name, cost, types,
@@ -684,20 +789,21 @@ replays each recorded offer and checks its label before writing the new digests.
 
 Tokens are not cards (CR 108.2, 111.1). Each is a `TokenDefinition` (`key`,
 an optional `scryfall_id` and `printed`) in `managym/cards/src/tokens.rs`,
-listed in its `tokens()` and reached through `managym_cards::token_catalog()`,
-keyed `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
+listed in its `tokens()` and registered by `ContentPack` under keys of the
+form `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
 never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one
 eligible card of that name whatever tokens share it, and the learning catalog
-binds manifest rows by key (`catalog_tokens()["keys"]`), by name only for the
-keyless back faces and fixtures. A token's
+binds manifest rows by key (`catalog_tokens()["keys"]`), using names for rows
+with no key. A token's
 `scryfall_id` is the id of its first token printing, or `None` only for a token
 with no printing (Lita's Zeppelin). Deck admission, the world pool and card
-support never accept a token. The engine registers every card face and token
-as an `ObjectDefinition` (one `CardDefId` row: identity, `printed` and token
-status); token status is never a printed characteristic, so it lives only on
-that row and on game objects, and copy effects copy `printed`, never status.
+support never accept a token. Each catalog row has an `ObjectDefinition`
+with identity, `printed` and runtime object kind, plus a `DefinitionKind`
+and `fixture` flag recorded by `ContentPack` at registration. Read the
+catalog classification from those fields. Copy effects copy `printed`,
+which excludes identity and object kind.
 The cards crate's `tests/cards/scryfall.rs`
 checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.py`
 checks names, sets and token printings online, never in CI, and skips tokens
@@ -706,7 +812,8 @@ without an id.
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
 generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+sheets and fixtures for printing-specific bonus sheets such as TLE Source
+Material and Foundations Special Guests.
 A set with unpopulated flags has no booster index. Keep printing metadata
 outside card definitions and their digests. After adding cards, rebuild the
 extension and run
@@ -743,12 +850,14 @@ Retained `Decklist` records include the diagnostics of their original admission.
 For explicit current-world re-admission, parse `Decklist(record.source,
 record.filename)` before admitting; passing the retained record keeps its old
 issues. Preserve the original record and source bytes as evidence.
-Defined non-token cards are supported for deck entry; tokens, rules fixtures
-and unknown cards are rejected. Restrict to a set with `world::set_cards` /
+Deck entry requires a registered `DefinitionKind::Card` with `fixture == false`.
+Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
 or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
 not block previously playable cards from play; track those defects as bug
-Tasks. Playable does not mean bug-free. A test about one card goes in
+Tasks. Test a Comprehensive Rules example with the catalog cards it names.
+Define a missing card alongside the test. If it needs a whole new keyword
+mechanic, record that mechanic against the example in the ledger. A test about one card goes in
 `managym/cards/tests/cards/<set>.rs`, the set file of that card; engine rules
 stay in `managym/tests/rules/`, and shared scenario helpers live in
 `managym/tests/support/`. Keep decklists separate from behavior. Constructed
@@ -759,10 +868,13 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
-Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
-per set under the single `tests/cards.rs` target of the cards crate (the engine is
-its dev-dependency). Both test targets mount the engine's `tests/support/` (`game.rs` builds, `play.rs` acts, `inspect.rs` reads), each
-primitive defined once. `five_color_setup` decks hold four copies of each listed
+Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
+for the set's crate. Card and rules tests share `managym-test-support`, which
+depends only on the engine. In `managym/tests/support/`, `game.rs` builds
+scenarios, `play.rs` drives them, `inspect.rs` reads them and `cards.rs`
+holds shared card assertions. [Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+
+`five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads
 the layered characteristics, including static grants. `force_permanent_on_battlefield` places
@@ -953,7 +1065,8 @@ rejects a mismatch with `experiment_differs_from_launch` before the first update
 changing the launch label does not rename the recipe's tracking label.
 
 For a training warm start, `run.input("start")` inside `with track(...) as run`
-returns the delivered `Path` directly (Etude 0.4.3).
+returns the staged `Path` directly. Verify the producer's exact raw or EMA
+output on the local Etude track before recording an Etude `Input` locator.
 
 Etude preserves a checkpoint's source suffix. Worker tests wait for a registered
 checkpoint through the SDK, rather than assuming the file ends in `.pt`.
@@ -975,6 +1088,12 @@ decoding the entire update history.
 Etude requires every declared clock on each row, table and checkpoint. A
 missing checkpoint clock warns and skips recording; verify the recorded
 checkpoint, including downstream recipe outputs, rather than file existence.
+
+Read a learner root's recorded config through
+`TrainingRunSummary.stored.file.config_json`. Etude can carry that JSON in the
+run declaration or in its launch specification. Compare decoded JSON to the
+declared config before counting roots. Report job names can acquire config
+digest suffixes when a source contains several configs under one launch name.
 
 ### Etude card evaluation
 
@@ -1014,7 +1133,21 @@ To pool fixed pairs in a report, reuse the per-deal names across benchmarks
 and select those names with `Matches(seating=...)`. When tournaments request
 the same pending matches, Etude assigns them to the first declaration and
 writes a tournament record only when there is work for it. Declare the primary
-comparison first. Each worker owns checkpoint loading and residency through
+comparison first. Etude reports credit the stored result to each declared
+schedule holding the match in the same environment, even without a tournament
+record for that schedule.
+When an offline fixture writes a tournament for another experiment's report
+to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
+0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
+It resolves included tournaments by name across experiments. A report that
+selects the same name from several sources should name the omitted sources.
+Etude 0.5.1 treats an empty `Include.jobs` as every training job in the
+experiment. List the evaluated jobs explicitly for an archive-only source
+so its checkpoints can place heuristic points without pulling in other jobs.
+In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
+to populate the same `job_name` field as the launcher.
+
+Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework
@@ -1039,9 +1172,20 @@ explicit step of its own.
 
 Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).
+Store loaded runtime fingerprints in `Result.execution`. Etude persists that
+field on completed matches outside the portable environment and match keys.
+Record inference backend and device from the selection that supplies the
+worker's policy cache. Standing TLA deal positions address the digest-verified
+held-out split. Resolve those positions before checking the selected pools for
+card support.
 Join results to `seats` on `(run, match, seat)` and to `players` on `player`;
 group native play/draw reports by `game_seat`. Etude's conversion owns the
 historical `player`/`seat` column rename; never rewrite retained tables for it.
+For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
+delivery in the matching `runs.environment`. Join plays and receipts on
+`(run, match)` and count a standing TLA deal only after all four legs score.
+An explicit `evaluating(environment, matches=...)` in a fresh run can replay
+a delivered partial deal under its original match key and environment.
 Every Etude result row names a participant `seat` or a declared `group`; use
 `group: all` for a receipt covering the whole match. `card_plays.game` is the
 native trace's game ID, not its leg index; join evaluator rows to retained card

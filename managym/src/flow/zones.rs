@@ -11,6 +11,7 @@ use crate::{
         proposed_event::{
             EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
         },
+        statics::Asker,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -153,9 +154,10 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .collect()
     }
 
@@ -184,13 +186,63 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
+        self.shuffle_library_with_selection(player, &mut []);
+    }
+
+    pub(super) fn shuffle_library_with_selection(
+        &mut self,
+        player: PlayerId,
+        selected: &mut [ObjectId],
+    ) {
         self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
+        // CR 701.20d. Retire every affected appearance even if its physical
+        // card comes back to the same rank. The surrounding instruction owns
+        // publication of the resulting top, including during announcements.
+        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
+            let revealed = std::mem::take(&mut state[player.0].revealed);
+            for object in revealed {
+                // Sampling can deal a previously seen physical card to
+                // another hidden zone without making a rules move.
+                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {
+                    continue;
+                }
+                let renewed = self.state.renew_library_appearance(player, object);
+                // An instruction such as Cruel Tutor still puts the physical
+                // card it found on top after shuffling.
+                for found in selected.iter_mut().filter(|found| **found == object) {
+                    *found = renewed;
+                }
+            }
+        }
         let state = &mut *self.state;
         state
             .zones
             .shuffle(ZoneType::Library, player, &mut state.rng);
         self.assert_library_knowledge();
+    }
+
+    /// A rules placement retires a revealed object when its rank changes.
+    /// Sampling writes its hypothetical placements directly to the zones.
+    pub(super) fn place_in_library(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+        index: usize,
+    ) -> ObjectId {
+        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
+        let index = index.min(library.len() - 1);
+        if library[index] == object {
+            return object;
+        }
+        self.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, index);
+        if self.was_revealed_in_library(owner, object) {
+            self.state.renew_library_appearance(owner, object)
+        } else {
+            object
+        }
     }
 
     /// Reveal before moving; public hand knowledge retains definition counts,
@@ -327,11 +379,17 @@ impl Game {
         )
     }
 
+    /// Cards currently in the seat's hand (the layer board's hand dependency).
+    pub(super) fn hand_size(&self, player: PlayerId) -> i32 {
+        self.state.zones.size(ZoneType::Hand, player) as i32
+    }
+
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
         self.draw(player, amount, false);
     }
 
     pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+        self.refresh_visible_library_tops();
         for _ in 0..amount {
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
@@ -342,12 +400,17 @@ impl Game {
             }
             let drawn = self.put_library_top_in_hand(object);
             self.capture_drawing = None;
-            self.state.turn.history[player.0].cards_drawn += 1;
+            let nth_this_turn = {
+                let history = self.state.turn_history_mut(player);
+                history.cards_drawn += 1;
+                history.cards_drawn
+            };
             self.emit(GameEvent::CardDrawn {
                 player,
-                nth_this_turn: self.state.turn.history[player.0].cards_drawn,
+                nth_this_turn,
             });
             self.presentation_drawn(player, drawn, draw_step);
+            self.refresh_visible_library_tops();
         }
     }
 
@@ -566,10 +629,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
-            .count()
+        self.with_layer_board(|board| {
+            board
+                .matching_permanents(self, player, predicate, asker)
+                .count()
+        })
     }
 
     /// Count cards in a player's graveyard matching a predicate (e.g.
@@ -578,10 +644,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
-            .filter(|card| self.object_matches_predicate(self.state.object_of(*card), predicate))
+            .filter(|card| {
+                self.object_matches_predicate(self.state.object_of(*card), predicate, asker)
+            })
             .count()
     }
 
@@ -600,8 +669,23 @@ impl Game {
                 *gain_ordinal = ordinal;
             }
         }
-        if let GameEvent::LoyaltyAbilityActivated { player, .. } = &event {
-            self.state.turn.history[player.0].loyalty_abilities_activated += 1;
+        match &event {
+            GameEvent::LoyaltyAbilityActivated { player, .. } => {
+                self.state
+                    .turn_history_mut(*player)
+                    .loyalty_abilities_activated += 1;
+            }
+            GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
+            GameEvent::Surveilled { player } => {
+                self.state.turn_history_mut(*player).surveilled = true;
+            }
+            GameEvent::LibrarySearched { player } => {
+                self.state.turn_history_mut(*player).searched_library = true;
+            }
+            _ => {}
+        }
+        if self.public_facts.is_some() {
+            self.record_public_event(&event);
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
@@ -798,7 +882,9 @@ impl Game {
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
-        self.move_object_with_entry(object, to_zone, ZoneEntry::default())
+        let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
+        self.refresh_visible_library_tops();
+        arrival
     }
 
     /// Put the selected card onto the battlefield face down in a fixture.
@@ -977,8 +1063,15 @@ impl Game {
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
-        let owner = self.state.entry_object(prior_object).owner;
-        let definition = self.state.entry_object(prior_object).definition_id;
+        let object = self.state.entry_object(prior_object);
+        let owner = object.owner;
+        let definition = object.definition_id;
+        if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
+        {
+            self.state
+                .turn_history_mut(owner)
+                .cards_from_library_to_graveyard += 1;
+        }
         let public_source = old_zone.is_some_and(|zone| {
             !matches!(zone, ZoneType::Hand | ZoneType::Library)
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -991,7 +1084,7 @@ impl Game {
         let entry_face_down = entry.is_face_down();
         let event_controller = departing_lki.as_ref().map_or(holder, |lki| lki.controller);
         let second = departing_lki.and_then(|lki| {
-            let history = &mut self.state.turn.history[lki.controller.0];
+            let history = self.state.turn_history_mut(lki.controller);
             history.permanents_left += 1;
             history.nonland_permanents_left += u32::from(!lki.was_land());
             history.creatures_died +=
@@ -1086,6 +1179,8 @@ impl Game {
         }
 
         let discard = entry.discard;
+        let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
+            || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
                 EntryFace::Front => {}
@@ -1115,7 +1210,7 @@ impl Game {
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
             if self.state[object_id].types.is_land() {
-                self.state.turn.history[holder.0].land_entered = true;
+                self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
                 self.prepare_inset(object_id);
@@ -1132,6 +1227,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             face_down: entry_face_down,
+            visible,
         };
         self.emit(event);
         if discard == Some(crate::flow::proposed_event::DiscardCause::Cleanup) {
@@ -1188,7 +1284,7 @@ impl Game {
     /// `player` bent: record the kind in their turn history and emit the
     /// event "whenever you waterbend, earthbend, firebend, or airbend" reads.
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
-        self.state.turn.history[player.0].bent |= kind as u8;
+        self.state.turn_history_mut(player).bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
     }
 

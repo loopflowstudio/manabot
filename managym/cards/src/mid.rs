@@ -2,7 +2,7 @@
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -21,12 +21,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         join_the_dance(),
         stromkirk_bloodthief(),
         bloodtithe_collector(),
+        search_party_captain(),
     ]
 }
 
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.
 fn opponent_lost_life() -> Option<Condition> {
-    Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 1 })
+    Some(Condition::this_turn_at_least(
+        PlayerSelector::EachOpponent,
+        TurnCount::LifeLost,
+        1,
+    ))
 }
 
 fn stromkirk_bloodthief() -> CardDefinition {
@@ -189,6 +194,30 @@ fn eaten_alive() -> CardDefinition {
                     },
                 },
             ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn search_party_captain() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.";
+    CardDefinition {
+        key: "mid.search_party_captain",
+        scryfall_id: "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964",
+        printed: PrintedCharacteristics {
+            name: "Search Party Captain".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![StaticAbility::CostsLess {
+                amount: EffectValue::CreaturesAttackedThisTurn,
+                condition: None,
+            }],
+            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
             text_box: text_box.into(),
             ..Default::default()
         },

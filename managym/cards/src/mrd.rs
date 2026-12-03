@@ -1,6 +1,7 @@
 //! Mirrodin.
+use managym_cards_shared::seething_song_printed;
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -17,21 +18,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         leonin_skyhunter(),
         gilded_lotus(),
         seething_song(),
+        viridian_joiner(),
     ]
 }
 
-pub(super) fn seething_song() -> CardDefinition {
+fn seething_song() -> CardDefinition {
     CardDefinition {
         key: "mrd.seething_song",
         scryfall_id: "9213d580-7953-455f-abbe-99d3db2705cf",
-        printed: PrintedCharacteristics {
-            name: "Seething Song".into(),
-            mana_cost: Some(ManaCost::parse("{2}{R}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
-            text_box: "Add {R}{R}{R}{R}{R}.".into(),
-            ..Default::default()
-        },
+        printed: seething_song_printed(),
         ..Default::default()
     }
 }
@@ -124,10 +119,7 @@ fn solemn_simulacrum() -> CardDefinition {
                             vec![Effect::search_library(
                                 CardPredicate::basic_land(),
                                 1.into(),
-                                vec![Effect::return_to_battlefield(
-                                    ObjectSelector::Selected,
-                                    true,
-                                )],
+                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                             )],
                             vec![],
                         ],
@@ -144,6 +136,34 @@ fn solemn_simulacrum() -> CardDefinition {
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn viridian_joiner() -> CardDefinition {
+    CardDefinition {
+        key: "mrd.viridian_joiner",
+        scryfall_id: "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
+        printed: PrintedCharacteristics {
+            name: "Viridian Joiner".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(1),
+            toughness: Some(2),
+
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::AddMana {
+                    mana: Mana::parse("G"),
+                    amount: EffectValue::SourcePower,
+                    until_end_of_combat: false,
+                }],
+                ..Default::default()
+            }],
+            text_box: "{T}: Add an amount of {G} equal to this creature's power.".into(),
             ..Default::default()
         },
         ..Default::default()

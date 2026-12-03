@@ -3,7 +3,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
         PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -31,7 +31,41 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lotus_cobra(),
         valakut_the_molten_pinnacle(),
         rite_of_replication(),
+        goblin_bushwhacker(),
+        felidar_sovereign(),
     ]
+}
+
+fn goblin_bushwhacker() -> CardDefinition {
+    let text_box = "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.";
+    CardDefinition {
+        key: "zen.goblin_bushwhacker",
+        scryfall_id: "4085a5bf-a71b-4c73-9b39-0dcc328fe11b",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bushwhacker".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warrior".into()],
+            power: Some(1),
+            toughness: Some(1),
+            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::Kicked),
+                effects: Effect::pump_and_grant_until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    1,
+                    0,
+                    Keyword::Haste,
+                ),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn lotus_cobra() -> CardDefinition {
@@ -123,7 +157,11 @@ fn bloodchief_ascension() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    intervening_if: Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 }),
+                    intervening_if: Some(Condition::this_turn_at_least(
+                        PlayerSelector::EachOpponent,
+                        TurnCount::LifeLost,
+                        2,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                     effects: vec![may(vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -139,6 +177,7 @@ fn bloodchief_ascension() -> CardDefinition {
                     condition: TriggerCondition::PutIntoGraveyard {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
+                        except_from: None,
                     },
                     effects: vec![may(vec![
                         Effect::LoseLife {
@@ -269,10 +308,7 @@ fn into_the_roil() -> CardDefinition {
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{U}"))],
             spell_effects: vec![
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 })),
                 Effect::If {
                     condition: Condition::Kicked,
@@ -430,4 +466,29 @@ text_box: "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nW
 },
 ..Default::default()
 }
+}
+
+fn felidar_sovereign() -> CardDefinition {
+    CardDefinition {
+        key: "zen.felidar_sovereign",
+        scryfall_id: "cc3c93e6-af75-4d7e-86b0-8a38425f51a1",
+        printed: PrintedCharacteristics {
+            name: "Felidar Sovereign".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Beast".into()],
+            power: Some(4),
+            toughness: Some(6),
+
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: Some(Condition::LifeAtLeast { amount: 40 }),
+                effects: vec![Effect::WinGame],
+            }],
+            text_box: "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

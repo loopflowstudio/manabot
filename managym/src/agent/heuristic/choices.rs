@@ -359,16 +359,16 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         let fixed = (!p.tapped
             && !p.abilities_lost
             && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste))
-        .then(|| {
-            let prof = profile(p.registry_key, 0)?;
-            if prof.printed.mana_abilities.len() == 1 {
-                let mana = &prof.printed.mana_abilities[0].mana;
-                mana.classes().is_empty().then(|| mana.clone())
-            } else {
-                None
-            }
-        })
-        .flatten();
+            .then(|| {
+                let prof = profile(p.registry_key, 0)?;
+                if prof.printed.mana_abilities.len() == 1 {
+                    let mana = &prof.printed.mana_abilities[0].mana;
+                    mana.classes().is_empty().then(|| mana.clone())
+                } else {
+                    None
+                }
+            })
+            .flatten();
         outputs.push(fixed);
     }
 
@@ -383,10 +383,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     let choice = choose_fixed_taps(&pool, &cost, &outputs, reluctance, probe)?;
     let chosen_ids: Vec<i32> = choice.taps.into_iter().map(|i| perms[i].id).collect();
     board.actions.iter().position(|a| {
-        a.is_mana_ability
-            && a.focus
-                .first()
-                .is_some_and(|id| chosen_ids.contains(id))
+        a.is_mana_ability && a.focus.first().is_some_and(|id| chosen_ids.contains(id))
     })
 }
 
@@ -483,9 +480,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             if !ability.sorcery_timing {
                 probe.instant |= 1u64 << idx;
             }
-            probe
-                .tapping
-                .push(ability.tap_source.then_some(src_idx));
+            probe.tapping.push(ability.tap_source.then_some(src_idx));
         }
     }
     probe

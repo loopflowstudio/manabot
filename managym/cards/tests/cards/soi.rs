@@ -18,7 +18,7 @@ fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     play_and_settle(&mut s, "Fabled Passage");
     s.pass_priority();
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     let fetch = permanent_named(&s, "Fabled Passage");
     activate_first(&mut s, fetch);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -28,7 +28,7 @@ fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     settle(&mut s);
     let id = permanent_of(&s, found).unwrap();
     assert!(!s.game().state.permanents[id].as_ref().unwrap().tapped);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
 }
 
 #[test]

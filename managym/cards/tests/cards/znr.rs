@@ -233,7 +233,7 @@ fn felidar_retreat_landfall_creates_cat_beast_or_counters_and_vigilance() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
-    let tokens = s.battlefield_permanents_named(0, "Cat Beast");
+    let tokens = s.battlefield_permanents_named(0, "Cat Beast Token");
     assert_eq!(tokens.len(), 1);
     let token = tokens[0];
     let view = s.game().characteristics(token);

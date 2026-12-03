@@ -18,11 +18,12 @@ from manabot.infra.config import (
     ObservationConfig,
     validate_training_model,
 )
-from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
-from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION, Preset, cohort
+from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
+from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
+    DampedPolicyLearning,
     IterationSchedule,
     Kickstart,
     recommended_training_precision,
@@ -32,9 +33,8 @@ from manabot.training.panels import self_play_report
 from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
-DEFAULT_MINIBATCH_ROWS = 256
-DEFAULT_EPOCHS = 2
-DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
+RECIPE_VERSION = "tla-v3"
+TEACHER = LARGE_40902.player(2000)
 
 
 class Config(SelfPlayRecipe):
@@ -50,7 +50,7 @@ class Config(SelfPlayRecipe):
 def kickstart(
     fade_updates: int,
     *,
-    policy_weight: float = DEFAULT_KICKSTART_POLICY_WEIGHT,
+    policy_weight: float = 0.2,
     value_weight: float = 0.0,
     schedule: Literal["linear", "cosine"] = "linear",
 ) -> Kickstart:
@@ -63,16 +63,16 @@ def kickstart(
     )
 
 
-def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> Input:
-    """Etude input binding for the standing cohort's default kickstart teacher.
+def teacher_input(*, name: str = "teacher") -> Input:
+    """Etude input binding for the standing recipe's kickstart teacher.
 
     Swap to `TrainingJob(..., parents={name: ...})` once the next Etude release
     ships parent checkpoint bindings.
     """
-    artifact = cohort(version).teacher.checkpoint.artifact
+    artifact = TEACHER.checkpoint.artifact
     if artifact.sha256 is None or artifact.size_bytes is None:
         raise ValueError(
-            f"standing teacher for {version!r} is missing digest or byte size"
+            f"standing teacher {TEACHER.name} is missing digest or byte size"
         )
     return Input(
         name=name,
@@ -86,30 +86,30 @@ def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> In
 def settings(config: Config) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    # 5x32 keeps the 6,557,442-parameter budget of w160l8 while aligning head_dim=32
-    # for CUDA bf16 flash attention (validated by validate_training_model).
     model = validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
-            hidden_dim=160,
+            hidden_dim=384,
             attention_layers=8,
-            num_attention_heads=5,
-            attention_feedforward_dim=1280,
+            num_attention_heads=6,
+            attention_feedforward_dim=1536,
             value_aggregation="masked_mean",
             focus_film=True,
             stream_norm=True,
+            attention_qk_norm=True,
         )
     )
-    learning = move_learning(
-        IterationSchedule(steps=2000, reference_steps=REFERENCE_UPDATES)
-    ).model_copy(
-        update={
-            "tau_scale": 0.1,
-            "advantage_quantile": 0.75,
-            "min_advantage": 0.01,
-            "minibatch_rows": DEFAULT_MINIBATCH_ROWS,
-            "epochs": DEFAULT_EPOCHS,
-        }
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        iteration_schedule=IterationSchedule(
+            steps=2000, reference_steps=REFERENCE_UPDATES
+        ),
+        tau_scale=0.1,
+        advantage_quantile=0.75,
+        min_advantage=0.01,
+        minibatch_rows=256,
+        epochs=1,
+        logit_z_loss=1e-4,
     )
     precision = recommended_training_precision(
         config.device, model, backend=config.backend
@@ -123,7 +123,7 @@ def settings(config: Config) -> SelfPlay:
         ),
         observation=ObservationConfig(
             policy_input_version=11,
-            max_facts=512,
+            max_facts=2048,
             max_cards_per_player=128,
             max_permanents_per_player=96,
             max_actions=64,

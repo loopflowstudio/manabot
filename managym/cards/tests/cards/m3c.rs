@@ -1,0 +1,69 @@
+//! Tests for cards filed in `src/m3c.rs`, in card order.
+
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library},
+    inspect::{card_of, permanent_named, zone_of},
+    play::{attack_with_group, settle},
+};
+use managym::{
+    flow::turn::StepKind,
+    state::{game_object::ObjectKind, zone::ZoneType},
+};
+
+#[test]
+fn cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics() {
+    let mut s = five_color_setup(&[
+        "Disa the Restless",
+        "Tarmogoyf",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for attacker in [a, b] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, b]);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+    assert_eq!(s.battlefield_permanents_named(0, "Tarmogoyf").len(), 1);
+    let goyf = permanent_named(&s, "Tarmogoyf");
+    let token = &s.game().state[card_of(&s, goyf)];
+    let catalog = managym::cards::content_pack::default_content_pack();
+    let card = catalog
+        .definition(catalog.definition_id("Tarmogoyf").unwrap())
+        .unwrap();
+    assert_eq!(token.kind(), ObjectKind::Token);
+    assert_eq!(token.copiable_definition().as_ref(), card.printed.as_ref());
+    assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+
+    move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+}
+
+#[test]
+fn disa_returns_your_lhurgoyf_card_from_a_graveyard_move_except_from_the_battlefield() {
+    let mut s = five_color_setup(&["Disa the Restless", "Tarmogoyf"]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    let opponents = move_from_library(&mut s, 1, "Tarmogoyf", ZoneType::Graveyard);
+    assert!(s.game().state.pending_triggers.is_empty());
+    let own = move_from_library(&mut s, 0, "Tarmogoyf", ZoneType::Graveyard);
+    assert_eq!(s.game().state.pending_triggers.len(), 1);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, opponents), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, own), Some(ZoneType::Battlefield));
+
+    let goyf = permanent_named(&s, "Tarmogoyf");
+    let card = card_of(&s, goyf);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    assert!(s.game().state.pending_triggers.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

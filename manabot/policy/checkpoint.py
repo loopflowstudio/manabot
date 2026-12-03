@@ -106,7 +106,7 @@ def pretrained_memory_branch(
 ) -> bool:
     """Admit identical models or a memory encoder over a same-layout control.
 
-    Observation and world equality are checked by published-policy admission.
+    Observation and deck compatibility are checked by published-policy admission.
     Only the three memory settings may differ; disabled history cannot supply
     the reserved vocabulary required by a branch.
     """

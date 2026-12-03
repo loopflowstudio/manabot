@@ -225,14 +225,14 @@ mod tests {
         .into();
         let deck = Deck::new(main.clone(), sideboard);
         assert!(admit_deck(&deck).is_empty());
-        let unsupported = Deck::new(main, BTreeMap::from([("Ally".into(), 1)]));
+        let unsupported = Deck::new(main, BTreeMap::from([("Ally Token".into(), 1)]));
         let checked = check_decks(&[deck, unsupported.clone()]);
         assert!(checked[0].is_empty());
         assert_eq!(checked[1], admit_deck(&unsupported));
         let issues = &checked[1];
         assert!(issues
             .iter()
-            .any(|issue| issue.card_name.as_deref() == Some("Ally")
+            .any(|issue| issue.card_name.as_deref() == Some("Ally Token")
                 && issue.code == "unsupported"
                 && issue.section == Some(DeckSection::Sideboard)));
     }

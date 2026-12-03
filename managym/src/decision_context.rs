@@ -9,6 +9,7 @@
 use crate::state::ability::LibraryEnd;
 use crate::{
     agent::{
+        ability_description::predicate_description,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
@@ -201,6 +202,13 @@ impl Game {
     /// storage slot a committed `CardMoved` event reports, so a land played or
     /// a card discarded is named as the public object it became. Both zones
     /// are public to every viewer.
+    ///
+    /// `stack_source:<stack id>` names an ability's source while that exact
+    /// appearance is still in a public zone (a permanent, a spell on the stack,
+    /// or a card in a graveyard, exile or the command zone), so a board can
+    /// show it without joining a later appearance of the same card (CR 400.7).
+    /// A spell source carries the spell's own object id, the id its stack entry
+    /// shows, and the link ends when the spell resolves or is countered.
     pub fn presentation_subjects(&self) -> std::collections::BTreeMap<String, SubjectRef> {
         let mut subjects = std::collections::BTreeMap::new();
         for (index, _) in self.state.players.iter().enumerate() {
@@ -241,14 +249,35 @@ impl Game {
                 }
             }
         }
+        for stacked in self.state.stack_objects.iter() {
+            if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {
+                continue;
+            }
+            let source = stacked.source_object();
+            let public = self
+                .state
+                .zones
+                .zone_of(source)
+                .is_some_and(|zone| zone.is_public());
+            let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
+                continue;
+            };
+            if identity.visible_slot.is_some() {
+                subjects.insert(
+                    format!("stack_source:{}", stacked.id().0),
+                    SubjectRef::Object {
+                        id: identity.reference.into(),
+                    },
+                );
+            }
+        }
         subjects
     }
 
     /// Only the decision owner receives announcement/private continuation
     /// details. Other viewers receive the public owner/kind and committed facts.
     pub fn decision_context(&self, viewer: PlayerId) -> Option<DecisionContextView> {
-        let mut frames = self.continuation_frames(viewer);
-        self.describe_effect_execution(viewer, &mut frames);
+        let frames = self.build_continuation_frames(viewer, true);
         let mut view = self.decision_context_from_frames(viewer, &frames)?;
         view.recent_facts = self
             .state
@@ -477,6 +506,7 @@ impl Game {
             },
             _ => String::new(),
         };
+        let discard_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
@@ -489,6 +519,13 @@ impl Game {
                     ("additional_cost", "Choose another card in hand to discard as an additional cost to cast this spell."),
                 CostComponent::Discard =>
                     ("additional_cost", "Choose a card to discard as an activation cost."),
+                CostComponent::DiscardMatching(predicate) => {
+                    discard_instruction = format!(
+                        "Choose a {} to discard as an activation cost.",
+                        predicate_description(predicate, "card"),
+                    );
+                    ("additional_cost", discard_instruction.as_str())
+                }
                 CostComponent::Tap(_, Toward::Station) =>
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
@@ -503,7 +540,7 @@ impl Game {
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>
                     ("payment", "Choose what the permanent just tapped pays: an owed color or {1} by convoke, {1} by improvise, or {1} of the waterbend cost. Each mode names the same payment in every decision; only payable ones are offered."),
-                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
+                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
                     ("additional_cost", "Choose a creature to tap to saddle. Each tap commits immediately; the cost completes once the tapped creatures' total power reaches the saddle number."),
@@ -543,7 +580,7 @@ impl Game {
                 Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
                 Decision::LookAndSelect { .. } => ("private_inspection", "Choose from the inspected cards using the complete legal offers."),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
-                Decision::OrderLibrary { end: LibraryEnd::Bottom, .. } => ("order_library_bottom", "Choose which remaining card to draw first. It goes above the other remaining cards on the bottom. Each choice commits immediately; the last card is placed automatically."),
+                Decision::OrderLibrary { end: LibraryEnd::Bottom, .. } => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
                 Decision::OrderLibrary { end: LibraryEnd::Top, .. } => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
                 Decision::ManifestDread { .. } => ("manifest_dread", "Choose a card to manifest. Put the other into your graveyard."),
                 Decision::Surveil { .. } => ("surveil", "Choose inspected cards to put into your graveyard, then keep and order the rest on top."),

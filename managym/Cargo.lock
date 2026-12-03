@@ -182,6 +182,178 @@ dependencies = [
 name = "managym"
 version = "0.3.1"
 dependencies = [
+ "blake3",
+ "managym-cards",
+ "managym-engine",
+ "managym-test-support",
+ "pyo3",
+ "rand",
+ "rand_chacha",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "syn",
+]
+
+[[package]]
+name = "managym-cards"
+version = "0.3.1"
+dependencies = [
+ "managym",
+ "managym-cards-a-c",
+ "managym-cards-d-g",
+ "managym-cards-fdn",
+ "managym-cards-fin",
+ "managym-cards-fra",
+ "managym-cards-h-l",
+ "managym-cards-hob",
+ "managym-cards-m",
+ "managym-cards-n-r",
+ "managym-cards-s-z",
+ "managym-cards-sos",
+ "managym-cards-tdm",
+ "managym-cards-tla",
+ "managym-cards-tle",
+ "managym-cards-tokens",
+ "managym-cards-vow",
+ "managym-state",
+ "managym-test-support",
+ "serde_json",
+]
+
+[[package]]
+name = "managym-cards-a-c"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-d-g"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-fdn"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-fin"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-fra"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-h-l"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-hob"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-m"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-n-r"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-s-z"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-shared"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-sos"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-tdm"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-tla"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-tle"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-tokens"
+version = "0.3.1"
+dependencies = [
+ "managym-cards-shared",
+ "managym-state",
+]
+
+[[package]]
+name = "managym-cards-vow"
+version = "0.3.1"
+dependencies = [
+ "managym-state",
+]
+
+[[package]]
+name = "managym-engine"
+version = "0.3.1"
+dependencies = [
  "base64",
  "blake3",
  "managym-cards",
@@ -198,21 +370,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "managym-cards"
-version = "0.3.1"
-dependencies = [
- "managym",
- "managym-state",
- "serde_json",
-]
-
-[[package]]
 name = "managym-state"
 version = "0.3.1"
 dependencies = [
  "rand",
  "serde",
  "smallvec",
+]
+
+[[package]]
+name = "managym-test-support"
+version = "0.3.1"
+dependencies = [
+ "managym-engine",
 ]
 
 [[package]]

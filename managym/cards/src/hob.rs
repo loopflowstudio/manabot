@@ -802,17 +802,12 @@ fn gandalf_goblins_bane() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     },

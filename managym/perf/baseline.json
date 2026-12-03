@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "b612847b74328b77df912ef612100ad471277522",
-    "date": "2026-11-28",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46094840811",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 7763 64-Core Processor (4 vCPU), release",
-    "reason": "Sync 0.3.0 branch with main (MTG-487 canonicalized actions and layer CoW) while keeping 0.3.0 3-arg Env::new; all digests match main baseline"
+    "commit": "5535060bbc0ef18ac229e50294c664df6994040e",
+    "date": "2026-12-02",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46989493856",
+    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release",
+    "reason": "FRA turn history distinguishes combat copies and changes curated step and search digests"
   },
   "bench_search": {
-    "worst_s": 2.885570962,
-    "total_s": 108.534,
+    "worst_s": 1.9279598605,
+    "total_s": 78.96,
     "seeds": {
       "1": {
-        "worst_s": 2.2661558445,
-        "total_s": 43.59456435850001,
-        "digest": 16432375288198849020
+        "worst_s": 1.9279598605,
+        "total_s": 36.6145486525,
+        "digest": 10922039126271956452
       },
       "2": {
-        "worst_s": 1.9391800975,
-        "total_s": 31.50348383049999,
-        "digest": 12945150739141146268
+        "worst_s": 1.1792250065,
+        "total_s": 22.206561462499998,
+        "digest": 8584956419611041454
       },
       "3": {
-        "worst_s": 2.885570962,
-        "total_s": 33.43562397000001,
-        "digest": 200128212830785895
+        "worst_s": 1.3135077755,
+        "total_s": 20.139041311000003,
+        "digest": 2451713630975542384
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 18437.844428595832,
-    "steps": 119453,
+    "steps_per_s": 25839.53682629922,
+    "steps": 117146,
     "games": 512,
-    "digest": 9897414478134187774
+    "digest": 14376018159429316568
   }
 }

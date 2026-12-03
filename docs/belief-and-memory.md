@@ -4,8 +4,8 @@ This note records the shared architecture plan emerging from `MTG-545` (PR #666)
 and the follow-up tracks to iterate on opponent hand prediction, between-decision
 history, unified hand representations, and main-player `ActorCritic` improvements.
 
-> **Status & API policy:** Everything below beyond the `MTG-545` baseline is
-> **proposed future work**. Keep all belief, hand-prediction, and experimental
+> **Status & API policy:** The `MTG-545` baseline and Track 2's public
+> checkpoints are implemented. Keep all belief, hand-prediction, and experimental
 > memory modules **internal** (outside `PUBLIC_MODULES` and
 > `tests/public_api.json`) while iterating across these tracks. Once the
 > combined architecture settles on held-out likelihood and Elo, take one
@@ -110,27 +110,55 @@ turn-stratified root sampling, and `stream_norm=True`), comparing:
 uncastable-card** slice, **open-mana instant** slice, p50/p95 root-to-hands
 latency (1 / 8 / 32 decks), materialization rate, and Torch↔MLX parity.
 
-### Track 2 — Between-Decision Public Event Stream & `decision_memory` Fix / Replacement
-Stepping memory only at the viewer's own non-trivial decisions misses crucial
-intermediate states when the viewer does not receive priority or `skip_trivial`
-auto-passes through combat, main phases, or the opponent's turn.
+### Track 2 — Public History Between Decisions
 
-1. **Fix or replace the `decision_memory.rs:879` Arena-pause leak:**
-   `managym/src/agent/decision_memory.rs:879` (and `flow/tick.rs:168`) currently
-   skips recording opponent `PassPriority` when `space.actions.len() <= 1`,
-   leaking private legality whenever a `PassPriority` record appears. Any
-   retained `DecisionMemory` or replacement history stream must record public
-   priority passes purely from public facts (step boundary + opponent hand size
-   `> 0` + ready mana), including trivial auto-passes.
-2. **Public between-decision checkpoint/event stream:** Express everything that
-   happens between viewer decisions as an ordered public stream of state changes
-   paired with public context at that moment (spells cast, lands played, combat
-   declarations, scries/surveils, missed land drops, and public open-mana
-   passes).
-3. **Supervised recurrent memory:** Step the hand predictor's latent memory
-   $h_t$ over these public checkpoints via BPTT supervised by exact hidden hands
-   $H_t$ at every step, and let candidate cards attend directly to the `K` raw
-   memory summaries instead of `summaries.mean(1)` broadcast.
+A viewer can miss several priority rounds between its decisions. The native
+public fact log records both kinds of priority pass, including those the
+engine handles automatically. The internal reader attaches passes to the
+preceding commitment when they share its board. Other consecutive passes
+on one board form a pass run. Both forms keep the passers in step and seat
+order. Each group before the tail is closed. The tail closes when the turn
+changes or the game ends. Turn boundaries keep land-play totals attributable
+to the correct turn.
+
+1. **Public checkpoints.** Capture one board at each land play, stack
+   placement, completed combat declaration, public choice or pass. Public
+   choices cover searches, scry, surveil, keeps, mulligans, card reveals and
+   resolution costs. Scry and surveil carry separate looked and moved counts.
+   Only live objects on the commit board can carry roles. The payment receipt
+   identifies sources that paid, including sources whose mana was already
+   floating. Private hands, library order and face-down identities stay out
+   of every checkpoint. Ambient changes appear on the next checkpoint or
+   the current board. Reconstruct a stream by replaying the game record
+   with capture enabled.
+
+   The internal scalar reader `_public_groups(env, layout, viewer, since=0)`
+   reads viewer-relative groups from a fact cursor and packs the slice's
+   commit boards followed by the current board into v11 rows. The named
+   `group_header` columns include the inclusive range `first_fact` through
+   `last_fact` and the slice-local `board` index. Use `role_offsets` to slice
+   the `roles` columns (`object`, `role`, `ordinal`) and `pass_offsets` to slice
+   the `passes` columns (`step`, `seat`) for each group. To extend an open tail
+   (`tail_closed=False`), re-read from its `first_fact` to include its
+   earlier passes. `game_over` and `won` describe the current position for
+   the requested seat.
+2. **Offline hand prediction.** Compare no history, the current delta and
+   full-history compression on strong self-play. Measure overall prediction
+   loss and the tactical slices where the estimate could change a play,
+   including open-mana responses, combat, missed land drops and competing
+   explanations for the same play.
+3. **Recurrent compression.** Train a fixed-size latent memory to recover the
+   full-history gain, then evaluate frozen memory at search roots.
+4. **Policy integration.** Compare reading frozen memory in the shared encoder
+   and in the policy heads. Time the full training loop, including fitting
+   the hand predictor.
+
+The deck predictor's existing `PublicEventLog` omits dispatch-dependent passes
+and retains their saved vocabulary index. Legacy `decision_memory` can still
+reveal whether an opponent's pass was exposed to a policy, which depends on
+private legality. The public fact stream supplies passes independently of
+the decision surface. Legacy memory removal is planned for the next minor
+release.
 
 ### Track 3 — Open-Decklist Search, Shared Replay, and Unified Hand Representation
 1. **Open-decklist search (cleanest Elo test for `P(H | D, obs)`):** Wire

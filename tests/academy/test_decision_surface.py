@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from dataclasses import asdict
-from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -130,8 +129,8 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         }
         assert permanents["Callous Inspector"].types.is_creature
         assert permanents["Swamp"].types.is_land
-        assert permanents["Treasure"].types.is_artifact
-        assert permanents["Treasure"].is_token
+        assert permanents["Treasure Token"].types.is_artifact
+        assert permanents["Treasure Token"].is_token
         assert (
             session.attempt_store.metadata(session.trace_id)["origin"]
             == "automated_validation"
@@ -172,7 +171,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         context = frame.projection.decision_context
         assert context.stage not in {"payment", "mana_color"}
         assert not any(
-            card.name == "Treasure" for card in frame.projection.agent.battlefield
+            card.name == "Treasure Token" for card in frame.projection.agent.battlefield
         )
         facts = context.recent_facts
         treasure = next(
@@ -338,13 +337,13 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
             {"label": "Firebending 2"}
         ]
 
-        # Bytes captured with the pre-change extension, at this resolved position.
-        historical = serialize_observation(env.observation_for_player(0))
-        blob = json.dumps(historical, separators=(",", ":"), sort_keys=True).encode()
-        assert (
-            sha256(blob).hexdigest()
-            == "c0b8ee6b84c4428f122209d1f42c0778c581a04b7bf7fdaa0343f33affbaf089"
-        )
+        # Academy adds effective abilities to its view of the native board.
+        plain = serialize_observation(env.observation_for_player(0))["agent"][
+            "battlefield"
+        ]
+        assert [permanent["id"] for permanent in plain] == [card.id for card in board]
+        assert "attacks_despite_defender" not in plain[0]
+        assert "keyword_abilities" not in plain[2]
 
         details = env.permanent_details_json(0)
         hidden = env.observation_for_player(1).toJSON()

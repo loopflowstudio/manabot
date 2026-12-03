@@ -3,7 +3,7 @@
 #![allow(clippy::useless_conversion)]
 use crate::agent::{
     observation_layout::{self as native_layout, ObservationLayoutConfig, ValueLayout},
-    observation_limits::{observation_limits, CapacityRole, ObservationLimits},
+    observation_limits::{CapacityRole, ObservationLimits},
 };
 use native_layout::ArrayLayout;
 use pyo3::{
@@ -15,47 +15,6 @@ use std::{
     collections::{hash_map::DefaultHasher, BTreeMap},
     hash::{Hash, Hasher},
 };
-
-macro_rules! bind_limits {
-    ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
-        #[pymethods]
-        impl ObservationLimits {
-            #[new]
-            #[pyo3(signature = (*, $($field=$default),+))]
-            fn new($($field: usize),+) -> PyResult<Self> {
-                let limits = Self { $($field,)+ };
-                limits.validate().map_err(PyValueError::new_err)?;
-                Ok(limits)
-            }
-
-            fn as_dict(&self) -> BTreeMap<&'static str, usize> {
-                BTreeMap::from([ $((stringify!($field), self.$field),)+ ])
-            }
-
-            fn __eq__(&self, other: &Self) -> bool {
-                self == other
-            }
-
-            fn __hash__(&self) -> u64 {
-                let mut hasher = DefaultHasher::new();
-                self.hash(&mut hasher);
-                hasher.finish()
-            }
-
-            fn __repr__(&self) -> String {
-                let fields = [ $(format!("{}={}", stringify!($field), self.$field),)+ ];
-                format!("ObservationLimits({})", fields.join(", "))
-            }
-
-            fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<PyObject> {
-                let py = slf.py();
-                let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
-                Ok((new, (slf.get_type(), PyTuple::empty_bound(py), slf.borrow().as_dict())).into_py(py))
-            }
-        }
-    };
-}
-observation_limits!(bind_limits);
 
 fn value_dict<'py>(py: Python<'py>, layout: &ValueLayout) -> PyResult<Bound<'py, PyDict>> {
     let value = PyDict::new_bound(py);
@@ -233,7 +192,7 @@ impl ObservationLayout {
         if policy_input_version != 11 {
             return Err(PyValueError::new_err(format!("unsupported policy input v{policy_input_version}; v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8")));
         }
-        // Compatibility graph for the flat layout keywords, removable in 0.4.0.
+        // compatibility: remove in 0.4.0 (flat layout keywords)
         let mut legacy = ObservationLimits::default();
         let overrides = [
             (&mut legacy.cards_per_player, max_cards_per_player),

@@ -353,8 +353,9 @@ The private snapshot replay reproduces the original setup, external actions and
 ordered interventions and verifies the resulting digest. Pending mana payments
 store the announced mana activation (v35), and pending non-mana activations
 retain their finalized ability definition across X selection, targeting and
-payment, moving the match-state digest from v35 to v36. Restore v35 and earlier
-snapshot replays with the engine revision that wrote them.
+payment (v36). The v37 match-state digest includes the entry turn in last
+known battlefield characteristics. Restore earlier snapshot replays with the
+engine revision that wrote them.
 The [Python snapshot guide](engine-python.md#save-and-restore-game-positions)
 covers the mode contracts, replay limits and Academy Watch import.
 
@@ -1004,8 +1005,8 @@ capacities in the v11 policy input. It is a frozen value with equality, hashing,
 
 ```python
 limits = managym.ObservationLimits(permanents_per_player=96, relations=512)
-print(limits.permanents_per_player, limits.relations)
-# 96 512
+print(limits.permanents_per_player, limits.relations, limits.facts, limits.stack_objects)
+# 96 512 2048 32
 print(limits.as_dict()["effects"])
 # 128
 ```
@@ -1017,7 +1018,7 @@ print(limits.as_dict()["effects"])
 | `stack_objects` | 32 | `stack` | object stride |
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
-| `facts` | 512 | `facts` | row limit |
+| `facts` | 2048 | `facts` | row limit |
 | `relations` | 256 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |
@@ -1159,18 +1160,33 @@ rather than by position.
 
 ### Card definition IDs
 
-A `CardDefId` is the definition's position in the installed catalog, sorted by
-definition key. Adding a card renumbers every definition after it, so IDs are
-stable only within one installed build. Do not key a saved embedding table or
-dataset by raw IDs. Join each ID to a stable identity for the installed build:
-`managym.content_pool("world")["definitions"]` maps every `card_def_id` to its
-`registry_name`, definition `key` and `scryfall_id` (back faces have a name but
-no key). Join on `key`: a printed name does not identify a definition, since
-two tokens may share one and a token may share a card's. For card features
-rather than identities, `managym.catalog_tokens()` gives each definition's
-tokenized rules text, rows by `CardDefId`, with the same `keys` and
-`registry_names` beside them, so the tokens describe cards a model has not
-seen.
+A `CardDefId` is the definition's position in the installed catalog. The catalog
+registers rows in name order, with back faces immediately after their front
+faces and meld results at the end. Adding a row can renumber other definitions.
+Do not key a saved embedding table or dataset by raw IDs.
+
+`managym.content_pool("world")["definitions"]` and `managym.set_cards` return
+`PoolDefinition` rows. Each row records its `kind` and whether it belongs to a
+rules fixture. Both faces of a fixture carry the flag.
+
+```python
+import managym
+
+defs = managym.content_pool("world")["definitions"]
+ragnarok = next(row for row in defs if row["registry_name"] == "Ragnarok, Divine Deliverance")
+ragnarok["kind"], ragnarok["fixture"], ragnarok["eligibility"]
+# ('meld_result', False, 'unsupported')
+```
+
+The five kinds are `"card"`, `"back_face"`, `"meld_result"`, `"token"` and
+`"emblem"`. Only non-fixture `"card"` rows are `"eligible"` for deck entry.
+Every `"unsupported"` row gives a `reason`.
+
+Each row maps `card_def_id` to its `registry_name`, definition `key` and
+`scryfall_id`. Join on `key` when assigned. Tokens can share a printed name
+with each other or with a card. For model inputs, `managym.catalog_tokens()`
+returns tokenized rules text in `CardDefId` order alongside `keys` and
+`registry_names`.
 
 ### Program-token vocabulary
 
@@ -1268,30 +1284,31 @@ graveyard restores Monica Rambeau.
   with you as the actor:
 
   ```rust
-  condition: TriggerCondition::casts(
-      Actor::You,
-      CardPredicate {
-          not_card_types: vec![CardType::Creature],
-          ..Default::default()
-      },
-  ),
+  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
   ```
 
   `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
   `Actor::Opponent` or `Actor::AnyPlayer` gives "whenever an opponent casts" or
   "whenever a player casts"; `nth: Some(2)` gives "your second spell each
-  turn". The same applies to draws (`Draws { who, nth }`), steps
+  turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
+  the cast event and accepts a matching player or permanent. Danitha, Sword
+  of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
+  One cast can satisfy both alternatives and still count as one occurrence.
+  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying
   or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead, whose controller is the same kind of `Actor` ("a creature an
   opponent controls" is `Matching { controlled_by: Actor::Opponent, .. }`):
-  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to }`, where `per` says whether "one or
   more" creatures trigger once per batch or once each, and `attackers` says
   whether the attack is alone or with at least one other creature.
+  Tetsuko Umezawa, Pursuer checks each blocker's effective power and toughness
+  after all blocks are declared. Ingris Stingerquill names each attacker as
+  the source of its own damage, so the attacker's lifelink applies.
   `DealsDamage` fires once per damage event of its `DamageKind` (any,
   combat or noncombat) to a `DamageRecipientFilter` (a player actor, or
   anything). Its source is any object, a spell included, matched as it is
@@ -1315,7 +1332,7 @@ graveyard restores Monica Rambeau.
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
 - Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id; `cargo test` in `managym/` covers all three crates.
+  printing's Scryfall id. Run `cargo test` in `managym/` to cover all four crates.
 - Tokens are not cards. A token is a `TokenDefinition` in
   [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same
@@ -1334,6 +1351,65 @@ graveyard restores Monica Rambeau.
   printed characteristic, so copy effects copy `printed` and never token
   status; a token copy of a card is a token because it was created as one.
 
+### Predicates
+
+A card predicate filters candidates for triggers, targets, static effects and
+zone queries. All populated fields must match. A nonempty `any_of` requires at
+least one matching child. Each child of `none_of` must fail.
+[CardPredicate](../managym/state/src/predicate.rs)
+
+```rust
+// Valkyrie's Call: "nontoken, non-Angel creature"
+let predicate = CardPredicate::creature()
+    .and_not(CardPredicate::token())
+    .and_not(CardPredicate::subtype("Angel"));
+
+// Compound exclusion: "not a flying creature" -> !(creature && flying)
+let not_flying_creature = CardPredicate::excluding(CardPredicate {
+    keyword: Some(Keyword::Flying),
+    ..CardPredicate::creature()
+});
+```
+
+Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
+`nonbasic()` and `nonlegendary()`. Use `nonbasic_land()` to require a land
+as well. Academy describes simple exclusions using phrases such as
+“nontoken” and “without flying” and renders compound exclusions as “not (…)”.
+
+Use `SourceRelation` to compare a candidate with the asking ability's source.
+
+```rust
+// Banner of Kinship: "creatures you control of the chosen type"
+let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
+
+// Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
+let same_name = CardPredicate::namesake();
+```
+
+Every engine matching verb takes an `Asker` that identifies the source context.
+
+```rust
+game.object_matches_predicate(candidate, predicate, Asker::Source(source));
+game.permanent_matches_predicate(permanent, predicate, Asker::Frame(frame));
+game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rules);
+```
+
+- `Source` names the exact source appearance. `Entering` also supplies its
+  prospective entry choice. `Frame` reads the exact source of a resolving
+  ability and keeps that identity across offers and submission.
+- The source's effective name comes from the current layer context or its last
+  known information. A live or prospective source can supply an entry choice.
+  A source with no choice fails the chosen-value check. An unnamed source fails
+  the namesake check.
+- `Rules` identifies an engine-built predicate. `SourceNotKept` identifies
+  an authored predicate evaluated without a retained source.
+  Use `Asker::if_present` when the source may be unavailable during play.
+  The catalog audit rejects source relations in slots that can run without it.
+  [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+- `CardPredicate::matches` checks the whole predicate, including
+  `any_of` and `none_of`, before matching. A missing required source triggers a
+  debug assertion and fails the entire predicate in release builds.
+
 ### Loyalty abilities
 
 The Theorist, Jace Beleren enters with three loyalty counters. Doubling Season
@@ -1344,6 +1420,12 @@ turn, even if control changes. The normal activation window is its
 controller’s main phase with an empty stack.
 An effect can grant instant timing for matching permanents. The turn limit
 still applies.
+
+The printed symbol, cost modifiers such as Carth the Lion, and additional
+loyalty counters put on or removed from the source combine into a single
+signed cost (CR 606.5). That cost determines the legal choices, is fixed
+before payment and moves the counters once. A net zero still uses the
+permanent's loyalty activation for the turn.
 
 For a [−X] ability, choose X before choosing targets. The offers run from
 zero through the loyalty available to pay the cost, including 256 when the
@@ -1854,6 +1936,21 @@ lists hold `ObjectId`s, and card-only readers narrow them through
 
 Decklists and sideboards are outside the game and hold cards alone.
 
+A continuous library-top reveal keeps one appearance while the same card stays
+public, even when an overlapping grant ends. Revealing it again after it was
+concealed renews its appearance in place (CR 401.6). Both seats retain any
+printing they learned while it was public. A rules shuffle retires revealed
+appearances even when the same physical card returns to the top. An ordered
+placement retires revealed appearances it repositions (CR 701.20d). The
+physical cards stay in the library, and any ensuing top reveal uses the
+current object. A controller-only look provides
+private knowledge. A cast, activation or special action holds a changed top
+out of view until that operation commits (CR 401.5). A mana ability commits
+when its costs are paid, before any choice of output. When it pays for an
+enclosing spell or activation, that operation keeps the top concealed until
+its own costs are paid and it commits. An unknown replacement top stays
+eligible for sampling until a viewer learns it.
+
 ```rust
 for card in game.state.zone_cards(ZoneType::Hand, player) {
     // card: CardId
@@ -2024,13 +2121,13 @@ which measurements line up is
 
 A deck is a managym value: `managym.Deck` holds main and sideboard counts, and
 `managym.Decklist` one submitted file with its source, filename, entries and
-line issues. Parsing, name resolution and admission all run natively against
-the installed world, so Academy and manabot share one importer, and a deck
-needs only a world: defined non-token cards are supported, tokens and rules
-fixtures are not, and set restrictions such as TLA-only are filters for
-choosing decks (`managym.set_cards`), never admission. Construction is the
-`development-v1` ruleset: a nonempty main deck, positive counts, at most 1,000
-cards per player, no tournament size or copy limits, and no legality claim.
+line issues. Academy and manabot share the engine's parser, name resolution
+and deck admission. The installed world admits each registered, printed
+front-face card regardless of set. Use `managym.set_cards` to filter by
+printing set when choosing cards for a deck. The `development-v1` construction
+rules require a nonempty main deck, positive counts and at most 1,000 cards
+per player. They impose no tournament size or copy limits and make no
+tournament legality claim.
 
 Files are UTF-8 text under 64 KiB, one `count name` per line, with optional
 `Main`/`Deck`/`Sideboard` headings and `#` comments. Names match
@@ -2117,6 +2214,12 @@ and Powerstone mana that can't be spent on nonartifact spells
 either set, including earlier-key reprints from the bonus sheet. Use
 `managym.format.Limited.of_boosters(["tla"])` for the TLA Play Booster
 card list, including its TLE Source Material cards.
+
+`managym.format.Limited.of_boosters(["fdn"])` includes 276 cards with
+Foundations Play Booster printings and the 10 Foundations Special Guests (SPG
+collector numbers 74–83). Starter Collection and Beginner Box exclusives are
+outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
+printings, so SPG printings alone do not grant membership.
 
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input

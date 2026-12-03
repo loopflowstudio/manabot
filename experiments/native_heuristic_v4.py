@@ -196,7 +196,7 @@ def main() -> None:
         deal = trophies.held_out_deal(index)
         if args.split == "train":
             deal = deal.model_copy(update={"seed": TRAIN_SEED + index})
-        spec = trophies.held_out_pairing(deal, pools, source.sha256, arena=arena)
+        spec = trophies.filtered_pool_pairing(deal, pools, source.sha256, arena=arena)
         candidate = registration(
             checkpoint,
             name="candidate",

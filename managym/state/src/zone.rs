@@ -18,6 +18,13 @@ pub enum ZoneType {
     Command = 6,
 }
 
+impl ZoneType {
+    /// CR 400.2 classifies a zone independently of which cards are revealed.
+    pub const fn is_public(self) -> bool {
+        !matches!(self, Self::Library | Self::Hand)
+    }
+}
+
 /// An occupant of a card zone. Non-cards are visitors until state-based actions;
 /// they keep their position but can never be returned by a card-only scan.
 #[derive(Clone, Copy, Debug)]
@@ -315,6 +322,20 @@ impl ZoneManager {
             self.remove_from_zone(object, zone);
             self.slots.states[object.slot()].zone = None;
         }
+    }
+
+    /// Renew a revealed appearance in place (CR 401.6, 701.20d).
+    pub fn renew_library_appearance(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
+        let entry = self.library[owner.0]
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.object == object)
+            .expect("revealed library object");
+        let state = &mut self.slots.states[object.slot()];
+        state.advance_generation();
+        let renewed = ObjectId::in_slot(object.slot(), state.generation);
+        entry.object = renewed;
+        renewed
     }
 
     /// Retire the appearance leaving a zone (CR 400.7). Its slot can back

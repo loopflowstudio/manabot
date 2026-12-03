@@ -149,47 +149,47 @@ impl Game {
                         })
                     })
                     .collect();
+                let mut block_prohibitions = self.unconditional_block_prohibitions(id);
                 let restrictions = [
                     (
                         PermanentRestriction::CantBeBlocked,
-                        Some(Restriction::CantBeBlocked),
+                        Restriction::CantBeBlocked,
                         self.cant_be_blocked_unconditionally(id, &view, controller),
                     ),
                     (
                         PermanentRestriction::CantBlock,
-                        None,
-                        self.cant_block_unconditionally(id, &view),
+                        Restriction::CantBlock,
+                        !block_prohibitions.is_empty(),
                     ),
                     (
                         PermanentRestriction::CantAttackOrBlock,
-                        Some(Restriction::CantAttackOrBlock),
+                        Restriction::CantAttackOrBlock,
                         self.cant_attack_or_block(id, &view, controller),
                     ),
                     (
                         PermanentRestriction::DoesntUntap,
-                        Some(Restriction::DoesntUntap),
+                        Restriction::DoesntUntap,
                         self.doesnt_untap(id),
                     ),
                     (
                         PermanentRestriction::MustAttack,
-                        Some(Restriction::AttacksEachCombat),
+                        Restriction::AttacksEachCombat,
                         self.must_attack(id),
                     ),
                 ]
                 .into_iter()
                 .filter(|(_, _, active)| *active)
                 .flat_map(|(kind, rule, _)| {
-                    let sources = rule
-                        .map(|rule| self.external_restriction_sources(id, rule))
-                        .unwrap_or_default();
-                    let own = sources
-                        .is_empty()
-                        .then_some(RestrictionView { kind, source: None });
-                    own.into_iter()
-                        .chain(sources.into_iter().map(move |source| RestrictionView {
-                            kind,
-                            source: Some(self.characteristics(source).name.clone()),
-                        }))
+                    let sources = if rule == Restriction::CantBlock {
+                        std::mem::take(&mut block_prohibitions)
+                    } else {
+                        self.external_restriction_sources(id, rule)
+                    };
+                    let own = sources.is_empty().then_some(id).into_iter();
+                    own.chain(sources).map(move |source| RestrictionView {
+                        kind,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                    })
                 })
                 .collect();
                 (

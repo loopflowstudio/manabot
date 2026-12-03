@@ -2,13 +2,25 @@
 
 ## Objective
 
-Give human play and training one faithful, reproducible rules world, growing from Allies/Lessons and TLA toward full post-rotation Standard while preserving complete choices, viewer privacy and actual consumer workloads.
+Give human play and training one faithful, reproducible rules world covering
+Standard, selected cubes and every paper card available on Arena, while
+preserving complete choices, viewer privacy and actual consumer workloads.
+
+## Scope update — 2026-12-01
+
+Jack Heart set the sequence as full post-rotation Standard with release
+upkeep, then Elemental, Crucible and Gaelaria in order, then Arena parity
+for paper cards. Ryan requested Innistrad: Crimson Vow as the next set
+(relayed by Jack Heart). VOW is an off-Standard set handled by MTG-576 and
+its closure Tasks. The [coverage roadmap](research/coverage-2026-12/roadmap.md)
+records the proposed set sequence, authoring infrastructure and verification
+gates. Training and the retained Learn chapter keep their own evidence.
 
 ## Accepted scope update — 2026-11-04
 
 Jack Heart selected full post-rotation Standard, with faithful rules,
 performance and composable code first, shared changes early and full FDN as the
-first set closure. The [published roadmap](../../../docs/research/standard-2026-11/milestone.md)
+first set closure. The [published roadmap](research/standard-2026-11/milestone.md)
 records that accepted direction separately from its proposed sequence and APIs.
 It supersedes the old content-expansion deferral below; it does not complete the
 Learn chapter or authorize arbitrary card work or training. MTG-241 through
@@ -47,4 +59,4 @@ evidence without inheriting every historical priority. The chapter baseline
 covered 56 KRs with incomplete historical lineage; unknown evidence does not
 mean a broken implementation.
 
-Protocol details and numeric budgets must be justified and fixed before scored measurement. Human-play evidence records stopped attempts as well as completed games. Product work begins in scoped Tasks; accepting this chapter alone does not launch costly experiments. Historical Wave context remains in [memory](MEMORY.md), with the dated charter copy retained in the chapter archive.
+Protocol details and numeric budgets must be justified and fixed before scored measurement. Human-play evidence records stopped attempts as well as completed games. Product work begins in scoped Tasks; accepting this chapter alone does not launch costly experiments. Historical Wave context remains in the Wave's memory (`lf memory list --wave coverage`), with the dated charter copy retained in the chapter archive.

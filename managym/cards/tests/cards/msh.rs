@@ -201,7 +201,7 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
             .iter()
             .any(|p| p.counters.get("plan") == Some(&8)));
     }
-    let villains = s.battlefield_permanents_named(0, "Villain");
+    let villains = s.battlefield_permanents_named(0, "Villain Token");
     assert_eq!(villains.len(), 2);
     let view = s.game().characteristics(villains[0]);
     assert_eq!(view.pt(), (2, 1));

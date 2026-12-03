@@ -6,7 +6,7 @@ use managym_state::{
         DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction,
         LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction,
@@ -413,18 +413,12 @@ fn aang_s_iceberg() -> CardDefinition {
                         min: 0,
                         another: true,
                         ..TargetRequirement::one(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         })
                     },
                     effects: vec![Effect::exile_linked(
                         ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         }),
                         LinkedExile::UntilSourceLeaves,
                     )],
@@ -585,18 +579,12 @@ fn aang_the_last_airbender() -> CardDefinition {
                             min: 0,
                             another: true,
                             ..TargetRequirement::one(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    not_card_types: vec![CardType::Land],
-                                    ..Default::default()
-                                },
+                                predicate: CardPredicate::nonland(),
                             })
                         },
                         effects: vec![Effect::Airbend {
                             what: ObjectSelector::Target(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    not_card_types: vec![CardType::Land],
-                                    ..Default::default()
-                                },
+                                predicate: CardPredicate::nonland(),
                             }),
                         }],
                     }],
@@ -904,10 +892,7 @@ fn airbending_lesson() -> CardDefinition {
             spell_effects: vec![
                 Effect::Airbend {
                     what: ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     }),
                 },
                 Effect::DrawCards {
@@ -997,17 +982,11 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             )],
             vec![Effect::TargetClause {
                 requirement: TargetRequirement::another(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 }),
                 effects: vec![Effect::Airbend {
                     what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     }),
                 }],
             }],
@@ -1050,10 +1029,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
 fn appa_steadfast_guardian() -> CardDefinition {
     let text_box = "Flash\nFlying\nWhen Appa enters, airbend any number of other target nonland permanents you control. (Exile them. While each one is exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever you cast a spell from exile, create a 1/1 white Ally creature token.";
     let nonland_you_control = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
 
     CardDefinition {
@@ -1182,6 +1158,7 @@ fn avatar_aang() -> CardDefinition {
                                 4,
                             ),
                             Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::EachOpponent,
                                 amount: EffectValue::Fixed(4),
                             },
@@ -1446,10 +1423,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                         Effect::ExileLinked {
                             chooser: LinkedChooser::TargetPlayer,
                             zone: ZoneType::Graveyard,
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                             up_to: false,
                             grant: LinkedGrant::FlashAnyMana,
                             target: TargetSpec::Opponent,
@@ -1709,11 +1683,9 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![Effect::Earthbend {
@@ -1950,10 +1922,7 @@ fn boomerang_basics() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 })),
                 Effect::if_you_do(vec![Effect::If {
                     condition: Condition::TargetControlledByYou,
@@ -2000,10 +1969,7 @@ fn bumi_bash() -> CardDefinition {
                                         card_type: Some(CardType::Creature),
                                         ..Default::default()
                                     },
-                                    CardPredicate {
-                                        nonbasic: true,
-                                        ..Default::default()
-                                    },
+                                    CardPredicate::nonbasic(),
                                 ],
                                 ..Default::default()
                             },
@@ -2200,6 +2166,7 @@ fn callous_inspector() -> CardDefinition {
                 },
                 effects: vec![
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(1),
                     },
@@ -2237,6 +2204,7 @@ fn canyon_crawler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -2351,6 +2319,7 @@ fn combustion_man() -> CardDefinition {
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::default()),
                             if_paid: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::You,
                                 amount: EffectValue::SourcePower,
                             }],
@@ -2633,10 +2602,7 @@ fn cycle_of_renewal() -> CardDefinition {
                 Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(2),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 ),
             ],
             text_box: text_box.into(),
@@ -2713,10 +2679,10 @@ fn dai_li_indoctrination() -> CardDefinition {
                     vec![Effect::RevealHandDiscardChosen {
                         target: TargetSpec::Opponent,
                         predicate: CardPredicate {
-                            not_card_types: vec![
-                                CardType::Land,
-                                CardType::Instant,
-                                CardType::Sorcery,
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Land),
+                                CardPredicate::card_type(CardType::Instant),
+                                CardPredicate::card_type(CardType::Sorcery),
                             ],
                             ..Default::default()
                         },
@@ -2866,11 +2832,9 @@ fn diligent_zookeeper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
-                    not_subtypes: vec!["Human".into()],
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                }),
+                StaticScope::YouControl(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                ),
                 None,
                 vec![Modification::ModifyPt {
                     power: bonus.clone(),
@@ -2918,7 +2882,10 @@ fn dragonfly_swarm() -> CardDefinition {
                     power: Some(LayerValue::count(LayerCount::Graveyard {
                         who: Actor::You,
                         predicate: CardPredicate {
-                            not_card_types: vec![CardType::Creature, CardType::Land],
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Creature),
+                                CardPredicate::card_type(CardType::Land),
+                            ],
                             ..Default::default()
                         },
                     })),
@@ -3286,10 +3253,7 @@ fn earthbender_ascension() -> CardDefinition {
                         Effect::search_library(
                             CardPredicate::basic_land(),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(
-                                ObjectSelector::Selected,
-                                true,
-                            )],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                         ),
                     ],
                 },
@@ -4290,7 +4254,11 @@ fn foggy_swamp_hunters() -> CardDefinition {
             toughness: Some(4),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
-                condition: Some(Condition::CardsDrawnAtLeast { count: 2 }),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                )),
                 keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
             })],
             text_box: text_box.into(),
@@ -4512,6 +4480,7 @@ fn giant_koi() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     zone: ActivationZone::Hand,
                     discard_source: true,
+                    cycling: true,
                     mana_cost: ManaCost::parse("{2}"),
                     effects: vec![Effect::search_library(
                         CardPredicate {
@@ -4822,7 +4791,10 @@ fn hama_the_bloodbender() -> CardDefinition {
                         chooser: LinkedChooser::Controller,
                         zone: ZoneType::Graveyard,
                         predicate: CardPredicate {
-                            not_card_types: vec![CardType::Creature, CardType::Land],
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Creature),
+                                CardPredicate::card_type(CardType::Land),
+                            ],
                             ..Default::default()
                         },
                         up_to: true,
@@ -5213,18 +5185,12 @@ fn invasion_submersible() -> CardDefinition {
                         min: 0,
                         another: true,
                         ..TargetRequirement::one(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         })
                     },
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         },
                     ))],
                 }],
@@ -5696,7 +5662,7 @@ fn june_bounty_hunter() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::CantBeBlockedIf(
-                Condition::CardsDrawnAtLeast { count: 2 },
+                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
@@ -5904,11 +5870,9 @@ fn koh_the_face_stealer() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            token: Some(false),
-                            ..Default::default()
-                        }),
+                        subject: TriggerSubject::another(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     effects: vec![Effect::MayExileTriggeringWithSource],
                 },
@@ -5997,10 +5961,7 @@ fn kyoshi_island_plaza() -> CardDefinition {
                                 ..Default::default()
                             },
                         },
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
                 Ability::Triggered {
@@ -6014,10 +5975,7 @@ fn kyoshi_island_plaza() -> CardDefinition {
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(1),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -6504,7 +6462,11 @@ fn messenger_hawk() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::CardsDrawnAtLeast { count: 2 }),
+                Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                )),
                 vec![Modification::pump(2, 0)],
             )],
             text_box: text_box.into(),
@@ -6601,7 +6563,7 @@ fn momo_friendly_flier() -> CardDefinition {
                 first_on_own_turn: true,
                 predicate: CardPredicate {
                     keyword: Some(Keyword::Flying),
-                    not_subtypes: vec!["Lemur".into()],
+                    none_of: vec![CardPredicate::subtype("Lemur")],
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 },
@@ -6698,6 +6660,7 @@ fn mongoose_lizard() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -6889,10 +6852,17 @@ fn obsessive_pursuit() -> CardDefinition {
                             Effect::put_counters(
                                 ObjectSelector::Target(attacking_creature()),
                                 CounterKind::PlusOnePlusOne,
-                                EffectValue::PermanentsSacrificedThisTurn,
+                                EffectValue::TurnHistory {
+                                    who: PlayerSelector::You,
+                                    count: TurnCount::PermanentsSacrificed,
+                                },
                             ),
                             Effect::If {
-                                condition: Condition::SacrificedThisTurnAtLeast { count: 3 },
+                                condition: Condition::this_turn_at_least(
+                                    PlayerSelector::You,
+                                    TurnCount::PermanentsSacrificed,
+                                    3,
+                                ),
                                 then: vec![Effect::until_end_of_turn(
                                     ObjectSelector::Target(attacking_creature()),
                                     Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
@@ -7207,7 +7177,11 @@ fn phoenix_fleet_airship() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::SacrificedThisTurnAtLeast { count: 1 }),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::PermanentsSacrificed,
+                    1,
+                )),
                 effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
@@ -7217,10 +7191,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
                     count: 8,
-                    predicate: CardPredicate {
-                        namesake: true,
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::namesake(),
                 }),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7427,10 +7398,7 @@ fn price_of_freedom() -> CardDefinition {
                         if_paid: vec![Effect::search_library(
                             CardPredicate::basic_land(),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(
-                                ObjectSelector::Selected,
-                                true,
-                            )],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                         )],
                         if_declined: vec![],
                     }],
@@ -7462,7 +7430,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    discard_card: true,
+                    discard_card: Some(Box::default()),
                     tap_source: true,
                     effects: vec![Effect::DrawCards {
                         count: EffectValue::Fixed(1),
@@ -7521,6 +7489,7 @@ fn rabaroo_troop() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -7816,6 +7785,7 @@ fn redirect_lightning() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
+                may_keep: false,
                 target: TargetSpec::SpellOrAbilityWithSingleTarget,
             }],
             additional_costs: vec![AdditionalCost::PayLifeOrMana {
@@ -8040,6 +8010,7 @@ fn saber_tooth_moose_lion() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -8096,7 +8067,7 @@ fn sandbender_scavengers() -> CardDefinition {
                         if_paid: vec![
                             Effect::move_to(ObjectSelector::This, ZoneType::Exile),
                             Effect::if_you_do(vec![Effect::WhenYouDo {
-                                effects: vec![Effect::return_to_battlefield(
+                                effects: vec![Effect::put_onto_battlefield(
                                     ObjectSelector::Target(within_power()),
                                     false,
                                 )],
@@ -8278,7 +8249,10 @@ fn serpent_of_the_pass() -> CardDefinition {
                     },
                 }),
                 StaticAbility::CostsLessPerGraveyardCard(CardPredicate {
-                    not_card_types: vec![CardType::Creature, CardType::Land],
+                    none_of: vec![
+                        CardPredicate::card_type(CardType::Creature),
+                        CardPredicate::card_type(CardType::Land),
+                    ],
                     ..Default::default()
                 }),
             ],
@@ -8336,10 +8310,7 @@ fn shared_roots() -> CardDefinition {
             spell_effects: vec![Effect::search_library(
                 CardPredicate::basic_land(),
                 EffectValue::Fixed(1),
-                vec![Effect::return_to_battlefield(
-                    ObjectSelector::Selected,
-                    true,
-                )],
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -9049,10 +9020,7 @@ fn teo_spirited_glider() -> CardDefinition {
                     },
                     Effect::discard(),
                     Effect::If {
-                        condition: Condition::CardsThisWayMatch(CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        }),
+                        condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
                         then: vec![Effect::WhenYouDo {
                             effects: vec![Effect::put_counters(
                                 ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -9186,10 +9154,7 @@ fn the_earth_king() -> CardDefinition {
                                 ..Default::default()
                             },
                         },
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -9482,10 +9447,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
         count: EffectValue::Fixed(3),
     };
     let nonland_permanent = || TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
 
     CardDefinition {
@@ -9636,7 +9598,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9646,7 +9608,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9659,7 +9621,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9669,7 +9631,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -10110,11 +10072,9 @@ fn toph_the_first_metalbender() -> CardDefinition {
                 }],
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
-                scope: StaticScope::YouControl(CardPredicate {
-                    token: Some(false),
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                scope: StaticScope::YouControl(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token()),
+                ),
                 types: vec![CardType::Land],
                 subtypes: Vec::new(),
                 condition: None,
@@ -10547,7 +10507,7 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                                 min: 0,
                                 max: EffectValue::Fixed(1),
                                 effects: vec![
-                                    Effect::return_to_battlefield(ObjectSelector::Selected, true),
+                                    Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                                     Effect::put_in_library(
                                         ObjectSelector::This,
                                         managym_state::ability::LibraryEnd::Bottom,
@@ -10639,6 +10599,7 @@ fn vindictive_warden() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 }],
@@ -11258,7 +11219,10 @@ fn yue_the_moon_spirit() -> CardDefinition {
                 waterbend: true,
                 effects: vec![Effect::CastFromHandFree {
                     predicate: CardPredicate {
-                        not_card_types: vec![CardType::Creature, CardType::Land],
+                        none_of: vec![
+                            CardPredicate::card_type(CardType::Creature),
+                            CardPredicate::card_type(CardType::Land),
+                        ],
                         ..Default::default()
                     },
                 }],
@@ -11344,11 +11308,7 @@ fn zhao_ruthless_admiral() -> CardDefinition {
 
 fn zhao_the_moon_slayer() -> CardDefinition {
     let text_box = "Menace\nNonbasic lands enter tapped.\n{7}: Put a conqueror counter on Zhao.\nAs long as Zhao has a conqueror counter on him, nonbasic lands are Mountains. (They lose all other land types and abilities and have \"{T}: Add {R}.\")";
-    let nonbasic_land = || CardPredicate {
-        card_type: Some(CardType::Land),
-        nonbasic: true,
-        ..Default::default()
-    };
+    let nonbasic_land = || CardPredicate::nonbasic_land();
 
     CardDefinition {
         key: "tla.zhao_the_moon_slayer",
@@ -11500,7 +11460,7 @@ fn zuko_s_conviction() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
-                then: vec![Effect::return_to_battlefield(
+                then: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),

@@ -88,6 +88,7 @@ fn tarnished_citadel() -> CardDefinition {
                 effects: vec![
                     Effect::any_color_mana(),
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(3),
                     },
@@ -110,7 +111,7 @@ fn zombify() -> CardDefinition {
             name: "Zombify".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                     predicate: CardPredicate::creature(),
                 }),

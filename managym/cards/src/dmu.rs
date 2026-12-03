@@ -53,6 +53,7 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                     }],
                     otherwise: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     }],
@@ -201,10 +202,7 @@ fn pilfer() -> CardDefinition {
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
                 target: TargetSpec::Opponent,
-                predicate: CardPredicate {
-                    not_card_types: vec![CardType::Land],
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonland(),
             }],
             name: "Pilfer".into(),
             types: CardTypes::new([CardType::Sorcery]),
@@ -265,10 +263,7 @@ fn prayer_of_binding() -> CardDefinition {
             abilities: vec![Ability::enters(vec![
                 Effect::exile_until_source_leaves(
                     TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     },
                     0,
                 ),

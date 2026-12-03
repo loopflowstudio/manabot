@@ -27,6 +27,8 @@ import managym
 def test_limit_defaults_and_layout_pickle() -> None:
     defaults = managym.ObservationLimits()
     assert defaults.permanents_per_player == 256
+    assert defaults.facts == 2048
+    assert defaults.stack_objects == 32
     assert ObservationConfig().limits == defaults
     assert {f"max_{name}" for name in defaults.as_dict()} == {
         name
@@ -53,7 +55,7 @@ def test_limit_defaults_and_layout_pickle() -> None:
     assert layout != managym.ObservationLayout(limits=limits, focus_objects=3)
     assert layout != managym.ObservationLayout(limits=limits, policy_history=True)
     assert layout != managym.ObservationLayout(focus_objects=3, policy_history=True)
-    assert ObservationConfig().model_dump().get("max_relations") is None
+    assert ObservationConfig().model_dump()["max_relations"] == 256
     assert ObservationConfig(max_relations=66).model_dump()["max_relations"] == 66
 
 

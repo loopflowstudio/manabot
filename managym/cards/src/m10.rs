@@ -12,7 +12,12 @@ use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![elvish_archdruid(), mold_adder(), essence_scatter()]
+    vec![
+        elvish_archdruid(),
+        mold_adder(),
+        essence_scatter(),
+        runeclaw_bear(),
+    ]
 }
 
 fn elvish_archdruid() -> CardDefinition {
@@ -111,6 +116,24 @@ fn essence_scatter() -> CardDefinition {
                 exile: false,
             }],
             text_box: "Counter target creature spell.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn runeclaw_bear() -> CardDefinition {
+    CardDefinition {
+        key: "m10.runeclaw_bear",
+        scryfall_id: "268bd9d5-4da1-4cbf-83f9-47f7aac1cfc3",
+        printed: PrintedCharacteristics {
+            name: "Runeclaw Bear".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bear".into()],
+            power: Some(2),
+            toughness: Some(2),
+
             ..Default::default()
         },
         ..Default::default()

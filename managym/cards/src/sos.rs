@@ -1,5 +1,8 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
+use managym_cards_shared::{
+    lightning_bolt_printed, seething_song_printed, swords_to_plowshares_printed,
+};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
@@ -106,7 +109,7 @@ fn blazing_firesinger() -> CardDefinition {
             subtypes: vec!["Dwarf".into(), "Bard".into()],
             power: Some(2),
             toughness: Some(3),
-            ..enters_prepared(super::mrd::seething_song().printed)
+            ..enters_prepared(seething_song_printed())
         },
         ..Default::default()
     }
@@ -453,11 +456,7 @@ fn rocket_volley() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
             TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    nonbasic: true,
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
             },
         ))],
         ..Default::default()
@@ -494,10 +493,7 @@ fn all_aboard() -> PrintedCharacteristics {
         spell_effects: vec![
             Effect::move_to(
                 ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate {
-                        not_subtypes: vec!["Pilot".into()],
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Pilot")),
                 }),
                 ZoneType::Exile,
             ),
@@ -558,10 +554,7 @@ fn rampant_growth() -> PrintedCharacteristics {
         spell_effects: vec![Effect::search_library(
             CardPredicate::basic_land(),
             1.into(),
-            vec![Effect::return_to_battlefield(
-                ObjectSelector::Selected,
-                true,
-            )],
+            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
         )],
         ..Default::default()
     }
@@ -717,7 +710,7 @@ fn vastlands_scavenger() -> CardDefinition {
                         max_mana_value: None,
                         min: 0,
                         max: 1.into(),
-                        effects: vec![Effect::return_to_battlefield(
+                        effects: vec![Effect::put_onto_battlefield(
                             ObjectSelector::Selected,
                             false,
                         )],
@@ -857,9 +850,7 @@ fn emeritus_of_conflict() -> CardDefinition {
                     what: ObjectSelector::This,
                 }],
             }],
-            inset: Some(InsetSpell::Prepared(
-                (super::lea::lightning_bolt().printed).into(),
-            )),
+            inset: Some(InsetSpell::Prepared(lightning_bolt_printed().into())),
             ..Default::default()
         },
         ..Default::default()
@@ -1069,7 +1060,7 @@ fn emeritus_of_truce() -> CardDefinition {
                 ],
             }],
             inset: Some(InsetSpell::Prepared(
-                super::lea::swords_to_plowshares().printed.into(),
+                swords_to_plowshares_printed().into(),
             )),
             ..Default::default()
         },

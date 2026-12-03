@@ -33,7 +33,7 @@
   "tactic_steps": 1,
   "win": [
     {"kind": "attack", "card": "Glider Kids"},
-    {"kind": "activate", "card": "Food"},
+    {"kind": "activate", "card": "Food Token"},
     {"kind": "mode", "mode": 1},
     {"kind": "pass"},
     {"kind": "decline"},

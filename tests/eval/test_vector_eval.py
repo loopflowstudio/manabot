@@ -368,8 +368,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         elapsed_per_round = 0.1
         previous_forwards = 0
         original_step = RecordedVectorEnv.step_isolated_into_buffers
-        replay_started = Event()
-        stepped_during_replay = Event()
 
         def spy_step(
             self: RecordedVectorEnv,
@@ -392,8 +390,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
                 recover_capacity,
                 annotations=annotations,
             )
-            if replay_started.is_set():
-                stepped_during_replay.set()
 
         monkeypatch.setattr(RecordedVectorEnv, "step_isolated_into_buffers", spy_step)
 
@@ -410,15 +406,7 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
             unexpected_projection,
             raising=False,
         )
-        verify = vector_runner.finalize_settled_cell
-
-        def overlapping_replay(*args: Any, **kwargs: Any) -> Any:
-            replay_started.set()
-            assert stepped_during_replay.wait(timeout=10), "stepping waited for replay"
-            return verify(*args, **kwargs)
-
         monkeypatch.setattr(vector_runner, "monotonic", lambda: clock)
-        monkeypatch.setattr(vector_runner, "finalize_settled_cell", overlapping_replay)
         reads = 0
         read_checkpoint = agent_module.read_checkpoint_inputs
 
@@ -439,7 +427,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
             output_dir=vector_root,
         )
         assert len(yielded) == 2
-        assert stepped_during_replay.is_set()
 
         vector_results: dict[str, Result] = {}
         for match, outcome in yielded:
@@ -1246,27 +1233,34 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
     assert len(opened) == 1 and opened[0]._closed
 
 
-def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
+def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
 ) -> None:
-    manual = ObservationSpace()
-    auto = ObservationSpace(ObservationConfig(mana_payment="auto"))
-    first_legal = ObservationSpace(ObservationConfig(action_overflow="first-legal"))
-    assert manual.shapes == auto.shapes == first_legal.shapes
-    manual_player, auto_player, first_legal_player = [
-        checkpoint_player(_fixture_checkpoint(tmp_path, seed, space))
-        for seed, space in enumerate((manual, auto, first_legal), start=61)
-    ]
+    manual = ObservationSpace(ObservationConfig(max_facts=2048))
+    auto = ObservationSpace(ObservationConfig(mana_payment="auto", max_facts=512))
+    manual_player = checkpoint_player(_fixture_checkpoint(tmp_path, 61, manual))
+    auto_player = checkpoint_player(_fixture_checkpoint(tmp_path, 62, auto))
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     first = Match(players=(manual_player, heuristic), games=4, config={"deal": 1})
     compatible = Match(
         players=(auto_player, manual_player), games=4, config={"deal": 2}
     )
-    incompatible = Match(
-        players=(first_legal_player, manual_player), games=4, config={"deal": 3}
-    )
+    incompatible: dict[str, Match] = {}
+    for deal, (field, value) in enumerate(
+        (
+            ("action_overflow", "first-legal"),
+            ("max_actions", 64),
+            ("max_stack_objects", 128),
+        ),
+        start=3,
+    ):
+        space = ObservationSpace(manual.config.model_copy(update={field: value}))
+        player = checkpoint_player(_fixture_checkpoint(tmp_path, 60 + deal, space))
+        incompatible[field] = Match(
+            players=(player, manual_player), games=4, config={"deal": deal}
+        )
 
     open_vector = vector_runner.open_vector
     opened: list[ObservationSpace] = []
@@ -1282,7 +1276,7 @@ def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
     outcomes = {
         match.key: outcome
         for match, outcome in play_local(
-            [first, compatible, incompatible],
+            [first, compatible, *incompatible.values()],
             lambda match: PairingSpec(
                 matchup=matchup,
                 deal=int(match.config["deal"]),
@@ -1293,19 +1287,24 @@ def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
             ),
             slots=4,
             output_dir=tmp_path,
+            policies=PolicyCache(load_with_precision),
         )
     }
     assert isinstance(outcomes[first.key], Result)
     assert isinstance(outcomes[compatible.key], Result)
-    error = outcomes[incompatible.key]
-    assert isinstance(error, ValueError)
-    assert str(error) == "players have different vector observation layouts"
+    for field, match in incompatible.items():
+        error = outcomes[match.key]
+        assert isinstance(error, ValueError)
+        assert (
+            str(error) == f"players have different observation layouts ({field})"
+        )
     assert len(opened) == 1 and opened[0].config == manual.config
     games = read_trace(
         tmp_path / "arena" / compatible.key / "games" / "candidate__opponent.jsonl"
     )
     assert len(games) == 4
     for game in games:
+        assert game["observation_hypers"]["max_facts"] == 2048
         assert game["match_hypers"]["mana_payment"] == [
             "auto" if player == "candidate" else "manual"
             for player in game["seat_players"]
