@@ -173,6 +173,27 @@ Search action counts and full score digests matched at every seed. The BLAKE3 di
 
 **Scope for `engine-measure`.** Profile `training-attack --sizes 4,8,16 --layers step:attack` at `last-attacker`. Preserve all N+3 triggers and their ordering choices. Both curated benchmarks stayed below the 2% regression threshold. Independent, pre-existing global costs belong to `engine-performance` Tasks.
 
+### Engine profile, 2026-12-03
+
+**Finding the training triggers accounts for most of the growth in the final declaration.** From 8 to 16 Soldiers, the step grew by 553,250 retired instructions in the card-performance baseline. Discovering which abilities fired for the single `AttackersDeclared` event grew by about 397,100 instructions, or 72% of that increase.
+
+| Soldiers | Declared attackers | Training triggers | Source–attacker pairs tested | Layered power reads | Instructions in `firing_triggers` (approx.) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 8 | 7 | 56 | 322 | 36,030 |
+| 8 | 12 | 11 | 132 | 1,254 | 112,028 |
+| 16 | 20 | 19 | 380 | 6,574 | 509,126 |
+
+The counts come from the native `step:attack` at `last-attacker`. Each training source tested every declared attacker. Each test read layered power until it found a stronger attacker or exhausted the batch. Only 7, 11 and 19 pairs, respectively, identified the ability's own source. A separate release probe bracketed just the call to `firing_triggers` for that event with `proc_pid_rusage(RUSAGE_INFO_V4)`. The last column subtracts the median empty bracket (6,384 / 6,392 / 6,434 instructions) from the median of the harness's three readings at each size. The count probe, instruction probe and stock harness all reproduced the focused digest `5c169974347ba0fa4ee808d259c7575b81f2fb9fe6873a0dd0b97c393884f51a`. Instruments CPU Profiler sampled the whole fixture 43 times, including 22 stacks in JSON serialization or hashing. The bracket isolates gameplay from that harness work. The stock six-board run also reproduced the combined actions, step and characteristics digest recorded above at all three sizes.
+
+**Curated release cross-check.** The candidate at `3f5e302bf` has the same engine as the card-performance baseline above. A second default-feature, locked release comparison against `fc16e59d4` on the same M4 Max reproduced the step digest, all three full-score digests, action counts, simulation counts and cap results.
+
+| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions | Change in instructions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench_steps` | 5.63 s | 6.89 s | 35,809,237,492 | 36,050,908,037 | +0.67% |
+| `bench_search` | 93.95 s | 167.66 s | 638,732,095,188 | 649,662,587,249 | +1.71% |
+
+Host load makes the wall times unsuitable for a speed verdict. Separate CPU profiles of `bench_steps` recorded 9,284 samples on base and 8,805 on candidate. Board evaluation (`evaluate_board`) accounted for 10.2% and 10.4% of sampled cycles respectively. That shared cost belongs to an `engine-performance` follow-up. Slice 8 is the only optimization planned here.
+
 ---
 
 ## Implementation slices (build order, riskiest primitive first)
@@ -206,9 +227,17 @@ Search action counts and full score digests matched at every seed. The BLAKE3 di
 
 ### Slice 7 — loud guard for the selection-only land-type relation — done (`65fae756e`): `SourceRelation::SharesNoLandTypeWithYourLands` now `debug_assert!`s naming `Game::captured_selection_predicate`, with a should-panic state test; Hiveheart Shaman debug test passes. Choice of debug assertion over (a)/(b) marked for ship-review. verify_plan.py run --base 030532e41 (on 227e7a25f) passed in 165 s with a receipt in `.cache/verify-plan.json` (engine vector_env 38, pytest 218).
 
+### Slice 8 — match training against the declared attackers once (planned)
+
+**Hypothesis.** Computing training eligibility once per declaration should reduce the cost of finding which abilities fire. In `flow/triggers.rs`, derive eligibility when a greater-power condition first needs it. Read the declared attackers' effective powers from the existing layer board. An attacker qualifies exactly when its power is strictly below the batch maximum. For `TriggerSubject::This`, look up the source's exact battlefield appearance in those eligible attackers. This deletes the scan of every candidate for every training source and the nested search for a stronger attacker. Keep this data local to event matching. Preserve occurrence order, member bindings and separate triggers for each ability instance.
+
+**Focused check.** Run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- training-attack --sizes 4,8,16 --layers step:attack`. Require the focused digest above and all 7 / 11 / 19 ordering choices. Count power reads to verify they grow with declared attackers, then compare retired instructions around `env.step` alone with the original 200,609 / 354,459 / 907,709. Check that the marginal cost per added Soldier falls on the 8–16 interval from 69,156 and compare it with the 4–8 interval. Keep the slice only if the whole step improves at scale.
+
+In debug, exercise equal and layered powers, a training creature that stayed home, multiple training instances, and removal of the stronger attacker after declaration. Run the VOW training tests, attack-target rules tests and `bench_states` self-tests with the normal cache assertions enabled. Recheck both uninstrumented curated benchmarks against the base above, including behavior digests and retired instructions. Keep the existing observation capacities, native decision skipping and complete action surface.
+
 ## Review targets
 
-Met at `63b0ae67b` (realign pass 3). The concept review after Slice 6 raised one Fix-here finding: the silent `false` arm for `SharesNoLandTypeWithYourLands`. Slice 7 (`65fae756e`) replaced it with a `debug_assert!` that names `Game::captured_selection_predicate`, and added a should-panic test. The Hiveheart Shaman debug tests still pass. The five earlier targets are unchanged: one `Effect::Counter`, a shared `select_one_or_lki`, no `you_control_land_type`, and no `PlayerId(0)` reflexive controller. A `verify_plan.py` receipt exists at `227e7a25f`, and HEAD differs from it only in `scratch/plan.md`. All 48 cards are defined and tested, so no slice remains. The ship-review items are the assertion-over-(a)/(b) choice and the `Effect::Counter` name, both recorded above, plus the deferred findings below.
+Met at `63b0ae67b` (realign pass 3). The concept review after Slice 6 raised one Fix-here finding: the silent `false` arm for `SharesNoLandTypeWithYourLands`. Slice 7 (`65fae756e`) replaced it with a `debug_assert!` that names `Game::captured_selection_predicate`, and added a should-panic test. The Hiveheart Shaman debug tests still pass. The five earlier targets are unchanged: one `Effect::Counter`, a shared `select_one_or_lki`, no `you_control_land_type`, and no `PlayerId(0)` reflexive controller. A `verify_plan.py` receipt exists at `227e7a25f`. All 48 cards were defined and tested at that review. Slice 8 follows from the subsequent performance profile. The ship-review items are the assertion-over-(a)/(b) choice and the `Effect::Counter` name, both recorded above, plus the deferred findings below.
 
 ## Deferred findings
 
