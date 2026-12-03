@@ -1476,9 +1476,9 @@ impl Game {
             },
             ProposedEvent::ZoneMove {
                 object_id,
+                from,
                 to: ZoneType::Battlefield,
                 entry,
-                ..
             },
         ) = (binding, &mut pending.event)
         else {
@@ -1489,12 +1489,11 @@ impl Game {
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
         // is never asked what it attacks.
-        if !self.entry_matches_predicate(
-            *object_id,
-            entry,
-            &crate::state::predicate::CardPredicate::creature(),
-            Asker::Rules,
-        ) {
+        if !self
+            .entering_characteristics(*object_id, *from, entry)
+            .types
+            .is_creature()
+        {
             return None;
         }
         let player = self.entry_controller(*object_id, entry);
@@ -1511,6 +1510,38 @@ impl Game {
         }
         entry.attack_target = defenders.first().copied();
         None
+    }
+
+    /// The object as it would exist on the battlefield (CR 614.12): the
+    /// entry already chosen, its own static abilities and the continuous
+    /// effects already in play. The entry commits on a clone, so this is
+    /// the view `install_permanent` reads once the object enters.
+    fn entering_characteristics(
+        &self,
+        object: ObjectId,
+        from: Option<ZoneType>,
+        entry: &ZoneEntry,
+    ) -> std::sync::Arc<crate::flow::statics::Characteristics> {
+        let mut world = self.clone();
+        let mut entry = entry.for_zone(ZoneType::Battlefield);
+        entry.attack_target = None;
+        let entered = world
+            .commit_zone_move(
+                object,
+                from,
+                ZoneType::Battlefield,
+                entry,
+                None,
+                &mut Vec::new(),
+            )
+            .arrivals()
+            .next()
+            .expect("the entry commits");
+        let permanent = world
+            .state
+            .permanent_of(entered)
+            .expect("entered permanent");
+        world.characteristics(permanent)
     }
 
     /// Answer the cursor member's entry-copy question: it becomes a copy of

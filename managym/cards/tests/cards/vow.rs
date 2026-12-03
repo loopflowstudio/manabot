@@ -774,6 +774,77 @@ fn krothuss_copy_of_an_animated_artifact_stays_out_of_combat() {
     }
 }
 
+/// A copy that its own static ability animates on entry (CR 614.12):
+/// Krothuss copies a crewed Phoenix Fleet Airship beside seven others, so
+/// the eighth Airship enters as a creature and attacks, asking which
+/// defender when a planeswalker is one.
+#[test]
+fn krothuss_copy_animated_by_a_static_ability_enters_attacking() {
+    use managym::state::effect::Modification;
+    for walker in [false, true] {
+        let deck = crate::support::game::deck(&[
+            ("Swamp", 40),
+            ("Runo Stromkirk", 1),
+            ("Ajani, Caller of the Pride", 1),
+            ("Phoenix Fleet Airship", 8),
+        ]);
+        let mut s = Scenario::new(deck.clone(), deck, 161);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_clear_hand(PlayerId(0));
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        let krothuss = krothuss(&mut s);
+        let airships: Vec<_> = (0..7)
+            .map(|_| s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship"))
+            .collect();
+        let crewed = airships[0];
+        crate::support::game::until_end_of_turn(&mut s, crewed, Modification::BecomeCreature);
+        let ajani = walker.then(|| {
+            let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+            crate::support::game::set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+            ajani
+        });
+        clear_summoning_sickness(&mut s, krothuss);
+        clear_summoning_sickness(&mut s, crewed);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[krothuss, crewed]);
+        let mut asked = false;
+        for _ in 0..40 {
+            let kind = s.action_space().kind;
+            if kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            if let Some(ajani) = ajani.filter(|_| kind == ActionSpaceKind::ChooseTarget) {
+                if s.choose_target(Target::Permanent(ajani)) {
+                    asked = true;
+                    continue;
+                }
+            }
+            let pass = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(pass);
+        }
+        let ships = s.battlefield_permanents_named(0, "Phoenix Fleet Airship");
+        assert_eq!(ships.len(), 8);
+        let copy = *ships.iter().find(|id| !airships.contains(id)).unwrap();
+        assert!(s.game().characteristics(copy).types.is_creature());
+        let entered = s.game().state.permanents[copy].as_ref().unwrap();
+        assert!(entered.tapped && entered.attacking);
+        let expected = match ajani {
+            Some(ajani) => AttackTarget::Permanent(object(&s, ajani)),
+            None => AttackTarget::Player(PlayerId(1)),
+        };
+        assert_eq!(
+            asked, walker,
+            "the defender question comes only with a choice"
+        );
+        assert_eq!(attack_target(&s, copy), Some(expected));
+    }
+}
+
 #[test]
 fn krothuss_copies_an_octopus_twice() {
     let mut s = five_color_setup(&["Runo Stromkirk", "Cephalid Inkmage"]);
