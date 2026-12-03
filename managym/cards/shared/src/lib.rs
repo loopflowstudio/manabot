@@ -9,7 +9,7 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryUnless, InsetSpell,
         PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     effect::Modification,
@@ -41,6 +41,44 @@ pub fn guildgate(
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A slow land of the ten-card cycle: enters tapped unless its controller
+/// controls two or more other lands, and taps for either of its two colors.
+/// The Midnight Hunt five are filed in `mid.rs`, the Crimson Vow five in `vow.rs`.
+pub fn slow_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
+    let text_box = format!(
+        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 2,
+                    predicate: CardPredicate::card_type(CardType::Land),
+                }),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

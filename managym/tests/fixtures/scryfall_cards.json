@@ -22998,5 +22998,50 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Creature — Spider"
+  },
+  "Deathcap Glade": {
+    "colors": [],
+    "keywords": [],
+    "name": "Deathcap Glade",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Dreamroot Cascade": {
+    "colors": [],
+    "keywords": [],
+    "name": "Dreamroot Cascade",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Shattered Sanctum": {
+    "colors": [],
+    "keywords": [],
+    "name": "Shattered Sanctum",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Stormcarved Coast": {
+    "colors": [],
+    "keywords": [],
+    "name": "Stormcarved Coast",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Sundown Pass": {
+    "colors": [],
+    "keywords": [],
+    "name": "Sundown Pass",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
   }
 }

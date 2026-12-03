@@ -1,4 +1,5 @@
 //! Innistrad: Midnight Hunt.
+use managym_cards_shared::slow_land;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
@@ -6,12 +7,11 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
-        StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
     effect::{CopyException, Modification},
-    mana::{Color, Mana, ManaCost},
+    mana::{Color, ManaCost},
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -266,41 +266,6 @@ fn eaten_alive() -> CardDefinition {
                     },
                 },
             ))],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-fn slow_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let [first, second] = colors;
-    let text_box = format!(
-        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 2,
-                    predicate: CardPredicate::card_type(CardType::Land),
-                }),
-            )],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
             text_box: text_box.into(),
             ..Default::default()
         },

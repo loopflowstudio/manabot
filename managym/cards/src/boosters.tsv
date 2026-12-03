@@ -1020,6 +1020,7 @@ vow.cruel_witness	dbl vow
 vow.dawnhart_disciple	dbl inr vow
 vow.dawnhart_geist	dbl vow
 vow.daybreak_combatants	dbl vow
+vow.deathcap_glade	dbl inr vow
 vow.desperate_farmer	dbl inr vow
 vow.diregraf_scavenger	dbl vow
 vow.distracting_geist	dbl vow
@@ -1028,6 +1029,7 @@ vow.dominating_vampire	dbl vow
 vow.dormant_grove	dbl vow
 vow.dorothea_vengeful_victim	dbl vow
 vow.dreadlight_monstrosity	dbl vow
+vow.dreamroot_cascade	dbl inr vow
 vow.dreamshackle_geist	dbl vow
 vow.drogskol_infantry	dbl vow
 vow.dying_to_serve	dbl vow
@@ -1130,6 +1132,7 @@ vow.scattered_thoughts	dbl vow
 vow.screaming_swarm	dbl vow
 vow.selhoff_entomber	dbl vow
 vow.serpentine_ambush	dbl vow
+vow.shattered_sanctum	dbl inr vow
 vow.sheltering_boughs	dbl vow
 vow.sigardas_imprisonment	dbl vow
 vow.sigardas_summons	dbl vow
@@ -1144,7 +1147,9 @@ vow.spore_crawler	dbl inr vow
 vow.sporeback_wolf	dbl j22 vow
 vow.steelclad_spirit	dbl vow
 vow.stitched_assistant	dbl vow
+vow.stormcarved_coast	dbl inr vow
 vow.stormchaser_drake	dbl vow
+vow.sundown_pass	dbl inr vow
 vow.supernatural_rescue	dbl vow
 vow.syphon_essence	dbl vow
 vow.thirst_for_discovery	dbl vow

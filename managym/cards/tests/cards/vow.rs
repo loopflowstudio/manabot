@@ -8336,3 +8336,160 @@ fn settle_triggers(s: &mut Scenario) {
     }
     settle(s);
 }
+
+/// A slow land enters tapped unless its controller already controls two
+/// other lands, nonbasic ones included, and taps for either of its colors.
+#[test]
+fn vow_slow_lands_enter_untapped_with_two_other_lands_and_pay_either_color() {
+    use crate::support::{
+        inspect::tapped,
+        play::{play_and_settle, tapped_dual_land_pays_either_color},
+    };
+
+    for (land, colors) in [
+        ("Deathcap Glade", "BG"),
+        ("Dreamroot Cascade", "GU"),
+        ("Shattered Sanctum", "WB"),
+        ("Stormcarved Coast", "UR"),
+        ("Sundown Pass", "RW"),
+    ] {
+        tapped_dual_land_pays_either_color(land, colors, |_, _| {});
+        for existing in 0..=2 {
+            let mut s = five_color_unfunded_setup(&[land, "Evolving Wilds"]);
+            force_lands(&mut s, 0, "Evolving Wilds", existing);
+            force_lands(&mut s, 1, "Island", 2);
+            play_and_settle(&mut s, land);
+            let entered = s.battlefield_permanents_named(0, land)[0];
+            assert_eq!(tapped(&s, entered), existing < 2, "{land} with {existing}");
+        }
+    }
+}
+
+// Cross-card interactions of the commons cohort.
+
+/// Mulch's milled creature cards make one Insect from Crawling Infestation
+/// and bring Reclusive Taxidermist to four creature cards.
+#[test]
+fn mulch_feeds_crawling_infestation_once_and_grows_reclusive_taxidermist() {
+    let mut s = five_color_setup(&[
+        "Mulch",
+        "Crawling Infestation",
+        "Reclusive Taxidermist",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Crawling Infestation");
+    let taxidermist = s.force_permanent_on_battlefield(0, "Reclusive Taxidermist");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    pin_top(&mut s, &["Gray Ogre", "Hill Giant", "Gray Ogre", "Forest"]);
+    cast_paid(&mut s, "Mulch");
+    settle(&mut s);
+    settle_triggers(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        tokens_named(&s, 0, "Insect Token"),
+        1,
+        "one batch, one Insect"
+    );
+    assert_eq!(s.game().characteristics(taxidermist).pt(), (4, 4));
+}
+
+/// Each Ancestral Anger is a noncreature spell for Frenzied Devils and
+/// Kessig Flamebreather, and the second counts the first in the graveyard.
+#[test]
+fn ancestral_anger_feeds_devils_flamebreather_and_the_next_anger() {
+    let mut s = five_color_setup(&["Frenzied Devils", "Kessig Flamebreather", "Ancestral Anger"]);
+    let devils = s.force_permanent_on_battlefield(0, "Frenzied Devils");
+    s.force_permanent_on_battlefield(0, "Kessig Flamebreather");
+    for (life, pt) in [(19, (6, 5)), (18, (10, 7))] {
+        cast_paid(&mut s, "Ancestral Anger");
+        assert!(s.choose_target(Target::Permanent(devils)));
+        settle(&mut s);
+        s.assert_life(1, life);
+        assert_eq!(s.game().characteristics(devils).pt(), pt);
+    }
+    assert!(keywords(&s, devils).has(Keyword::Trample));
+}
+
+/// Serpentine Ambush sets base power and toughness (layer 7b), so Bramble
+/// Armor's +2/+1 (layer 7c) applies on top in either casting order.
+#[test]
+fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
+    for ambush_first in [true, false] {
+        let mut s = five_color_setup(&["Serpentine Ambush", "Bramble Armor", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ambush = |s: &mut Scenario| {
+            cast_paid(s, "Serpentine Ambush");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(s);
+        };
+        let armor = |s: &mut Scenario| {
+            cast_paid(s, "Bramble Armor");
+            pass_until(s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(s);
+        };
+        if ambush_first {
+            ambush(&mut s);
+            armor(&mut s);
+        } else {
+            armor(&mut s);
+            ambush(&mut s);
+        }
+        let view = s.game().characteristics(ogre);
+        assert_eq!(view.pt(), (7, 6), "ambush first: {ambush_first}");
+        assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    }
+}
+
+/// Cartographer's Survey puts two slow lands onto the battlefield tapped;
+/// they then count as the two other lands a slow land played from hand
+/// needs to enter untapped.
+#[test]
+fn cartographers_survey_lands_let_the_next_slow_land_enter_untapped() {
+    use crate::support::{inspect::tapped, play::play_and_settle};
+    use managym::state::player::ManaPayment;
+
+    for chosen in [2, 1] {
+        let mut s = five_color_unfunded_setup(&[
+            "Cartographer's Survey",
+            "Deathcap Glade",
+            "Stormcarved Coast",
+            "Sundown Pass",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3G");
+        let top = pin_top(
+            &mut s,
+            &[
+                "Deathcap Glade",
+                "Stormcarved Coast",
+                "Gray Ogre",
+                "Hill Giant",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Hill Giant",
+            ],
+        );
+        let survey = game::move_to_hand(&mut s, "Cartographer's Survey");
+        cast_card(&mut s, survey);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in &top[..chosen] {
+            select_card(&mut s, *card);
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        for card in &top[..chosen] {
+            let land = permanent_of(&s, *card).unwrap();
+            assert!(inspect::tapped(&s, land), "surveyed lands enter tapped");
+        }
+        play_and_settle(&mut s, "Sundown Pass");
+        let pass = s.battlefield_permanents_named(0, "Sundown Pass")[0];
+        assert_eq!(tapped(&s, pass), chosen < 2, "{chosen} surveyed lands");
+    }
+}

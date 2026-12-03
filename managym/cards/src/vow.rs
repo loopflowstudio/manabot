@@ -1,4 +1,5 @@
 //! Innistrad: Crimson Vow.
+use managym_cards_shared::slow_land;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
@@ -225,6 +226,36 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         toxic_scorpion(),
         witchs_web(),
         vilespawn_spider(),
+        slow_land(
+            "vow.deathcap_glade",
+            "d5523659-98a8-4ae2-9ec7-d77e7352c374",
+            "Deathcap Glade",
+            ["B", "G"],
+        ),
+        slow_land(
+            "vow.dreamroot_cascade",
+            "eb604455-c411-414d-a2ef-e7567ee86a4d",
+            "Dreamroot Cascade",
+            ["G", "U"],
+        ),
+        slow_land(
+            "vow.shattered_sanctum",
+            "ad44c9aa-eb8f-4200-8dfe-2af728d80083",
+            "Shattered Sanctum",
+            ["W", "B"],
+        ),
+        slow_land(
+            "vow.stormcarved_coast",
+            "299f1dee-b3d7-472b-aa0b-2f9b46a96da5",
+            "Stormcarved Coast",
+            ["U", "R"],
+        ),
+        slow_land(
+            "vow.sundown_pass",
+            "8f3fddd7-ede4-41c7-a645-a6af298a3d35",
+            "Sundown Pass",
+            ["R", "W"],
+        ),
     ]
 }
 
