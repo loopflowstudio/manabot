@@ -1083,17 +1083,6 @@ impl Game {
         self.targets_for_characteristics(requirement, source, targeting)
     }
 
-    pub(super) fn targets_for_characteristics<'a>(
-        &'a self,
-        requirement: &'a TargetRequirement,
-        source: AbilitySource,
-        targeting: super::resolution::TargetingSource,
-    ) -> impl Iterator<Item = Target> + 'a {
-        self.target_candidates(&requirement.spec, targeting.controller)
-            .into_iter()
-            .filter(move |target| self.target_fits_clause(*target, requirement, &targeting, source))
-    }
-
     pub(super) fn target_candidates(
         &self,
         target_spec: &TargetSpec,

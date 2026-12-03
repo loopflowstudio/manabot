@@ -1138,6 +1138,22 @@ fn dominating_vampire_steals_a_creature_within_its_vampire_count() {
 }
 
 #[test]
+fn dominating_vampire_offers_each_legal_creature_including_folded_copies() {
+    let (s, elves, ogre) = dominating_vampire_enters(2);
+    let seekers = s.battlefield_permanents_named(0, "Restless Bloodseeker");
+    let source = s.battlefield_permanents_named(0, "Dominating Vampire")[0];
+    let representatives = [seekers[0], source, elves, ogre].map(Target::Permanent);
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s),
+        representatives
+    );
+    assert_eq!(
+        s.game().action_aliases(),
+        &[(0, crate::support::inspect::card_of(&s, seekers[1]))]
+    );
+}
+
+#[test]
 fn dominating_vampire_loses_a_target_whose_mana_value_outgrows_its_vampires() {
     let (mut s, _, ogre) = dominating_vampire_enters(2);
     assert!(s.choose_target(Target::Permanent(ogre)));

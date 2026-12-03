@@ -3912,8 +3912,23 @@ impl Game {
         }
     }
 
-    /// Target legality shared by trigger modes, placement, changes of target
-    /// and the resolution-start check (CR 608.2b).
+    pub(super) fn targets_for_characteristics<'a>(
+        &'a self,
+        requirement: &'a TargetRequirement,
+        source: AbilitySource,
+        targeting: TargetingSource,
+    ) -> impl Iterator<Item = Target> + 'a {
+        self.target_candidates(&requirement.spec, targeting.controller)
+            .into_iter()
+            .filter(self.target_clause_filter(
+                requirement,
+                targeting,
+                Asker::Source(source.object()),
+                Some(source),
+            ))
+    }
+
+    /// Check a single target against the current board, including at resolution (CR 608.2b).
     pub(crate) fn target_fits_clause(
         &self,
         target: Target,
@@ -3921,13 +3936,12 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
     ) -> bool {
-        self.target_fits_clause_from(
-            target,
+        self.target_clause_filter(
             requirement,
-            targeting,
+            *targeting,
             Asker::Source(source.object()),
             Some(source),
-        )
+        )(&target)
     }
 
     pub(super) fn target_fits_pending_spell_clause(
@@ -3937,59 +3951,60 @@ impl Game {
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
     ) -> bool {
-        self.target_fits_clause_from(
-            target,
-            requirement,
-            targeting,
-            Asker::PendingSpell(face),
-            None,
-        )
+        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None)(&target)
     }
 
-    fn target_fits_clause_from(
-        &self,
-        target: Target,
-        requirement: &TargetRequirement,
-        targeting: &TargetingSource,
-        asker: Asker<'_>,
+    fn target_clause_filter<'a>(
+        &'a self,
+        requirement: &'a TargetRequirement,
+        targeting: TargetingSource,
+        asker: Asker<'a>,
         source: Option<AbilitySource>,
-    ) -> bool {
-        if !self.target_is_legal(target, &requirement.spec, targeting, asker)
-            || (requirement.another
-                && source.is_some_and(|source| self.target_is_source(target, source)))
-        {
-            return false;
-        }
-        if let TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } = requirement.spec {
-            let Target::GraveyardCard(card) = target else {
+    ) -> impl FnMut(&Target) -> bool + 'a {
+        // Every candidate sees the same board. A later target choice or resolution
+        // creates its own filter and reads the limit from that position.
+        let mut mana_value_limit = None;
+        move |&target| {
+            if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
+                || (requirement.another
+                    && source.is_some_and(|source| self.target_is_source(target, source)))
+            {
                 return false;
-            };
-            let power = match asker {
-                Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
-                _ => {
-                    let source = source.expect("live targeting source");
-                    source
-                        .reference()
-                        .and_then(|object| self.permanent_power_or_lki(object))
-                        .unwrap_or_else(|| self.object_pt(source.object()).0)
-                }
-            };
-            return i32::from(self.object_mana_value(card)) <= power;
+            }
+            if let TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } = requirement.spec {
+                let Target::GraveyardCard(card) = target else {
+                    return false;
+                };
+                let power = match asker {
+                    Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
+                    _ => {
+                        let source = source.expect("live targeting source");
+                        source
+                            .reference()
+                            .and_then(|object| self.permanent_power_or_lki(object))
+                            .unwrap_or_else(|| self.object_pt(source.object()).0)
+                    }
+                };
+                return i32::from(self.object_mana_value(card)) <= power;
+            }
+            if let Some(max) = &requirement.max_mana_value {
+                let mana_value = match target {
+                    Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
+                        self.target_mana_value(target)
+                    }
+                    Target::Player(_) | Target::StackAbility(_) => return false,
+                };
+                let limit = mana_value_limit.get_or_insert_with(|| {
+                    let frame = EffectFrame {
+                        source_identity: source,
+                        ..EffectFrame::new(targeting.controller, Vec::new())
+                    };
+                    self.effect_value(max, &frame)
+                });
+                return i64::from(mana_value) <= i64::from(*limit);
+            }
+            true
         }
-        if let Some(max) = &requirement.max_mana_value {
-            let mana_value = match target {
-                Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
-                    self.target_mana_value(target)
-                }
-                Target::Player(_) | Target::StackAbility(_) => return false,
-            };
-            let frame = EffectFrame {
-                source_identity: source,
-                ..EffectFrame::new(targeting.controller, Vec::new())
-            };
-            return i64::from(mana_value) <= i64::from(self.effect_value(max, &frame));
-        }
-        true
     }
 
     fn target_is_source(&self, target: Target, source: AbilitySource) -> bool {
