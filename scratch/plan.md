@@ -49,7 +49,9 @@ Review 2 findings, by substance:
 
 **Sync onto main (`b3c40ef4d`) — DONE.** Carried R6's payment text through the shared continuation builder and replayed the Academy fixture Commands. Recorded combined semantic and authored-match evidence. The 14 semantic cases keep their 2,916 Commands. Authored parity checks 174 Commands and 1,050 viewer projections. N3 remains in Pass 8. Activated-cost migration stays MTG-543's.
 
-**Pass 8 — review 2 fixes:** N1–N6 with directed tests; then rebuild extension, refresh Academy fixtures, rerun vow/observability/rules in debug, pinned pilot and Academy choice checks. Teaches whether instruction-scoped reveal evidence and the creation-event binding fit without new execution fields.
+**Pass 8 — review 2 fixes — N1, N2, N3, N5, N6 DONE** (`0b28d596b`, `5acbba123`, `f815144f3`): VOW booster/reprint rows from Scryfall printings plus a VOW-pool membership test; `TriggerCondition::WasCreated` binds Bloodcaster to created tokens (spell-copy probe test); `EffectFrame::selected_library_top` replaces the one-card rule for positioned reveals (nested-selection reveal/decline forks); `Payment::sacrifices_remaining` feeds a `sacrifices remaining` execution fact, the instruction and pending line (text observation shows `additional_cost` pending; Academy prompt names looks, costs and the owed count); Edgar/Rutstein/Estate directed tests. vow 74, catalog 21, observability 97, engine/rules filters green in debug.
+
+**Pass 9 — N4 and gates.** N4 needs a prospective effective view of an entering object that includes existing continuous effects (CR 614.12's third clause), shared by `proposed_event.rs::enter_attacking_choice` and `zones.rs::install_permanent`; `statics.rs::entry_matches_predicate` reads only the printed face today. Then rebuild the extension, refresh Academy fixtures (the reveal/prompt and `sacrifices remaining` token change frames), run pinned pilot, Academy choice checks, `prompt.test.ts` (no node_modules here), text-observation tests, and `scripts/public_api.py check`.
 
 **card-perf.** Section 5 shapes; measure R6's quadratic `sacrifice_payment_choices` at 4/8/16 Blood tokens and fix there if it shows.
 

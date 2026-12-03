@@ -78,3 +78,17 @@ Sync onto main at `b3c40ef4d`:
   discard costs use the default card predicate.
 - Kept the multi-sacrifice text in main's shared payment projection. The
   independent policy fact and prompt changes remain in Pass 8.
+
+Pass 8 choices, each reversible:
+
+- N3: the sacrifice remainder is an effect-execution fact (`sacrifices remaining`,
+  beside `counters remaining`) rather than a new relation column, so no layout
+  change. Multi-tap costs keep their pre-existing count in `mode`; moving them
+  would change what stored pilots read.
+- N1: only a selection whose pool is exactly one inspected top card
+  (`LibraryTop` of one) positions a later `Reveal { Selected }`.
+- N2: booster rows come from Scryfall search of each card's Oracle ID
+  (booster flag, set type), the same rule as `refresh_printings.py`, instead of
+  the full bulk download.
+- N5: `WasCreated` is a trigger wrapper (like `WasCast`) over the entry
+  trigger: the entering object has no origin zone and is a token.
