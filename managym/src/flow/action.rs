@@ -338,6 +338,7 @@ impl Game {
                         Some(format!("Remove a counter from {name}"))
                     }
                     CostComponent::Discard
+                    | CostComponent::DiscardMatching(_)
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
@@ -841,11 +842,7 @@ impl Game {
                     .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || permanent.activation_used(ability_index, ability)
-                    || !self.activation_cards_available(
-                        player,
-                        ActivationSource::Permanent(permanent_id),
-                        ability,
-                    )
+                    || !self.can_pay_activation_graveyard_exile(player, source, ability)
                 {
                     continue;
                 }
@@ -914,7 +911,8 @@ impl Game {
                     };
                     let source = ActivationSource::Card(card);
                     if self.check_activation_terms(player, ability).is_err()
-                        || !self.activation_cards_available(player, source, ability)
+                        || !self.can_pay_activation_discard(player, source, ability)
+                        || !self.can_pay_activation_graveyard_exile(player, source, ability)
                         || !self.activation_targets_available(
                             player,
                             source,
@@ -1284,9 +1282,9 @@ impl Game {
                 )),
                 Vec::new(),
             ),
-            CostComponent::Discard => (
+            CostComponent::Discard | CostComponent::DiscardMatching(_) => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player, payment.operation.spell())),
+                select(self.announced_discard_candidates(player, payment)),
                 Vec::new(),
             ),
             CostComponent::ExileFromHand => (

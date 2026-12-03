@@ -179,6 +179,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
+    "discard cost",
     "if none selected",
     "if paid",
     "inherited definition",
@@ -193,6 +194,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known entered this turn",
     "last known attachment",
     "last known definition",
     "last known spell",
@@ -266,6 +268,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "saved decision",
     "selected",
     "selected distinct names",
+    "selected for discard",
     "selected for graveyard",
     "selected so far",
     "selection",
@@ -939,6 +942,9 @@ impl<'a> Projection<'a> {
         if battlefield.tapped {
             self.field("last known tapped", &true);
         }
+        if battlefield.entered_this_turn(self.game.state.turn.turn_number) {
+            self.field("last known entered this turn", &true);
+        }
         if let Some(attached) = attached_to {
             self.reference(
                 "last known attachment",
@@ -1430,10 +1436,11 @@ pub(crate) fn receipt_matters(
         .is_some()
 }
 
-/// Project the counters or graveyard picks a payment still owes, followed
-/// by its receipt.
+/// Project the remaining counters, graveyard picks or discard restriction
+/// onto the announcement frame, followed by the already committed payment.
 fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
-    if let Some(CostComponent::RemoveCounters { remaining, .. }) = payment.owed.first() {
+    let required = payment.owed.first();
+    if let Some(CostComponent::RemoveCounters { remaining, .. }) = required {
         out.field("counters remaining", remaining);
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
@@ -1441,7 +1448,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
         });
     }
     // Chosen graveyard cards are reserved until the payment completes.
-    let exiles = match payment.owed.first() {
+    let exiles = match required {
         Some(CostComponent::ExileFromGraveyard { remaining, .. }) => Some(*remaining),
         Some(CostComponent::Forage { exiled, .. }) if *exiled > 0 => {
             Some(crate::flow::payment::FORAGE_CARDS - exiled)
@@ -1453,6 +1460,15 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
         out.summary(|| match remaining {
             1 => "1 more graveyard card to choose; chosen cards are exiled together.".into(),
             n => format!("{n} more graveyard cards to choose; chosen cards are exiled together."),
+        });
+    }
+    if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
+        out.field("discard cost", cost);
+        out.summary(|| {
+            format!(
+                "Discard a {} to pay.",
+                super::ability_description::predicate_description(predicate, "card")
+            )
         });
     }
     out.announced_receipt(payment);
@@ -1989,7 +2005,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.field("discard from hand", &(owner, predicate));
             out.field("optional", optional);
         }
-        Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
+        Decision::Discard {
+            remaining,
+            selected,
+            ..
+        } => {
+            out.field("discards remaining", remaining);
+            out.object_ids("selected for discard", selected);
+        }
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
                 crate::flow::decision::KeepLimit::AllBut { count, predicate } => {

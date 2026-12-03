@@ -299,8 +299,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
-        // What a payment made during resolution still owes.
-        ("CostComponent", &["Mana", "Life"][..]),
+        // What a pending payment still owes.
+        ("CostComponent", &["Mana", "Life", "DiscardMatching"][..]),
         // What a payment's contributing objects did and paid for.
         (
             "How",
@@ -565,6 +565,12 @@ mod tests {
         }
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
+        check(&CostComponent::DiscardMatching(Box::new(
+            crate::state::predicate::CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            },
+        )));
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

@@ -55,7 +55,7 @@ def test_limit_defaults_and_layout_pickle() -> None:
     assert layout != managym.ObservationLayout(limits=limits, focus_objects=3)
     assert layout != managym.ObservationLayout(limits=limits, policy_history=True)
     assert layout != managym.ObservationLayout(focus_objects=3, policy_history=True)
-    assert ObservationConfig().model_dump().get("max_relations") is None
+    assert ObservationConfig().model_dump()["max_relations"] == 256
     assert ObservationConfig(max_relations=66).model_dump()["max_relations"] == 66
 
 

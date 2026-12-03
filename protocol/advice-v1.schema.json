@@ -2970,6 +2970,11 @@
           "title": "Damaged Permanents",
           "type": "array"
         },
+        "dealt_combat_damage": {
+          "default": false,
+          "title": "Dealt Combat Damage",
+          "type": "boolean"
+        },
         "dealt_damage_this_turn": {
           "default": false,
           "title": "Dealt Damage This Turn",
@@ -3520,6 +3525,13 @@
           "default": false,
           "title": "No Maximum Hand Size",
           "type": "boolean"
+        },
+        "noncombat_damage_taken_last_turn": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Noncombat Damage Taken Last Turn",
+          "type": "integer"
         },
         "player_index": {
           "maximum": 255,
@@ -4228,6 +4240,13 @@
           "title": "Cards Drawn",
           "type": "integer"
         },
+        "cards_from_library_to_graveyard": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Cards From Library To Graveyard",
+          "type": "integer"
+        },
         "creatures_died": {
           "default": 0,
           "maximum": 4294967295,
@@ -4275,6 +4294,13 @@
           "title": "Mana Spent Casting",
           "type": "integer"
         },
+        "noncombat_damage_taken": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Noncombat Damage Taken",
+          "type": "integer"
+        },
         "nonland_permanents_left": {
           "default": 0,
           "maximum": 4294967295,
@@ -4295,6 +4321,21 @@
           "minimum": 0,
           "title": "Permanents Sacrificed",
           "type": "integer"
+        },
+        "scried": {
+          "default": false,
+          "title": "Scried",
+          "type": "boolean"
+        },
+        "searched_library": {
+          "default": false,
+          "title": "Searched Library",
+          "type": "boolean"
+        },
+        "surveilled": {
+          "default": false,
+          "title": "Surveilled",
+          "type": "boolean"
         },
         "warped_this_turn": {
           "default": false,

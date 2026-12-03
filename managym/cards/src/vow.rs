@@ -4,7 +4,7 @@ use managym_state::{
         Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, DayNight, Effect, EffectValue,
         LinkedExile, ObjectProperty, ObjectSelector, Per, PlayWindow, PlayerSelector,
         SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
@@ -319,6 +319,7 @@ fn noncreature_spell_pings(amount: i32) -> Ability {
         effects: vec![Effect::DealDamageToPlayer {
             player: PlayerSelector::EachOpponent,
             amount: EffectValue::Fixed(amount),
+            by: None,
         }],
     }
 }
@@ -1092,9 +1093,9 @@ fn ragged_recluse() -> CardDefinition {
         key: "vow.ragged_recluse",
         scryfall_id: "7fb728de-0d6e-4b32-b0c4-edd7382d1391",
         printed: PrintedCharacteristics {
-            abilities: vec![end_step_transform(Condition::compare(
-                EffectValue::CardsDiscardedThisTurn(PlayerSelector::You),
-                CompareOp::Ge,
+            abilities: vec![end_step_transform(Condition::this_turn_at_least(
+                PlayerSelector::You,
+                TurnCount::CardsDiscarded,
                 1,
             ))],
             ..creature(
@@ -1458,9 +1459,9 @@ fn panicked_bystander() -> CardDefinition {
         printed: PrintedCharacteristics {
             abilities: vec![
                 mourn(),
-                end_step_transform(Condition::compare(
-                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
-                    CompareOp::Ge,
+                end_step_transform(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LifeGained,
                     3,
                 )),
             ],

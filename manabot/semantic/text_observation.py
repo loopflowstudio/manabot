@@ -379,6 +379,18 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
         parts.append(f"discarded {count} card{'' if count == 1 else 's'}")
+    if count := history.cards_from_library_to_graveyard:
+        parts.append(
+            f"put {count} card{'' if count == 1 else 's'} into their graveyard from their library"
+        )
+    if history.scried:
+        parts.append("scried")
+    if history.surveilled:
+        parts.append("surveilled")
+    if history.searched_library:
+        parts.append("searched their library")
+    if amount := history.noncombat_damage_taken:
+        parts.append(f"took {amount} noncombat damage")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
     if amount := history.mana_spent_casting:
@@ -982,6 +994,8 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
+            if damage := player.noncombat_damage_taken_last_turn:
+                lines.append(f"Took {damage} noncombat damage last turn.")
             if history := _turn_history(player):
                 lines.append(f"This turn: {history}.")
             if player.extra_turns:
@@ -1129,6 +1143,8 @@ class _Renderer:
                 optional += f"; entered under {entered_under} control"
             if permanent.first_strike_participant:
                 optional += "; participated in the first-strike damage step"
+            if permanent.dealt_combat_damage:
+                optional += "; has dealt combat damage since entering"
             if permanent.attacking:
                 optional += "; attacking"
             if permanent.colors is not None:

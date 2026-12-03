@@ -289,10 +289,8 @@ def test_history_off_preserves_model_identity_and_outputs() -> None:
         ObservationSpace(), ModelConfig(hidden_dim=16, recent_events=False)
     )
     assert baseline.config.model_dump() == explicit.config.model_dump()
-    assert "recent_events" not in explicit.config.model_dump()
-    assert (
-        "policy_history_version" not in explicit.observation_space.config.model_dump()
-    )
+    assert explicit.config.model_dump()["recent_events"] is False
+    assert explicit.observation_space.config.model_dump()["policy_history_version"] == 0
     assert baseline.architecture_receipt() == explicit.architecture_receipt()
     for name, weights in baseline.state_dict().items():
         assert "recent_events" not in name

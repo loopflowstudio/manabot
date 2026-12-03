@@ -53,6 +53,7 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                     }],
                     otherwise: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     }],

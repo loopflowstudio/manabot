@@ -929,6 +929,8 @@ pub(super) struct WirePermanentData {
     pub attacking: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first_strike_participant: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dealt_combat_damage: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_controller_id: Option<i32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1135,6 +1137,7 @@ impl From<WirePermanentData> for PermanentData {
             blocked: w.blocked,
             entry_controller_id: w.entry_controller_id,
             first_strike_participant: w.first_strike_participant,
+            dealt_combat_damage: w.dealt_combat_damage,
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
             once_each_turn_used: w.once_each_turn_used,
@@ -1219,6 +1222,7 @@ impl Serialize for PermanentData {
             blocked: self.blocked,
             entry_controller_id: self.entry_controller_id,
             first_strike_participant: self.first_strike_participant,
+            dealt_combat_damage: self.dealt_combat_damage,
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
             once_each_turn_used: self.once_each_turn_used,

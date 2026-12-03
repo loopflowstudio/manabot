@@ -283,3 +283,13 @@ in the plan.
 - Used main's default naming for the three VOW tokens. Both sides had the
   same commands for all five conflicted Academy fixtures, so they can be
   replayed with the merged catalog.
+
+## FRA sync · 2026-12-02
+
+- VOW uses main's batch discard accounting and shared turn-history conditions.
+  The policy layout keeps main's turn-history columns and appends day and night
+  to the player row. Trigger matching carries the linked ability set into
+  main's event occurrence collector.
+- All five Academy fixtures had identical recorded command prefixes on both
+  sides. Replaying main's fixture commands on the combined engine preserved
+  their offer labels and decision kinds and refreshed the derived fields.

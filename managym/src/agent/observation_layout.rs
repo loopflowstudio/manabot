@@ -284,6 +284,12 @@ columns! { turn_state {
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
     16: CARDS_DISCARDED => ("cards_discarded", ValueLayout::COUNT),
+    17: CARDS_FROM_LIBRARY_TO_GRAVEYARD => ("cards_from_library_to_graveyard", ValueLayout::COUNT),
+    18: SCRIED => ("scried", ValueLayout::FLAG),
+    19: SURVEILLED => ("surveilled", ValueLayout::FLAG),
+    20: NONCOMBAT_DAMAGE_TAKEN => ("noncombat_damage_taken", ValueLayout::COUNT),
+    21: NONCOMBAT_DAMAGE_TAKEN_LAST_TURN => ("noncombat_damage_taken_last_turn", ValueLayout::COUNT),
+    22: SEARCHED_LIBRARY => ("searched_library", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -410,6 +416,7 @@ columns! { permanent {
     59: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
     60: LOYALTY_ACTIVATED_THIS_TURN => ("loyalty_activated_this_turn", ValueLayout::FLAG),
     61: ATTACKED_PERMANENT => ("attacked_permanent", ValueLayout::OBJECT_REFERENCE),
+    62: DEALT_COMBAT_DAMAGE => ("dealt_combat_damage", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -1180,7 +1187,8 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 78),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 62),
+                ("agent_permanents", permanent::WIDTH, 63),
+                ("player_turn_state", turn_state::WIDTH, 23),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1206,7 +1214,6 @@ mod tests {
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
             assert_eq!(stack::WIDTH, 48);
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
-            assert_eq!(layout["player_turn_state"].columns.len(), turn_state::WIDTH);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");
             assert_eq!(

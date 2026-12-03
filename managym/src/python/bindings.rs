@@ -964,6 +964,8 @@ pub struct PyPlayer {
     /// What this player has done this turn.
     #[pyo3(get, set)]
     pub turn_history: PlayerTurnHistory,
+    #[pyo3(get, set)]
+    pub noncombat_damage_taken_last_turn: u32,
     /// Spells this player cast this turn.
     #[pyo3(get, set)]
     pub spells_cast: u32,
@@ -1228,6 +1230,7 @@ impl From<PlayerData> for PyPlayer {
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
+            noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
@@ -1273,6 +1276,7 @@ impl From<PyPlayer> for PlayerData {
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
+            noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
@@ -1865,6 +1869,10 @@ impl PyPermanent {
     #[getter]
     fn first_strike_participant(&self) -> bool {
         self.data.first_strike_participant
+    }
+    #[getter]
+    fn dealt_combat_damage(&self) -> bool {
+        self.data.dealt_combat_damage
     }
     #[getter]
     fn attacking(&self) -> bool {

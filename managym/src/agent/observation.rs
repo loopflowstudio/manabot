@@ -119,6 +119,8 @@ pub struct PlayerData {
     /// What this player has done this turn (public: every event in it was).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub turn_history: PlayerTurnHistory,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub noncombat_damage_taken_last_turn: u32,
     /// Spells this player cast this turn (`TurnState::spells_cast`).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
@@ -929,6 +931,7 @@ pub struct PermanentData {
     /// (CR 110.2), present only when it differs from `controller_id`.
     pub entry_controller_id: Option<i32>,
     pub first_strike_participant: bool,
+    pub dealt_combat_damage: bool,
     /// Exhaust abilities this object has activated; each can never be
     /// activated again by this object (CR 702.177a).
     pub exhausted_abilities: i32,
@@ -1669,6 +1672,10 @@ impl Observation {
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
             turn_history: game.state.turn.history[player.0],
+            noncombat_damage_taken_last_turn: game
+                .state
+                .turn
+                .noncombat_damage_taken_last_turn(player),
             spells_cast: game.state.turn.spells_cast[player.0].len() as u32,
             extra_turns: game
                 .state
@@ -1972,6 +1979,7 @@ impl Observation {
                 .combat
                 .as_ref()
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
+            dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities: permanent
                 .spent_abilities
@@ -2069,7 +2077,7 @@ impl Observation {
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
             face_down: object.is_face_down(),
-            dealt_damage_this_turn: permanent.dealt_damage_this_turn,
+            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: if game.state.turn.damage_pairs.is_empty() {
@@ -2651,6 +2659,7 @@ impl Observation {
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }

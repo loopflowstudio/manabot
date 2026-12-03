@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 36;
+pub const MATCH_STATE_HASH_VERSION: u32 = 37;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +92,8 @@ struct CanonicalTurn<'a> {
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_history: Option<&'a [crate::flow::turn::PlayerTurnHistory; 2]>,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
@@ -135,6 +137,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             attacks_this_turn: &turn.attacks_this_turn,
 
             history: turn.history,
+            previous_history: turn.previous_history.as_deref(),
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
             used_trigger_grants: &turn.used_trigger_grants,
             ability_triggers_this_turn: turn
@@ -150,7 +153,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             extra_turns: turn.extra_turns.clone(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
-            combat_attackers: turn.combat_attackers.clone(),
+            combat_attackers: turn.combat_attackers.as_deref().cloned(),
             day_night: turn.day_night,
             previous_turn_spells: turn.previous_turn_spells,
             current_phase: turn.current_phase,
