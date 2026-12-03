@@ -130,36 +130,12 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
 3. **Browser and docs.** Complete in `bfbbc9a9f`: import Arena logs with optional card tables from History, select individual games, and verify the client, 17Lands, and final Duke–Steuer fixtures in Chromium.
 4. **Fit the edges.** Complete in `24559f7a7`: History names Arena logs and their players, growing card tables retain recording IDs, card identity lives in `managym`, counters are named. Unrecorded-zone rule wrong for client/17Lands logs (review finding 1).
-5. **Zone rule and small removals.** Next: review targets 1–4 below, then targeted Arena Watch tests, `npm run check`, and the Watch Playwright spec.
+5. **Zone rule and small removals.** Complete in `51c3dba2f`. Recorded empty zones show zero, omitted rows stay blank, and the Arena importer owns the digest and face writes behind `/api/watch/import/arena-log`.
 
-## Review targets
-
-The after-Pass-4 review (`scratch/concept-review.html`, 2026-12-02) found
-targets 1–4 met and target 5 half met. Pass 5 must make true:
-
-1. **A zone row is an observation; no row means not recorded.** In
-   `project_board` (`managym/academy/arena_watch.py`, comment near line 189)
-   a zone's count is `zone.get("objectCount", len(ids))`: a row without
-   `objectInstanceIds` is empty, not unrecorded. A shared zone (exile, no
-   `ownerSeatId`) gives every player `setdefault(key, 0)` before the
-   per-card increment. Client and 17Lands logs show Graveyard 0 / Exile 0 on
-   turn 1; Duke–Steuer still shows a blank library and exile (no row) and
-   graveyard 0. Test: the client fixture's opening board has `GRAVEYARD == 0`
-   and `EXILE == 0` for both players; existing Duke–Steuer assertions stay.
-   Docs: `docs/academy.md` and `docs/arena-export.md` say "blank when the log
-   has no row for the zone" and tell writers that a row always carries a known
-   size (write `objectCount`, or omit the row). Taken: review question 1a
-   (stated rule of the format); passed over an explicit marker or inferred
-   counts from MTG-539. Mark for ship-review; MTG-539's record allows
-   `object_count: None`, which must then omit the row.
-2. **`persist_game` computes its own digest.** Drop the digest parameter;
-   callers in `launch.py` and `server.py` stop passing `game_digest(game)`.
-3. **One route saves imported faces.** `save_imported_faces` runs for new and
-   reopened recordings before the early return; `AttemptStore.save` loses
-   `imported_faces=` and `attempts.py` its `card_faces` import.
-4. **The endpoint names the log.** `/api/watch/import/arena` →
-   `/api/watch/import/arena-log`, frontend `kind: 'arena'` → `'arena_log'`
-   (only caller is `GameFileImport.svelte`); Playwright spec updated.
+The zone-row format rule is ship-review question 10 in `scratch/questions.md`.
+MTG-539's writer can express `object_count: None`. When the count is unknown,
+the writer must omit the row. Pre-release imports reuse their stored boards
+when reopened with the same recording ID.
 
 Notes left as-is (small, not fixes): A detect logs by content
 (`[UnityCrossThreadLogger]`) in one place; B list personal-log games by start
@@ -228,6 +204,14 @@ E a personal log under a corpus `cards.json` is refused with the id named.
   The 17Lands state 332 names Dauthi Voidwalker as the source of GRE counter
   156 on the exiled Malcolm, establishing the Void label.
   [Modern Horizons 2 release notes](https://magic.wizards.com/en/news/feature/modern-horizons-2-release-notes-2021-06-04)
+- Pass 5 started at `48f8302f8bb6dc8e503b85fad65719f2aa6ecd2e`.
+  The new regression check failed on the missing client graveyard before
+  the fix. The scoped diff verifier passed in 13.47s, including 11 Arena
+  Watch tests. `npm run check` passed in 19.69s, and all seven Watch Chromium
+  tests passed in 31.6s (60.49s with the build). The CLI opened the 330-position
+  client game in 7.33s and confirmed both seats had zero graveyard and exile
+  cards. The 17Lands opening board has the same counts. Chromium showed blank
+  library and exile counts for Duke–Steuer. Broad verification goes to CI.
 
 ## Done when
 

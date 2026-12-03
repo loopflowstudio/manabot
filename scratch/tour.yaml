@@ -1,19 +1,19 @@
-at: 24559f7a73c91f535baf7fc9bdd1b67cdf121934
+at: 51c3dba2f887cdf85cab1e746b30fa7f21e9807d
 first:
   - path: docs/arena-export.md
-    why: Arena log format and Watch workflow
+    why: Watch workflow and recorded zone sizes
   - path: managym/arena_log_reader.py
     why: GRE state reconstruction and recorded viewer seats
   - path: managym/arena_card_table.py
     why: Resolve Arena IDs and select game-specific card rows
   - path: managym/academy/arena_watch.py
-    why: Viewer boards, narration, and recording identity
+    why: Viewer boards, narration, recording identity, and imported faces
   - path: managym/academy/attempts.py
     why: Persist recorded players and Arena log provenance
   - path: managym/academy/launch.py
     why: CLI game selection and card table discovery
   - path: managym/academy/server.py
-    why: Browser upload and Play resume admission
+    why: Arena log upload and Play resume admission
   - path: academy/ui/src/lib/components/GameFileImport.svelte
     why: History file selection and optional card table
   - path: academy/ui/src/routes/games/+page.svelte
@@ -27,7 +27,7 @@ first:
   - path: managym/academy/recording.py
     why: Decision-free positions and recorded spectator hands
   - path: tests/academy/test_arena_log_watch.py
-    why: Import, identities, counters, and card table growth
+    why: Recorded zone counts, identities, counters, and card tables
   - path: academy/ui/e2e/watch.spec.ts
     why: Real logs in Chromium at laptop size
   - path: tests/fixtures/arena_logs/README.md
