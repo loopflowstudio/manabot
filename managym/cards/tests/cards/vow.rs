@@ -6153,8 +6153,10 @@ fn piercing_light_hits_only_an_attacking_or_blocking_creature() {
     clear_summoning_sickness(&mut s, attacker);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     play::attack_with_group(&mut s, &[attacker]);
-    let library = inspect::library(&s, 0).len();
+    // Floating mana empties between steps.
+    s.set_player_mana_pool(0, "20WWWW");
     cast_paid(&mut s, "Piercing Light");
+    let library = inspect::library(&s, 0).len();
     let offered = offered_targets(&s);
     assert!(offered.contains(&Target::Permanent(attacker)));
     assert!(!offered.contains(&Target::Permanent(home)));
@@ -6252,11 +6254,13 @@ fn scattered_thoughts_keeps_two_of_four() {
     );
 
     let mut short = five_color_setup(&["Scattered Thoughts"]);
+    let thoughts = game::move_to_hand(&mut short, "Scattered Thoughts");
     let library = inspect::library(&short, 0);
     for card in &library[1..] {
         move_card(&mut short, *card, ZoneType::Exile);
     }
-    cast_paid(&mut short, "Scattered Thoughts");
+    cast_card(&mut short, thoughts);
+    spend_colorless(&mut short);
     settle(&mut short);
     assert_eq!(zone_of(&short, now(&short, library[0])), Some(Hand));
 }
