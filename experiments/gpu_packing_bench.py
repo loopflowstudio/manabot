@@ -6,8 +6,6 @@ across concurrent slot counts and wider single-run batches on L4, L40S, and
 A100 GPUs. Runs identically on Modal (via CLI) and RunPod (via Etude).
 """
 
-from __future__ import annotations
-
 import argparse
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -724,7 +722,7 @@ def run_suite(
 
 
 class BenchConfig(BaseModel):
-    suite: SuiteName = "l4"
+    suite: Literal["l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "smoke"] = "l4"
     provider: str = "runpod"
     device: Literal["cpu", "cuda"] = "cuda"
     label: str = "runpod-bench"
