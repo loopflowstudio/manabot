@@ -21,7 +21,7 @@ use crate::{
     agent::action::{Action, AgentError},
     flow::{
         cast_permission::PlayRoute,
-        decision::{CastOffer, Decision, EffectFrame, FrameCompletion},
+        decision::{CastOffer, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game,
@@ -162,17 +162,6 @@ impl CastChoices {
 pub(crate) enum CastAuthority<'a> {
     Priority(PlayRoute),
     Resolution(&'a CastOffer),
-}
-
-impl Decision {
-    /// The authority a `CastDuringResolution` decision grants its casts;
-    /// None for every other decision.
-    pub(crate) fn cast_authority(&self) -> Option<CastAuthority<'_>> {
-        match self {
-            Decision::CastDuringResolution { offer, .. } => Some(CastAuthority::Resolution(offer)),
-            _ => None,
-        }
-    }
 }
 
 impl Game {

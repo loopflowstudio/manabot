@@ -1856,15 +1856,6 @@ impl Observation {
                     add_object(object, ZoneType::Hand);
                 }
             }
-            if let Some(suspended) = &game.state.suspended_decision {
-                for object in suspended
-                    .decisions()
-                    .flat_map(|decision| decision.public_pile_objects())
-                    .filter(|&&object| game.state[object].owner == perspective)
-                {
-                    add_object(*object, ZoneType::Library);
-                }
-            }
             if !game.shares_information(agent_player, perspective) {
                 continue;
             }
@@ -1912,14 +1903,10 @@ impl Observation {
                     decision => decision.revealed_objects().to_vec(),
                 };
                 for object_id in objects {
-                    if game.state.zones.zone_of(object_id).is_none() {
-                        continue; // Revealed outside-game choices are projected with their owner.
-                    }
-                    let zone = game
-                        .state
-                        .zones
-                        .zone_of(object_id)
-                        .unwrap_or(ZoneType::Library);
+                    // Outside-game choices already appear in the sideboard rows.
+                    let Some(zone) = game.state.zones.zone_of(object_id) else {
+                        continue;
+                    };
                     if zone != ZoneType::Hand {
                         add_object(object_id, zone);
                     }
