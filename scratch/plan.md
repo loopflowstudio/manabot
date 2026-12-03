@@ -133,16 +133,16 @@ uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pil
 
 ## Review targets
 
-Pass 1 (`776022e7d`) met all six earlier targets; the post-build concept review (`scratch/concept-review.html`, at `a24df9bfd`) re-ran the acceptance check (four `OK`, 21 tests passed, no pilot re-record). Its one `Fix here` (f1) is the next pass. The next concept review passes when:
+Pass 1 (`776022e7d`) met all six earlier targets. The post-build concept review (`scratch/concept-review.html`, at `a24df9bfd`) repeated the four-checkpoint acceptance check and passed 21 tests with the original pinned pilot. Pass 2 addresses its one `Fix here` finding (f1). Review targets:
 
-1. The champion guard in `tests/model/test_checkpoint_binding.py` (currently `test_champion_checkpoint_vocabulary_is_live_or_classified`, lines ~528-547) runs the fixture's `record_token_keys` through `rebind_program_tokens` (rows `1..n`, zero weights, no programs, the running `catalog_tables(..., records=True, decision_memory=writer["decision_memory"])` buffers), so it fails both when a ledger row the champion needs is dropped (binder's own `unexplained record_token key …` message) and when the fold rule in `manabot/policy/binding.py` is reverted (`ambiguous or invalid learned token row 633 for runtime row 577`). The guard's copied `definition_ref` skip is gone. Review probe at HEAD: `TokenBinding(changed_programs=0, new_tokens=862, retired_keys=109, renamed_keys=9)`; assert those retired/renamed counts if stable.
+1. `test_champion_checkpoint_token_vocabulary_binds` runs the fixture's `record_token_keys` through `rebind_program_tokens` against the running catalog with synthetic rows `1..n`, zero weights and no saved programs. The binder handles definition references. The test asserts 109 retired keys and 9 renamed keys and catches both a missing ledger entry and a fold collision.
 2. `record_name_keys` stay on the live-or-classified set check (name rows alias token rows, so synthetic name rows collide by construction); no fixture change.
 3. Break-it check recorded: with the one-line fold rule reverted locally, the new guard fails; restored, `tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py` pass. Python only; no extension rebuild.
 
 ## Passes
 
 1. `776022e7d` — binder fold rule, ledger dispositions and Rust uniqueness/legacy checks, champion key fixture (3,464 token / 1,841 name keys, writer `0625cde56f`), docs. Verified: `token_renames` Rust tests (5), 21 binding + pinned-pilot tests, public API check, acceptance on all four checkpoints, ruff/rustfmt. Full card matrix left to CI.
-2. Next (~15 min, Python only): champion guard through the binder (targets above). Teaches nothing new about checkpoints; it makes the guard fail on the error MTG-677 actually hit.
+2. `3d3960dad` (started at `550ae874c`) — bound the champion's token keys against the running catalog. Removing the fold rule reproduced the row 633 → 577 collision (6.85s). Omitting ledger key `5219941014` reproduced the unexplained-key error (9.59s). With the rule and ledger restored, the binding and pinned-pilot tests passed (21 in 37.75s), along with Ruff and `git diff --check`. The verifier preview selected the binding test and a dev extension build. The pass used the installed extension and deferred the verifier receipt and full card matrix to CI.
 
 ## Deferred findings
 

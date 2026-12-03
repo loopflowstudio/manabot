@@ -1,4 +1,4 @@
-at: 776022e7d6e3ec3cdee6f8f72f2f93e7a03e1e61
+at: 3d3960dad16dc558de0d330d217beb6d49dea5e0
 first:
   - path: docs/observation-and-model.md
     why: Explains how checkpoint keys survive token changes
@@ -9,6 +9,6 @@ first:
   - path: manabot/policy/binding.py
     why: Binds the writer's runtime and stored program vectors
   - path: tests/model/test_checkpoint_binding.py
-    why: Checks both rename cases and the champion vocabulary
+    why: Binds the champion vocabulary and checks learned vectors
   - path: tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json
     why: Records the champion's original key arrays
