@@ -1061,8 +1061,8 @@ impl ActivationZone {
 }
 
 /// "Exile `count` [predicate] cards from your graveyard" as an activation
-/// cost (CR 602.2b): distinct cards, chosen and exiled one at a time while
-/// the cost is paid.
+/// cost (CR 602.2b): distinct cards, each pick reserved while the cost is
+/// paid, then exiled together in one batch with the rest of the payment.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct GraveyardExileCost {
     pub predicate: CardPredicate,

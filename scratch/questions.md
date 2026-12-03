@@ -293,3 +293,10 @@ in the plan.
 - All five Academy fixtures had identical recorded command prefixes on both
   sides. Replaying main's fixture commands on the combined engine preserved
   their offer labels and decision kinds and refreshed the derived fields.
+
+## Sixth concept review (d89b7d140) · 2026-12-02
+- Advanced without an implement pass per the ship-review steer. R1 (Wolfrider
+  offer when a sacrificed nontoken mana source supplies the exile card) and R2
+  (entry face before copy/ability-removal replacements) fold into the deferred
+  cast-sequence and copy-before-night-face Tasks; R3 waits on PR 703; R4 is a
+  measurement. Reversible: an implement pass for R1 alone was the alternative.

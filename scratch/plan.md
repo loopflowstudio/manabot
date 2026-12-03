@@ -163,67 +163,43 @@ blb 77, tdm 21; extension rebuilt; public API and pinned pilot pass;
 Academy fixture refresh changed only match ids/frame hashes (discarded).
 R2 deferred (below).
 
-## Fifth concept review of eab0f64ce (`scratch/concept-review.html`, 0f9459f78)
+## Sixth concept review of bbf55f982 (`scratch/concept-review.html`, d89b7d140)
 
-Passing controls: day/night designation, cast count, Piper/Caretaker
-turning together, copied spells not counted, history; Arsonist/Loner/
-Avenger/Wielder recipients; Ridgewolf/Pup self-exclusion; closed-deck
-Curtains/Visionary; Wolfrider manual/auto mana with exact receipt and
-restored Command parity; standalone two-card mana activation restore;
-public designation in Play, replay, LLM text, v11 flags, archive rows;
-debug engine/rules/conformance/scenarios/VOW/catalog/observability, pinned
-pilot, Academy schema, public API, demo prefixes and navigation positions.
+Reviewed after the ship-review cuts and the sync to b3c40ef4d. Passing
+controls: day/night designation and cast count, Piper/Caretaker turning
+together, copies not counted; Arsonist/Loner/Avenger/Wielder recipients;
+Visionary link (flicker loses it, Koh keeps both); Revealing Eye closed-deck
+reveal and restore; Wolfrider batch exile, restricted-mana spends, fork/root
+witnesses; debug Rust rules/scenarios/conformance/VOW/observability, pinned
+pilot, LLM text, Academy schemas, public API, demo prefixes and navigation
+positions.
 
-"Ogre" = test-fixture Gray Ogre with a synthetic graveyard-exiling mana
-ability; no installed card has one.
+- **R1 Wolfrider not offered when its mana source supplies the third card.**
+  Clone copying a Sculpture Treasure creature token (registered cards),
+  two cards in graveyard: Wolfrider omitted; sacrificing Clone first then
+  offers it. Priority vetoes by count
+  (`payment.rs::can_pay_activation_graveyard_exile`) and live payment asks
+  exile picks before mana. Same substance as deferred cast-sequence R2/F1.
+- **R2 Entering face chosen before replacements.** Synthetic probes only:
+  a daybound entrant with a copy replacement skips the copy prompt at night;
+  an ability-removal static still lets Villager enter back face up. Same
+  substance as deferred F2, now with the ability-removal variant.
+- **R3 Integration with PR 703** (open at aa7fb23f6): its
+  `Transforms { subject, into, or_enters }` and `TurnCasts.last_turn_player`
+  overlap this PR's transform trigger and `previous_turn_spells`. Whichever
+  lands second unifies them.
+- **R4 Recipient damage lookup is linear** in
+  `triggers.rs::check_recipient_damage_triggers` (496 failed comparisons at
+  32 recipients); unmeasured.
+- Fixed here: `GraveyardExileCost` doc now says picks are reserved and
+  exiled in one batch.
 
-- **F1 Outer reservations while producing mana.** Wolfrider + two Forests +
-  Ogre (red if ≥2 graveyard cards remain after its own exile): with 4–5
-  graveyard cards Wolfrider is not offered (6 offers it); pre-floating the
-  Ogre's red recovers it. Same cutoff for Feed the Cycle. Targets
-  `CoupledSearch::visit`/`after`, `graveyard_exile_choice_payable`,
-  `payable_after_forage`.
-- **F2 Copy question before the night face.** Daybound entrant with a
-  (synthetic) optional `EntersAsCopy`: by day the copy prompt appears; at
-  night Fearsome Werewolf enters with no prompt. `zone_move_proposal` sets
-  the back face before `entry_question` reads the copy effect (CR
-  616.1c before 616.1d). Fix: face decision as a `member_question`
-  replacement, re-evaluated after each replacement.
-- **F3 Zone readers ignore the announced position.** Think Twice flashback
-  + Forest + Ogre (two blue if graveyard holds a card): with only Hill Giant
-  beside it, the cast is offered and completes; the graveyard is empty
-  after the exile, so it should not be. `reserved_graveyard_cards` hides the
-  spell from candidates while the output still reads it.
-- **F4 Bargain ignores cost permissions (pre-existing on main).** Teval +
-  Howling Moon + one Plains + Hill Giant in graveyard, Archon's Glory with a
-  fixture {1}{W}: bargain not offered (two Plains offers it).
-  `play.rs::can_pay_cast_with_targets`' bargain branch returns through
-  `can_pay_mana_and_life` before `spell_help`; main has the same branch.
-- **F5 Nested mana prompt names the spell.** Bolt announced, Ogre with a
-  two-card exile cost mid-payment, restore after the first pick: context
-  shows Bolt's source/cost/target with the Ogre's pick under paid.
-  `decision_context_from_frames` lets the announcement outrank
-  `MANA_UPFRONT`.
-- **F6 Consolidate graveyard reservations.** `PaymentModel::reserve_cards`,
-  `help::withdraw_card`, `coupled::withhold` subtract the same ids at
-  different times; `ManaActivation` stores empty candidate lists for
-  ordinary sources. Also: duplicate intro comment on `arsonist_attack`,
-  stale CR 712.14 citation on `battlefield_entry_face`.
-
-**Disposition (mark for ship-review): advance; all six deferred.** Every
-VOW card's promised behavior passed the review's controls and the Slice 20c
-release check. F1, F3 and F5 need a graveyard-exiling mana ability, which
-no installed card has; F2 needs a daybound card with its own copy-entry
-replacement, which none has; F4 is main's bargain branch. F1/F3/F6 are the
-reviewer's own recommendation — "Model announcement, the mana-ability
-window, and ordered payment once for offers and execution" — i.e. the
-cast-sequence Task already deferred as R2, and five review rounds of
-spot-fixes to the payer have each surfaced the next ordering case.
-Alternatives passed over: (a) another spot-fix pass for F1/F2/F4/F5 here
-(F4 and F2 are small, but the payer fixes would repeat the non-converging
-pattern); (b) retract graveyard-exiling mana abilities (Slices 16/18) to
-shrink the system — reversible but large, and CR 605.1a makes them mana
-abilities.
+**Disposition (mark for ship-review): advance.** The ship-review steer said
+"No new concept-review slices; new findings go to `scratch/questions.md`."
+R1/R2 restate already-deferred findings (R1 now with registered cards: the
+Clone-of-Treasure-creature line); R3 belongs to whichever PR merges second;
+R4 is a measurement. Alternative passed over: an implement pass for R1 alone,
+which would repeat the payer spot-fix pattern the cast-sequence Task owns.
 
 ## Deferred findings
 - **Cast sequence ownership (R2, review F1, F3, F5, F6).** New Task: the
@@ -234,8 +210,9 @@ abilities.
   search and live play. Reproductions: Teval + Mountain + Thrill + Hill
   Giant (should cast); Feed the Cycle + one Swamp + nontoken Food, empty
   graveyard (should cast; token and exile-redirected sacrifice must not
-  delve); Thrill + Ogre exiling the discarded card (must not); F1 four-card
-  Wolfrider and Feed positions (should offer, inline and pre-floated); F3
+  delve); Thrill + Ogre exiling the discarded card (must not); Wolfrider +
+  ready Clone copying a Sculpture Treasure creature + two graveyard cards
+  (should offer; sixth review R1, registered cards); F3
   Think Twice flashback (should not). Fold F6's one reservation
   representation and F5's active-frame decision context (source/cost/picks
   from the active mana frame, enclosing spell kept as caller; both viewers,
@@ -248,13 +225,21 @@ abilities.
   choice into `member_question` at CR 616.1d precedence after copy
   (616.1c), re-evaluate after each replacement; test choose-Ogre,
   decline-→-Fearsome-Werewolf with zero transforms, counter-granted
-  daybound, native restore at the copy prompt. Forge orders copy before
+  daybound, ability-removal static on the entrant (enter front face up;
+  sixth review R2), native restore at the copy prompt. Forge orders copy before
   transform. Also fix the stale CR 712.14 citation on
   `battlefield_entry_face` and the duplicate `arsonist_attack` comment.
 - **Bargain cost permissions (F4, pre-existing on main).** Bug Task: pass
   the proposed sacrifice with the ordinary cast's `spell_help` permissions
   and casting reservation in `can_pay_cast_with_targets`; reproduce with
   Teval + Howling Moon + Plains + Hill Giant in graveyard.
+- **PR 703 integration (R3).** At the second merge, one transform trigger
+  (Wildsong Howler's printed ability once, Revealing Eye's resulting-face
+  condition) and one last-turn cast record replacing `previous_turn_spells`;
+  verify extra turns, first turn, both entry paths, recorded token names.
+- **Crowded-board damage grouping (R4).** Measure Blasphemous Act with and
+  without an Avenger listener at several board sizes; if it matters, index
+  totals by object keeping first-hit order.
 - Section 5 records the card-perf measurements and the scope for engine-measure.
 
 ---
