@@ -4852,14 +4852,26 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
             observation.row("opponent_player", 0)[player::HEXPROOF],
             (1 - viewer) as f32
         );
-        for (permanent, ability, quality) in [
-            (knight, "StaticAbility::HexproofFrom", "Color::Black"),
+        // A subtype quality is a catalog string token; the others are variants.
+        for (permanent, ability, quality, kind) in [
+            (
+                knight,
+                "StaticAbility::HexproofFrom",
+                "Color::Black",
+                TokenKind::Variant,
+            ),
             (
                 hydra,
                 "StaticAbility::Protection",
                 "SourceQuality::Everything",
+                TokenKind::Variant,
             ),
-            (katilda, "StaticAbility::Protection", "Vampire"),
+            (
+                katilda,
+                "StaticAbility::Protection",
+                "Vampire",
+                TokenKind::Text,
+            ),
         ] {
             let rows = facts_about(&s, viewer, object_index(&s, viewer, permanent));
             let row = fact_row(&rows, FactKind::EffectProgram, name_value(ability));
@@ -4867,6 +4879,7 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
                 row[fact::DETAIL_HIGH..fact::DETAIL_HIGH + 2],
                 id_columns(name_value(quality))
             );
+            assert_eq!(row[fact::VALUE], kind as u16 as f32);
         }
     }
 }
