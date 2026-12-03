@@ -43,6 +43,22 @@ resample whole deals for uncertainty. The deals use the training deck
 population. The [original comparison](tla-scene-v11-medium.md) supplied
 one matched update-50 point and no v11 update-400 checkpoints.
 
+## Matched update 50
+
+Scene scored 7 of 64 on seed 40903 and 14 of 64 on seed 40904. All 128
+head-to-head games and 256 fixed-anchor games were attempted, valid and
+Command-replayed on local CPU. There were no head-to-head draws or action
+cutoffs. Intervals resample the 16 deals as blocks of four games.
+
+| Seed | Scene score | 95% interval | Scene active seconds | v11 active seconds | Time ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40903 | 10.9% | 3.1–20.3% | 1,426.28 | 635.58 | 2.24× |
+| 40904 | 21.9% | 12.5–32.8% | 876.15 | 792.48 | 1.11× |
+
+Against the retained v11 update-50 anchor, Scene scored 3/32 and 5/32
+while fresh v11 scored 16/32 and 11/32 on seeds 40903 and 40904. Against
+`native-v4`, Scene scored 0/32 on both seeds and v11 scored 2/32 and 0/32.
+
 ## Launch record
 
 2026-12-03. Etude accepted submission `a8bc211f6c42` at
