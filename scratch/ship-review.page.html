@@ -1,6 +1,6 @@
 <h1>MTG-579 ship review: 41 Crimson Vow disturb, Spirit and Aura cards</h1>
 
-<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/725">#725</a> at <code data-no-check>ee87ce576</code>. Base <code data-no-check>ac7e2ee22</code>, synced with main through the VOW Blood and Vampire batch.</p>
+<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/725">#725</a>, first reviewed at <code data-no-check>ee87ce576</code>; outcome below recorded at <code data-no-check>df74b70df</code>. Base <code data-no-check>ac7e2ee22</code>, synced with main through the VOW Blood and Vampire batch.</p>
 
 <h2>What was built</h2>
 
@@ -26,8 +26,8 @@
 
 <h3>Disturb is a cost on an ordinary front face</h3>
 <p>A card offers disturb from the graveyard because its front face carries <code>StaticAbility::Disturb(cost)</code>. Casting it goes through the same casting code as every other spell, using the existing back-face route.</p>
-<lf-diff path="managym/src/flow/play.rs" lines="345-352"></lf-diff>
-<lf-diff path="managym/cards/src/vow.rs" lines="3548-3562"></lf-diff>
+<lf-diff path="managym/src/flow/play.rs" lines="349-353"></lf-diff>
+<lf-diff path="managym/cards/src/vow.rs" lines="5150-5185"></lf-diff>
 
 <h3>An Aura is attached to a permanent or a player</h3>
 <p>This is one type with two cases, so an Aura can't be attached to a permanent and a player at once. A permanent attachment saves exactly as the old object id did, so saved games and replays from before this change read the same.</p>
@@ -35,7 +35,7 @@
 
 <h3>The fix CI forced, made in this review</h3>
 <p>The integration check failed on <code>test_every_id_random_games_emit_has_a_catalog_row</code>. In a random game, Katilda's protection from Vampires sent the policy "Vampire" as a variant token, but the card catalog spells subtypes as text, so the token was outside the model's vocabulary. A policy would have stopped on any board with Katilda in play. The encoder now sends a subtype as the catalog's text token, and the existing observability test checks the token kind too (it fails without the fix).</p>
-<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1220-1250"></lf-diff>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1220-1240"></lf-diff>
 
 <h2>Key data structures and APIs</h2>
 <table>
@@ -90,6 +90,16 @@
 <lf-component name="decision" id="lf" title="lf marked every card-implement pass as failed: 'it has no turn …' when reading the step's final answer" recommendation="File Task">
 <p>Five runs logged this error after the step itself had succeeded. Each time either the Graph carried on or a manual <code>lf task run</code> restarted it. This is a Loopflow bug, not a manabot one; it belongs in the Loopflow repository.</p>
 </lf-component>
+
+<h2>Outcome (2026-12-03)</h2>
+<p>Decisions as given are in <code>scratch/ship-review-direction.md</code>. What followed:</p>
+<ul>
+<li><strong>n5, n2, n4 fixed here (Slice 11).</strong> An enchant-player Aura entering unattached now offers the legal players (CR 303.4f), using the existing target actions, so no observation column changed. A "Can't attack alone" restriction badge was added. On narrow boards, the enchanting card points toward the enchanted player's plate (Playwright <code>card-badges.spec.ts</code>).</li>
+<li><strong>n3 filed as MTG-686</strong>, widened to the grouped-decisions API and Academy presentation of whole attack drafts covering both must-attack and can't-attack-alone.</li>
+<li><strong>n6, perf, lf dropped.</strong></li>
+<li><strong>Slice 12:</strong> the protection token kind now comes from its quality leaf (<code>SourceQuality::token_leaf</code>). Fact values and the pinned pilot are unchanged.</li>
+<li>Following direction item 9, there is no second ship-review stop. The run goes on to delivery, and CI is still running on the synced head.</li>
+</ul>
 
 <h2>Questions</h2>
 <ol>

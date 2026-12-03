@@ -850,7 +850,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>MTG-579 ship review: 41 Crimson Vow disturb, Spirit and Aura cards</h1>
 
-<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/725">#725</a> at <code data-no-check>ee87ce576</code>. Base <code data-no-check>ac7e2ee22</code>, synced with main through the VOW Blood and Vampire batch.</p>
+<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/725">#725</a>, first reviewed at <code data-no-check>ee87ce576</code>; outcome below recorded at <code data-no-check>df74b70df</code>. Base <code data-no-check>ac7e2ee22</code>, synced with main through the VOW Blood and Vampire batch.</p>
 
 <h2>What was built</h2>
 
@@ -876,35 +876,55 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h3>Disturb is a cost on an ordinary front face</h3>
 <p>A card offers disturb from the graveyard because its front face carries <code>StaticAbility::Disturb(cost)</code>. Casting it goes through the same casting code as every other spell, using the existing back-face route.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:345-352</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -345,6 +345,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="345" data-line="345"><td class="lf-ln lf-ln-old">345</td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign"> </td><td>                    if card.graveyard_counter_cast().is_some() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="346" data-line="346"><td class="lf-ln lf-ln-old">346</td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign"> </td><td>                        routes.push(PlayRoute::PrintedGraveyard);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="347" data-line="347"><td class="lf-ln lf-ln-old">347</td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="348"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign">+</td><td>                    if card.disturb().is_some() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="349"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign">+</td><td>                        routes.push(PlayRoute::Disturb);</td></tr>
-<tr class="lf-add lf-code-row" data-line="350"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="348" data-line="351"><td class="lf-ln lf-ln-old">348</td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign"> </td><td>                    let sources = &amp;permissions.graveyard_type_sources;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="349" data-line="352"><td class="lf-ln lf-ln-old">349</td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign"> </td><td>                    if !active</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="350" data-line="353"><td class="lf-ln lf-ln-old">350</td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign"> </td><td>                        || sources.is_empty()</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:349-353</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -348,6 +348,9 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="349" data-line="349"><td class="lf-ln lf-ln-old">349</td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign"> </td><td>                        routes.push(PlayRoute::PrintedGraveyard);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="350" data-line="350"><td class="lf-ln lf-ln-old">350</td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign"> </td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="351"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign">+</td><td>                    if card.disturb().is_some() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="352"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign">+</td><td>                        routes.push(PlayRoute::Disturb);</td></tr>
+<tr class="lf-add lf-code-row" data-line="353"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="351" data-line="354"><td class="lf-ln lf-ln-old">351</td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign"> </td><td>                    let sources = &amp;permissions.graveyard_type_sources;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="352" data-line="355"><td class="lf-ln lf-ln-old">352</td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign"> </td><td>                    if !active</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="353" data-line="356"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign"> </td><td>                        || sources.is_empty()</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/src/vow.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/vow.rs:3548-3562</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3500,3 +3544,1561 @@ fn wedding_invitation() -&gt; CardDefinition {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3548"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3548</td><td class="lf-sign">+</td><td>// Disturb ------------------------------------------------------------------</td></tr>
-<tr class="lf-add lf-code-row" data-line="3549"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3549</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="3550"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3550</td><td class="lf-sign">+</td><td>/// Add disturb and its printed reminder to an otherwise complete front face.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3551"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3551</td><td class="lf-sign">+</td><td>fn disturb(cost: &amp;str, mut front: PrintedCharacteristics) -&gt; PrintedCharacteristics {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3552</td><td class="lf-sign">+</td><td>    front</td></tr>
-<tr class="lf-add lf-code-row" data-line="3553"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3553</td><td class="lf-sign">+</td><td>        .statics</td></tr>
-<tr class="lf-add lf-code-row" data-line="3554"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3554</td><td class="lf-sign">+</td><td>        .push(StaticAbility::Disturb(ManaCost::parse(cost)));</td></tr>
-<tr class="lf-add lf-code-row" data-line="3555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3555</td><td class="lf-sign">+</td><td>    let separator = if front.text_box.is_empty() { &quot;&quot; } else { &quot;\n&quot; };</td></tr>
-<tr class="lf-add lf-code-row" data-line="3556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3556</td><td class="lf-sign">+</td><td>    front.text_box = format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="3557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3557</td><td class="lf-sign">+</td><td>        &quot;{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3558</td><td class="lf-sign">+</td><td>        front.text_box</td></tr>
-<tr class="lf-add lf-code-row" data-line="3559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3559</td><td class="lf-sign">+</td><td>    ).into();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3560</td><td class="lf-sign">+</td><td>    front</td></tr>
-<tr class="lf-add lf-code-row" data-line="3561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3561</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="3562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3562</td><td class="lf-sign">+</td><td></td></tr>
+<div class="lf-codeblock" data-path="managym/cards/src/vow.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/vow.rs:5150-5185</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5100,3 +5144,1563 @@ fn sawblade_slinger() -&gt; CardDefinition {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5150</td><td class="lf-sign">+</td><td>/// Add disturb and its printed reminder to an otherwise complete front face.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5151</td><td class="lf-sign">+</td><td>fn disturb(cost: &amp;str, mut front: PrintedCharacteristics) -&gt; PrintedCharacteristics {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5152</td><td class="lf-sign">+</td><td>    front</td></tr>
+<tr class="lf-add lf-code-row" data-line="5153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5153</td><td class="lf-sign">+</td><td>        .statics</td></tr>
+<tr class="lf-add lf-code-row" data-line="5154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5154</td><td class="lf-sign">+</td><td>        .push(StaticAbility::Disturb(ManaCost::parse(cost)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="5155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5155</td><td class="lf-sign">+</td><td>    let separator = if front.text_box.is_empty() { &quot;&quot; } else { &quot;\n&quot; };</td></tr>
+<tr class="lf-add lf-code-row" data-line="5156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5156</td><td class="lf-sign">+</td><td>    front.text_box = format!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="5157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5157</td><td class="lf-sign">+</td><td>        &quot;{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5158</td><td class="lf-sign">+</td><td>        front.text_box</td></tr>
+<tr class="lf-add lf-code-row" data-line="5159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5159</td><td class="lf-sign">+</td><td>    ).into();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5160</td><td class="lf-sign">+</td><td>    front</td></tr>
+<tr class="lf-add lf-code-row" data-line="5161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5161</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="5162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5162</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="5163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5163</td><td class="lf-sign">+</td><td>/// The back face of a disturb card (CR 702.146): an Aura with a color</td></tr>
+<tr class="lf-add lf-code-row" data-line="5164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5164</td><td class="lf-sign">+</td><td>/// indicator and an exile replacement when it would go to a graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5165</td><td class="lf-sign">+</td><td>fn disturbed_aura(</td></tr>
+<tr class="lf-add lf-code-row" data-line="5166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5166</td><td class="lf-sign">+</td><td>    name: &amp;str,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5167</td><td class="lf-sign">+</td><td>    colors: &amp;[Color],</td></tr>
+<tr class="lf-add lf-code-row" data-line="5168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5168</td><td class="lf-sign">+</td><td>    enchant: TargetSpec,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5169</td><td class="lf-sign">+</td><td>    statics: Vec&lt;StaticAbility&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5170</td><td class="lf-sign">+</td><td>    abilities: Vec&lt;Ability&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5171</td><td class="lf-sign">+</td><td>    rules: &amp;str,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5172</td><td class="lf-sign">+</td><td>) -&gt; PrintedCharacteristics {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5173</td><td class="lf-sign">+</td><td>    let mut aura = back_aura(name, colors, enchant, statics, abilities, rules);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5174</td><td class="lf-sign">+</td><td>    aura.replacement_effects = vec![ReplacementEffect::GraveyardInstead {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5175</td><td class="lf-sign">+</td><td>        what: GraveyardMover::This,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5176</td><td class="lf-sign">+</td><td>        to: Redirect::Exile,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5177</td><td class="lf-sign">+</td><td>    }];</td></tr>
+<tr class="lf-add lf-code-row" data-line="5178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5178</td><td class="lf-sign">+</td><td>    aura.text_box = format!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="5179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5179</td><td class="lf-sign">+</td><td>        &quot;{}\nIf {name} would be put into a graveyard from anywhere, exile it instead.&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5180</td><td class="lf-sign">+</td><td>        aura.text_box</td></tr>
+<tr class="lf-add lf-code-row" data-line="5181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5181</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="5182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5182</td><td class="lf-sign">+</td><td>    .into();</td></tr>
+<tr class="lf-add lf-code-row" data-line="5183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5183</td><td class="lf-sign">+</td><td>    aura</td></tr>
+<tr class="lf-add lf-code-row" data-line="5184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5184</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="5185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5185</td><td class="lf-sign">+</td><td></td></tr>
 </tbody></table></div></div>
 
 <h3>An Aura is attached to a permanent or a player</h3>
@@ -965,37 +985,31 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h3>The fix CI forced, made in this review</h3>
 <p>The integration check failed on <code>test_every_id_random_games_emit_has_a_catalog_row</code>. In a random game, Katilda's protection from Vampires sent the policy "Vampire" as a variant token, but the card catalog spells subtypes as text, so the token was outside the model's vocabulary. A policy would have stopped on any board with Katilda in play. The encoder now sends a subtype as the catalog's text token, and the existing observability test checks the token kind too (it fails without the fix).</p>
-<div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1220-1250</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1221,18 +1221,23 @@ fn facts(obs: &amp;Observation) -&gt; Vec&lt;Fact&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1221" data-line="1221"><td class="lf-ln lf-ln-old">1221</td><td class="lf-ln lf-ln-new">1221</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1222" data-line="1222"><td class="lf-ln lf-ln-old">1222</td><td class="lf-ln lf-ln-new">1222</td><td class="lf-sign"> </td><td>        ] {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1223"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1223</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1224"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let token = crate::state::card::SourceQuality::from_wire_name(quality)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1225"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(crate::state::card::SourceQuality::token_name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1224</td><td class="lf-sign">+</td><td>                let parsed = crate::state::card::SourceQuality::from_wire_name(quality);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1225</td><td class="lf-sign">+</td><td>                let token = parsed.map(crate::state::card::SourceQuality::token_name);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1226" data-line="1226"><td class="lf-ln lf-ln-old">1226</td><td class="lf-ln lf-ln-new">1226</td><td class="lf-sign"> </td><td>                let detail = token.as_deref().unwrap_or(quality.as_str());</td></tr>
-<tr class="lf-add lf-code-row" data-line="1227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1227</td><td class="lf-sign">+</td><td>                // A subtype serializes as a string in the catalog (`Text`), like</td></tr>
-<tr class="lf-add lf-code-row" data-line="1228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1228</td><td class="lf-sign">+</td><td>                // every printed subtype; the other qualities are enum variants.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1229</td><td class="lf-sign">+</td><td>                let token_kind = match parsed {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1230</td><td class="lf-sign">+</td><td>                    Some(crate::state::card::SourceQuality::Subtype(_)) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1231</td><td class="lf-sign">+</td><td>                        crate::cards::tokens::TokenKind::Text</td></tr>
-<tr class="lf-add lf-code-row" data-line="1232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1232</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1233</td><td class="lf-sign">+</td><td>                    _ =&gt; crate::cards::tokens::TokenKind::Variant,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1234</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1227" data-line="1235"><td class="lf-ln lf-ln-old">1227</td><td class="lf-ln lf-ln-new">1235</td><td class="lf-sign"> </td><td>                out.push(Fact {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1228" data-line="1236"><td class="lf-ln lf-ln-old">1228</td><td class="lf-ln lf-ln-new">1236</td><td class="lf-sign"> </td><td>                    object: permanent.id,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1229" data-line="1237"><td class="lf-ln lf-ln-old">1229</td><td class="lf-ln lf-ln-new">1237</td><td class="lf-sign"> </td><td>                    kind: FactKind::EffectProgram,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1230" data-line="1238"><td class="lf-ln lf-ln-old">1230</td><td class="lf-ln lf-ln-new">1238</td><td class="lf-sign"> </td><td>                    id: name_value(ability),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1231" data-line="1239"><td class="lf-ln lf-ln-old">1231</td><td class="lf-ln lf-ln-new">1239</td><td class="lf-sign"> </td><td>                    detail: name_value(detail),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1232"><td class="lf-ln lf-ln-old">1232</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    values: [</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1233"><td class="lf-ln lf-ln-old">1233</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        crate::cards::tokens::TokenKind::Variant as i64,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1234"><td class="lf-ln lf-ln-old">1234</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        ordinal as i64,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1235"><td class="lf-ln lf-ln-old">1235</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1240</td><td class="lf-sign">+</td><td>                    values: [token_kind as i64, ordinal as i64],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1236" data-line="1241"><td class="lf-ln lf-ln-old">1236</td><td class="lf-ln lf-ln-new">1241</td><td class="lf-sign"> </td><td>                    effect: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1237" data-line="1242"><td class="lf-ln lf-ln-old">1237</td><td class="lf-ln lf-ln-new">1242</td><td class="lf-sign"> </td><td>                });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1238" data-line="1243"><td class="lf-ln lf-ln-old">1238</td><td class="lf-ln lf-ln-new">1243</td><td class="lf-sign"> </td><td>            }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1220-1240</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1223,18 +1226,16 @@ fn facts(obs: &amp;Observation) -&gt; Vec&lt;Fact&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1226"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1226</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1224" data-line="1227"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new">1227</td><td class="lf-sign"> </td><td>        ] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1225" data-line="1228"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new">1228</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1226"><td class="lf-ln lf-ln-old">1226</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let token = crate::state::card::SourceQuality::from_wire_name(quality)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1227"><td class="lf-ln lf-ln-old">1227</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(crate::state::card::SourceQuality::token_name);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1228"><td class="lf-ln lf-ln-old">1228</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let detail = token.as_deref().unwrap_or(quality.as_str());</td></tr>
+<tr class="lf-add lf-code-row" data-line="1229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1229</td><td class="lf-sign">+</td><td>                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1230</td><td class="lf-sign">+</td><td>                let (token_kind, detail) = leaf</td></tr>
+<tr class="lf-add lf-code-row" data-line="1231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1231</td><td class="lf-sign">+</td><td>                    .as_ref()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1232</td><td class="lf-sign">+</td><td>                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1229" data-line="1233"><td class="lf-ln lf-ln-old">1229</td><td class="lf-ln lf-ln-new">1233</td><td class="lf-sign"> </td><td>                out.push(Fact {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1230" data-line="1234"><td class="lf-ln lf-ln-old">1230</td><td class="lf-ln lf-ln-new">1234</td><td class="lf-sign"> </td><td>                    object: permanent.id,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1231" data-line="1235"><td class="lf-ln lf-ln-old">1231</td><td class="lf-ln lf-ln-new">1235</td><td class="lf-sign"> </td><td>                    kind: FactKind::EffectProgram,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1232" data-line="1236"><td class="lf-ln lf-ln-old">1232</td><td class="lf-ln lf-ln-new">1236</td><td class="lf-sign"> </td><td>                    id: name_value(ability),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1233" data-line="1237"><td class="lf-ln lf-ln-old">1233</td><td class="lf-ln lf-ln-new">1237</td><td class="lf-sign"> </td><td>                    detail: name_value(detail),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1234"><td class="lf-ln lf-ln-old">1234</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    values: [</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1235"><td class="lf-ln lf-ln-old">1235</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        crate::cards::tokens::TokenKind::Variant as i64,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1236"><td class="lf-ln lf-ln-old">1236</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        ordinal as i64,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1237"><td class="lf-ln lf-ln-old">1237</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ],</td></tr>
+<tr class="lf-add lf-code-row" data-line="1238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1238</td><td class="lf-sign">+</td><td>                    values: [token_kind as i64, ordinal as i64],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1238" data-line="1239"><td class="lf-ln lf-ln-old">1238</td><td class="lf-ln lf-ln-new">1239</td><td class="lf-sign"> </td><td>                    effect: None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1239" data-line="1240"><td class="lf-ln lf-ln-old">1239</td><td class="lf-ln lf-ln-new">1240</td><td class="lf-sign"> </td><td>                });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1240" data-line="1241"><td class="lf-ln lf-ln-old">1240</td><td class="lf-ln lf-ln-new">1241</td><td class="lf-sign"> </td><td>            }</td></tr>
 </tbody></table></div></div>
 
 <h2>Key data structures and APIs</h2>
@@ -1136,6 +1150,16 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
+<h2>Outcome (2026-12-03)</h2>
+<p>Decisions as given are in <code>scratch/ship-review-direction.md</code>. What followed:</p>
+<ul>
+<li><strong>n5, n2, n4 fixed here (Slice 11).</strong> An enchant-player Aura entering unattached now offers the legal players (CR 303.4f), using the existing target actions, so no observation column changed. A "Can't attack alone" restriction badge was added. On narrow boards, the enchanting card points toward the enchanted player's plate (Playwright <code>card-badges.spec.ts</code>).</li>
+<li><strong>n3 filed as MTG-686</strong>, widened to the grouped-decisions API and Academy presentation of whole attack drafts covering both must-attack and can't-attack-alone.</li>
+<li><strong>n6, perf, lf dropped.</strong></li>
+<li><strong>Slice 12:</strong> the protection token kind now comes from its quality leaf (<code>SourceQuality::token_leaf</code>). Fact values and the pinned pilot are unchanged.</li>
+<li>Following direction item 9, there is no second ship-review stop. The run goes on to delivery, and CI is still running on the synced head.</li>
+</ul>
+
 <h2>Questions</h2>
 <ol>
 <li>Should I check the "enchanting" mark in the browser before delivery?
@@ -1148,7 +1172,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <ol type="a"><li>Deliver.</li><li>Build more (say what).</li></ol></li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-579"},"directory":"/Users/jack/src/manabot.mtg-579-make-the-41","base":"origin/main","head":"ee87ce576","path":"scratch/ship-review.html","build_id":"536b7844acd22b8c","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-579"},"directory":"/Users/jack/src/manabot.mtg-579-make-the-41","base":"7b115505fe9ac5df36d0b4a000f2e2976557e2d2","head":"df74b70df","path":"scratch/ship-review.html","build_id":"6df517d877a6ef85","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
