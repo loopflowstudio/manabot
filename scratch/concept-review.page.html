@@ -1,11 +1,18 @@
-<h1>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD <code data-no-check>15dd1d9a2</code>)</h1>
+<h1>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD <code data-no-check>4aab51b4e</code>)</h1>
 
-<p><strong>Area reviewed:</strong> every rules concept this branch adds or reshapes to play the 41 VOW cards, against base, now including the post-review changes: Slice 11 (an Aura entering unattached may choose a player, the can't-attack-alone badge, the narrow "enchanting" mark), the departed-changeling protection fix and the protection-subtype token kind. The use served is a person playing a VOW Spirits/Auras deck in Academy, and the policy training on the same cards. This pass re-reviews because Slice 11 changed a decision shape (<code>Decision::AttachOnEntry.candidates</code> is now <code>Vec&lt;Target&gt;</code>) and a wire enum (<code>PermanentRestriction::CantAttackAlone</code>), and <code>ee87ce576</code> changed a learning-token kind.</p>
+<p><strong>Area reviewed:</strong> every rules concept this branch adds or reshapes to play the 41 VOW cards, against base, now including the post-review changes: Slice 11 (an Aura entering unattached may choose a player, the can't-attack-alone badge, the narrow "enchanting" mark), the departed-changeling protection fix and the protection-subtype token kind. The use served is a person playing a VOW Spirits/Auras deck in Academy, and the policy training on the same cards. Slice 11 changed a decision shape (<code>Decision::AttachOnEntry.candidates</code> is now <code>Vec&lt;Target&gt;</code>) and a wire enum (<code>PermanentRestriction::CantAttackAlone</code>); <code>ee87ce576</code> changed a learning-token kind, and Slice 12 (<code data-no-check>0e09690c6</code>) moved that kind into the state crate beside its leaf.</p>
 
-<p><strong>Verdict:</strong> the concepts line up. Slice 11 closed notes N2, N4 and N5 from the last review by reusing the owners that already existed: the player-legality check is the SBA's <code>can_enchant_player</code>, and the choice goes through the existing <code>ChooseTarget</code> player actions. One small finding (F1): the protection token's kind is decided by a second match in the encoder rather than beside <code>SourceQuality::token_name</code>.</p>
+<p><strong>Verdict:</strong> the concepts line up. Slice 11 closed notes N2, N4 and N5 from the last review by reusing the owners that already existed: the player-legality check is the SBA's <code>can_enchant_player</code>, and the choice goes through the existing <code>ChooseTarget</code> player actions. The last review's one finding (F1, the protection token's kind decided in the encoder) is fixed by Slice 12; nothing remains to change here.</p>
 
 <h2>Review targets</h2>
-<p>The plan's targets were all met at the last review; Slice 11 came from the ship review (<code>scratch/ship-review-direction.md</code> items 1, 3, 4).</p>
+<table>
+<thead><tr><th>Plan target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>The protection fact's token kind comes from the state crate alongside its leaf; the encoder has no <code>SourceQuality</code> match of its own</td><td>Yes</td><td><code>SourceQuality::token_leaf</code> (<code>managym/state/src/card.rs:1549</code>) returns a <code>QualityLeaf</code>; the encoder (<code>observation_encoder.rs:1225</code>) maps it with <code>TokenKind::from</code>; no <code>SourceQuality</code> variant match remains outside the state crate.</td></tr>
+<tr><td>Observability's protection-subtype fact values and the pinned pilot are unchanged</td><td>Yes</td><td>Recorded at <code data-no-check>0e09690c6</code>: observability root plus Katilda tests (102 passed), <code>tests/model/test_pinned_pilot.py</code> (1 passed) with no record. Leaf strings are unchanged.</td></tr>
+</tbody>
+</table>
+<p>Ship-review fixes from Slice 11 (<code>scratch/ship-review-direction.md</code> items 1, 3, 4), confirmed at the last review:</p>
 <table>
 <thead><tr><th>Ship-review decision</th><th>Met?</th><th>What I saw</th></tr></thead>
 <tbody>
@@ -24,7 +31,7 @@
 <tr><td>"Choose what the Aura enters attached to" when nothing is stated (CR 303.4f)</td><td><code>Decision::AttachOnEntry { candidates: Vec&lt;Target&gt; }</code> → <code>ChooseTarget</code> actions</td><td>Yes. One decision for objects and players; legality for players is the same <code>can_enchant_player</code> the SBA (<code>sba.rs:454</code>) and the stated-player entry check use.</td></tr>
 <tr><td>"Return it attached to target opponent"</td><td><code>Effect::Move { attach_to }</code></td><td>Yes</td></tr>
 <tr><td>"[Things] enter tapped under [whose] control" (CR 614.1c)</td><td><code>StaticAbility::EntersTapped { under: EntersUnder, predicate }</code></td><td>Yes (N6 kept as a note; ship review dropped it)</td></tr>
-<tr><td>Protection from Vampires (CR 702.16), including from a departed changeling</td><td><code>SourceQuality::Subtype</code>, <code>SubtypeSet</code>, <code>TargetingSource::from_lki</code></td><td>Yes in the rules. The learning token's kind is decided twice (F1).</td></tr>
+<tr><td>Protection from Vampires (CR 702.16), including from a departed changeling</td><td><code>SourceQuality::Subtype</code>, <code>SubtypeSet</code>, <code>TargetingSource::from_lki</code></td><td>Yes. The learning token's leaf and kind have one owner (<code>token_leaf</code>).</td></tr>
 <tr><td>"Becomes the target of a spell / an Aura spell"</td><td><code>TriggerCondition::BecomesTargeted { subject, by, spell }</code></td><td>Yes</td></tr>
 <tr><td>"Can't attack alone" / "attacking alone"</td><td><code>Restriction::CantAttackAlone</code>, <code>Condition::SourceAttackingAlone</code>, <code>PermanentRestriction::CantAttackAlone</code></td><td>Yes. Now visible on the board badge as well as in text.</td></tr>
 <tr><td>"Doesn't untap during its controller's next untap step"</td><td><code>EffectDuration::UntilControllersNextUntap</code></td><td>Yes</td></tr>
@@ -38,23 +45,21 @@
 </lf-diff>
 <p>The decision kept its name and its <code>ChooseTarget</code> action space; only its candidate type widened. Policy input, LLM text and Academy already render player targets for <code>ChooseTarget</code>, so no column or prompt was added. The permanent branch keeps its own entry predicate (printed <code>TargetingSource</code> plus <code>protected_from</code>) rather than the SBA's <code>protected_from_permanent</code>: the Aura has no permanent yet, so that split is required by the rules, not duplication.</p>
 
-<h2>The one mismatch: a token's kind decided away from its name</h2>
-<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1220-1245">
-<lf-note line="1229">The encoder re-matches <code>SourceQuality</code> to learn what <code>token_name</code> already knew: a subtype leaf is the printed string (catalog <code>Text</code>); every other leaf is an enum variant.</lf-note>
+<h2>F1 resolved: the token leaf carries its kind</h2>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1220-1240">
+<lf-note line="1227">The encoder no longer matches <code>SourceQuality</code>: <code>token_leaf</code> returns the leaf with its kind, and <code>TokenKind::from</code> maps it.</lf-note>
 </lf-diff>
 <lf-component name="before-after">
 <div slot="before">
-<p><code>SourceQuality::token_name()</code> in the state crate returns the leaf; the observation encoder separately matches <code>Subtype(_)</code> to pick <code>TokenKind::Text</code>. A new quality whose leaf is text (a chosen creature type, say) would need both edited.</p>
+<p><code>SourceQuality::token_name()</code> in the state crate returned the leaf string; the observation encoder separately matched <code>Subtype(_)</code> to pick <code>TokenKind::Text</code>.</p>
 </div>
 <div slot="after">
-<p><code>SourceQuality::token_leaf()</code> returns the leaf with whether it is text (for example an enum <code>QualityLeaf::{Variant(String), Text(String)}</code>); the encoder maps that to <code>TokenKind</code> in one line. Token values stay byte-identical, so no pinned-pilot record is needed.</p>
+<p><code>SourceQuality::token_leaf()</code> returns <code>QualityLeaf::{Variant(String), Text(&amp;'static str)}</code>; the encoder and <code>record_vocabulary</code> read the same leaf, and <code>From&lt;&amp;QualityLeaf&gt; for TokenKind</code> is the one mapping. Token values are byte-identical.</p>
 </div>
 </lf-component>
 
 <h2>Findings</h2>
-<lf-component name="decision" id="f1" title="F1: protection quality token kind lives in the encoder, not beside token_name" recommendation="Fix here">
-<p><code>managym/src/agent/observation_encoder.rs:1229</code> decides <code>Text</code> vs <code>Variant</code> by matching <code>SourceQuality</code>; <code>managym/state/src/card.rs:1532</code> <code>token_name</code> owns the leaf. The branch added this split in <code>ee87ce576</code>. Fix: have the state type return the leaf with its kind and use it in the encoder. Reproduction: <code>observability.rs</code>'s protection-subtype case must keep passing with unchanged fact values. Small; nit-level.</p>
-</lf-component>
+<p>No new findings. F1 is fixed in <code data-no-check>0e09690c6</code>; the concepts line up and the branch is ready to deliver (ship-review direction item 9).</p>
 
 <h3>Notes (speculative or separate)</h3>
 <ul>
@@ -65,9 +70,7 @@
 </ul>
 
 <h2>Handoff checks</h2>
-<p>Recorded fresh at <code data-no-check>e476885f6</code> in the plan's Slice 11 handoff (verify_plan run green; card roots, rules, schema, experience protocol, pinned pilot, board vitest, Playwright). Nothing missing or stale; none rerun here.</p>
+<p>Recorded fresh at <code data-no-check>e476885f6</code> in the plan's Slice 11 handoff, plus Slice 12's checks at <code data-no-check>0e09690c6</code> (verify_plan run green; card roots, rules, schema, experience protocol, pinned pilot, board vitest, Playwright). Nothing missing or stale; none rerun here.</p>
 
 <h2>Questions</h2>
-<ol>
-<li>F1: fix in this branch before delivery, or drop as a nit given "just deliver after this"? (Recommended: fix; it is a few lines and keeps one owner for learning-token leaves.)</li>
-</ol>
+<p>None open.</p>

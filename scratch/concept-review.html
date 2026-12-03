@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD 15dd1d9a2)</title>
+<title>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD 4aab51b4e)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,14 +848,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD <code data-no-check>15dd1d9a2</code>)</h1>
+<h1>MTG-579 concept review: VOW disturb, Spirit and Aura batch (at HEAD <code data-no-check>4aab51b4e</code>)</h1>
 
-<p><strong>Area reviewed:</strong> every rules concept this branch adds or reshapes to play the 41 VOW cards, against base, now including the post-review changes: Slice 11 (an Aura entering unattached may choose a player, the can't-attack-alone badge, the narrow "enchanting" mark), the departed-changeling protection fix and the protection-subtype token kind. The use served is a person playing a VOW Spirits/Auras deck in Academy, and the policy training on the same cards. This pass re-reviews because Slice 11 changed a decision shape (<code>Decision::AttachOnEntry.candidates</code> is now <code>Vec&lt;Target&gt;</code>) and a wire enum (<code>PermanentRestriction::CantAttackAlone</code>), and <code>ee87ce576</code> changed a learning-token kind.</p>
+<p><strong>Area reviewed:</strong> every rules concept this branch adds or reshapes to play the 41 VOW cards, against base, now including the post-review changes: Slice 11 (an Aura entering unattached may choose a player, the can't-attack-alone badge, the narrow "enchanting" mark), the departed-changeling protection fix and the protection-subtype token kind. The use served is a person playing a VOW Spirits/Auras deck in Academy, and the policy training on the same cards. Slice 11 changed a decision shape (<code>Decision::AttachOnEntry.candidates</code> is now <code>Vec&lt;Target&gt;</code>) and a wire enum (<code>PermanentRestriction::CantAttackAlone</code>); <code>ee87ce576</code> changed a learning-token kind, and Slice 12 (<code data-no-check>0e09690c6</code>) moved that kind into the state crate beside its leaf.</p>
 
-<p><strong>Verdict:</strong> the concepts line up. Slice 11 closed notes N2, N4 and N5 from the last review by reusing the owners that already existed: the player-legality check is the SBA's <code>can_enchant_player</code>, and the choice goes through the existing <code>ChooseTarget</code> player actions. One small finding (F1): the protection token's kind is decided by a second match in the encoder rather than beside <code>SourceQuality::token_name</code>.</p>
+<p><strong>Verdict:</strong> the concepts line up. Slice 11 closed notes N2, N4 and N5 from the last review by reusing the owners that already existed: the player-legality check is the SBA's <code>can_enchant_player</code>, and the choice goes through the existing <code>ChooseTarget</code> player actions. The last review's one finding (F1, the protection token's kind decided in the encoder) is fixed by Slice 12; nothing remains to change here.</p>
 
 <h2>Review targets</h2>
-<p>The plan's targets were all met at the last review; Slice 11 came from the ship review (<code>scratch/ship-review-direction.md</code> items 1, 3, 4).</p>
+<table>
+<thead><tr><th>Plan target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>The protection fact's token kind comes from the state crate alongside its leaf; the encoder has no <code>SourceQuality</code> match of its own</td><td>Yes</td><td><code>SourceQuality::token_leaf</code> (<code>managym/state/src/card.rs:1549</code>) returns a <code>QualityLeaf</code>; the encoder (<code>observation_encoder.rs:1225</code>) maps it with <code>TokenKind::from</code>; no <code>SourceQuality</code> variant match remains outside the state crate.</td></tr>
+<tr><td>Observability's protection-subtype fact values and the pinned pilot are unchanged</td><td>Yes</td><td>Recorded at <code data-no-check>0e09690c6</code>: observability root plus Katilda tests (102 passed), <code>tests/model/test_pinned_pilot.py</code> (1 passed) with no record. Leaf strings are unchanged.</td></tr>
+</tbody>
+</table>
+<p>Ship-review fixes from Slice 11 (<code>scratch/ship-review-direction.md</code> items 1, 3, 4), confirmed at the last review:</p>
 <table>
 <thead><tr><th>Ship-review decision</th><th>Met?</th><th>What I saw</th></tr></thead>
 <tbody>
@@ -874,7 +881,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr><td>"Choose what the Aura enters attached to" when nothing is stated (CR 303.4f)</td><td><code>Decision::AttachOnEntry { candidates: Vec&lt;Target&gt; }</code> → <code>ChooseTarget</code> actions</td><td>Yes. One decision for objects and players; legality for players is the same <code>can_enchant_player</code> the SBA (<code>sba.rs:454</code>) and the stated-player entry check use.</td></tr>
 <tr><td>"Return it attached to target opponent"</td><td><code>Effect::Move { attach_to }</code></td><td>Yes</td></tr>
 <tr><td>"[Things] enter tapped under [whose] control" (CR 614.1c)</td><td><code>StaticAbility::EntersTapped { under: EntersUnder, predicate }</code></td><td>Yes (N6 kept as a note; ship review dropped it)</td></tr>
-<tr><td>Protection from Vampires (CR 702.16), including from a departed changeling</td><td><code>SourceQuality::Subtype</code>, <code>SubtypeSet</code>, <code>TargetingSource::from_lki</code></td><td>Yes in the rules. The learning token's kind is decided twice (F1).</td></tr>
+<tr><td>Protection from Vampires (CR 702.16), including from a departed changeling</td><td><code>SourceQuality::Subtype</code>, <code>SubtypeSet</code>, <code>TargetingSource::from_lki</code></td><td>Yes. The learning token's leaf and kind have one owner (<code>token_leaf</code>).</td></tr>
 <tr><td>"Becomes the target of a spell / an Aura spell"</td><td><code>TriggerCondition::BecomesTargeted { subject, by, spell }</code></td><td>Yes</td></tr>
 <tr><td>"Can't attack alone" / "attacking alone"</td><td><code>Restriction::CantAttackAlone</code>, <code>Condition::SourceAttackingAlone</code>, <code>PermanentRestriction::CantAttackAlone</code></td><td>Yes. Now visible on the board badge as well as in text.</td></tr>
 <tr><td>"Doesn't untap during its controller's next untap step"</td><td><code>EffectDuration::UntilControllersNextUntap</code></td><td>Yes</td></tr>
@@ -884,23 +891,26 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Slice 11's decision shape: one decision, two kinds of answer</h2>
 <div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:1806-1870</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1688,47 +1770,43 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1730" data-line="1806"><td class="lf-ln lf-ln-old">1730</td><td class="lf-ln lf-ln-new">1806</td><td class="lf-sign"> </td><td>    /// CR 303.4f–g: an Aura put onto the battlefield without a specified</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1792,7 +1804,9 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1794" data-line="1806"><td class="lf-ln lf-ln-old">1794</td><td class="lf-ln lf-ln-new">1806</td><td class="lf-sign"> </td><td>    /// CR 303.4f–g: an Aura put onto the battlefield without a specified</td></tr>
 <tr class="lf-add lf-code-row" data-line="1807"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1807</td><td class="lf-sign">+</td><td>    /// attachment chooses among the legal permanents or players as it</td></tr>
 <tr class="lf-add lf-code-row" data-line="1808"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1808</td><td class="lf-sign">+</td><td>    /// enters. It isn&#39;t cast, so hexproof and shroud don&#39;t apply; protection</td></tr>
 <tr class="lf-add lf-code-row" data-line="1809"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1809</td><td class="lf-sign">+</td><td>    /// does (CR 303.4d, 702.16c).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1732" data-line="1810"><td class="lf-ln lf-ln-old">1732</td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign"> </td><td>    fn enter_attached_choice(&amp;self, pending: &amp;mut PendingEvent) -&gt; Option&lt;Decision&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1733" data-line="1811"><td class="lf-ln lf-ln-old">1733</td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign"> </td><td>        let ProposedEvent::ZoneMove {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1734" data-line="1812"><td class="lf-ln lf-ln-old">1734</td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign"> </td><td>            object_id,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1739,28 +1817,43 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1739" data-line="1817"><td class="lf-ln lf-ln-old">1739</td><td class="lf-ln lf-ln-new">1817</td><td class="lf-sign"> </td><td>        else {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1740" data-line="1818"><td class="lf-ln lf-ln-old">1740</td><td class="lf-ln lf-ln-new">1818</td><td class="lf-sign"> </td><td>            return None;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1741" data-line="1819"><td class="lf-ln lf-ln-old">1741</td><td class="lf-ln lf-ln-new">1819</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1745" data-line="1820"><td class="lf-ln lf-ln-old">1745</td><td class="lf-ln lf-ln-new">1820</td><td class="lf-sign"> </td><td>        let face = self.battlefield_entry_face(object_id, entry)?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1746" data-line="1821"><td class="lf-ln lf-ln-old">1746</td><td class="lf-ln lf-ln-new">1821</td><td class="lf-sign"> </td><td>        if !face.has_subtype(&quot;Aura&quot;) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1747" data-line="1822"><td class="lf-ln lf-ln-old">1747</td><td class="lf-ln lf-ln-new">1822</td><td class="lf-sign"> </td><td>            return None;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1748" data-line="1823"><td class="lf-ln lf-ln-old">1748</td><td class="lf-ln lf-ln-new">1823</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1749" data-line="1824"><td class="lf-ln lf-ln-old">1749</td><td class="lf-ln lf-ln-new">1824</td><td class="lf-sign"> </td><td>        let player = self.entry_controller(object_id, entry);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1796" data-line="1810"><td class="lf-ln lf-ln-old">1796</td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign"> </td><td>    fn enter_attached_choice(&amp;self, pending: &amp;mut PendingEvent) -&gt; Option&lt;Decision&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1797" data-line="1811"><td class="lf-ln lf-ln-old">1797</td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign"> </td><td>        let ProposedEvent::ZoneMove {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1798" data-line="1812"><td class="lf-ln lf-ln-old">1798</td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign"> </td><td>            object_id,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1803,28 +1817,43 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1803" data-line="1817"><td class="lf-ln lf-ln-old">1803</td><td class="lf-ln lf-ln-new">1817</td><td class="lf-sign"> </td><td>        else {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1804" data-line="1818"><td class="lf-ln lf-ln-old">1804</td><td class="lf-ln lf-ln-new">1818</td><td class="lf-sign"> </td><td>            return None;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1805" data-line="1819"><td class="lf-ln lf-ln-old">1805</td><td class="lf-ln lf-ln-new">1819</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1806"><td class="lf-ln lf-ln-old">1806</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if entry.attached_to.is_some() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1807"><td class="lf-ln lf-ln-old">1807</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return None;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1808"><td class="lf-ln lf-ln-old">1808</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1809" data-line="1820"><td class="lf-ln lf-ln-old">1809</td><td class="lf-ln lf-ln-new">1820</td><td class="lf-sign"> </td><td>        let face = self.battlefield_entry_face(object_id, entry)?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1810" data-line="1821"><td class="lf-ln lf-ln-old">1810</td><td class="lf-ln lf-ln-new">1821</td><td class="lf-sign"> </td><td>        if !face.has_subtype(&quot;Aura&quot;) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1811" data-line="1822"><td class="lf-ln lf-ln-old">1811</td><td class="lf-ln lf-ln-new">1822</td><td class="lf-sign"> </td><td>            return None;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1812" data-line="1823"><td class="lf-ln lf-ln-old">1812</td><td class="lf-ln lf-ln-new">1823</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1813" data-line="1824"><td class="lf-ln lf-ln-old">1813</td><td class="lf-ln lf-ln-new">1824</td><td class="lf-sign"> </td><td>        let player = self.entry_controller(object_id, entry);</td></tr>
 <tr class="lf-add lf-code-row" data-line="1825"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1825</td><td class="lf-sign">+</td><td>        if let Some(attachment) = entry.attached_to {</td></tr>
 <tr class="lf-add lf-code-row" data-line="1826"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1826</td><td class="lf-sign">+</td><td>            // CR 303.4g: an Aura that can&#39;t legally enchant the stated</td></tr>
 <tr class="lf-add lf-code-row" data-line="1827"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1827</td><td class="lf-sign">+</td><td>            // player stays where it is.</td></tr>
@@ -915,104 +925,80 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-add lf-code-row" data-line="1836"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1836</td><td class="lf-sign">+</td><td>        }</td></tr>
 <tr class="lf-add lf-code-row" data-line="1837"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1837</td><td class="lf-sign">+</td><td>        let aura = super::resolution::TargetingSource::printed(player, face);</td></tr>
 <tr class="lf-add lf-code-row" data-line="1838"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1838</td><td class="lf-sign">+</td><td>        let seats = [self.active_player(), self.non_active_player()];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1750" data-line="1839"><td class="lf-ln lf-ln-old">1750</td><td class="lf-ln lf-ln-new">1839</td><td class="lf-sign"> </td><td>        let candidates: Vec&lt;_&gt; = face</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1751" data-line="1840"><td class="lf-ln lf-ln-old">1751</td><td class="lf-ln lf-ln-new">1840</td><td class="lf-sign"> </td><td>            .enchant()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1752" data-line="1841"><td class="lf-ln lf-ln-old">1752</td><td class="lf-ln lf-ln-new">1841</td><td class="lf-sign"> </td><td>            .filter(|_| !face.types.is_creature())</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1753" data-line="1842"><td class="lf-ln lf-ln-old">1753</td><td class="lf-ln lf-ln-new">1842</td><td class="lf-sign"> </td><td>            .into_iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1754" data-line="1843"><td class="lf-ln lf-ln-old">1754</td><td class="lf-ln lf-ln-new">1843</td><td class="lf-sign"> </td><td>            .flat_map(|enchant| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1814" data-line="1839"><td class="lf-ln lf-ln-old">1814</td><td class="lf-ln lf-ln-new">1839</td><td class="lf-sign"> </td><td>        let candidates: Vec&lt;_&gt; = face</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1815" data-line="1840"><td class="lf-ln lf-ln-old">1815</td><td class="lf-ln lf-ln-new">1840</td><td class="lf-sign"> </td><td>            .enchant()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1816" data-line="1841"><td class="lf-ln lf-ln-old">1816</td><td class="lf-ln lf-ln-new">1841</td><td class="lf-sign"> </td><td>            .filter(|_| !face.types.is_creature())</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1817" data-line="1842"><td class="lf-ln lf-ln-old">1817</td><td class="lf-ln lf-ln-new">1842</td><td class="lf-sign"> </td><td>            .into_iter()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1818" data-line="1843"><td class="lf-ln lf-ln-old">1818</td><td class="lf-ln lf-ln-new">1843</td><td class="lf-sign"> </td><td>            .flat_map(|enchant| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1819"><td class="lf-ln lf-ln-old">1819</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                [self.active_player(), self.non_active_player()]</td></tr>
 <tr class="lf-add lf-code-row" data-line="1844"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1844</td><td class="lf-sign">+</td><td>                let players = seats</td></tr>
 <tr class="lf-add lf-code-row" data-line="1845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1845</td><td class="lf-sign">+</td><td>                    .into_iter()</td></tr>
 <tr class="lf-line-note" data-notes><td colspan="4">Players pass the same check the SBA applies after entry, so an entering Aura is never offered a player it would immediately fall off.</td></tr>
 <tr class="lf-add lf-code-row" data-line="1846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1846</td><td class="lf-sign">+</td><td>                    .filter(|&amp;seat| self.can_enchant_player(seat, enchant, player))</td></tr>
 <tr class="lf-add lf-code-row" data-line="1847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1847</td><td class="lf-sign">+</td><td>                    .map(Target::Player);</td></tr>
 <tr class="lf-add lf-code-row" data-line="1848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1848</td><td class="lf-sign">+</td><td>                let permanents = seats</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1756" data-line="1849"><td class="lf-ln lf-ln-old">1756</td><td class="lf-ln lf-ln-new">1849</td><td class="lf-sign"> </td><td>                    .into_iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1757" data-line="1850"><td class="lf-ln lf-ln-old">1757</td><td class="lf-ln lf-ln-new">1850</td><td class="lf-sign"> </td><td>                    .flat_map(|seat| self.iter_battlefield_permanents(seat))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1758" data-line="1851"><td class="lf-ln lf-ln-old">1758</td><td class="lf-ln lf-ln-new">1851</td><td class="lf-sign"> </td><td>                    .filter(|&amp;id| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1759" data-line="1852"><td class="lf-ln lf-ln-old">1759</td><td class="lf-ln lf-ln-new">1852</td><td class="lf-sign"> </td><td>                        self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1820" data-line="1849"><td class="lf-ln lf-ln-old">1820</td><td class="lf-ln lf-ln-new">1849</td><td class="lf-sign"> </td><td>                    .into_iter()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1821" data-line="1850"><td class="lf-ln lf-ln-old">1821</td><td class="lf-ln lf-ln-new">1850</td><td class="lf-sign"> </td><td>                    .flat_map(|seat| self.iter_battlefield_permanents(seat))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1822" data-line="1851"><td class="lf-ln lf-ln-old">1822</td><td class="lf-ln lf-ln-new">1851</td><td class="lf-sign"> </td><td>                    .filter(|&amp;id| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1823" data-line="1852"><td class="lf-ln lf-ln-old">1823</td><td class="lf-ln lf-ln-new">1852</td><td class="lf-sign"> </td><td>                        self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1824"><td class="lf-ln lf-ln-old">1824</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            &amp;&amp; !self.protected_from(id, |quality| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1825"><td class="lf-ln lf-ln-old">1825</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                quality.matches(&amp;face.colors(), &amp;face.types)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1826"><td class="lf-ln lf-ln-old">1826</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            })</td></tr>
 <tr class="lf-add lf-code-row" data-line="1853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1853</td><td class="lf-sign">+</td><td>                            &amp;&amp; !self.protected_from(id, |quality| aura.matches(quality))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1763" data-line="1854"><td class="lf-ln lf-ln-old">1763</td><td class="lf-ln lf-ln-new">1854</td><td class="lf-sign"> </td><td>                    })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1827" data-line="1854"><td class="lf-ln lf-ln-old">1827</td><td class="lf-ln lf-ln-new">1854</td><td class="lf-sign"> </td><td>                    })</td></tr>
 <tr class="lf-add lf-code-row" data-line="1855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1855</td><td class="lf-sign">+</td><td>                    .map(Target::Permanent);</td></tr>
 <tr class="lf-add lf-code-row" data-line="1856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1856</td><td class="lf-sign">+</td><td>                players.chain(permanents)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1764" data-line="1857"><td class="lf-ln lf-ln-old">1764</td><td class="lf-ln lf-ln-new">1857</td><td class="lf-sign"> </td><td>            })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1765" data-line="1858"><td class="lf-ln lf-ln-old">1765</td><td class="lf-ln lf-ln-new">1858</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1766" data-line="1859"><td class="lf-ln lf-ln-old">1766</td><td class="lf-ln lf-ln-new">1859</td><td class="lf-sign"> </td><td>        if candidates.is_empty() {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1853,7 +1946,11 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1853" data-line="1946"><td class="lf-ln lf-ln-old">1853</td><td class="lf-ln lf-ln-new">1946</td><td class="lf-sign"> </td><td>            exceptions,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1854" data-line="1947"><td class="lf-ln lf-ln-old">1854</td><td class="lf-ln lf-ln-new">1947</td><td class="lf-sign"> </td><td>            additional_counters,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1855" data-line="1948"><td class="lf-ln lf-ln-old">1855</td><td class="lf-ln lf-ln-new">1948</td><td class="lf-sign"> </td><td>            ..</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1856"><td class="lf-ln lf-ln-old">1856</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        } = self.printed_entry_replacements(*object_id, entry)[replacement_index].clone()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1857" data-line="1954"><td class="lf-ln lf-ln-old">1857</td><td class="lf-ln lf-ln-new">1954</td><td class="lf-sign"> </td><td>        else {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1858" data-line="1955"><td class="lf-ln lf-ln-old">1858</td><td class="lf-ln lf-ln-new">1955</td><td class="lf-sign"> </td><td>            unreachable!(&quot;entry copy decision binds its replacement&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1859" data-line="1956"><td class="lf-ln lf-ln-old">1859</td><td class="lf-ln lf-ln-new">1956</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1828" data-line="1857"><td class="lf-ln lf-ln-old">1828</td><td class="lf-ln lf-ln-new">1857</td><td class="lf-sign"> </td><td>            })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1829" data-line="1858"><td class="lf-ln lf-ln-old">1829</td><td class="lf-ln lf-ln-new">1858</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1830" data-line="1859"><td class="lf-ln lf-ln-old">1830</td><td class="lf-ln lf-ln-new">1859</td><td class="lf-sign"> </td><td>        if candidates.is_empty() {</td></tr>
 </tbody></table></div></div>
 <p>The decision kept its name and its <code>ChooseTarget</code> action space; only its candidate type widened. Policy input, LLM text and Academy already render player targets for <code>ChooseTarget</code>, so no column or prompt was added. The permanent branch keeps its own entry predicate (printed <code>TargetingSource</code> plus <code>protected_from</code>) rather than the SBA's <code>protected_from_permanent</code>: the Aura has no permanent yet, so that split is required by the rules, not duplication.</p>
 
-<h2>The one mismatch: a token's kind decided away from its name</h2>
-<div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1220-1245</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1216,18 +1221,23 @@ fn facts(obs: &amp;Observation) -&gt; Vec&lt;Fact&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1216" data-line="1221"><td class="lf-ln lf-ln-old">1216</td><td class="lf-ln lf-ln-new">1221</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1217" data-line="1222"><td class="lf-ln lf-ln-old">1217</td><td class="lf-ln lf-ln-new">1222</td><td class="lf-sign"> </td><td>        ] {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1218" data-line="1223"><td class="lf-ln lf-ln-old">1218</td><td class="lf-ln lf-ln-new">1223</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1220"><td class="lf-ln lf-ln-old">1220</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(crate::state::card::SourceQuality::token_name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1224</td><td class="lf-sign">+</td><td>                let parsed = crate::state::card::SourceQuality::from_wire_name(quality);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1225</td><td class="lf-sign">+</td><td>                let token = parsed.map(crate::state::card::SourceQuality::token_name);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1221" data-line="1226"><td class="lf-ln lf-ln-old">1221</td><td class="lf-ln lf-ln-new">1226</td><td class="lf-sign"> </td><td>                let detail = token.as_deref().unwrap_or(quality.as_str());</td></tr>
-<tr class="lf-add lf-code-row" data-line="1227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1227</td><td class="lf-sign">+</td><td>                // A subtype serializes as a string in the catalog (`Text`), like</td></tr>
-<tr class="lf-add lf-code-row" data-line="1228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1228</td><td class="lf-sign">+</td><td>                // every printed subtype; the other qualities are enum variants.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1229</td><td class="lf-sign">+</td><td>                let token_kind = match parsed {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The encoder re-matches <code>SourceQuality</code> to learn what <code>token_name</code> already knew: a subtype leaf is the printed string (catalog <code>Text</code>); every other leaf is an enum variant.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1230</td><td class="lf-sign">+</td><td>                    Some(crate::state::card::SourceQuality::Subtype(_)) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1231</td><td class="lf-sign">+</td><td>                        crate::cards::tokens::TokenKind::Text</td></tr>
-<tr class="lf-add lf-code-row" data-line="1232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1232</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1233</td><td class="lf-sign">+</td><td>                    _ =&gt; crate::cards::tokens::TokenKind::Variant,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1234</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1222" data-line="1235"><td class="lf-ln lf-ln-old">1222</td><td class="lf-ln lf-ln-new">1235</td><td class="lf-sign"> </td><td>                out.push(Fact {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1236"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1236</td><td class="lf-sign"> </td><td>                    object: permanent.id,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1224" data-line="1237"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new">1237</td><td class="lf-sign"> </td><td>                    kind: FactKind::EffectProgram,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1225" data-line="1238"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new">1238</td><td class="lf-sign"> </td><td>                    id: name_value(ability),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1226" data-line="1239"><td class="lf-ln lf-ln-old">1226</td><td class="lf-ln lf-ln-new">1239</td><td class="lf-sign"> </td><td>                    detail: name_value(detail),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1227"><td class="lf-ln lf-ln-old">1227</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    values: [</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1228"><td class="lf-ln lf-ln-old">1228</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        crate::cards::tokens::TokenKind::Variant as i64,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1229"><td class="lf-ln lf-ln-old">1229</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        ordinal as i64,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1230"><td class="lf-ln lf-ln-old">1230</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1240</td><td class="lf-sign">+</td><td>                    values: [token_kind as i64, ordinal as i64],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1231" data-line="1241"><td class="lf-ln lf-ln-old">1231</td><td class="lf-ln lf-ln-new">1241</td><td class="lf-sign"> </td><td>                    effect: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1232" data-line="1242"><td class="lf-ln lf-ln-old">1232</td><td class="lf-ln lf-ln-new">1242</td><td class="lf-sign"> </td><td>                });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1233" data-line="1243"><td class="lf-ln lf-ln-old">1233</td><td class="lf-ln lf-ln-new">1243</td><td class="lf-sign"> </td><td>            }</td></tr>
+<h2>F1 resolved: the token leaf carries its kind</h2>
+<div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1220-1240</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1221,18 +1222,15 @@ fn facts(obs: &amp;Observation) -&gt; Vec&lt;Fact&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1221" data-line="1222"><td class="lf-ln lf-ln-old">1221</td><td class="lf-ln lf-ln-new">1222</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1222" data-line="1223"><td class="lf-ln lf-ln-old">1222</td><td class="lf-ln lf-ln-new">1223</td><td class="lf-sign"> </td><td>        ] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1224"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1224</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1224"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let token = crate::state::card::SourceQuality::from_wire_name(quality)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1225"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(crate::state::card::SourceQuality::token_name);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1226"><td class="lf-ln lf-ln-old">1226</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let detail = token.as_deref().unwrap_or(quality.as_str());</td></tr>
+<tr class="lf-add lf-code-row" data-line="1225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1225</td><td class="lf-sign">+</td><td>                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1226</td><td class="lf-sign">+</td><td>                let detail = leaf.as_ref().map_or(quality.as_str(), QualityLeaf::name);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1227</td><td class="lf-sign">+</td><td>                let token_kind = leaf.as_ref().map_or(TokenKind::Variant, TokenKind::from);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The encoder no longer matches <code>SourceQuality</code>: <code>token_leaf</code> returns the leaf with its kind, and <code>TokenKind::from</code> maps it.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1227" data-line="1228"><td class="lf-ln lf-ln-old">1227</td><td class="lf-ln lf-ln-new">1228</td><td class="lf-sign"> </td><td>                out.push(Fact {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1228" data-line="1229"><td class="lf-ln lf-ln-old">1228</td><td class="lf-ln lf-ln-new">1229</td><td class="lf-sign"> </td><td>                    object: permanent.id,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1229" data-line="1230"><td class="lf-ln lf-ln-old">1229</td><td class="lf-ln lf-ln-new">1230</td><td class="lf-sign"> </td><td>                    kind: FactKind::EffectProgram,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1230" data-line="1231"><td class="lf-ln lf-ln-old">1230</td><td class="lf-ln lf-ln-new">1231</td><td class="lf-sign"> </td><td>                    id: name_value(ability),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1231" data-line="1232"><td class="lf-ln lf-ln-old">1231</td><td class="lf-ln lf-ln-new">1232</td><td class="lf-sign"> </td><td>                    detail: name_value(detail),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1232"><td class="lf-ln lf-ln-old">1232</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    values: [</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1233"><td class="lf-ln lf-ln-old">1233</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        crate::cards::tokens::TokenKind::Variant as i64,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1234"><td class="lf-ln lf-ln-old">1234</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        ordinal as i64,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1235"><td class="lf-ln lf-ln-old">1235</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ],</td></tr>
+<tr class="lf-add lf-code-row" data-line="1233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1233</td><td class="lf-sign">+</td><td>                    values: [token_kind as i64, ordinal as i64],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1236" data-line="1234"><td class="lf-ln lf-ln-old">1236</td><td class="lf-ln lf-ln-new">1234</td><td class="lf-sign"> </td><td>                    effect: None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1237" data-line="1235"><td class="lf-ln lf-ln-old">1237</td><td class="lf-ln lf-ln-new">1235</td><td class="lf-sign"> </td><td>                });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1238" data-line="1236"><td class="lf-ln lf-ln-old">1238</td><td class="lf-ln lf-ln-new">1236</td><td class="lf-sign"> </td><td>            }</td></tr>
 </tbody></table></div></div>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><code>SourceQuality::token_name()</code> in the state crate returns the leaf; the observation encoder separately matches <code>Subtype(_)</code> to pick <code>TokenKind::Text</code>. A new quality whose leaf is text (a chosen creature type, say) would need both edited.</p>
+<p><code>SourceQuality::token_name()</code> in the state crate returned the leaf string; the observation encoder separately matched <code>Subtype(_)</code> to pick <code>TokenKind::Text</code>.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><code>SourceQuality::token_leaf()</code> returns the leaf with whether it is text (for example an enum <code>QualityLeaf::{Variant(String), Text(String)}</code>); the encoder maps that to <code>TokenKind</code> in one line. Token values stay byte-identical, so no pinned-pilot record is needed.</p>
+<p><code>SourceQuality::token_leaf()</code> returns <code>QualityLeaf::{Variant(String), Text(&amp;'static str)}</code>; the encoder and <code>record_vocabulary</code> read the same leaf, and <code>From&lt;&amp;QualityLeaf&gt; for TokenKind</code> is the one mapping. Token values are byte-identical.</p>
 
   </div>
 </div>
 
 
 <h2>Findings</h2>
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F1: protection quality token kind lives in the encoder, not beside token_name</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>managym/src/agent/observation_encoder.rs:1229</code> decides <code>Text</code> vs <code>Variant</code> by matching <code>SourceQuality</code>; <code>managym/state/src/card.rs:1532</code> <code>token_name</code> owns the leaf. The branch added this split in <code>ee87ce576</code>. Fix: have the state type return the leaf with its kind and use it in the encoder. Reproduction: <code>observability.rs</code>'s protection-subtype case must keep passing with unchanged fact values. Small; nit-level.</p>
-</div>
-  <div data-choice="f1" data-label="F1: protection quality token kind lives in the encoder, not beside token_name">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
+<p>No new findings. F1 is fixed in <code data-no-check>0e09690c6</code>; the concepts line up and the branch is ready to deliver (ship-review direction item 9).</p>
 
 <h3>Notes (speculative or separate)</h3>
 <ul>
@@ -1023,14 +1009,12 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </ul>
 
 <h2>Handoff checks</h2>
-<p>Recorded fresh at <code data-no-check>e476885f6</code> in the plan's Slice 11 handoff (verify_plan run green; card roots, rules, schema, experience protocol, pinned pilot, board vitest, Playwright). Nothing missing or stale; none rerun here.</p>
+<p>Recorded fresh at <code data-no-check>e476885f6</code> in the plan's Slice 11 handoff, plus Slice 12's checks at <code data-no-check>0e09690c6</code> (verify_plan run green; card roots, rules, schema, experience protocol, pinned pilot, board vitest, Playwright). Nothing missing or stale; none rerun here.</p>
 
 <h2>Questions</h2>
-<ol>
-<li>F1: fix in this branch before delivery, or drop as a nit given "just deliver after this"? (Recommended: fix; it is a few lines and keeps one owner for learning-token leaves.)</li>
-</ol>
+<p>None open.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-579"},"directory":"/Users/jack/src/manabot.mtg-579-make-the-41","base":"ac7e2ee22c7bb7fa47820badeb48c6e0011644e4","head":"15dd1d9a2","path":"scratch/concept-review.html","build_id":"c4a0bfdd71cdb59b","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-579"},"directory":"/Users/jack/src/manabot.mtg-579-make-the-41","base":"caa8ecef325c8c2a51bb0edf3ac0dd41d2bf5188","head":"4aab51b4e","path":"scratch/concept-review.html","build_id":"bc44925d91cfca48","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
