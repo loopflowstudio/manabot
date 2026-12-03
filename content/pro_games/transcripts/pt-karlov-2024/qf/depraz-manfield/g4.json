@@ -1,0 +1,3529 @@
+{
+  "video": {
+    "video": "EC3crsMZR-g",
+    "start_s": 2756,
+    "end_s": 3889
+  },
+  "players": [
+    "depraz",
+    "manfield"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 2,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 2772,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Consider"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Leyline of the Void"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2786,
+      "turn": 1,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Consider"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2869,
+      "turn": 2,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "The opening overlay labels Manfield’s first land as Sulfurous Springs. The overhead shows the purple showcase printing of Hive of the Eye Tyrant."
+    },
+    {
+      "at_s": 2882,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Ledger Shredder"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2889,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2897,
+      "turn": 3,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Spell Pierce"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "Depraz has two lands and passes without a land drop."
+    },
+    {
+      "at_s": 2929,
+      "turn": 4,
+      "active_seat": 1,
+      "life": {
+        "1": 18,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2958,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2989,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 18,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2997,
+      "turn": 5,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "Depraz misses a third land again. Leyline has left his two Treasure Cruises without cards in his graveyard to delve."
+    },
+    {
+      "at_s": 3086,
+      "turn": 6,
+      "active_seat": 1,
+      "life": {
+        "1": 15,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3097,
+      "turn": 6,
+      "active_seat": 2,
+      "life": {
+        "1": 15,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3131,
+      "turn": 7,
+      "active_seat": 1,
+      "life": {
+        "1": 9,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3160,
+      "turn": 7,
+      "active_seat": 2,
+      "life": {
+        "1": 9,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3250,
+      "turn": 8,
+      "active_seat": 1,
+      "life": {
+        "1": 6,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3267,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 6,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            },
+            {
+              "card": "Arclight Phoenix"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3344,
+      "turn": 9,
+      "active_seat": 1,
+      "life": {
+        "1": 6,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            },
+            {
+              "card": "Arclight Phoenix"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sokenzan, Crucible of Defiance"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3416,
+      "turn": 9,
+      "active_seat": 2,
+      "life": {
+        "1": 6,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            },
+            {
+              "card": "Arclight Phoenix"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sokenzan, Crucible of Defiance"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3498,
+      "turn": 10,
+      "active_seat": 1,
+      "life": {
+        "1": 3,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Treasure Cruise"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            },
+            {
+              "card": "Arclight Phoenix"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sokenzan, Crucible of Defiance"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 3617,
+      "turn": 10,
+      "active_seat": 2,
+      "life": {
+        "1": 3,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Picklock Prankster // Free the Fae"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            },
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Picklock Prankster // Free the Fae"
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Blood Crypt"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sokenzan, Crucible of Defiance"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "Depraz leaves the Pranksters uncast and holds up Free the Fae. One Crackling Drake faces Bloodtithe Harvester and the remaining Hive."
+    },
+    {
+      "at_s": 3696,
+      "turn": 10,
+      "active_seat": 2,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {
+        "1": 3,
+        "2": 13
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Steam Vents"
+            },
+            {
+              "card": "Otawara, Soaring City"
+            },
+            {
+              "card": "Riverglide Pathway // Lavaglide Pathway"
+            },
+            {
+              "card": "Crackling Drake"
+            },
+            {
+              "card": "Hall of Storm Giants"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Negate"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Treasure Cruise"
+            },
+            {
+              "card": "Steam Vents"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Consider"
+            },
+            {
+              "card": "Ledger Shredder"
+            },
+            {
+              "card": "Spell Pierce"
+            },
+            {
+              "card": "Young Pyromancer"
+            },
+            {
+              "card": "Arclight Phoenix"
+            },
+            {
+              "card": "Picklock Prankster // Free the Fae"
+            },
+            {
+              "card": "Picklock Prankster // Free the Fae"
+            },
+            {
+              "card": "Opt"
+            }
+          ],
+          "count": 16
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Leyline of the Void"
+            },
+            {
+              "card": "Hive of the Eye Tyrant",
+              "card_types": [
+                "Creature",
+                "Land"
+              ],
+              "power": 3,
+              "toughness": 3,
+              "tapped": true,
+              "attacking": true
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Blood Crypt"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back",
+              "tapped": true
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sokenzan, Crucible of Defiance"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Bitter Triumph"
+            },
+            {
+              "card": "Thoughtseize"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "The life overlay stays 3–13 while Depraz reveals the Steam Vents draw and gives up the game. The footage cuts to the results without showing a final damage update."
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 2771,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Depraz keeps seven cards.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 0,
+      "at_s": 2771,
+      "seat": 2,
+      "kind": "mulligan",
+      "text": "Manfield keeps six cards, including Leyline of the Void.",
+      "evidence": "frame",
+      "card": "Leyline of the Void"
+    },
+    {
+      "after_state": 1,
+      "at_s": 2775,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Manfield starts the game with Leyline of the Void on the battlefield from his opening hand.",
+      "evidence": "both",
+      "card": "Leyline of the Void"
+    },
+    {
+      "after_state": 1,
+      "at_s": 2782,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2787,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Swamp.",
+      "evidence": "frame",
+      "card": "Swamp"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2788,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2790,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Thoughtseize. Depraz spreads out his six cards; Manfield waits before choosing.",
+      "evidence": "both",
+      "card": "Thoughtseize",
+      "targets": [
+        "Consider",
+        "Arclight Phoenix",
+        "Ledger Shredder",
+        "Treasure Cruise",
+        "Crackling Drake",
+        "Consider"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 2,
+      "at_s": 2850,
+      "seat": 2,
+      "kind": "discard",
+      "text": "Manfield takes one of the two Considers. Leyline of the Void exiles it.",
+      "evidence": "both",
+      "card": "Consider",
+      "target_seat": 1
+    },
+    {
+      "after_state": 2,
+      "at_s": 2855,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts the other Consider. Leyline exiles it along with the card he puts away from the top of his library.",
+      "evidence": "both",
+      "card": "Consider"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2864,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz finds Steam Vents with Consider.",
+      "evidence": "frame",
+      "card": "Steam Vents"
+    },
+    {
+      "after_state": 3,
+      "at_s": 2870,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Negate.",
+      "evidence": "frame",
+      "card": "Negate"
+    },
+    {
+      "after_state": 3,
+      "at_s": 2874,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Steam Vents untapped, paying 2 life.",
+      "evidence": "frame",
+      "card": "Steam Vents"
+    },
+    {
+      "after_state": 3,
+      "at_s": 2875,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Ledger Shredder.",
+      "evidence": "both",
+      "card": "Ledger Shredder"
+    },
+    {
+      "after_state": 4,
+      "at_s": 2883,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 4,
+      "at_s": 2884,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 4,
+      "at_s": 2886,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield kills Ledger Shredder with Fatal Push. Leyline sends it to exile.",
+      "evidence": "both",
+      "card": "Fatal Push",
+      "targets": [
+        "Ledger Shredder"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 5,
+      "at_s": 2892,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Spell Pierce.",
+      "evidence": "frame",
+      "card": "Spell Pierce"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2898,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2900,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Sulfurous Springs.",
+      "evidence": "frame",
+      "card": "Sulfurous Springs"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2904,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Fable of the Mirror-Breaker, using Sulfurous Springs for red and going to 17.",
+      "evidence": "both",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2916,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz counters Fable of the Mirror-Breaker with Spell Pierce, keeping Negate in hand.",
+      "evidence": "both",
+      "card": "Spell Pierce",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 7,
+      "at_s": 2932,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Young Pyromancer.",
+      "evidence": "frame",
+      "card": "Young Pyromancer"
+    },
+    {
+      "after_state": 7,
+      "at_s": 2952,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Young Pyromancer.",
+      "evidence": "both",
+      "card": "Young Pyromancer"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2960,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bitter Triumph.",
+      "evidence": "frame",
+      "card": "Bitter Triumph"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2970,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Swamp.",
+      "evidence": "frame",
+      "card": "Swamp"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2975,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Bloodtithe Harvester.",
+      "evidence": "both",
+      "card": "Bloodtithe Harvester"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2978,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Bloodtithe Harvester creates a Blood token.",
+      "evidence": "both",
+      "card": "Bloodtithe Harvester",
+      "targets": [
+        "tvow/17"
+      ]
+    },
+    {
+      "after_state": 8,
+      "at_s": 2984,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield pays 3 life for Bitter Triumph to kill Young Pyromancer and takes another point from Sulfurous Springs, going to 13. Leyline sends Pyromancer to exile.",
+      "evidence": "both",
+      "card": "Bitter Triumph",
+      "targets": [
+        "Young Pyromancer"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 9,
+      "at_s": 2993,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Treasure Cruise.",
+      "evidence": "frame",
+      "card": "Treasure Cruise"
+    },
+    {
+      "after_state": 10,
+      "at_s": 2998,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Thoughtseize.",
+      "evidence": "frame",
+      "card": "Thoughtseize"
+    },
+    {
+      "after_state": 10,
+      "at_s": 3018,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield sacrifices the Blood token and discards Thoughtseize to draw.",
+      "evidence": "both",
+      "card": "tvow/17",
+      "targets": [
+        "Thoughtseize"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 3020,
+      "seat": 2,
+      "kind": "draw",
+      "text": "The Blood activation draws Cavern of Souls.",
+      "evidence": "frame",
+      "card": "Cavern of Souls"
+    },
+    {
+      "after_state": 10,
+      "at_s": 3028,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Bloodtithe Harvester connects for 3. Depraz goes to 15.",
+      "evidence": "both",
+      "card": "Bloodtithe Harvester",
+      "target_seat": 1
+    },
+    {
+      "after_state": 10,
+      "at_s": 3081,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Cavern of Souls naming Vampire.",
+      "evidence": "frame",
+      "card": "Cavern of Souls"
+    },
+    {
+      "after_state": 11,
+      "at_s": 3088,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Otawara, Soaring City.",
+      "evidence": "frame",
+      "card": "Otawara, Soaring City"
+    },
+    {
+      "after_state": 11,
+      "at_s": 3092,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Otawara, Soaring City.",
+      "evidence": "frame",
+      "card": "Otawara, Soaring City"
+    },
+    {
+      "after_state": 12,
+      "at_s": 3100,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blackcleave Cliffs.",
+      "evidence": "frame",
+      "card": "Blackcleave Cliffs"
+    },
+    {
+      "after_state": 12,
+      "at_s": 3109,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant, making it a 3/3 with menace.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 12,
+      "at_s": 3113,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Hive and Bloodtithe Harvester connect for 6. Depraz goes to 9.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Bloodtithe Harvester"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 12,
+      "at_s": 3123,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Blackcleave Cliffs tapped.",
+      "evidence": "frame",
+      "card": "Blackcleave Cliffs"
+    },
+    {
+      "after_state": 13,
+      "at_s": 3135,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Riverglide Pathway // Lavaglide Pathway.",
+      "evidence": "frame",
+      "card": "Riverglide Pathway // Lavaglide Pathway"
+    },
+    {
+      "after_state": 13,
+      "at_s": 3146,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays the blue face, Riverglide Pathway, as his fourth land.",
+      "evidence": "frame",
+      "card": "Riverglide Pathway // Lavaglide Pathway"
+    },
+    {
+      "after_state": 13,
+      "at_s": 3149,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Crackling Drake.",
+      "evidence": "both",
+      "card": "Crackling Drake"
+    },
+    {
+      "after_state": 13,
+      "at_s": 3156,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Crackling Drake enters and draws Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3162,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blood Crypt.",
+      "evidence": "frame",
+      "card": "Blood Crypt"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3190,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant again.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3198,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Hive gets through without Bloodtithe Harvester. Crackling Drake alone cannot block it through menace. Depraz goes to 6.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 1
+    },
+    {
+      "after_state": 15,
+      "at_s": 3253,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Hall of Storm Giants.",
+      "evidence": "frame",
+      "card": "Hall of Storm Giants"
+    },
+    {
+      "after_state": 15,
+      "at_s": 3258,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Hall of Storm Giants.",
+      "evidence": "frame",
+      "card": "Hall of Storm Giants"
+    },
+    {
+      "after_state": 15,
+      "at_s": 3262,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz hard-casts Arclight Phoenix as a second blocker.",
+      "evidence": "both",
+      "card": "Arclight Phoenix"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3272,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Sokenzan, Crucible of Defiance.",
+      "evidence": "frame",
+      "card": "Sokenzan, Crucible of Defiance"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3313,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates the Hive to attack into the two fliers.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3326,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Hive attacks alone.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 1
+    },
+    {
+      "after_state": 16,
+      "at_s": 3331,
+      "seat": 1,
+      "kind": "block",
+      "text": "Depraz double-blocks the Hive with Crackling Drake and Arclight Phoenix. The Hive dies and the Phoenix is exiled by Leyline. Crackling Drake survives.",
+      "evidence": "both",
+      "card": "Crackling Drake",
+      "targets": [
+        "Hive of the Eye Tyrant",
+        "Arclight Phoenix"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 16,
+      "at_s": 3339,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Blood Crypt tapped.",
+      "evidence": "frame",
+      "card": "Blood Crypt"
+    },
+    {
+      "after_state": 17,
+      "at_s": 3353,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Treasure Cruise.",
+      "evidence": "frame",
+      "card": "Treasure Cruise"
+    },
+    {
+      "after_state": 17,
+      "at_s": 3376,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays his second Spirebluff Canal, reaching six lands.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 18,
+      "at_s": 3423,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blightstep Pathway // Searstep Pathway.",
+      "evidence": "frame",
+      "card": "Blightstep Pathway // Searstep Pathway"
+    },
+    {
+      "after_state": 18,
+      "at_s": 3466,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates his second Hive of the Eye Tyrant.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 18,
+      "at_s": 3476,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The second Hive hits for 3. Depraz goes to 3.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 1
+    },
+    {
+      "after_state": 19,
+      "at_s": 3505,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Picklock Prankster // Free the Fae.",
+      "evidence": "frame",
+      "card": "Picklock Prankster // Free the Fae"
+    },
+    {
+      "after_state": 19,
+      "at_s": 3524,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts the Adventure, Free the Fae. Leyline sends the four cards to exile before he chooses one.",
+      "evidence": "both",
+      "card": "Picklock Prankster // Free the Fae"
+    },
+    {
+      "after_state": 19,
+      "at_s": 3565,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Depraz takes a second Picklock Prankster from the four cards. The other three stay exiled. The first Prankster remains on Adventure.",
+      "evidence": "both",
+      "card": "Picklock Prankster // Free the Fae"
+    },
+    {
+      "after_state": 20,
+      "at_s": 3627,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester"
+    },
+    {
+      "after_state": 20,
+      "at_s": 3657,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Searstep Pathway on its red face.",
+      "evidence": "frame",
+      "card": "Blightstep Pathway // Searstep Pathway"
+    },
+    {
+      "after_state": 20,
+      "at_s": 3659,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 20,
+      "at_s": 3664,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Hive attacks alone for lethal at 3 life.",
+      "evidence": "both",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 1
+    },
+    {
+      "after_state": 20,
+      "at_s": 3668,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts his second Free the Fae looking for removal. He chooses Opt from the four cards, and the other three are exiled.",
+      "evidence": "both",
+      "card": "Picklock Prankster // Free the Fae",
+      "targets": [
+        "Opt"
+      ]
+    },
+    {
+      "after_state": 20,
+      "at_s": 3687,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Opt and bottoms the first card. His draw is Steam Vents.",
+      "evidence": "both",
+      "card": "Opt",
+      "targets": [
+        "Steam Vents"
+      ]
+    }
+  ],
+  "ending": {
+    "at_s": 3697,
+    "how": "concession",
+    "text": "Depraz concedes after Opt finds a land. Manfield advances to the semifinal.",
+    "evidence": "both"
+  }
+}

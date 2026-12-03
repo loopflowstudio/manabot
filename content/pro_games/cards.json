@@ -1905,5 +1905,288 @@
     "cost": "{G}",
     "power": 0,
     "toughness": 1
+  },
+  "-21": {
+    "name": "Blood",
+    "scryfall_id": "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
+    "scryfall_uri": "https://scryfall.com/card/tvow/17/blood?utm_source=api",
+    "type_line": "Token Artifact — Blood"
+  },
+  "68552": {
+    "name": "Arclight Phoenix",
+    "scryfall_id": "787de9ce-02c5-4a17-a88b-d38e83dbeb0b",
+    "scryfall_uri": "https://scryfall.com/card/grn/91/arclight-phoenix?utm_source=api",
+    "type_line": "Creature — Phoenix",
+    "cost": "{3}{R}",
+    "power": 3,
+    "toughness": 2
+  },
+  "87235": {
+    "name": "Bitter Triumph",
+    "scryfall_id": "05bdd22c-3e11-4c29-bdfa-d3dfc0e90a9f",
+    "scryfall_uri": "https://scryfall.com/card/lci/91/bitter-triumph?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{B}"
+  },
+  "83948": {
+    "name": "Blackcleave Cliffs",
+    "scryfall_id": "1441fba4-fe06-4b5f-a103-aa6cf59a3859",
+    "scryfall_uri": "https://scryfall.com/card/one/248/blackcleave-cliffs?utm_source=api",
+    "type_line": "Land"
+  },
+  "75300": {
+    "name": "Blightstep Pathway // Searstep Pathway",
+    "scryfall_id": "0ce39a19-f51d-4a35-ae80-5b82eb15fcff",
+    "scryfall_uri": "https://scryfall.com/card/khm/252/blightstep-pathway-searstep-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "98584": {
+    "name": "Blood Crypt",
+    "scryfall_id": "6da63cc5-4624-4491-abd9-9b600c3fefe2",
+    "scryfall_uri": "https://scryfall.com/card/ecl/262/blood-crypt?utm_source=api",
+    "type_line": "Land — Swamp Mountain"
+  },
+  "79050": {
+    "name": "Bloodtithe Harvester",
+    "scryfall_id": "f0192cf7-3391-4720-b9c8-72dec5dde01e",
+    "scryfall_uri": "https://scryfall.com/card/vow/232/bloodtithe-harvester?utm_source=api",
+    "type_line": "Creature — Vampire",
+    "cost": "{B}{R}",
+    "power": 3,
+    "toughness": 2
+  },
+  "98302": {
+    "name": "Consider",
+    "scryfall_id": "4f28e706-c488-4525-ad8a-977a5fa77f80",
+    "scryfall_uri": "https://scryfall.com/card/tle/157/consider?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "68624": {
+    "name": "Crackling Drake",
+    "scryfall_id": "f00fa3a7-e3e2-4b23-a126-a076e75b5dbd",
+    "scryfall_uri": "https://scryfall.com/card/grn/163/crackling-drake?utm_source=api",
+    "type_line": "Creature — Drake",
+    "cost": "{U}{U}{R}{R}",
+    "toughness": 4
+  },
+  "96238": {
+    "name": "Fatal Push",
+    "scryfall_id": "2430f223-edb2-402b-a85b-5d328323992d",
+    "scryfall_uri": "https://scryfall.com/card/fca/9/fatal-push?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{B}"
+  },
+  "77363": {
+    "name": "Hive of the Eye Tyrant",
+    "scryfall_id": "9eb391dc-0378-4793-a5de-899b09792a4b",
+    "scryfall_uri": "https://scryfall.com/card/afr/258/hive-of-the-eye-tyrant?utm_source=api",
+    "type_line": "Land"
+  },
+  "80197": {
+    "name": "Ledger Shredder",
+    "scryfall_id": "7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d",
+    "scryfall_uri": "https://scryfall.com/card/snc/46/ledger-shredder?utm_source=api",
+    "type_line": "Creature — Bird Advisor",
+    "cost": "{1}{U}",
+    "power": 1,
+    "toughness": 3
+  },
+  "92184": {
+    "name": "Leyline of the Void",
+    "scryfall_id": "aeaa3aff-608d-4723-bb7c-8daedebe9f36",
+    "scryfall_uri": "https://scryfall.com/card/dsk/106/leyline-of-the-void?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{2}{B}{B}"
+  },
+  "86754": {
+    "name": "Picklock Prankster // Free the Fae",
+    "scryfall_id": "5ebac73a-1ecf-4e6d-87b1-ea560bfeb064",
+    "scryfall_uri": "https://scryfall.com/card/woe/64/picklock-prankster-free-the-fae?utm_source=api",
+    "type_line": "Creature — Faerie Rogue // Instant — Adventure",
+    "cost": "{1}{U} // {1}{U}",
+    "power": 1,
+    "toughness": 3
+  },
+  "82308": {
+    "name": "Sulfurous Springs",
+    "scryfall_id": "dfd5450a-6490-417f-9aea-b6fca6f380d7",
+    "scryfall_uri": "https://scryfall.com/card/dmu/256/sulfurous-springs?utm_source=api",
+    "type_line": "Land"
+  },
+  "28269": {
+    "name": "Thoughtseize",
+    "scryfall_id": "3df8c148-e87d-4043-9d8b-ec72bf8b6d5d",
+    "scryfall_uri": "https://scryfall.com/card/lrw/145/thoughtseize?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{B}"
+  },
+  "58055": {
+    "name": "Treasure Cruise",
+    "scryfall_id": "7a59d4b1-6cf4-44ec-8a96-1bb7094fea21",
+    "scryfall_uri": "https://scryfall.com/card/ktk/59/treasure-cruise?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{7}{U}"
+  },
+  "93444": {
+    "name": "Young Pyromancer",
+    "scryfall_id": "8afb19df-b96a-4736-81ab-3561e2767d2d",
+    "scryfall_uri": "https://scryfall.com/card/j25/618/young-pyromancer?utm_source=api",
+    "type_line": "Creature — Human Shaman",
+    "cost": "{1}{R}",
+    "power": 2,
+    "toughness": 1
+  },
+  "82612": {
+    "name": "Brotherhood's End",
+    "scryfall_id": "50f7666d-0d60-4fe5-b144-286d4e47b704",
+    "scryfall_uri": "https://scryfall.com/card/bro/128/brotherhoods-end?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{1}{R}{R}"
+  },
+  "94014": {
+    "name": "Chart a Course",
+    "scryfall_id": "7599d459-fe71-48f4-8c65-0f519bb63a68",
+    "scryfall_uri": "https://scryfall.com/card/fdn/586/chart-a-course?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{1}{U}"
+  },
+  "78589": {
+    "name": "Galvanic Iteration",
+    "scryfall_id": "a5f8ee5b-e1f5-4bc8-8ca3-d8308d71f2b9",
+    "scryfall_uri": "https://scryfall.com/card/mid/224/galvanic-iteration?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}{R}"
+  },
+  "73254": {
+    "name": "Jwari Disruption // Jwari Ruins",
+    "scryfall_id": "301750a7-d1fd-435e-bfa8-9d2fb22ad627",
+    "scryfall_uri": "https://scryfall.com/card/znr/64/jwari-disruption-jwari-ruins?utm_source=api",
+    "type_line": "Instant // Land"
+  },
+  "72403": {
+    "name": "Lightning Axe",
+    "scryfall_id": "f65ea432-9ece-40bf-9cdc-95e01a85b78f",
+    "scryfall_uri": "https://scryfall.com/card/jmp/341/lightning-axe?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "94307": {
+    "name": "Temporal Trespass",
+    "scryfall_id": "ed58cb9c-2967-4253-b53f-a5d58efe48fd",
+    "scryfall_uri": "https://scryfall.com/card/pio/77/temporal-trespass?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{8}{U}{U}{U}"
+  },
+  "76452": {
+    "name": "Test of Talents",
+    "scryfall_id": "6e2b6236-b40c-430c-98b0-7940b942657a",
+    "scryfall_uri": "https://scryfall.com/card/stx/59/test-of-talents?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "67530": {
+    "name": "Damping Sphere",
+    "scryfall_id": "a5c7d16b-8f4e-42b9-be24-3cb091932d7c",
+    "scryfall_uri": "https://scryfall.com/card/dom/213/damping-sphere?utm_source=api",
+    "type_line": "Artifact",
+    "cost": "{2}"
+  },
+  "94034": {
+    "name": "Duress",
+    "scryfall_id": "34c3a894-ee75-4db9-a69f-711bb3cc150a",
+    "scryfall_uri": "https://scryfall.com/card/fdn/606/duress?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{B}"
+  },
+  "66757": {
+    "name": "Dusk Legion Zealot",
+    "scryfall_id": "3190cea3-fbea-464f-999b-4b4473be745e",
+    "scryfall_uri": "https://scryfall.com/card/rix/70/dusk-legion-zealot?utm_source=api",
+    "type_line": "Creature — Vampire Soldier",
+    "cost": "{1}{B}",
+    "power": 1,
+    "toughness": 1
+  },
+  "62335": {
+    "name": "Kalitas, Traitor of Ghet",
+    "scryfall_id": "51fb2230-00ed-4664-b7bc-3bd3a8590b8a",
+    "scryfall_uri": "https://scryfall.com/card/ea1/5/kalitas-traitor-of-ghet?utm_source=api",
+    "type_line": "Legendary Creature — Vampire Warrior",
+    "cost": "{2}{B}{B}",
+    "power": 3,
+    "toughness": 4
+  },
+  "89051": {
+    "name": "Krenko's Buzzcrusher",
+    "scryfall_id": "0edcda2a-071b-40c5-9fb3-8a4ff87ca00e",
+    "scryfall_uri": "https://scryfall.com/card/mkm/136/krenkos-buzzcrusher?utm_source=api",
+    "type_line": "Artifact Creature — Insect Thopter",
+    "cost": "{2}{R}{R}",
+    "power": 4,
+    "toughness": 4
+  },
+  "82149": {
+    "name": "Liliana of the Veil",
+    "scryfall_id": "d12c8c97-6491-452c-811d-943441a7ef9f",
+    "scryfall_uri": "https://scryfall.com/card/dmu/97/liliana-of-the-veil?utm_source=api",
+    "type_line": "Legendary Planeswalker — Liliana",
+    "cost": "{1}{B}{B}"
+  },
+  "78922": {
+    "name": "Path of Peril",
+    "scryfall_id": "f0c5449a-d63b-4b22-9432-8f0365c3c4d9",
+    "scryfall_uri": "https://scryfall.com/card/vow/124/path-of-peril?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{1}{B}{B}"
+  },
+  "87258": {
+    "name": "Preacher of the Schism",
+    "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909",
+    "scryfall_uri": "https://scryfall.com/card/lci/113/preacher-of-the-schism?utm_source=api",
+    "type_line": "Creature — Vampire Cleric",
+    "cost": "{2}{B}",
+    "power": 2,
+    "toughness": 4
+  },
+  "82159": {
+    "name": "Sheoldred, the Apocalypse",
+    "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
+    "scryfall_uri": "https://scryfall.com/card/dmu/107/sheoldred-the-apocalypse?utm_source=api",
+    "type_line": "Legendary Creature — Phyrexian Praetor",
+    "cost": "{2}{B}{B}",
+    "power": 4,
+    "toughness": 5
+  },
+  "64171": {
+    "name": "Smuggler's Copter",
+    "scryfall_id": "7832abb5-5107-4603-904e-491b221bd3e3",
+    "scryfall_uri": "https://scryfall.com/card/kld/235/smugglers-copter?utm_source=api",
+    "type_line": "Artifact — Vehicle",
+    "cost": "{2}",
+    "power": 3,
+    "toughness": 3
+  },
+  "69900": {
+    "name": "Sorin, Imperious Bloodlord",
+    "scryfall_id": "9f764be3-dd3f-44b1-a4a6-807d1387590b",
+    "scryfall_uri": "https://scryfall.com/card/m20/115/sorin-imperious-bloodlord?utm_source=api",
+    "type_line": "Legendary Planeswalker — Sorin",
+    "cost": "{2}{B}"
+  },
+  "79718": {
+    "name": "Takenuma, Abandoned Mire",
+    "scryfall_id": "499037cc-a577-41cb-8ca2-5e117945634f",
+    "scryfall_uri": "https://scryfall.com/card/neo/278/takenuma-abandoned-mire?utm_source=api",
+    "type_line": "Legendary Land"
+  },
+  "89025": {
+    "name": "Vein Ripper",
+    "scryfall_id": "078933b3-6d82-45f2-94e8-addf54cf1704",
+    "scryfall_uri": "https://scryfall.com/card/mkm/110/vein-ripper?utm_source=api",
+    "type_line": "Creature — Vampire Assassin",
+    "cost": "{3}{B}{B}{B}",
+    "power": 6,
+    "toughness": 5
   }
 }
