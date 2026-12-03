@@ -60,3 +60,42 @@ version counters. Forcing fused Adam on CPU reproduced the mismatch.
 Fused Adam changed their weights without incrementing those counters.
 Invalidating the cache after the step restored CPU parity to a maximum
 value difference of 2.98e-7. The update-400 prediction remains untested.
+
+2026-12-03 20:36 UTC. Etude retried the same smoke run at
+`0ebc997d0337deb899cc7c9e54d5fecdc918f955` (attempt `2fad58847332`).
+The retry uses the remainder of the original 0.5-hour and USD 1 smoke
+allowances. The smoke declaration permits two attempts. The original
+failed setup is retained as attempt `cbb3313c8ff6`. Scene now keeps pooled
+printing vectors inside each frozen inference session and uses the learner's
+printed-program pooling for cache misses.
+
+With fused Adam forced on CPU at the repaired revision, the maximum legal
+log-probability error was zero before and after the step. The maximum value
+error was 1.19e-7 before and 2.38e-7 after. Both retained v11 u400 checkpoints
+reopened from their pinned bytes on the synced engine. Each played all four
+legs of deal 21591000 against `native-v4`, and all eight games passed
+Command replay. The archived game receipts remain tied to their original
+engine and catalog.
+
+The repaired L4 setup passed both parity tests. CUDA BF16 maximum legal
+log-probability and value errors were 7.63e-6 and zero before the fused Adam
+step, and 3.79e-5 and 0.001953125 after it. The value tolerance was 0.002.
+
+The smoke finished ten updates in 169.77 active training seconds. It
+retained 36,174 decisions across 160 completed games, with no unreadable
+games or first-64 drops. The raw u10 checkpoint has SHA-256
+`4c86b4af635ec745e1d7d7d606d53757047e1647e827671d70da5597f8507b5f`.
+
+| Warm phase, updates 2–10 | Median ms per retained row |
+| --- | ---: |
+| Native Scene observation encoding | 0.079 |
+| Collection preparation | 0.518 |
+| Collection forward and action selection | 1.493 |
+| Learner forward and loss | 1.120 |
+| Learner backward and gradient clipping | 1.130 |
+| Active update | 4.673 |
+
+The u10 checkpoint reopened through the scalar frontier evaluator and played
+all four legs of deal 21591000 against `native-v4`. All four passed Command
+replay. RunPod confirmed both smoke rentals absent. Etude listed about USD
+0.09 committed after the smoke retry.

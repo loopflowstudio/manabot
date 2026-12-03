@@ -1141,3 +1141,35 @@ cards use the shared modes type. Sublime Epiphany keeps its printed spell and
 ability bullets with the shared counter effect. Scene reads the engine's
 eligible counter kinds and carries the captured base power and toughness of
 pending token creations.
+
+## R12d verification
+
+Pass started at `6f6cf913ff8ca4ff12cddd1ee240fc03aace3c93`.
+The fused-Adam regression with the old model failed after the step
+(3.00e-5 max legal log-probability error, 8.74e-3 value error).
+The repaired model at `0ebc997d0` gave zero legal log-probability error and
+2.38e-7 value error after one step at CPU float32. It reused encodings inside
+each scope and encoded the warm printing again in the next.
+Hopeful Initiate and Quilled Greatwurm exercised the synced counter-removal
+projection, including an unrelated stun counter and the choice between kinds.
+
+The local verifier ran from the pass start and passed 252 tests in 26.431 s
+with one CUDA skip. Boundaries, pinned pilot, checkpoint reopen, mixed paired
+training and replay, Academy serving, and experiment declaration passed 56
+tests in 116.33 s with one MLX skip. Four stacking, binding and viewer-safety
+checks passed in 10.20 s. Public API, Ruff and Etude declaration checks passed.
+The full Rust debug suite and Engine Budget remain with CI.
+
+Used Etude's resume of smoke seed 50901 under the same run address.
+The first attempt used the available attempt slot without writing a checkpoint.
+R12d allows one retry inside the existing cumulative rental-hour and spend
+limits. The card-catalog change prevents loading archived R11 game receipts
+under the synced engine. Verified each pinned v11 u400 by playing and replaying
+a fresh crossed deal on the synced engine. Receipts are in
+`.runs/mtg-609-r12d/controls`.
+
+The direct scalar simulator now closes one printing table per Scene player,
+even when two players share weights (`74dcac09c`). v11 still shares a catalog
+for players using the same model. Three directed scalar scope tests passed in
+46.17 s. The scalar simulator change sits outside the Etude training and
+frontier evaluator, whose smoke and endpoint jobs use `0ebc997d0`.
