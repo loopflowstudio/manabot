@@ -9,7 +9,19 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 @torch.no_grad()
@@ -30,13 +42,12 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
     choose(env, "mode 1.")
     resolve(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "SearchLibrary")
+    assert ask_text(scene)[0] == word("variant", "ZoneType::Library")
 
     names = definition_names(env)
     assert printing(names, scene, about(scene)) == "Bushwhack"
     assert any(
-        edge.role == word("EdgeRole", "Searches")
-        and columns(scene, edge.target)["is_viewer"]
+        answer(edge, "owner") and columns(scene, edge.target)["is_viewer"]
         for edge in scene.edges
     )
     raw = env.decision_observation()
@@ -45,21 +56,23 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
     assert all(card.zone != managym.ZoneEnum.LIBRARY for card in hidden.opponent_cards)
     hand = raw.agent.zone_counts[managym.ZoneEnum.HAND]
     selected: dict[str | None, int] = {}
-    for i, offer in enumerate(scene.offers):
-        (operand,) = offer.operands
-        if operand.role == word("OfferRole", "SelectCard"):
-            (target,) = offer.focus
+    for i, offer in enumerate(offer_edges(scene)):
+        (operand,) = literal_parts(offer)
+        if operand.word is None:
+            (target,) = offer_focus(offer)
             assert columns(scene, target)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
             name = printing(names, scene, target)
             assert raw.action_space.actions[i].description == f"Select {name}"
         else:
-            assert operand.role == word("OfferRole", "Decline") and not offer.focus
+            assert operand.word == word(
+                "variant", "Action::Decline"
+            ) and not offer_focus(offer)
             name = None
         selected[name] = i
         assert (
             TOKEN_KINDS["variant"],
             managym.catalog_token_value("Effect::ShuffleLibrary"),
-        ) in operand.program
+        ) in operand.text
     assert set(selected) == {"Forest", "Mountain", None}
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(scene)
@@ -79,7 +92,9 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
         assert not after.agent.known_library
         assert not after.stack_objects
         if name is not None:
-            definition = scene.nodes[scene.offers[index].focus[0]].definition
+            definition = scene.nodes[
+                offer_focus(offer_edges(scene)[index])[0]
+            ].definition
             assert definition is not None and after.agent.known_hand[definition] == 1
 
 
@@ -90,21 +105,19 @@ def test_finishing_a_partial_search_applies_the_selected_branch() -> None:
     resolve(env)
     choose(env, "Sacrifice Forest")
     scene = observe(env)
-    first = scene.offers[0]
-    take = first.operands[0].program
-    assert scene.offers[-1].operands[0].program != take
-    env.step(first.action)
+    first = offer_edges(scene)[0]
+    take = literal_parts(first)[0].text
+    assert literal_parts(offer_edges(scene)[-1])[0].text != take
+    env.step(first.offered)
     partial = observe(env)
-    assert partial.nodes[-1].programs != scene.nodes[-1].programs
-    (selected,) = [
-        e.target for e in partial.edges if e.role == word("EdgeRole", "Selected")
-    ]
-    assert all(selected not in o.focus for o in partial.offers)
-    finish = partial.offers[-1]
-    assert finish.operands[0].role == word("OfferRole", "Finish")
-    assert finish.operands[0].program == take
+    assert [ask_terms(partial)] != [ask_terms(scene)]
+    (selected,) = [e.target for e in partial.edges if answer(e, "selected")]
+    assert all(selected not in offer_focus(o) for o in offer_edges(partial))
+    finish = offer_edges(partial)[-1]
+    assert literal_parts(finish)[0].word == word("variant", "Action::Decline")
+    assert literal_parts(finish)[0].text == take
     before = env.decision_observation()
-    env.step(finish.action)
+    env.step(finish.offered)
     after = env.observation_for_player(before.agent.player_index)
     assert len(after.agent_permanents) == len(before.agent_permanents) + 1
     assert sum(p.tapped for p in after.agent_permanents) == 1 + sum(
@@ -138,15 +151,11 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
     selected: set[str] = set()
     for land in lands[:4]:
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "SearchDistinctNames")
+        assert ask_text(scene)[0] == word("field", "distinct_names")
         assert printing(names, scene, about(scene)) == "Elemental Teachings"
-        (searcher,) = [
-            edge.target
-            for edge in scene.edges
-            if edge.role == word("EdgeRole", "Searches")
-        ]
+        (searcher,) = [edge.target for edge in scene.edges if answer(edge, "owner")]
         assert columns(scene, searcher)["is_viewer"] == 1
-        (prompt,) = scene.nodes[-1].programs
+        (prompt,) = [ask_terms(scene)]
         assert [value for kind, value in prompt if kind == TOKEN_KINDS["integer"]] == [
             0,
             4 - len(selected),
@@ -154,16 +163,16 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
         assert {
             printing(names, scene, edge.target)
             for edge in scene.edges
-            if edge.role == word("EdgeRole", "Selected")
+            if answer(edge, "selected")
         } == selected
         picks = {
-            printing(names, scene, offer.focus[0]): offer.action
-            for offer in scene.offers
-            if offer.focus
+            printing(names, scene, offer_focus(offer)[0]): offer.offered
+            for offer in offer_edges(scene)
+            if offer_focus(offer)
         }
         assert picks.keys() == set(lands) - selected
-        (finish,) = [offer for offer in scene.offers if not offer.focus]
-        assert finish.operands[0].role == word("OfferRole", "Finish")
+        (finish,) = [offer for offer in offer_edges(scene) if not offer_focus(offer)]
+        assert literal_parts(finish)[0].word == word("variant", "Action::Decline")
         prepared = policy.prepare(scene)
         logits, value = policy(prepared)
         assert logits.shape == (env.action_count(),)
@@ -173,8 +182,10 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
         if len(selected) == 1:
             branch = env.clone_env()
             partial = observe(branch)
-            (finish,) = [offer for offer in partial.offers if not offer.focus]
-            branch.step(finish.action)
+            (finish,) = [
+                offer for offer in offer_edges(partial) if not offer_focus(offer)
+            ]
+            branch.step(finish.offered)
             assert land in zone_printings(
                 names, observe(branch), managym.ZoneEnum.GRAVEYARD
             )
@@ -182,16 +193,16 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
     assert env.current_agent_index() == 1 - actor
     for count, land in zip((2, 1), lands[:2], strict=True):
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "OpponentSplitsRevealed")
+        assert ask_text(scene)[0] == word("field", "revealed")
         assert printing(names, scene, about(scene)) == "Elemental Teachings"
         (library_owner,) = [
             edge.target
             for edge in scene.edges
-            if edge.role == word("EdgeRole", "SelectsFrom")
+            if answer(edge, "from")
             and columns(scene, edge.target).get("is_viewer") is not None
         ]
         assert columns(scene, library_owner)["is_viewer"] == 0
-        assert scene.nodes[-1].programs == [[(TOKEN_KINDS["integer"], count)]]
+        assert [ask_terms(scene)] == [[(TOKEN_KINDS["integer"], count)]]
         assert sorted(zone_printings(names, scene, managym.ZoneEnum.LIBRARY)) == sorted(
             lands[:4]
         )
@@ -199,24 +210,24 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
         assert {
             printing(names, scene, edge.target)
             for edge in scene.edges
-            if edge.role == word("EdgeRole", "Selected")
+            if answer(edge, "selected")
         } == expected_draft
         assert not expected_draft.intersection(
             zone_printings(names, scene, managym.ZoneEnum.GRAVEYARD)
         )
         picks = {}
-        for offer in scene.offers:
-            (target,) = offer.focus
-            (operand,) = offer.operands
-            assert operand.role == word("OfferRole", "SelectCard")
+        for offer in offer_edges(scene):
+            (target,) = offer_focus(offer)
+            (operand,) = literal_parts(offer)
+            assert operand.word is None
             for destination in ("Graveyard", "Battlefield"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(f"ZoneType::{destination}"),
-                ) in operand.program
-            picks[printing(names, scene, target)] = offer.action
+                ) in operand.text
+            picks[printing(names, scene, target)] = offer.offered
         assert picks.keys() == selected
-        assert len(scene.offers) == len(selected)
+        assert len(offer_edges(scene)) == len(selected)
         prepared = policy.prepare(scene)
         logits, value = policy(prepared)
         assert logits.shape == (len(selected),)
@@ -247,18 +258,18 @@ def test_three_dreams_finishes_with_the_selected_aura() -> None:
     choose(env, "(Three Dreams)")
     resolve(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "SearchDistinctNames")
+    assert ask_text(scene)[0] == word("field", "distinct_names")
     picks = {
-        printing(names, scene, offer.focus[0]): offer.action
-        for offer in scene.offers
-        if offer.focus
+        printing(names, scene, offer_focus(offer)[0]): offer.offered
+        for offer in offer_edges(scene)
+        if offer_focus(offer)
     }
     assert picks.keys() == {"Honest Work", "Imprisoned in the Moon"}
     env.step(picks["Imprisoned in the Moon"])
     scene = observe(env)
-    (finish,) = [offer for offer in scene.offers if not offer.focus]
-    assert finish.operands[0].role == word("OfferRole", "Finish")
-    env.step(finish.action)
+    (finish,) = [offer for offer in offer_edges(scene) if not offer_focus(offer)]
+    assert literal_parts(finish)[0].word == word("variant", "Action::Decline")
+    env.step(finish.offered)
     other = env.observation_for_player(1 - actor)
     assert {
         names[definition]: count
@@ -279,13 +290,13 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     names = definition_names(env)
     raw = env.decision_observation()
     actor = raw.agent.player_index
-    assert scene.prompt_kind == word("PromptKind", "LookAndSelect")
+    assert ask_text(scene)[0] == word("variant", "Effect::LookAndSelect")
 
     assert printing(names, scene, about(scene)) == "Squad Rallier"
     inspected = sorted(
-        (edge.operand, printing(names, scene, edge.target))
+        (edge.slot, printing(names, scene, edge.target))
         for edge in scene.edges
-        if edge.role == word("EdgeRole", "Inspected") and edge.source == about(scene)
+        if answer(edge, "looked") and edge.source == about(scene)
     )
     assert len(inspected) == 4
     assert inspected == sorted(
@@ -297,35 +308,37 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     assert all(card.zone != managym.ZoneEnum.LIBRARY for card in other.opponent_cards)
 
     picks = []
-    for offer in scene.offers:
-        (operand,) = offer.operands
-        if operand.role == word("OfferRole", "SelectCard"):
-            (target,) = offer.focus
+    for offer in offer_edges(scene):
+        (operand,) = literal_parts(offer)
+        if operand.word is None:
+            (target,) = offer_focus(offer)
             assert printing(names, scene, target) == "Gray Ogre"
             assert (
                 TOKEN_KINDS["variant"],
                 managym.catalog_token_value("ZoneType::Hand"),
-            ) in operand.program
+            ) in operand.text
             picks.append(offer)
         else:
-            assert operand.role == word("OfferRole", "Decline") and not offer.focus
-            assert (TOKEN_KINDS["boolean"], 1) in operand.program
+            assert operand.word == word(
+                "variant", "Action::Decline"
+            ) and not offer_focus(offer)
+            assert (TOKEN_KINDS["boolean"], 1) in operand.text
     assert 0 < len(picks) < len(inspected)
-    (decline,) = [offer for offer in scene.offers if not offer.focus]
+    (decline,) = [offer for offer in offer_edges(scene) if not offer_focus(offer)]
 
     policy = ScenePolicy(32, 4).eval()
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert logits.shape == (env.action_count(),)
     assert logits.isfinite().all() and value.isfinite()
-    definition = scene.nodes[picks[0].focus[0]].definition
+    definition = scene.nodes[offer_focus(picks[0])[0]].definition
     assert definition is not None
     for offer in (picks[0], decline):
         branch = env.clone_env()
-        branch.step(prepared.actions[offer.action])
+        branch.step(prepared.actions[offer.offered])
         own = branch.observation_for_player(actor)
         other = branch.observation_for_player(1 - actor)
-        taken = int(bool(offer.focus))
+        taken = int(bool(offer_focus(offer)))
         assert own.agent.zone_counts[managym.ZoneEnum.HAND] == taken
         assert other.opponent.known_hand.get(definition, 0) == taken
         assert not own.agent.known_library and not other.opponent.known_library
@@ -345,8 +358,8 @@ def test_loot_projects_resolved_mana_value_and_battlefield_destination() -> None
     choose(env, "Loot, Exuberant Explorer")
     resolve(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "LookAndSelect")
-    (prompt,) = scene.nodes[-1].programs
+    assert ask_text(scene)[0] == word("variant", "Effect::LookAndSelect")
+    (prompt,) = [ask_terms(scene)]
     limit = prompt.index(
         (TOKEN_KINDS["field"], managym.catalog_token_value("max_mana_value"))
     )
@@ -354,15 +367,16 @@ def test_loot_projects_resolved_mana_value_and_battlefield_destination() -> None
     names = definition_names(env)
     pick = next(
         offer
-        for offer in scene.offers
-        if offer.focus and printing(names, scene, offer.focus[0]) == "Gray Ogre"
+        for offer in offer_edges(scene)
+        if offer_focus(offer)
+        and printing(names, scene, offer_focus(offer)[0]) == "Gray Ogre"
     )
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("ZoneType::Battlefield"),
-    ) in pick.operands[0].program
+    ) in literal_parts(pick)[0].text
     actor = env.decision_observation().agent.player_index
-    env.step(pick.action)
+    env.step(pick.offered)
     after = env.observation_for_player(actor)
     assert any(p.characteristics.name == "Gray Ogre" for p in after.agent_permanents)
     assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 0
@@ -376,45 +390,42 @@ def test_accumulate_wisdom_projects_and_commits_both_bottom_orders() -> None:
     resolve(env)
     look = observe(env)
     names = definition_names(env)
-    assert look.prompt_kind == word("PromptKind", "LookAndSelect")
-    assert len(look.offers) == 3
-    assert all(
-        offer.operands[0].role == word("OfferRole", "SelectCard")
-        for offer in look.offers
-    )
+    assert ask_text(look)[0] == word("variant", "Effect::LookAndSelect")
+    assert len(offer_edges(look)) == 3
+    assert all(literal_parts(offer)[0].word is None for offer in offer_edges(look))
     pick = next(
         offer
-        for offer in look.offers
-        if printing(names, look, offer.focus[0]) == "Accumulate Wisdom"
+        for offer in offer_edges(look)
+        if printing(names, look, offer_focus(offer)[0]) == "Accumulate Wisdom"
     )
     actor = env.decision_observation().agent.player_index
-    env.step(pick.action)
+    env.step(pick.offered)
     order = observe(env)
-    assert order.prompt_kind == word("PromptKind", "OrderLibrary")
+    assert ask_text(order)[0] == word("field", "order")
 
     assert printing(names, order, about(order)) == "Accumulate Wisdom"
-    assert order.nodes[-1].programs == [
+    assert [ask_terms(order)] == [
         [(TOKEN_KINDS["variant"], managym.catalog_token_value("LibraryEnd::Bottom"))]
     ]
-    assert {printing(names, order, offer.focus[0]) for offer in order.offers} == {
+    assert {
+        printing(names, order, offer_focus(offer)[0]) for offer in offer_edges(order)
+    } == {
         "Accumulate Wisdom",
         "Island",
     }
-    for offer in order.offers:
-        assert offer.operands[0].role == word("OfferRole", "OrderCard")
+    for offer in offer_edges(order):
+        assert literal_parts(offer)[0].word is None
         branch = env.clone_env()
-        branch.step(offer.action)
+        branch.step(offer.offered)
         partial = observe(branch)
-        (edge,) = [
-            edge for edge in partial.edges if edge.role == word("EdgeRole", "Ordered")
-        ]
-        assert edge.source == about(partial) and edge.operand == 0
+        (edge,) = [edge for edge in partial.edges if answer(edge, "order")]
+        assert edge.source == about(partial) and edge.slot == 0
         first = printing(names, partial, edge.target)
-        assert first == printing(names, order, offer.focus[0])
-        (last,) = partial.offers
-        assert edge.target not in last.focus
-        second = printing(names, partial, last.focus[0])
-        branch.step(last.action)
+        assert first == printing(names, order, offer_focus(offer)[0])
+        (last,) = offer_edges(partial)
+        assert edge.target not in offer_focus(last)
+        second = printing(names, partial, offer_focus(last)[0])
+        branch.step(last.offered)
         own = branch.observation_for_player(actor)
         other = branch.observation_for_player(1 - actor)
         assert own.agent.zone_counts[managym.ZoneEnum.HAND] == 1

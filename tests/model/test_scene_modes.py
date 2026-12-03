@@ -8,6 +8,7 @@ from torch import Tensor
 
 from experiments.scene_mode_binding import examples, shuffle_scene
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.policy.readings import input_width
 from manabot.scene.input import SceneInput
 from manabot.verify.scene_modes import (
     AZULA,
@@ -21,7 +22,19 @@ from manabot.verify.scene_modes import (
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import about, columns, enable_messages, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    enable_messages,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    pile_members,
+    word,
+)
 
 
 @pytest.fixture(scope="module")
@@ -49,36 +62,52 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         branch = env.clone_env()
         for i, name in enumerate(order):
             scene = observe(branch)
-            assert scene.nodes[-1].programs == [bullets[i]]
-            assert columns(scene, -1)["operand"] == 0
+            assert ask_text(scene) == bullets[i][1:-1]
+            assert all(edge.slot == 0 for edge in offer_edges(scene))
             if i:
-                (edge,) = [
-                    e for e in scene.edges if e.role == word("EdgeRole", "Target")
-                ]
+                (edge,) = [e for e in scene.edges if answer(e, "target")]
                 assert scene.nodes[edge.source].programs[0][
-                    slice(*edge.span)
+                    slice(edge.span.start, edge.span.end)
                 ] == bullets[0][1:-1] and edge.source == about(scene)
             logits, _ = policy(policy.prepare(scene))
             index = choose(branch, f"({name})")
-            assert scene.offers[index].action == index and torch.isfinite(logits[index])
+            assert offer_edges(scene)[index].offered == index and torch.isfinite(
+                logits[index]
+            )
         pay(branch)
         assert any("Counterspell" in label for label in choices(branch))
         assert "Pass priority" in choices(branch)
         scene = observe(branch)
-        bindings = [a for a in scene.edges if a.role == word("EdgeRole", "Target")]
+        bindings = [
+            a for a in scene.edges if answer(a, "target") and a.source != scene.turn
+        ]
         assert [
-            scene.nodes[a.source].programs[0][slice(*a.span)] for a in bindings
+            scene.nodes[a.source].programs[0][slice(a.span.start, a.span.end)]
+            for a in bindings
         ] == [b[1:-1] for b in bullets]
-        assert [a.operand for a in bindings] == [0, 0]
+        assert [a.slot for a in bindings] == [0, 0]
         ends.append(policy.prepare(scene))
 
     left, right = ends
-    role = policy.vocabulary.words[word("EdgeRole", "Target")]
-    targets = left.edge_target[left.edge_role == role]
+    role = policy.vocabulary.words[word("variant", "Edge::Answers")]
+    targets = left.edge_target[
+        (left.edge_kind == role)
+        & (left.edge_span != 0)
+        & (left.edge_source != left.turn)
+    ]
     torch.testing.assert_close(
-        targets, right.edge_target[right.edge_role == role].flip(0)
+        targets,
+        right.edge_target[
+            (right.edge_kind == role)
+            & (right.edge_span != 0)
+            & (right.edge_source != right.turn)
+        ].flip(0),
     )
-    first, second = left.edge_source[left.edge_role == role]
+    first, second = left.edge_source[
+        (left.edge_kind == role)
+        & (left.edge_span != 0)
+        & (left.edge_source != left.turn)
+    ]
     assert first == second
     nodes = [
         policy.attend_nodes([p], policy.encode_programs(p.programs))[0] for p in ends
@@ -96,7 +125,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     controls = []
     for p in ends:
         programs = policy.encode_programs(p.programs)
-        blank = replace(p, edge_text=torch.full_like(p.edge_text, 0))
+        blank = replace(p, edge_span=torch.full_like(p.edge_span, 0))
         controls.append(policy.attend_nodes([blank], programs)[0])
     torch.testing.assert_close(*controls)
 
@@ -104,10 +133,14 @@ def test_swapping_targets_exchanges_their_printed_instructions(
 def test_probe_labels_follow_the_first_mode_after_permutation(
     policy: ScenePolicy,
 ) -> None:
-    target_role = policy.vocabulary.words[word("EdgeRole", "Target")]
+    target_role = policy.vocabulary.words[word("variant", "Edge::Answers")]
 
     def spell_targets(scene: SceneInput[Tensor]) -> Tensor:
-        return scene.edge_target[scene.edge_role == target_role]
+        return scene.edge_target[
+            (scene.edge_kind == target_role)
+            & (scene.edge_span != 0)
+            & (scene.edge_source != scene.turn)
+        ]
 
     for pair in examples(policy, EPIPHANY, ("Gray Ogre", "Hill Giant"), Random(2)):
         left, left_target, right, right_target = pair
@@ -120,45 +153,52 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             blanks = [
                 replace(
                     e.scene,
-                    edge_text=torch.full_like(e.scene.edge_text, 0),
+                    edge_span=torch.full_like(e.scene.edge_span, 0),
                 )
                 for e in (a, b)
             ]
             torch.testing.assert_close(policy(blanks[0]), policy(blanks[1]))
         for e in (left_target, right_target):
-            focus = e.scene.focus_node[
-                e.scene.focus_offer == e.scene.actions.index(e.action)
-            ]
+            focus = e.scene.offer_target[e.scene.actions.index(e.action) :][:1]
             torch.testing.assert_close(focus, spell_targets(e.scene)[:1])
         for e in (left, right):
             kinds = list(policy.vocabulary.columns)
-            kind = word("NodeKind", "Permanent")
+            kind = word("NodeKind", "Object")
             group = kinds.index(kind)
             fields = [field[0] for field in dict(_Scene.columns())[kind]]
-            attacking = e.scene.node_values[group][:, fields.index("attacking")]
+            attacking = e.scene.node_values[group][
+                :,
+                sum(
+                    input_width(r)
+                    for r in policy.vocabulary.columns[kind][
+                        : fields.index("attacking")
+                    ]
+                ),
+            ]
             attackers = e.scene.value_nodes[group][attacking.bool()]
             assert len(attackers) == 1
             # Counterspell focuses its card. Pass has no focus.
-            assert (e.scene.actions.index(e.action) in e.scene.focus_offer) == bool(
-                attackers[0] == spell_targets(e.scene)[0]
-            )
+            assert (
+                e.scene.offer_source[e.scene.actions.index(e.action)]
+                != e.scene.offer_target[e.scene.actions.index(e.action)]
+            ) == bool(attackers[0] == spell_targets(e.scene)[0])
 
 
 def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
     env = priority_root(("Opt", "Consider"), ("Island", "Island"))
     scene = observe(env)
-    assert not any(e.role == word("EdgeRole", "About") for e in scene.edges)
+    assert about(scene) == scene.turn
     for spell in ("Opt", "Consider"):
         cast = choose(env, f"({spell})")
-        (card,) = scene.offers[cast].focus
+        (card,) = offer_focus(offer_edges(scene)[cast])
         definition = scene.nodes[card].definition
         assert definition is not None
         pay(env)
         assert "Pass priority" in choices(env)
         scene = observe(env)
         assert scene.nodes[about(scene)].definition == definition
-        assert scene.nodes[about(scene)].kind == word("NodeKind", "Spell")
-        assert columns(scene, -1)["step_after_passes"] == 0
+        assert object_in(scene.nodes[about(scene)], "spell")
+        assert columns(scene, scene.turn)["step_after_passes"] == 0
 
 
 def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
@@ -185,15 +225,15 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     paired = env.clone_env()
     bullets = []
     for mode in (2, 3):
-        offers = observe(paired).offers
-        bullets.append(offers[choose(paired, f"mode {mode}.")].operands[0].program)
+        offers = offer_edges(observe(paired))
+        bullets.append(literal_parts(offers[choose(paired, f"mode {mode}.")])[0].text)
     choose(paired, "Target ")
     choose(paired, "(Forest)")
     view = observe(paired)
     assert [
-        view.nodes[a.source].programs[0][slice(*a.span)]
+        view.nodes[a.source].programs[0][slice(a.span.start, a.span.end)]
         for a in view.edges
-        if a.span is not None
+        if answer(a, "target") and a.source != view.turn and a.span is not None
     ] == [b[1:-1] for b in bullets]
 
     games: list[SceneInput[Tensor]] = []
@@ -218,7 +258,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         lower = next(
             i
             for i, node in enumerate(scene.nodes)
-            if node.kind == word("NodeKind", "Ability")
+            if node.kind == word("NodeKind", "Effect")
         )
         assert columns(scene, lower)["stack_depth"] == 2
         games.append(policy.prepare(scene))
@@ -275,29 +315,33 @@ def test_fact_or_fiction_shows_both_piles_to_the_splitter_and_chooser() -> None:
         choose(env, "Pass priority")
     assert env.current_agent_index() == 1 - caster
 
-    roles = [word("OfferRole", side) for side in ("FirstPile", "SecondPile")]
+    sides = [word("field", side) for side in ("first", "second")]
     piles: list[list[int]] = [[], []]
     for side in (0, 1, 0, 1, 1):
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "Partition")
-        assert [offer.operands[0].role for offer in scene.offers] == roles
+        assert ask_text(scene)[0] == word("variant", "Effect::PartitionPiles")
+        assert [
+            scene.nodes[offer.target].programs[0][1] for offer in offer_edges(scene)
+        ] == sides
 
         definition = scene.nodes[about(scene)].definition
         assert definition is not None
         piles[side].append(definition)
-        env.step(scene.offers[side].action)
+        env.step(offer_edges(scene)[side].offered)
 
     assert env.current_agent_index() == caster
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "ChoosePile")
-    assert [offer.operands[0].role for offer in scene.offers] == roles
-    for offer, pile in zip(scene.offers, piles, strict=True):
-        assert Counter(scene.nodes[row].definition for row in offer.focus) == Counter(
-            pile
-        )
+    assert ask_text(scene)[0] == word("variant", "Effect::ChoosePile")
+    assert [
+        scene.nodes[offer.target].programs[0][1] for offer in offer_edges(scene)
+    ] == sides
+    for offer, pile in zip(offer_edges(scene), piles, strict=True):
+        assert Counter(
+            scene.nodes[row].definition for row in pile_members(scene, offer)
+        ) == Counter(pile)
     hand = managym.ZoneEnum.HAND
     before = env.observation_for_player(caster).agent.zone_counts[hand]
-    env.step(scene.offers[1].action)
+    env.step(offer_edges(scene)[1].offered)
     assert env.observation_for_player(caster).agent.zone_counts[hand] == before + 3
 
 
@@ -336,16 +380,19 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
         assert branch.current_agent_index() == viewer
         inspected.append(sorted(hidden))
         scene = observe(branch)
-        up, down = scene.offers
-        (member,) = up.focus
+        up, down = offer_edges(scene)
+        (member,) = pile_members(scene, up)
         assert scene.nodes[member].definition == face_up
-        assert not down.focus and up.operands[0].role != down.operands[0].role
-        assert [offer.operands[0].program for offer in scene.offers] == [
-            [(4, 1)],
-            [(4, 4)],
+        assert not pile_members(scene, down)
+        assert [scene.nodes[edge.target].programs[0][1] for edge in (up, down)] == [
+            word("field", face) for face in ("face_up", "face_down")
+        ]
+        assert [scene.nodes[edge.target].programs[0][-1] for edge in (up, down)] == [
+            (4, 1),
+            (4, 4),
         ]
         positions.append(policy.prepare(scene))
-        branch.step(up.action)
+        branch.step(up.offered)
         # The face-down cards go to the public graveyard. Each newly visible
         # definition has its own node in the next chooser's Scene.
         public = branch.observation_for_player(viewer)
@@ -360,7 +407,7 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
             sorted(
                 node.definition
                 for i, node in enumerate(after.nodes)
-                if node.kind == word("NodeKind", "Card")
+                if object_in(node, "card")
                 and columns(after, i)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
             )
             == faces

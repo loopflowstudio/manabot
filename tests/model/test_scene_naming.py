@@ -9,7 +9,19 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 def name_token(candidate: managym.NameCandidate) -> tuple[int, int]:
@@ -39,33 +51,33 @@ def name_card(
     wanted = next(i for i, candidate in enumerate(catalog) if candidate.name == name)
     while True:
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "NameCard")
+        assert ask_text(scene)[0] == word("field", "name")
         raw = env.decision_observation()
         actions = raw.action_space.actions
         assert 0 < len(actions) <= managym.NAME_BRANCHING
         assert score(policy, scene, len(actions)).unique().numel() == len(actions)
         selected = None
         at_leaf = False
-        for native, offer in zip(actions, scene.offers, strict=True):
-            (operand,) = offer.operands
-            assert not offer.focus
+        for native, offer in zip(actions, offer_edges(scene), strict=True):
+            (operand,) = literal_parts(offer)
+            assert not offer_focus(offer)
             if native.name_group is not None:
                 first, last = native.name_group
                 assert native.name_group_artifact_only == artifact_only
-                assert operand.role == word("OfferRole", "NameGroup")
-                assert operand.program == [
+                assert operand.word == word("field", "group")
+                assert operand.text == [
                     name_token(catalog[first]),
                     name_token(catalog[last]),
                 ]
                 if first <= wanted <= last:
-                    selected = offer.action
+                    selected = offer.offered
             else:
                 row = native.name_index
                 assert row is not None
-                assert operand.role == word("OfferRole", "NameCard")
-                assert operand.program == [name_token(catalog[row])]
+                assert operand.word is None
+                assert operand.text == [name_token(catalog[row])]
                 if wanted == row:
-                    at_leaf, selected = True, offer.action
+                    at_leaf, selected = True, offer.offered
         assert selected is not None
         env.step(selected)
         if at_leaf:
@@ -126,11 +138,12 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
         }
 
     order = observe(env)
-    assert order.prompt_kind == word("PromptKind", "OrderEntryChoices")
+    assert ask_text(order)[0] == word("field", "order")
     assert not knows_forest(order)
     assert score(policy, order, 2).unique().numel() == 2
     orders = {
-        printing(names, order, offer.focus[0]): offer.action for offer in order.offers
+        printing(names, order, offer_focus(offer)[0]): offer.offered
+        for offer in offer_edges(order)
     }
     color_first = env.clone_env()
     color_first.step(orders[banner])
@@ -153,8 +166,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
             (selected,) = [
                 edge.target
                 for edge in color.edges
-                if edge.source == len(color.nodes) - 1
-                and edge.role == word("EdgeRole", "Selected")
+                if edge.source == color.ask.holder and answer(edge, "selected")
             ]
             assert printing(names, color, about(color)) == banner
             assert printing(names, color, selected) == glass
@@ -166,7 +178,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
         (host,) = [
             node
             for node in settled.nodes
-            if node.kind == word("NodeKind", "Permanent")
+            if object_in(node, "permanent")
             and node.definition is not None
             and names[node.definition] == glass
         ]
@@ -195,9 +207,7 @@ def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
     spell = about(naming)
     assert printing(names, naming, spell) == "Dispossess"
     (binding,) = [
-        edge
-        for edge in naming.edges
-        if edge.source == spell and edge.role == word("EdgeRole", "Target")
+        edge for edge in naming.edges if edge.source == spell and answer(edge, "target")
     ]
     assert binding.span is not None
     assert not columns(naming, binding.target)["is_viewer"]
@@ -208,16 +218,20 @@ def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
         policy = ScenePolicy(32, 4, depth=1).eval()
     name_card(env, policy, catalog, "Sol Ring", artifact_only=True)
     search = observe(env)
-    assert search.prompt_kind == word("PromptKind", "SearchNamed")
+    assert ask_text(search)[0] == word("variant", "ZoneType::Library")
     logits = score(policy, search, len(env.decision_observation().action_space.actions))
     hand = next(
-        offer.action
-        for offer in search.offers
-        if offer.focus and columns(search, offer.focus[0])["zone"] == 2
+        offer.offered
+        for offer in offer_edges(search)
+        if offer_focus(offer) and columns(search, offer_focus(offer)[0])["zone"] == 2
     )
-    (finish,) = [offer.action for offer in search.offers if not offer.focus]
+    (finish,) = [
+        offer.offered for offer in offer_edges(search) if not offer_focus(offer)
+    ]
     assert logits[hand] != logits[finish]
-    assert printing(names, search, search.offers[hand].focus[0]) == "Sol Ring"
+    assert (
+        printing(names, search, offer_focus(offer_edges(search)[hand])[0]) == "Sol Ring"
+    )
     env.step(hand)
     choose(env, "Decline / finish")
     after = env.observation_for_player(actor)

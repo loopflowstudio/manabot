@@ -9,7 +9,20 @@ from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 @torch.no_grad()
@@ -24,19 +37,16 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     names = definition_names(env)
     raw = env.decision_observation()
     seat = raw.agent.player_index
-    assert scene.prompt_kind == word("PromptKind", "SelectCards")
+    assert ask_text(scene)[0] == word("variant", "Effect::SelectCards")
     assert printing(names, scene, about(scene)) == archers
-    (prompt,) = scene.nodes[-1].programs
+    (prompt,) = [ask_terms(scene)]
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("ZoneType::Hand"),
     ) in prompt
-    (owner,) = [
-        edge for edge in scene.edges if edge.role == word("EdgeRole", "SelectsFrom")
-    ]
+    (owner,) = [edge for edge in scene.edges if answer(edge, "from")]
     assert (
-        owner.source == len(scene.nodes) - 1
-        and columns(scene, owner.target)["is_viewer"]
+        owner.source == scene.ask.holder and columns(scene, owner.target)["is_viewer"]
     )
     assert not env.observation_for_player(1 - seat).opponent.known_hand
 
@@ -46,27 +56,27 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
 
     targets = []
-    for offer in scene.offers:
-        (operand,) = offer.operands
-        if offer.focus:
-            target = printing(names, scene, offer.focus[0])
-            assert operand.role == word("OfferRole", "SelectCard")
+    for offer in offer_edges(scene):
+        (operand,) = literal_parts(offer)
+        if offer_focus(offer):
+            target = printing(names, scene, offer_focus(offer)[0])
+            assert operand.word is None
             for token in ("ZoneType::Graveyard", "Effect::DrawCards"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(token),
-                ) in operand.program
+                ) in operand.text
         else:
             target = None
-            assert operand.role == word("OfferRole", "Decline")
+            assert operand.word == word("variant", "Action::Decline")
             assert (
                 TOKEN_KINDS["variant"],
                 managym.catalog_token_value("Effect::DrawCards"),
-            ) not in operand.program
+            ) not in operand.text
         targets.append(target)
 
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         own = branch.observation_for_player(seat)
         assert own.agent.zone_counts[managym.ZoneEnum.HAND] == len(hand)
         assert own.agent.zone_counts[managym.ZoneEnum.LIBRARY] == (
@@ -110,12 +120,12 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     choose(env, "Target Opponent")
     pay(env)
     before = observe(env)
-    assert before.prompt_kind == word("PromptKind", "Priority")
+    assert ask_text(before)[0] == word("variant", "Rule::Priority")
     hand_zone = int(managym.ZoneEnum.HAND) + 1
     hidden = [
         node.definition
         for i, node in enumerate(before.nodes)
-        if node.kind == word("NodeKind", "Card")
+        if object_in(node, "card")
         and columns(before, i)["zone"] == hand_zone
         and not columns(before, i)["viewer_owns"]
     ]
@@ -129,14 +139,12 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
         choose(env, "Pass priority")
     assert env.current_agent_index() == caster
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "Discard")
+    assert ask_text(scene)[0] == word("variant", "Effect::Discard")
     assert printing(names, scene, about(scene)) == spell
-    (owner_edge,) = [
-        edge for edge in scene.edges if edge.role == word("EdgeRole", "SelectsFrom")
-    ]
-    assert owner_edge.source == len(scene.nodes) - 1
+    (owner_edge,) = [edge for edge in scene.edges if answer(edge, "from")]
+    assert owner_edge.source == scene.ask.holder
     assert not columns(scene, owner_edge.target)["is_viewer"]
-    (prompt,) = scene.nodes[-1].programs
+    (prompt,) = [ask_terms(scene)]
     for token in ("ZoneType::Hand", "CardType::Land", "CardType::Sorcery"):
         assert (TOKEN_KINDS["variant"], managym.catalog_token_value(token)) in prompt
     revealed = [
@@ -154,17 +162,17 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     logits, value = policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     discarded = set()
-    for offer in scene.offers:
-        (card,) = offer.focus
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", "SelectCard")
+    for offer in offer_edges(scene):
+        (card,) = offer_focus(offer)
+        (operand,) = literal_parts(offer)
+        assert operand.word is None
         assert columns(scene, card)["zone"] == hand_zone
         assert not columns(scene, card)["viewer_owns"]
         name = printing(names, scene, card)
         discarded.add(name)
 
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         after = branch.observation_for_player(owner)
         assert {
             c.characteristics.name
@@ -195,24 +203,24 @@ def test_revealing_eye_can_decline_a_revealed_hand_discard() -> None:
     resolve(env)
 
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "Discard")
+    assert ask_text(scene)[0] == word("variant", "Effect::Discard")
     names = definition_names(env)
     library = env.observation_for_player(owner).agent.zone_counts[
         managym.ZoneEnum.LIBRARY
     ]
     roles = set()
-    for offer in scene.offers:
-        (operand,) = offer.operands
-        roles.add(operand.role)
-        discarded = operand.role == word("OfferRole", "SelectCard")
+    for offer in offer_edges(scene):
+        (operand,) = literal_parts(offer)
+        roles.add(operand.word)
+        discarded = operand.word is None
         if discarded:
-            (card,) = offer.focus
+            (card,) = offer_focus(offer)
             assert printing(names, scene, card) == "Gray Ogre"
         else:
-            assert not offer.focus
+            assert not offer_focus(offer)
         branch = env.clone_env()
-        branch.step(offer.action)
+        branch.step(offer.offered)
         after = branch.observation_for_player(owner)
         assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == library - discarded
         assert after.agent.zone_counts[managym.ZoneEnum.GRAVEYARD] == discarded
-    assert roles == {word("OfferRole", "SelectCard"), word("OfferRole", "Decline")}
+    assert roles == {None, word("variant", "Action::Decline")}

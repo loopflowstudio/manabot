@@ -38,9 +38,11 @@ def announce(env: managym.Env, spell: ModalSpell) -> list[list[tuple[int, int]]]
     choose(env, spell.name)
     bullets = []
     for mode in spell.modes:
-        offers = observe(env).offers
+        scene = observe(env)
         index = choose(env, f"mode {mode}.")
-        bullets.append(offers[index].operands[0].program)
+        bullets.append(
+            next(edge.literal for edge in scene.edges if edge.offered == index)
+        )
     if any("Finish choosing modes" in label for label in choices(env)):
         choose(env, "Finish choosing modes")
     return bullets

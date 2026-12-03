@@ -1,5 +1,8 @@
 """Read the scalar Scene's declared columns in directed game positions."""
 
+from dataclasses import dataclass
+from typing import Protocol, cast
+
 import torch
 from torch import Tensor, nn
 
@@ -10,20 +13,145 @@ from manabot.verify.scene_modes import choose, pay
 import managym
 from managym._managym import _Scene
 
+type Word = tuple[int, int]
 
-def word(group: str, name: str) -> tuple[int, int]:
-    return TOKEN_KINDS["variant"], managym.catalog_token_value(
-        f"Scene::{group}::{name}"
-    )
+
+class Span(Protocol):
+    text: int
+    start: int
+    end: int
+
+
+class Edge(Protocol):
+    kind: Word
+    source: int
+    target: int
+    literal: list[Word]
+    span: Span | None
+    slot: int
+
+    @property
+    def offered(self) -> int | None: ...
+
+
+class OfferedEdge(Edge, Protocol):
+    @property
+    def offered(self) -> int: ...
+
+
+def word(kind: str, name: str) -> Word:
+    if kind in ("NodeKind", "PlayerFact", "EventWord"):
+        name = f"Scene::{kind}::{name}"
+        kind = "variant"
+    return TOKEN_KINDS[kind], managym.catalog_token_value(name)
+
+
+def relation(edge: Edge, kind: str) -> bool:
+    return edge.offered is None and edge.kind == word("variant", f"Edge::{kind}")
+
+
+def answer(edge: Edge, label: str) -> bool:
+    return relation(edge, "Answers") and edge.literal[:1] == [word("field", label)]
 
 
 def about(scene: _Scene) -> int:
-    (subject,) = [
-        e.target
-        for e in scene.edges
-        if e.source == len(scene.nodes) - 1 and e.role == word("EdgeRole", "About")
+    if scene.ask.holder == scene.turn:
+        top = [
+            edge.target
+            for edge in scene.edges
+            if edge.source == scene.turn and answer(edge, "target")
+        ]
+        if top:
+            return top[0]
+    return scene.ask.holder
+
+
+def ask_text(scene: _Scene) -> list[Word]:
+    span = scene.ask.span
+    return scene.nodes[scene.ask.holder].programs[span.text][span.start : span.end]
+
+
+def ask_terms(scene: _Scene) -> list[Word]:
+    return ask_text(scene)[1:]
+
+
+def offer_edges(scene: _Scene) -> list[OfferedEdge]:
+    offers = [
+        cast(OfferedEdge, edge) for edge in scene.edges if edge.offered is not None
     ]
-    return subject
+    assert [edge.offered for edge in offers] == list(range(len(offers)))
+    return offers
+
+
+def offer_focus(edge: Edge) -> list[int]:
+    return [] if edge.source == edge.target else [edge.target]
+
+
+def amount_on(edge: Edge) -> int | None:
+    return next(
+        (value for kind, value in edge.literal if kind == TOKEN_KINDS["integer"]), None
+    )
+
+
+@dataclass(frozen=True)
+class LiteralPart:
+    word: Word | None
+    text: list[Word]
+
+
+BARE_TERMS = {word("variant", name) for name in ("Action::Decline", "Effect::Tap")} | {
+    word("field", name)
+    for name in ("counters_on_decline", "once_each_turn", "revealed")
+}
+
+
+def pile_members(scene: _Scene, offer: Edge) -> list[int]:
+    return [
+        edge.target
+        for edge in scene.edges
+        if edge.source == offer.target and answer(edge, "cards")
+    ]
+
+
+def literal_parts(edge: Edge) -> list[LiteralPart]:
+    marker = word("field", "answer_term")
+    separator = word("field", "next_answer_term")
+    terms: list[list[Word]] = [[]]
+    for token in edge.literal:
+        if token == separator:
+            terms.append([])
+        else:
+            terms[-1].append(token)
+    return [
+        LiteralPart(term[1], term[2:])
+        if term and term[0] == marker
+        else LiteralPart(term[0], [])
+        if len(term) == 1
+        and term[0][0] in (TOKEN_KINDS["field"], TOKEN_KINDS["variant"])
+        and term[0] in BARE_TERMS
+        else LiteralPart(None, term)
+        for term in terms
+    ]
+
+
+class Node(Protocol):
+    kind: Word
+    values: list[int]
+
+
+def object_in(node: Node, location: str) -> bool:
+    if node.kind != word("NodeKind", "Object"):
+        return False
+    # The native Object columns start with the viewer-safe zone.
+    zone = node.values[0]
+    if location == "permanent":
+        return zone == int(managym.ZoneEnum.BATTLEFIELD) + 1
+    if location == "spell":
+        return zone == int(managym.ZoneEnum.STACK) + 1
+    return zone not in (
+        int(managym.ZoneEnum.BATTLEFIELD) + 1,
+        int(managym.ZoneEnum.STACK) + 1,
+    )
 
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:
@@ -64,7 +192,7 @@ def read_priority(
     def capture_prompt(
         module: nn.Module, args: tuple[Tensor, ...], output: Tensor
     ) -> None:
-        prompts.append(output[-1].detach())
+        prompts.append(output[position.turn].detach())
 
     with (
         policy.blocks[0].register_forward_pre_hook(capture_input),

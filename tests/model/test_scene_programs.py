@@ -106,13 +106,14 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
     choose(env, "(Unsummon)")
     choose(env, "(Hill Giant)")
     pay(env)
-    choose(env, "(Unsummon)")
-    # The second spell can target the first spell's target. Its offer reads a
-    # forward message at the creature, and the prompt reads its reverse About message.
+    # The active priority question joins the pending spell to Turn.
+    # The cast and pass read the same Turn as the reverse message.
     after = observe(env)
+    choose(env, "(Unsummon)")
+    targeting = observe(env)
     smaller = observe(priority_root(("Forest",), ()))
     assert len(smaller.nodes) != len(after.nodes)
-    native = [before, after, smaller]
+    native = [before, after, targeting, smaller]
     scalar = [model.prepare(scene) for scene in native]
     together = model.prepare_many(native)
     assert together[0].programs is together[1].programs
@@ -127,7 +128,10 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
         outputs: list[tuple[torch.Tensor, torch.Tensor]],
     ) -> tuple[torch.Tensor, ...]:
         objective = torch.stack(
-            [logits.sum() + value for logits, value in outputs]
+            [
+                (logits * torch.arange(1, len(logits) + 1)).sum() + value
+                for logits, value in outputs
+            ]
         ).sum()
         weights = [model.words.weight]
         for block in model.blocks:
@@ -141,7 +145,10 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
                 )
             )
         grads = torch.autograd.grad(objective, weights)
-        assert all(g.count_nonzero() for g in grads)
+        assert grads[0].count_nonzero()
+        assert all(
+            any(g.count_nonzero() for g in grads[index::5]) for index in range(1, 6)
+        )
         return grads
 
     torch.testing.assert_close(
@@ -168,10 +175,10 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             scene,
             edge_source=scene.edge_source.repeat(n),
             edge_target=scene.edge_target.repeat(n),
-            edge_role=scene.edge_role.repeat(n),
-            edge_text=scene.edge_text.repeat(n),
-            edge_amount=scene.edge_amount.repeat(n),
-            edge_operand=scene.edge_operand.repeat(n),
+            edge_kind=scene.edge_kind.repeat(n),
+            edge_span=scene.edge_span.repeat(n),
+            edge_literal=scene.edge_literal.repeat(n),
+            edge_slot=scene.edge_slot.repeat(n),
         )
 
     weighted, twice, thrice = policy.attend_nodes(

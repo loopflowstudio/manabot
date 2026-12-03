@@ -48,6 +48,7 @@ from manabot.policy.checkpoint import (
     NotAContainer,
     ParameterArrays,
     PolicyCheckpoint,
+    UnsupportedPolicy,
     admit_checkpoint,
     canonical_name,
     checkpoint_metadata,
@@ -368,7 +369,7 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     saved = checkpoint.vocabulary
     current = SceneVocabulary.from_vocabulary(agent.vocabulary)
     if saved.columns != current.columns:
-        raise ValueError("Scene node columns differ from the checkpoint")
+        raise UnsupportedPolicy("Scene checkpoint uses a different node layout")
     parameters = dict(checkpoint.parameters)
     for name, saved_keys, current_keys, reserved in (
         ("words.weight", saved.words, current.words, 0),

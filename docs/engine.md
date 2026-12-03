@@ -1434,8 +1434,8 @@ effective cost and instructions. For Forecasting Fortune Teller’s Clue, the
 offer uses the same program as the token’s printed “{2}, Sacrifice this token:
 Draw a card.” The Clue leaves the battlefield when its controller pays. The
 draw ability stays on the stack until both players pass. If an ability also
-taps or exiles the permanent that granted it, the offer points to that
-permanent too.
+taps or exiles the permanent that granted it, the offer points to the
+ability, which links its source and grantor.
 
 Canyon Crawler’s Swampcycling offer points to the card in hand and carries
 the mana cost, discard cost and search instructions. Paying puts the Crawler
@@ -2187,54 +2187,42 @@ zone.
 
 ## Experimental Scene graph
 
-At a decision, Scene gives each visible game object and the prompt a node.
-An edge joins exact occurrences. Two copies of the same printing can have
-different attachments, held cards, or targets. A prompt's `About` edge
-points to its subject. A modal spell's target edge carries the span of the
-instruction that consumes that target.
+The chooser sees a graph of players, objects, effects, and the turn.
+Objects cover visible card occurrences across zones, including cards on the
+stack. Effects hold text for abilities, continuous rules, and resolving
+instructions. The turn holds the game clock and the rules for priority,
+combat, triggers, replacements, the legend rule, and the opening hand.
 
-When a spell or ability announces a division among its targets, the prompt
-names the current recipient and the amount left to divide. Each offer gives
-the share and the balance after taking it. Assigned amounts travel on the same
-edges as their consuming instructions. The amount follows its target slot
-through the pending copy, its draft targets, and the final stack entry.
+The engine's decision view attaches the current question to a span of its
+holder's text. For example, a modal spell's target offer points to the exact
+creature and the bullet that asks for it. Once chosen, the same binding is
+a committed answer. For an announced payment or combat damage assignment the
+holder carries the current balance. Each offer gives the proposed payment
+or amount. The next decision shows the new balance.
 
-When Crashing Wave resolves, the prompt points to the resolving spell and
-shows the counter kind and the number left to place. Each offer places one
-stun counter on a tapped creature an opponent controls. A creature remains
-eligible for another counter while it is still tapped. Counters already
-placed appear on their creatures.
+Scene has six edge kinds. Answers bind choices and established context to
+text. Source edges connect a spell copy or ability to its origin. Affects
+edges connect continuous effects to their subjects. Attached, attacks, and
+blocks connect the corresponding battlefield occurrences.
 
-When Bolt Bend resolves, the prompt points to the chosen spell or ability
-on the stack. Two activations of one Wildheart Invoker can therefore keep
-different targets. The prompt shows the instruction being rebound and the
-target it inherits. For a copy, Scene gives the pending copy its own node
-before it enters the stack. Earlier picks are attached to the copy or spell
-as draft targets. When the engine offers a keep choice, it points to the
-target that would stay. The announced targets commit together when the choice
-finishes.
+Every legal action has an answer edge with its native slot. A pass or
+numeric choice can point back to its holder. A pile choice points to a node
+for the pile, with edges to members the chooser can see. Concealed cards
+have no join to their exact occurrence. During priority the turn's question
+points to the top stack item, if any.
 
-An attached permanent points to its host with `AttachedTo`. Banishing Light
-points to the visible card it holds in exile with `Holds` until the link ends.
-A continuous effect with a live source that sustains it, such as Ty Lee's
-untap restriction, links that source to the affected permanent with
-`Sustains`. Concealed cards have no object join.
+The Scene policy exchanges messages in both directions along committed
+edges after attention and before the feedforward layer. The offer readout
+uses its two endpoint states and the text and literal on the answer edge.
+The output projections for messages start at zero and learn with the rest
+of the policy.
 
-The Scene policy exchanges messages in both directions in every trunk
-block, after attention and before the feedforward layer. Each message reads
-both current endpoint states and the edge's role, instruction, operand and
-amount when present.
-The two output projections start at zero. A newly initialized policy begins
-using these relations as the output weights learn.
-
-In vector self-play, the collector reads Scene for each active chooser and
-retains those rows with the sampled actions and their behavior probabilities.
-Native batches store the live nodes, edges, offers and program words in flat
-tables. Offsets locate each decision and each variable-length field. The policy
-reuses contextual printed text across decisions at the same weights, device and
-precision. Programs with definition lookups use the runtime encoder so they
-share its identity dropout. Learner minibatches encode each distinct printed
-program with gradients.
+Vector self-play retains the chooser's native decision with the sampled
+action and its behavior probability. Flat tables hold nodes, answer edges,
+native action metadata, and interned programs. The policy reuses the encoded
+printed text at the same weights, device, and precision. Programs with
+definition lookups use the runtime encoder and share its identity dropout.
+Learner minibatches encode each distinct printed program with gradients.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
@@ -2457,7 +2445,7 @@ kicked, so the responding player can distinguish four damage from two.
 
 While paying for an announced spell or ability, Scene shows the mana still
 owed. A direct payment tap points to the permanent and shows the payment
-method, the pip it can pay and the cost that would remain. If several pips
+method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.
@@ -2469,8 +2457,8 @@ prompt keeps the same activation in view. Supportive Parents instead asks
 which creatures to tap. The prompt gives the required kind and number still
 owed, and each offer points to one eligible creature.
 
-When a source asks which mana to add, each Scene offer names the source
-and carries the mana it will add with any spending restrictions or riders.
+When a source asks which mana to add, it holds the question. Each offer
+carries the mana it will add with its spending restrictions or riders.
 A triggered mana choice also links to the permanent that caused it and
 shows the mana that permanent already produced. If the choice interrupts a
 payment, the spell or ability that owes the cost keeps its remaining balance

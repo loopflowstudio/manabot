@@ -284,7 +284,6 @@ class SceneNodes[A]:
     node_text: A
     text_node: A
     node_kind: A
-    prompt_kind: A
     node_count: A
     node_cards: A
     # One matrix per native column set, with its destinations in the shared sequence.
@@ -292,15 +291,15 @@ class SceneNodes[A]:
     node_values: tuple[A, ...]
     edge_source: A
     edge_target: A
-    edge_text: A
-    edge_amount: A
-    edge_role: A
-    edge_operand: A
-    offer_text: A
-    operand_role: A
-    operand_offer: A
-    focus_node: A
-    focus_offer: A
+    edge_span: A
+    edge_literal: A
+    edge_kind: A
+    edge_slot: A
+    offer_source: A
+    offer_target: A
+    offer_span: A
+    offer_literal: A
+    turn: int
     actions: tuple[int, ...]
 
 
@@ -329,7 +328,7 @@ def prepare_nodes[A](
         return array(np.array(values, dtype=np.int64))
 
     batch = scene.batch
-    nodes, edges, offers = scene.nodes, scene.edges, scene.offers
+    nodes = scene.nodes
     node_kinds = list(zip(nodes["kind"].tolist(), nodes["value"].tolist(), strict=True))
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
     node_text, text_node, node_cards = [], [], []
@@ -344,32 +343,24 @@ def prepare_nodes[A](
         by_kind[kind].append(i)
         node_cards.append(0 if definition < 0 else vocabulary.cards[definition])
 
-    edge_text, edge_amount, edge_role = [], [], []
-    for _, _, kind, value, _, has_amount, amount, program, start, end in edges.tolist():
-        edge_role.append(vocabulary.words[kind, value])
-        edge_text.append(
-            0 if program < 0 else ranges.native_reference(batch, program, (start, end))
-        )
-        edge_amount.append(
-            ranges.reference(((TOKEN_KINDS["integer"], amount),)) if has_amount else 0
-        )
-    offer_text, operand_role, operand_offer, focus_node, focus_offer = (
-        [],
-        [],
-        [],
-        [],
-        [],
-    )
-    for i, (_, _, operand_start, operand_end, focus_start, focus_end) in enumerate(
-        offers.tolist()
-    ):
-        for kind, value, program in batch.operands[operand_start:operand_end].tolist():
-            offer_text.append(ranges.native_reference(batch, program))
-            operand_role.append(vocabulary.words[kind, value])
-            operand_offer.append(i)
-        focus_node.extend(batch.focus[focus_start:focus_end])
-        focus_offer.extend([i] * (focus_end - focus_start))
+    # Committed bindings exchange trunk messages. Legal answer edges
+    # contribute their bindings and endpoints to the action readout.
+    edges = scene.edges
+    committed = edges[edges["offered"] < 0]
+    offered = edges[edges["offered"] >= 0]
 
+    def references(rows: np.ndarray) -> tuple[A, A]:
+        span = [
+            0 if program < 0 else ranges.native_reference(batch, program, (start, end))
+            for program, start, end in zip(
+                rows["program"], rows["start"], rows["end"], strict=True
+            )
+        ]
+        literal = [ranges.native_reference(batch, row) for row in rows["literal"]]
+        return indices(span), indices(literal)
+
+    edge_span, edge_literal = references(committed)
+    offer_span, offer_literal = references(offered)
     values = []
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
@@ -392,24 +383,28 @@ def prepare_nodes[A](
         node_text=indices(node_text),
         text_node=indices(text_node),
         node_kind=indices([vocabulary.words[kind] for kind in node_kinds]),
-        prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
         # Each native node currently denotes one occurrence.
         node_count=array(np.ones(len(nodes), dtype=np.float32)),
         node_cards=indices(node_cards),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
         node_values=tuple(values),
-        edge_source=indices(edges["source"]),
-        edge_target=indices(edges["target"]),
-        edge_text=indices(edge_text),
-        edge_amount=indices(edge_amount),
-        edge_role=indices(edge_role),
-        edge_operand=array(edges["operand"].astype(np.float32) / 128),
-        offer_text=indices(offer_text),
-        operand_role=indices(operand_role),
-        operand_offer=indices(operand_offer),
-        focus_node=indices(focus_node),
-        focus_offer=indices(focus_offer),
-        actions=tuple(offers["action"].tolist()),
+        edge_source=indices(committed["source"]),
+        edge_target=indices(committed["target"]),
+        edge_span=edge_span,
+        edge_literal=edge_literal,
+        edge_kind=indices(
+            [
+                vocabulary.words[k, v]
+                for k, v in zip(committed["kind"], committed["value"], strict=True)
+            ]
+        ),
+        edge_slot=array(committed["slot"].astype(np.float32) / 128),
+        offer_source=indices(offered["source"]),
+        offer_target=indices(offered["target"]),
+        offer_span=offer_span,
+        offer_literal=offer_literal,
+        turn=scene.turn,
+        actions=tuple(offered["offered"].tolist()),
     )
 
 

@@ -9,7 +9,18 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 def library_end(end: str) -> list[tuple[int, int]]:
@@ -19,9 +30,9 @@ def library_end(end: str) -> list[tuple[int, int]]:
 def inspected(scene: _Scene) -> dict[int, int]:
     subject = about(scene)
     return {
-        edge.target: edge.operand
+        edge.target: edge.slot
         for edge in scene.edges
-        if edge.source == subject and edge.role == word("EdgeRole", "Inspected")
+        if edge.source == subject and answer(edge, "looked")
     }
 
 
@@ -31,10 +42,13 @@ def draft(scene: _Scene, end: str) -> list[tuple[int, int]]:
     destination = library_end(end)
     ordered = []
     for edge in scene.edges:
-        if edge.role == word("EdgeRole", "Ordered"):
+        if answer(edge, "order"):
             assert edge.source == subject and edge.span is not None
-            if scene.nodes[subject].programs[0][slice(*edge.span)] == destination:
-                ordered.append((edge.operand, ranks[edge.target]))
+            if (
+                scene.nodes[subject].programs[0][slice(edge.span.start, edge.span.end)]
+                == destination
+            ):
+                ordered.append((edge.slot, ranks[edge.target]))
     return sorted(ordered)
 
 
@@ -69,12 +83,12 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4, depth=1).eval()
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "Scry")
+    assert ask_text(scene)[0] == word("variant", "Effect::Scry")
     assert printing(names, scene, about(scene)) == spell
     assert [
         (edge.source, columns(scene, edge.target)["is_viewer"])
         for edge in scene.edges
-        if edge.role == word("EdgeRole", "CompletesFor")
+        if answer(edge, "player")
     ] == [(about(scene), 1)]
     assert [
         (TOKEN_KINDS["variant"], managym.catalog_token_value("GameEvent::Scried"))
@@ -93,10 +107,10 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
         if card.zone == managym.ZoneEnum.LIBRARY
     }
     actions: dict[tuple[str, int], int] = {}
-    for action, offer in zip(prepared.actions, scene.offers, strict=True):
-        (node,) = offer.focus
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", "OrderCard")
+    for action, offer in zip(prepared.actions, offer_edges(scene), strict=True):
+        (node,) = offer_focus(offer)
+        (operand,) = literal_parts(offer)
+        assert operand.word is None
         native = raw.action_space.actions[action]
         match native.action_type:
             case managym.ActionEnum.SCRY_KEEP:
@@ -105,7 +119,7 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
                 end = "Bottom"
             case _:
                 raise AssertionError(native.description)
-        assert operand.program == library_end(end)
+        assert operand.text == library_end(end)
         assert native.focus == [card_ids[top_ids[ranks[node]]]]
         actions[end, ranks[node]] = action
     assert actions.keys() == {
@@ -124,14 +138,18 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
         assert [before_commit.agent.known_library[rank] for rank in range(2)] == top_ids
         check_scry_privacy(branch, viewer)
         partial_ranks = inspected(partial)
-        assert [partial_ranks[offer.focus[0]] for offer in partial.offers] == [0, 0]
+        assert [
+            partial_ranks[offer_focus(offer)[0]] for offer in offer_edges(partial)
+        ] == [0, 0]
         position = policy.prepare(partial)
         scores, _ = policy(position)
         assert scores.shape == (2,) and scores.isfinite().all()
         (finish,) = [
             action
-            for action, offer in zip(position.actions, partial.offers, strict=True)
-            if offer.operands[0].program == library_end(end)
+            for action, offer in zip(
+                position.actions, offer_edges(partial), strict=True
+            )
+            if literal_parts(offer)[0].text == library_end(end)
         ]
         branch.step(finish)
 
@@ -171,12 +189,14 @@ def test_bumi_shows_bottom_draft_in_draw_order_to_the_targeted_player() -> None:
         ranks = inspected(scene)
         (offer,) = [
             offer
-            for offer in scene.offers
-            if ranks[offer.focus[0]] == rank
-            and offer.operands[0].program == library_end("Bottom")
+            for offer in offer_edges(scene)
+            if ranks[offer_focus(offer)[0]] == rank
+            and literal_parts(offer)[0].text == library_end("Bottom")
         ]
-        env.step(offer.action)
+        env.step(offer.offered)
     partial = observe(env)
     assert draft(partial, "Bottom") == [(0, 1), (1, 0)]
-    assert {inspected(partial)[offer.focus[0]] for offer in partial.offers} == {2}
+    assert {
+        inspected(partial)[offer_focus(offer)[0]] for offer in offer_edges(partial)
+    } == {2}
     check_scry_privacy(env, viewer)

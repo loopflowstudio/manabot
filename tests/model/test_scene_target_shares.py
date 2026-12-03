@@ -13,8 +13,14 @@ from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
+    amount_on,
+    answer,
+    ask_text,
     columns,
     enable_messages,
+    literal_parts,
+    object_in,
+    offer_edges,
     printing,
     resolve,
     word,
@@ -27,35 +33,41 @@ def target_amounts(
     edges = [
         edge
         for edge in scene.edges
-        if edge.source == node and edge.role == word("EdgeRole", role)
+        if edge.source == node
+        and answer(
+            edge,
+            {
+                "Target": "target",
+                "Selected": "selected",
+                "InheritedTarget": "inherited",
+            }[role],
+        )
     ]
     assert all(edge.span is not None for edge in edges)
-    return {printing(names, scene, edge.target): edge.amount for edge in edges}
+    return {printing(names, scene, edge.target): amount_on(edge) for edge in edges}
 
 
 def division_actions(
     names: dict[int, str], scene: _Scene, target: str, remaining: int
 ) -> dict[int, int]:
-    assert scene.prompt_kind == word("PromptKind", "DivideTargets")
+    assert ask_text(scene)[0] == word("field", "division")
     integer = TOKEN_KINDS["integer"]
-    prompt = len(scene.nodes) - 1
-    assert scene.nodes[prompt].programs[0][-1] == (integer, remaining)
+    prompt = scene.ask.holder
+    assert scene.ask.remaining == remaining
     [focus] = [
         edge.target
         for edge in scene.edges
-        if edge.source == prompt and edge.role == word("EdgeRole", "Target")
+        if edge.source == prompt and answer(edge, "recipient")
     ]
     assert printing(names, scene, focus) == target
     actions = {}
-    for offer in scene.offers:
-        assert offer.focus == [focus]
-        share, rest = offer.operands
-        assert share.role == word("OfferRole", "AssignShare")
-        assert rest.role == word("OfferRole", "Remaining")
-        [(kind, amount)] = share.program
+    for offer in offer_edges(scene):
+        assert offer.source == offer.target == prompt
+        (share,) = literal_parts(offer)
+        assert share.word is None
+        [(kind, amount)] = share.text
         assert kind == integer
-        assert rest.program == [(integer, remaining - amount)]
-        actions[amount] = offer.action
+        actions[amount] = offer.offered
     return actions
 
 
@@ -112,9 +124,7 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         pay(branch)
         original = observe(branch)
         [spell] = [
-            node
-            for node, row in enumerate(original.nodes)
-            if row.kind == word("NodeKind", "Spell")
+            node for node, row in enumerate(original.nodes) if object_in(row, "spell")
         ]
         assert target_amounts(names, original, spell) == expected
         originals.append(original)
@@ -138,7 +148,7 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         by_copy = {
             columns(stacked, node)["is_copy"]: target_amounts(names, stacked, node)
             for node, row in enumerate(stacked.nodes)
-            if row.kind == word("NodeKind", "Spell")
+            if object_in(row, "spell")
         }
         assert by_copy == {
             0: expected,
@@ -160,10 +170,10 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         }
 
     left, right = policy.prepare_many(originals)
-    assert torch.equal(left.edge_text, right.edge_text)
-    assert not torch.equal(left.edge_amount, right.edge_amount)
+    assert torch.equal(left.edge_span, right.edge_span)
+    assert not torch.equal(left.edge_literal, right.edge_literal)
     amounts_blank = [
-        replace(p, edge_amount=torch.zeros_like(p.edge_amount)) for p in (left, right)
+        replace(p, edge_literal=torch.zeros_like(p.edge_literal)) for p in (left, right)
     ]
     programs = policy.encode_programs(left.programs)
     a, b = policy.attend_nodes([left, right], programs)
@@ -227,7 +237,7 @@ def test_chandra_divides_activation_damage_between_existing_target_slots() -> No
     choose(env, "Decline / finish")
 
     scene = observe(env)
-    assert scene.nodes[about(scene)].kind == word("NodeKind", "Ability")
+    assert scene.nodes[about(scene)].kind == word("NodeKind", "Effect")
     amounts = division_actions(names, scene, "Hill Giant", 8)
     assert set(amounts) == set(range(1, 8))
     env.step(amounts[7])

@@ -11,15 +11,24 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import about, columns, read_priority, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    read_priority,
+    relation,
+    resolve,
+    word,
+)
 
 
 def spells(scene: _Scene) -> list[int]:
-    return [
-        i
-        for i, node in enumerate(scene.nodes)
-        if node.kind == word("NodeKind", "Spell")
-    ]
+    return [i for i, node in enumerate(scene.nodes) if object_in(node, "spell")]
 
 
 def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
@@ -38,36 +47,32 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     labels = choices(env)
     offers = [
         o
-        for o in scene.offers
-        if o.operands[0].role == word("OfferRole", "CastPrepared")
+        for o in offer_edges(scene)
+        if literal_parts(o)[0].word == word("field", "prepared")
     ]
-    links = {
-        a.source: a.target
-        for a in scene.edges
-        if a.role == word("EdgeRole", "PreparedBy")
-    }
+    links = {a.source: a.target for a in scene.edges if relation(a, "Source")}
     assert len(offers) == len(links) == len(set(links.values())) == 2
     for offer in offers:
-        (exile,) = offer.focus
+        (exile,) = offer_focus(offer)
         source = links[exile]
         assert columns(scene, exile)["zone"] == int(managym.ZoneEnum.EXILE) + 1
-        assert scene.nodes[source].kind == word("NodeKind", "Permanent")
+        assert object_in(scene.nodes[source], "permanent")
         assert scene.nodes[source].definition == scene.nodes[exile].definition
-        assert scene.nodes[exile].programs == [offer.operands[0].program]
+        assert scene.nodes[exile].programs == [literal_parts(offer)[0].text]
     cast, kept = (
-        next(o for o in offers if f"from {creature}" in labels[o.action])
+        next(o for o in offers if f"from {creature}" in labels[o.offered])
         for creature in creatures
     )
-    body = cast.operands[0].program
-    assert body == kept.operands[0].program
-    kept_printing = scene.nodes[kept.focus[0]].definition
-    env.step(cast.action)
+    body = literal_parts(cast)[0].text
+    assert body == literal_parts(kept)[0].text
+    kept_printing = scene.nodes[offer_focus(kept)[0]].definition
+    env.step(cast.offered)
     resolve(env)  # Pay for the cast, then resolve Codie's trigger.
     for _ in range(2):
         scene = observe(env)
         copy, original = spells(scene)
         assert about(scene) == copy
-        (link,) = [a for a in scene.edges if a.role == word("EdgeRole", "PreparedBy")]
+        (link,) = [a for a in scene.edges if relation(a, "Source")]
         assert scene.nodes[link.target].definition == kept_printing
         assert [columns(scene, i)["stack_depth"] for i in (copy, original)] == [1, 2]
         assert [columns(scene, i)["from_prepared"] for i in (copy, original)] == [0, 1]
@@ -94,20 +99,25 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
     resolve(env)
     before = observe(env)
     cast = choose(env, "(Vicious Verse)")
-    body = before.offers[cast].operands[0].program
+    body = literal_parts(offer_edges(before)[cast])[0].text
     choosing = observe(env)
     assert choosing.nodes[about(choosing)].programs == [body]
     assert columns(choosing, about(choosing))["from_prepared"]
-    assert choosing.nodes[-1].programs == [body]
+    assert ask_text(choosing) == body
     target = choose(env, "Target Opponent")
     pay(env)
     stacked = observe(env)
-    (edge,) = [e for e in stacked.edges if e.role == word("EdgeRole", "Target")]
+    (edge,) = [
+        e for e in stacked.edges if answer(e, "target") and e.source != stacked.turn
+    ]
     assert (
         edge.source == about(stacked)
-        and stacked.nodes[edge.source].programs[0][slice(*edge.span)] == body
+        and stacked.nodes[edge.source].programs[0][
+            slice(edge.span.start, edge.span.end)
+        ]
+        == body
     )
-    assert edge.target == choosing.offers[target].focus[0]
+    assert edge.target == offer_focus(offer_edges(choosing)[target])[0]
     resolve(env)
     assert columns(observe(env), 1)["life"] == 19
 

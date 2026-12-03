@@ -1,37 +1,67 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
+use crate::flow::decision_view::{field, program, variant, EventWord, NodeData};
 use crate::{
     agent::action::Action,
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, TokenKind},
+    },
     flow::{event::GameEvent, proposed_event::EventCause},
     state::{
-        ability::{EffectValue, ObjectSelector, TargetSpec},
-        game_object::PermanentId,
-        mana::Mana,
+        ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
+        card::CardDefId,
+        game_object::{ObjectId, PermanentId},
+        mana::{Mana, ManaCost},
         permanent::CounterKind,
     },
 };
 
+fn offers(scene: &Scene) -> impl Iterator<Item = &Edge> {
+    scene
+        .view
+        .edges
+        .iter()
+        .filter(|edge| edge.offered.is_some())
+}
+
+fn answers<'a>(scene: &'a Scene, label: &str) -> impl Iterator<Item = &'a Edge> {
+    let label = field(label);
+    scene.view.edges.iter().filter(move |edge| {
+        edge.offered.is_none()
+            && edge.kind == variant("Edge::Answers")
+            && edge.literal.first() == Some(&label)
+    })
+}
+
+fn ask_text(scene: &Scene) -> &[(u16, i32)] {
+    let ask = &scene.view.ask;
+    &scene.view.nodes[ask.holder].programs[ask.span.text][ask.span.start..ask.span.end]
+}
+
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
-    let ordering = scene.prompt_kind == PromptKind::OrderTriggers.word();
+    let ordering = ask_text(scene) == [variant("Rule::Triggers")];
     let occurrences: Vec<_> = if ordering {
-        scene.offers.iter().map(|offer| offer.focus[0]).collect()
+        offers(scene).map(|offer| offer.target).collect()
     } else {
-        assert_eq!(scene.prompt_kind, PromptKind::Priority.word());
+        assert_eq!(ask_text(scene), [variant("Rule::Priority")]);
         scene
+            .view
             .nodes
             .iter()
             .enumerate()
             .filter_map(|(node, row)| {
-                matches!(&row.data, NodeData::Ability(a) if a.stack_depth > 0).then_some(node)
+                matches!(&row.data, NodeData::Effect(a) if a.stack_depth > 0).then_some(node)
             })
             .collect()
     };
     assert_eq!(occurrences.len(), event_depths.len());
     let spell = |depth| {
         scene
+            .view
             .nodes
             .iter()
-            .position(|row| matches!(&row.data, NodeData::Spell(s) if s.stack_depth == depth))
+            .position(|row| matches!(&row.data, NodeData::Object(s) if s.stack_depth == depth))
             .unwrap()
     };
     let source = spell(if ordering { 2 } else { 5 });
@@ -40,9 +70,13 @@ pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
         .copied()
         .zip(event_depths.iter().map(|&depth| spell(depth)))
         .collect();
-    assert_eq!(links(scene, EdgeRole::TriggeredBy), expected);
+    let mut causes: Vec<_> = answers(scene, "context")
+        .map(|edge| (edge.source, edge.target))
+        .collect();
+    causes.sort_unstable();
+    assert_eq!(causes, expected);
     assert_eq!(
-        links(scene, EdgeRole::Source),
+        links(scene, variant("Edge::Source")),
         occurrences
             .iter()
             .map(|&node| (node, source))
@@ -50,14 +84,15 @@ pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     );
     assert!(occurrences
         .windows(2)
-        .all(|pair| scene.nodes[pair[0]].programs == scene.nodes[pair[1]].programs));
+        .all(|pair| scene.view.nodes[pair[0]].programs == scene.view.nodes[pair[1]].programs));
 }
 
-fn links(scene: &Scene, role: EdgeRole) -> Vec<(usize, usize)> {
+fn links(scene: &Scene, kind: (u16, i32)) -> Vec<(usize, usize)> {
     let mut pairs: Vec<_> = scene
+        .view
         .edges
         .iter()
-        .filter(|edge| edge.role == role.word())
+        .filter(|edge| edge.kind == kind)
         .map(|edge| (edge.source, edge.target))
         .collect();
     pairs.sort_unstable();
@@ -71,62 +106,53 @@ pub(crate) fn check_bonus_mana_choice(
     subject: CardDefId,
 ) {
     let scene = project(game).unwrap();
-    let prompt = scene.nodes.len() - 1;
-    assert_eq!(scene.prompt_kind, PromptKind::AddMana.word());
+    let holder = scene.view.ask.holder;
+    let mut expected = vec![variant("Effect::AddMana")];
+    expected.extend(program(&Mana::parse("UR")).unwrap());
+    assert_eq!(ask_text(&scene), expected);
     assert_eq!(
-        scene.nodes[prompt].programs,
-        [program(&Mana::parse("UR")).unwrap()]
-    );
-    let join = |role| {
-        let [(_, to)] = links(&scene, role)
-            .into_iter()
-            .filter(|(from, _)| *from == prompt)
-            .collect::<Vec<_>>()[..]
-        else {
-            panic!("one prompt join for the requested role");
-        };
-        to
-    };
-    let source_node = join(EdgeRole::Source);
-    let tapped_node = join(EdgeRole::TriggeredBy);
-    assert_eq!(
-        scene.nodes[source_node].definition,
+        scene.view.nodes[holder].definition,
         Some(game.state[source].definition_id.0)
     );
+    let context = |label| {
+        let [edge] = answers(&scene, label)
+            .filter(|edge| edge.source == holder)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected one {label} answer")
+        };
+        edge.target
+    };
     assert_eq!(
-        scene.nodes[tapped_node].definition,
+        scene.view.nodes[context("context")].definition,
         Some(game.state[tapped].definition_id.0)
     );
-    let payment = &scene.nodes[join(EdgeRole::About)];
+    let payment = &scene.view.nodes[context("payment")];
     assert_eq!(payment.definition, Some(subject.0));
     assert_eq!(
         payment.programs.last(),
         Some(&program(&ManaCost::parse("UR")).unwrap())
     );
-    assert!(matches!(&scene.nodes[0].data, NodeData::Player(p) if p.payer == 1));
     let space = game.action_space().unwrap();
-    assert_eq!(scene.offers.len(), 2);
-    for (offer, color) in scene.offers.iter().zip(["U", "R"]) {
-        let [operand] = &offer.operands[..] else {
-            panic!("one mana output");
-        };
-        let Action::ChooseMode { mode, .. } = space.actions[offer.action] else {
+    assert_eq!(offers(&scene).count(), 2);
+    for (offer, color) in offers(&scene).zip(["U", "R"]) {
+        let Action::ChooseMode { mode, .. } = space.actions[offer.offered.unwrap()] else {
             panic!("native mana choice");
         };
         assert_eq!(["U", "R"][mode], color);
-        assert_eq!(offer.focus, [source_node]);
-        assert_eq!(operand.role, OfferRole::AddMana.word());
-        assert_eq!(operand.program, program(&Mana::parse(color)).unwrap());
+        assert_eq!((offer.source, offer.target), (holder, holder));
+        assert_eq!(offer.literal, program(&Mana::parse(color)).unwrap());
     }
 }
 
 pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
-    let [(source, cause)] = links(scene, EdgeRole::TriggeredBy)[..] else {
+    let [edge] = answers(scene, "context").collect::<Vec<_>>()[..] else {
         panic!("one visible event subject");
     };
-    assert_eq!(scene.offers[0].focus, [source]);
-    assert!(matches!(&scene.nodes[cause].data, NodeData::Card(card) if card.zone == 0));
-    assert_eq!(scene.nodes[cause].definition, Some(definition.0));
+    let (source, cause) = (edge.source, edge.target);
+    assert_eq!(offers(scene).next().unwrap().target, source);
+    assert!(matches!(&scene.view.nodes[cause].data, NodeData::Object(card) if card.zone == 0));
+    assert_eq!(scene.view.nodes[cause].definition, Some(definition.0));
 }
 
 pub(crate) fn check_execution_choice(
@@ -137,11 +163,11 @@ pub(crate) fn check_execution_choice(
     second: PermanentId,
 ) {
     let scene = project(game).unwrap();
-    let prompt = scene.nodes.len() - 1;
+    let holder = scene.view.ask.holder;
     let viewer = game.action_space().unwrap().player.unwrap();
-    let words = nodes::words();
-    let columns: HashMap<_, _> = nodes::columns().into_iter().collect();
-    for node in &scene.nodes {
+    let words = decision_view::words();
+    let columns: std::collections::HashMap<_, _> = decision_view::columns().into_iter().collect();
+    for node in &scene.view.nodes {
         let kind = node.data.kind().word();
         assert!(words.contains(&kind));
         for text in &node.programs {
@@ -151,78 +177,66 @@ pub(crate) fn check_execution_choice(
         }
         assert_eq!(node.data.values().len(), columns[&kind].len());
     }
-    assert_eq!(scene.prompt_kind, PromptKind::Modes.word());
-    let [empty, gain] = scene.offers.as_slice() else {
+    assert_eq!(ask_text(&scene)[0], variant("Effect::Modal"));
+    let [empty, gain] = offers(&scene).collect::<Vec<_>>()[..] else {
         panic!("two native mode offers")
     };
     for (offer, effects) in [(empty, vec![]), (gain, vec![Effect::gain_life(2)])] {
-        let [bullet] = offer.operands.as_slice() else {
-            panic!("one mode")
-        };
-        assert_eq!(bullet.role, OfferRole::Bullet.word());
-        assert_eq!(bullet.program, program(&effects).unwrap());
-        assert!(offer.focus.is_empty());
+        assert_eq!(offer.literal, program(&effects).unwrap());
+        assert_eq!((offer.source, offer.target), (holder, holder));
     }
-    let link = |source, role: EdgeRole| {
-        let mut matching = scene
-            .edges
-            .iter()
-            .filter(|a| a.source == source && a.role == role.word());
+    let link = |source, label| {
+        let mut matching = answers(&scene, label).filter(|edge| edge.source == source);
         let edge = matching.next().expect("missing public operand");
         assert!(matching.next().is_none());
         edge
     };
-    let about = link(prompt, EdgeRole::About).target;
     let (node, proposed) = if matches!(case, "counter_cause" | "token_count") {
         (
-            link(prompt, EdgeRole::Resolves).target,
-            Some(&scene.nodes[prompt].programs[0]),
+            link(holder, "resolving").target,
+            Some(&ask_text(&scene)[1..]),
         )
     } else {
-        (about, None)
+        (holder, None)
     };
-    let resolving = &scene.nodes[node];
-    assert!(matches!(&resolving.data, NodeData::Resolving(_)));
+    let resolving = &scene.view.nodes[node];
+    assert!(matches!(&resolving.data, NodeData::Effect(_)));
     let subject = if choice == 0 { first } else { second };
     // Join the exact battlefield occurrence. Both Gray Ogres have the same printing.
     let permanent_node = |id| {
         let ids = [viewer, game.next_player(viewer)]
             .into_iter()
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
-        let nodes = scene
-            .nodes
+        let nodes = scene.view.nodes
             .iter()
             .enumerate()
-            .filter(|(_, r)| matches!(r.data, NodeData::Permanent(_)));
+            .filter(|(_, r)| matches!(&r.data, NodeData::Object(o) if o.zone == crate::state::zone::ZoneType::Battlefield as i32 + 1));
         ids.zip(nodes)
             .find_map(|(p, (node, _))| (p == id).then_some(node))
             .unwrap()
     };
     let mut branch = game.clone();
-    let action = branch.action_space().unwrap().actions[empty.action].clone();
+    let action = branch.action_space().unwrap().actions[empty.offered.unwrap()].clone();
     branch.execute_decision_action(&action).unwrap();
     match case {
         "selected" => {
+            assert_eq!(link(node, "selected").target, permanent_node(subject));
             assert_eq!(
-                link(node, EdgeRole::Selected).target,
-                permanent_node(subject)
-            );
-            assert_eq!(
-                resolving.programs,
-                [program(&[Effect::Tap {
+                resolving.programs[0],
+                program(&[Effect::Tap {
                     what: ObjectSelector::Selected
                 }])
-                .unwrap()]
+                .unwrap()
             );
             assert!(branch.state.permanents[subject].as_ref().unwrap().tapped);
         }
         "iteration" => {
-            let edge = link(node, EdgeRole::RemainingTarget);
+            let edge = link(node, "remaining");
             assert_eq!(edge.target, permanent_node(subject));
-            let (start, end) = edge.span.unwrap();
-            assert_eq!(edge.operand, 0);
+            let span = edge.span.as_ref().unwrap();
+            assert_eq!(edge.slot, 0);
             assert_eq!(
-                resolving.programs[0][start..end],
+                resolving.programs[span.text][span.start..span.end],
                 program(&[Effect::Tap {
                     what: ObjectSelector::Targets(TargetSpec::Creature)
                 }])
@@ -240,7 +254,7 @@ pub(crate) fn check_execution_choice(
                 .programs
                 .contains(&vec![(TokenKind::Variant as u16, name_value(word))]));
             assert!(
-                matches!(&scene.nodes[link(node, EdgeRole::CompletesFor).target].data, NodeData::Player(p) if p.is_viewer == 1)
+                matches!(&scene.view.nodes[link(node, "player").target].data, NodeData::Player(p) if p.is_viewer == 1)
             );
             assert!(branch.drain_events().iter().any(|e| match e {
                 GameEvent::Scried { player } => choice == 0 && *player == viewer,
@@ -249,7 +263,7 @@ pub(crate) fn check_execution_choice(
             }));
         }
         "counter_cause" => {
-            assert_eq!(about, permanent_node(first));
+            assert_eq!(holder, permanent_node(first));
             let cause = if choice == 0 {
                 EventCause::Effect
             } else {
@@ -257,7 +271,7 @@ pub(crate) fn check_execution_choice(
             };
             let mut terms = vec![EventWord::CounterChange.word()];
             terms.extend(program(&(CounterKind::PlusOnePlusOne, 1, cause, false)).unwrap());
-            assert_eq!(*proposed.unwrap(), terms);
+            assert_eq!(proposed.unwrap(), terms);
             assert_eq!(
                 branch.state.permanents[first]
                     .as_ref()
@@ -267,10 +281,12 @@ pub(crate) fn check_execution_choice(
             );
         }
         "token_count" => {
-            assert!(matches!(&scene.nodes[about].data, NodeData::Player(p) if p.is_viewer == 1));
+            assert!(
+                matches!(&scene.view.nodes[holder].data, NodeData::Player(p) if p.is_viewer == 1)
+            );
             let food = default_content_pack().token_id("token.food").unwrap();
             assert_eq!(
-                *proposed.unwrap(),
+                proposed.unwrap(),
                 [
                     EventWord::CreateTokens.word(),
                     (TokenKind::DefinitionRef as u16, food.0 as i32),
@@ -298,25 +314,5 @@ pub(crate) fn check_execution_choice(
             );
         }
         _ => panic!("unknown execution witness {case}"),
-    }
-}
-
-#[test]
-fn effect_execution_borrowed_abilities_bind_the_exiled_printing() {
-    let ogre = default_content_pack().definition_id("Gray Ogre").unwrap();
-    for (definition, reference) in [
-        (ogre, (TokenKind::DefinitionRef as u16, ogre.0 as i32)),
-        (CardDefId::ANONYMOUS, (TokenKind::Null as u16, 0)),
-    ] {
-        assert_eq!(
-            instructions::effect_program(&[Effect::HaveAbilitiesOf { definition }]).unwrap(),
-            [
-                (
-                    TokenKind::Variant as u16,
-                    name_value("Effect::HaveAbilitiesOf")
-                ),
-                reference
-            ],
-        );
     }
 }

@@ -12,7 +12,18 @@ from manabot.verify.text_observation import reset_to_first_main
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 def first_main(
@@ -61,12 +72,10 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
     scene = observe(env)
     names = definition_names(env)
     raw = env.decision_observation()
-    assert scene.prompt_kind == word("PromptKind", "Learn")
+    assert ask_text(scene)[0] == word("variant", "Effect::Learn")
     assert printing(names, scene, about(scene)) == "Pop Quiz"
-    (learner,) = [
-        edge for edge in scene.edges if edge.role == word("EdgeRole", "SelectsFrom")
-    ]
-    assert learner.source == len(scene.nodes) - 1
+    (learner,) = [edge for edge in scene.edges if answer(edge, "from")]
+    assert learner.source == scene.ask.holder
     assert columns(scene, learner.target)["is_viewer"]
     assert not env.observation_for_player(1 - seat).opponent.known_hand
 
@@ -87,10 +96,10 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
     library_size = raw.agent.zone_counts[managym.ZoneEnum.LIBRARY]
     retrieved, discarded = set(), set()
     for action, offer, native in zip(
-        position.actions, scene.offers, raw.action_space.actions, strict=True
+        position.actions, offer_edges(scene), raw.action_space.actions, strict=True
     ):
-        assert offer.action == action
-        (operand,) = offer.operands
+        assert offer.offered == action
+        (operand,) = literal_parts(offer)
         branch = env.clone_env()
         branch.step(action)
         after = branch.observation_for_player(seat)
@@ -103,11 +112,12 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
             case managym.ActionEnum.LEARN_TAKE_LESSON:
                 (candidate,) = native.focus
                 lesson = outside[candidate]
-                (focus,) = offer.focus
+                (focus,) = offer_focus(offer)
                 assert printing(names, scene, focus) == lesson.name
-                assert columns(scene, focus) == {"zone": 0, "viewer_owns": 1}
-                assert operand.role == word("OfferRole", "LearnTakeLesson")
-                assert operand.program == [
+                assert columns(scene, focus)["zone"] == 0
+                assert columns(scene, focus)["viewer_owns"] == 1
+                assert operand.word == word("variant", "Action::LearnTakeLesson")
+                assert operand.text == [
                     (
                         TOKEN_KINDS["variant"],
                         managym.catalog_token_value("ZoneType::Hand"),
@@ -143,13 +153,13 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
             case managym.ActionEnum.LEARN_DISCARD:
                 (card_id,) = native.focus
                 card = hand[card_id]
-                (focus,) = offer.focus
+                (focus,) = offer_focus(offer)
                 assert scene.nodes[focus].definition == card.registry_key
-                assert operand.role == word("OfferRole", "LearnDiscard")
+                assert operand.word == word("variant", "Effect::Discard")
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value("Effect::DrawCards"),
-                ) in operand.program
+                ) in operand.text
                 assert any(
                     c.registry_key == card.registry_key
                     and c.zone == managym.ZoneEnum.GRAVEYARD
@@ -162,8 +172,8 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 )
                 discarded.add(card.characteristics.name)
             case managym.ActionEnum.DECLINE_CHOICE:
-                assert not offer.focus and not operand.program
-                assert operand.role == word("OfferRole", "Decline")
+                assert not offer_focus(offer) and not operand.text
+                assert operand.word == word("variant", "Action::Decline")
                 assert new_hand == {card.registry_key for card in hand.values()}
                 assert after.agent.zone_counts[managym.ZoneEnum.HAND] == hand_size
                 assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == library_size
@@ -206,26 +216,24 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
         assert raw.agent.player_index == caster
         assert raw.opponent.sideboard_counts is None
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "Learn")
+        assert ask_text(scene)[0] == word("variant", "Effect::Learn")
         names = definition_names(env)
         assert not {hidden, "It'll Quench Ya!"}.intersection(
             names[node.definition]
             for node in scene.nodes
             if node.definition is not None
         )
-        (learner,) = [
-            edge for edge in scene.edges if edge.role == word("EdgeRole", "SelectsFrom")
-        ]
+        (learner,) = [edge for edge in scene.edges if answer(edge, "from")]
         assert not columns(scene, learner.target)["is_viewer"]
-        assert [offer.operands[0].role for offer in scene.offers] == [
-            word("OfferRole", "LearnDiscard"),
-            word("OfferRole", "LearnDiscard"),
-            word("OfferRole", "Decline"),
+        assert [literal_parts(offer)[0].word for offer in offer_edges(scene)] == [
+            word("variant", "Effect::Discard"),
+            word("variant", "Effect::Discard"),
+            word("variant", "Action::Decline"),
         ]
         assert {
-            printing(names, scene, offer.focus[0])
-            for offer in scene.offers
-            if offer.focus
+            printing(names, scene, offer_focus(offer)[0])
+            for offer in offer_edges(scene)
+            if offer_focus(offer)
         } == {"Gray Ogre", "Island"}
         position = policy.prepare(scene)
         inputs.append(position)

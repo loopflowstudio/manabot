@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from pathlib import Path
+from random import Random
 
 import numpy as np
 import pytest
@@ -11,9 +12,12 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.observation import step_buffers
 from manabot.infra.config import ObservationConfig
+from manabot.scene.input import program_vocabulary
 import managym
 from managym._managym import _scene
+from managym.format import Constructed
 from managym.recording import GameRecord
+from tests.fixtures.scene_nodes import ask_text, offer_edges, word
 
 
 @torch.no_grad()
@@ -57,17 +61,18 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
                 logits, value = score
                 expected = _scene(scalar)
                 assert scene.viewer == scalar.current_agent_index()
-                assert scene.prompt_kind == expected.prompt_kind
+                assert scene.holder == expected.ask.holder
+                assert scene.turn == expected.turn
                 torch.testing.assert_close(
                     (logits, value), policy(policy.prepare(expected))
                 )
                 native = scalar.observation_for_player(
-                    scene.viewer
+                    scalar.current_agent_index()
                 ).action_space.actions
-                assert scene.offers["metadata"][:, 0].tolist() == [
+                assert scene.action_metadata[:, 0].tolist() == [
                     int(a.action_type) for a in native
                 ]
-                action = int(scene.offers[int(logits.argmax())]["action"])
+                action = int(logits.argmax())
                 actions[slot] = action
                 scalar.step(action)
             env.step_isolated_into_buffers(actions, mask)
@@ -80,7 +85,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         (reopened,) = env.scene_rows(np.array([1]), config)
         fresh = managym.Env(seed=612)
         fresh.reset(setup)
-        assert reopened.prompt_kind == _scene(fresh).prompt_kind
+        assert reopened.holder == _scene(fresh).ask.holder
         assert env.state_digests()[1] == fresh.state_digest()
 
 
@@ -105,5 +110,90 @@ def test_scene_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> None
 
         prefix = strict.model_copy(update={"action_overflow": "first-legal"})
         (scene,) = env.scene_rows(slots, prefix)
-        assert scene.offers["action"].tolist() == [0]
+        assert scene.edges["offered"][scene.edges["offered"] >= 0].tolist() == [0]
         assert env.current_action_summaries()[1][0] == 2
+
+
+def test_foundations_games_publish_one_answer_per_native_action() -> None:
+    forests = {
+        "Forest": 24,
+        **dict.fromkeys(
+            (
+                "Llanowar Elves",
+                "Elvish Regrower",
+                "Wildheart Invoker",
+                "Rampaging Baloths",
+                "Overrun",
+                "Giant Growth",
+                "Bite Down",
+                "Beast-Kin Ranger",
+                "Mossborn Hydra",
+            ),
+            4,
+        ),
+    }
+    mountains = {
+        "Mountain": 24,
+        **dict.fromkeys(
+            (
+                "Abrade",
+                "Goblin Surprise",
+                "Goblin Negotiation",
+                "Thrill of Possibility",
+                "Goblin Oriflamme",
+                "Searslicer Goblin",
+                "Twinflame Tyrant",
+                "Firespitter Whelp",
+                "Burst Lightning",
+            ),
+            4,
+        ),
+    }
+    foundations = Constructed.of_sets(["fdn"])
+    assert not foundations.issues(forests) and not foundations.issues(mountains)
+    setup = managym.GameSetup(
+        [managym.PlayerConfig("green", forests), managym.PlayerConfig("red", mountains)]
+    )
+    vocabulary = program_vocabulary()
+    node_kinds = set(vocabulary.columns)
+    assert len(node_kinds) == 4
+    edge_kinds = {
+        word("variant", f"Edge::{name}")
+        for name in ("Answers", "Source", "Affects", "Attached", "Attacks", "Blocks")
+    }
+    for seed in range(60900, 60920):
+        rng = Random(seed)
+        env = managym.Env(seed=seed, skip_trivial=False)
+        observation, _ = env.reset(setup)
+        for _ in range(3000):
+            scene = _scene(env)
+            nodes = scene.nodes
+            assert {node.kind for node in nodes} <= node_kinds
+            assert {edge.kind for edge in scene.edges} <= edge_kinds
+            assert ask_text(scene)
+            offers = offer_edges(scene)
+            assert len(offers) == len(observation.action_space.actions)
+            for edge in offers:
+                assert edge.kind == word("variant", "Edge::Answers")
+                assert edge.source == scene.ask.holder
+                assert 0 <= edge.target < len(nodes)
+                assert edge.span is not None and edge.span.end > edge.span.start
+            # Pass through a range of announcements and payments, with a
+            # preference for progressing the game over voluntary mana actions.
+            actions = observation.action_space.actions
+            plays = [
+                i
+                for i, action in enumerate(actions)
+                if action.action_type
+                in (
+                    managym.ActionEnum.PRIORITY_PLAY_LAND,
+                    managym.ActionEnum.PRIORITY_CAST_SPELL,
+                )
+            ]
+            choices = plays or range(len(actions))
+            observation, _, terminated, truncated, _ = env.step(rng.choice(choices))
+            assert not truncated
+            if terminated:
+                break
+        else:
+            raise AssertionError(f"Foundations seed {seed} did not reach game over")

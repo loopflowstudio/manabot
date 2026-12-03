@@ -13,7 +13,20 @@ from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
@@ -38,24 +51,32 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
     choose(env, "Volcanic Torrent")
     resolve(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
-    assert (TOKEN_KINDS["integer"], 5) in scene.nodes[-1].programs[0]
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
+    assert (TOKEN_KINDS["integer"], 5) in ask_terms(scene)
     native = choices(env)
     front, omen, decline = (
-        scene.offers[next(i for i, label in enumerate(native) if name in label)]
+        offer_edges(scene)[next(i for i, label in enumerate(native) if name in label)]
         for name in ("Select", "Exude Toxin", "Decline")
     )
     assert (
-        front.operands[0].role == omen.operands[0].role == word("OfferRole", "CastFree")
+        literal_parts(front)[0].word
+        == literal_parts(omen)[0].word
+        == word("field", "free")
     )
-    assert decline.operands[0].role == word("OfferRole", "Decline")
-    assert front.focus == omen.focus and len(front.focus) == 1 and not decline.focus
-    assert columns(scene, front.focus[0])["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    assert literal_parts(decline)[0].word == word("variant", "Action::Decline")
+    assert (
+        offer_focus(front) == offer_focus(omen)
+        and len(offer_focus(front)) == 1
+        and not offer_focus(decline)
+    )
+    assert (
+        columns(scene, offer_focus(front)[0])["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    )
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("LibraryEnd::Bottom"),
-    ) in decline.operands[0].program
-    assert front.operands[0].program != omen.operands[0].program
+    ) in literal_parts(decline)[0].text
+    assert literal_parts(front)[0].text != literal_parts(omen)[0].text
     position = policy.prepare(scene)
     logits, _ = policy(position)
     assert logits.shape == (3,) and logits.unique().numel() == 3
@@ -66,11 +87,11 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         (decline, None),
     ]:
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         if face is not None:
             stacked = observe(branch)
             assert programs_about(stacked) == [
-                operand.program for operand in offer.operands
+                operand.text for operand in literal_parts(offer)
             ]
             spell = branch.observation_for_player(actor).stack_objects[0]
             assert (
@@ -119,16 +140,16 @@ def test_yue_scores_private_hand_casts_and_decline(policy: ScenePolicy) -> None:
     assert not any(card.zone == managym.ZoneEnum.HAND for card in other.opponent_cards)
 
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     source = about(scene)
     (permanent,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == source and edge.role == word("EdgeRole", "Source")
+        if edge.source == source and relation(edge, "Source")
     ]
     assert printing(names, scene, permanent) == yue
     assert columns(scene, permanent)["tapped"] == 1
-    (prompt,) = scene.nodes[-1].programs
+    (prompt,) = [ask_terms(scene)]
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("ZoneType::Hand"),
@@ -140,32 +161,32 @@ def test_yue_scores_private_hand_casts_and_decline(policy: ScenePolicy) -> None:
     assert logits.unique().numel() == 3
 
     offered = set()
-    for offer in scene.offers:
+    for offer in offer_edges(scene):
         branch = env.clone_env()
-        branch.step(prepared.actions[offer.action])
-        (operand,) = offer.operands
-        if operand.role == word("OfferRole", "Decline"):
-            assert not offer.focus and not operand.program
+        branch.step(prepared.actions[offer.offered])
+        (operand,) = literal_parts(offer)
+        if operand.word == word("variant", "Action::Decline"):
+            assert not offer_focus(offer) and not operand.text
             assert not branch.decision_observation().stack_objects
             left = hand
         else:
-            assert operand.role == word("OfferRole", "CastFree")
-            (focus,) = offer.focus
+            assert operand.word == word("field", "free")
+            (focus,) = offer_focus(offer)
             assert columns(scene, focus)["zone"] == int(managym.ZoneEnum.HAND) + 1
             name = printing(names, scene, focus)
             offered.add(name)
             if name == "Lightning Strike":
                 target = observe(branch)
-                assert target.prompt_kind == word("PromptKind", "Target")
+                assert ask_text(target)
                 assert printing(names, target, about(target)) == name
-                assert programs_about(target) == [operand.program]
+                assert programs_about(target) == [operand.text]
                 choose(branch, "Target Opponent")
             (spell,) = branch.decision_observation().stack_objects
             assert (
                 spell.characteristics is not None and spell.characteristics.name == name
             )
             assert spell.mana_spent == 0
-            assert programs_about(observe(branch)) == [operand.program]
+            assert programs_about(observe(branch)) == [operand.text]
             left = hand - {name}
             if name == "Lightning Strike":
                 resolve(branch)
@@ -199,21 +220,22 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
     resolve(env)
 
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     assert printing(names, scene, about(scene)) == solstice
-    assert (TOKEN_KINDS["integer"], 3) in scene.nodes[-1].programs[0]
-    cast, decline = scene.offers
-    body, face = cast.operands
-    assert body.role == word("OfferRole", "CastFree")
-    assert face.role == word("OfferRole", "Face")
-    assert face.program == [(TOKEN_KINDS["field"], managym.catalog_token_value("omen"))]
-    (card,) = cast.focus
-    assert decline.focus == [card]
+    assert (TOKEN_KINDS["integer"], 3) in ask_terms(scene)
+    cast, decline = offer_edges(scene)
+    body, face = literal_parts(cast)
+    assert body.word == word("field", "free")
+    assert face.word == word("field", "face")
+    assert face.text == [(TOKEN_KINDS["field"], managym.catalog_token_value("omen"))]
+    (card,) = offer_focus(cast)
+    assert decline.source == decline.target == scene.ask.holder
+    assert any(answer(edge, "from") and edge.target == card for edge in scene.edges)
     assert printing(names, scene, card) == dragon
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
-    (outcome,) = decline.operands
-    assert outcome.role == word("OfferRole", "Decline")
-    assert outcome.program == [
+    (outcome,) = literal_parts(decline)
+    assert outcome.word == word("variant", "Action::Decline")
+    assert outcome.text == [
         (TOKEN_KINDS["variant"], managym.catalog_token_value("ZoneType::Hand"))
     ]
     other = env.observation_for_player(1 - actor)
@@ -227,17 +249,17 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
     assert logits[0] != logits[1]
 
     branch = env.clone_env()
-    branch.step(prepared.actions[decline.action])
+    branch.step(prepared.actions[decline.offered])
     assert branch.observation_for_player(1 - actor).opponent.known_hand == {
         scene.nodes[card].definition: 1
     }
     assert not branch.decision_observation().stack_objects
 
-    env.step(prepared.actions[cast.action])
+    env.step(prepared.actions[cast.offered])
     target = observe(env)
-    assert target.prompt_kind == word("PromptKind", "Target")
-    assert programs_about(target) == [body.program, face.program]
-    assert printing(names, target, target.offers[0].focus[0]) == ogre
+    assert ask_text(target)
+    assert programs_about(target) == [body.text, face.text]
+    assert printing(names, target, offer_focus(offer_edges(target)[0])[0]) == ogre
     env.step(policy.prepare(target).actions[0])
     (spell,) = env.decision_observation().stack_objects
     assert (
@@ -245,7 +267,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
         and spell.characteristics.name == "Charring Bite"
     )
     assert spell.mana_spent == 0
-    assert programs_about(observe(env)) == [body.program, face.program]
+    assert programs_about(observe(env)) == [body.text, face.text]
     resolve(env)
     after = env.observation_for_player(actor)
     assert not after.opponent_permanents
@@ -280,17 +302,16 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
 
     def score_group(remaining: set[str], count: int) -> tuple[_Scene, tuple[int, ...]]:
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+        assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
         assert printing(names, scene, about(scene)) == etali
         assert (
             TOKEN_KINDS["variant"],
             managym.catalog_token_value("ZoneType::Exile"),
-        ) in scene.nodes[-1].programs[0]
+        ) in ask_terms(scene)
         group = {
             edge.target: printing(names, scene, edge.target)
             for edge in scene.edges
-            if edge.source == len(scene.nodes) - 1
-            and edge.role == word("EdgeRole", "SelectsFrom")
+            if edge.source == scene.ask.holder and answer(edge, "from")
         }
         assert set(group.values()) == remaining
         assert all(
@@ -303,35 +324,38 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
         assert logits.shape == (count,) and logits.isfinite().all() and value.isfinite()
         assert logits.unique().numel() == count
         labels = choices(env)
-        for offer in scene.offers:
-            if offer.focus:
-                assert offer.operands[0].role == word("OfferRole", "CastFree")
-                (card,) = offer.focus
-                assert group[card] in labels[offer.action]
+        for offer in offer_edges(scene):
+            if offer_focus(offer):
+                assert literal_parts(offer)[0].word == word("field", "free")
+                (card,) = offer_focus(offer)
+                assert group[card] in labels[offer.offered]
         return scene, prepared.actions
 
     first, first_actions = score_group({ogre, dragon}, 4)
-    (bite,) = [o for o in first.offers if len(o.operands) == 2]
-    assert printing(names, first, bite.focus[0]) == dragon
-    assert bite.operands[1].program == [
+    (bite,) = [o for o in offer_edges(first) if len(literal_parts(o)) == 2]
+    assert printing(names, first, offer_focus(bite)[0]) == dragon
+    assert literal_parts(bite)[1].text == [
         (TOKEN_KINDS["field"], managym.catalog_token_value("omen"))
     ]
-    env.step(first_actions[bite.action])
+    env.step(first_actions[bite.offered])
     target = observe(env)
-    assert target.prompt_kind == word("PromptKind", "Target")
-    assert programs_about(target) == [operand.program for operand in bite.operands]
-    assert printing(names, target, target.offers[0].focus[0]) == etali
+    assert ask_text(target)
+    assert programs_about(target) == [
+        literal_parts(bite)[0].text,
+        literal_parts(bite)[1].text,
+    ]
+    assert printing(names, target, offer_focus(offer_edges(target)[0])[0]) == etali
     env.step(policy.prepare(target).actions[0])
 
     second, second_actions = score_group({ogre}, 2)
-    for offer in second.offers:
+    for offer in offer_edges(second):
         branch = env.clone_env()
-        branch.step(second_actions[offer.action])
+        branch.step(second_actions[offer.offered])
         raw = branch.observation_for_player(1 - actor)
         stack = [s.characteristics.name for s in raw.stack_objects if s.characteristics]
         assert all(spell.mana_spent == 0 for spell in raw.stack_objects)
-        if offer.operands[0].role == word("OfferRole", "Decline"):
-            assert not offer.focus
+        if literal_parts(offer)[0].word == word("variant", "Action::Decline"):
+            assert not offer_focus(offer)
             assert stack == ["Charring Bite"]
             assert any(
                 card.zone == managym.ZoneEnum.EXILE
@@ -388,26 +412,26 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
         resolve(branch)
 
         scene = observe(branch)
-        assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+        assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
         assert (
             TOKEN_KINDS["variant"],
             managym.catalog_token_value("ZoneType::Library"),
-        ) in scene.nodes[-1].programs[0]
+        ) in ask_terms(scene)
         subject = about(scene)
         assert printing(names, scene, subject) == planetarium
         (card,) = [
             edge.target
             for edge in scene.edges
-            if edge.source == subject and edge.role == word("EdgeRole", "Inspected")
+            if edge.source == subject and answer(edge, "looked")
         ]
         assert printing(names, scene, card) == final_top
         assert columns(scene, card)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
-        cast, decline = scene.offers
-        assert cast.focus == [card] and cast.operands[0].role == word(
-            "OfferRole", "CastFree"
+        cast, decline = offer_edges(scene)
+        assert offer_focus(cast) == [card] and literal_parts(cast)[0].word == word(
+            "field", "free"
         )
-        assert not decline.focus and decline.operands[0].role == word(
-            "OfferRole", "Decline"
+        assert not offer_focus(decline) and literal_parts(decline)[0].word == word(
+            "variant", "Action::Decline"
         )
         rival = branch.observation_for_player(1 - actor)
         assert branch.decision(1 - actor) is None and not rival.opponent.known_library
@@ -417,7 +441,7 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
         assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()
         assert scores[0] != scores[1]
 
-        branch.step(prepared.actions[decline.action])
+        branch.step(prepared.actions[decline.offered])
         own = branch.observation_for_player(actor)
         assert names[own.agent.known_library[0]] == final_top
         assert not own.stack_objects
@@ -432,9 +456,9 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
             choose(branch, "Keep on top")
         resolve(branch)
         reopened = observe(branch)
-        cast = reopened.offers[0]
-        assert printing(names, reopened, cast.focus[0]) == final_top
-        branch.step(policy.prepare(reopened).actions[cast.action])
+        cast = offer_edges(reopened)[0]
+        assert printing(names, reopened, offer_focus(cast)[0]) == final_top
+        branch.step(policy.prepare(reopened).actions[cast.offered])
         (spell,) = branch.observation_for_player(1 - actor).stack_objects
         assert (
             spell.characteristics is not None
@@ -448,7 +472,7 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
             choose(branch, "Keep on top")
         if branch.decision_observation().stack_objects:
             resolve(branch)
-        assert observe(branch).prompt_kind == word("PromptKind", "Priority")
+        assert ask_text(observe(branch))[0] == word("variant", "Rule::Priority")
         own = branch.observation_for_player(actor)
         assert names[own.agent.known_library[0]] == other
         assert own.turn.turn_number == root.turn.turn_number
@@ -470,18 +494,18 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     )
     actor = env.current_agent_index()
     assert actor is not None
-    offers = observe(env).offers
+    offers = offer_edges(observe(env))
     offer = offers[choose(env, "Exude Toxin")]
-    texts = [o.program for o in offer.operands]
+    texts = [o.text for o in literal_parts(offer)]
     assert texts[1] == [(TOKEN_KINDS["field"], managym.catalog_token_value("omen"))]
     announcing = observe(env)
-    assert programs_about(announcing) == texts
-    assert announcing.prompt_kind == word("PromptKind", "AnnounceX")
+    assert programs_about(announcing)[: len(texts)] == texts
+    assert ask_text(announcing)[0] == word("field", "x")
     amounts = {
-        o.operands[0].program[0][1]: o.action
-        for o in announcing.offers
-        if o.operands[0].role == word("OfferRole", "X")
-        and o.operands[0].program[0][0] == TOKEN_KINDS["integer"]
+        literal_parts(o)[0].text[0][1]: o.offered
+        for o in offer_edges(announcing)
+        if literal_parts(o)[0].word is None
+        and literal_parts(o)[0].text[0][0] == TOKEN_KINDS["integer"]
     }
     assert sorted(amounts) == [0, 1, 2]
     position = policy.prepare(announcing)
@@ -489,8 +513,8 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     assert logits.unique().numel() == len(amounts)
     env.step(position.actions[amounts[2]])
     paying = observe(env)
-    assert paying.prompt_kind == word("PromptKind", "PayMana")
-    assert programs_about(paying) == texts
+    assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
+    assert programs_about(paying)[: len(texts)] == texts
     assert columns(paying, about(paying))["x"] == 2
     pay(env)
     stacked = observe(env)
@@ -515,50 +539,57 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
         mana_floats="all",
     )
     scene = observe(env)
-    adventure = scene.offers[choose(env, "Spew Flame")]
+    adventure = offer_edges(scene)[choose(env, "Spew Flame")]
     (creature,) = [
         o
-        for o in scene.offers
-        if o.focus == adventure.focus and o.action != adventure.action
+        for o in offer_edges(scene)
+        if offer_focus(o) == offer_focus(adventure) and o.offered != adventure.offered
     ]
-    body, inset = [o.program for o in adventure.operands]
+    body, inset = [o.text for o in literal_parts(adventure)]
     assert inset == [(TOKEN_KINDS["field"], managym.catalog_token_value("adventure"))]
     target = observe(env)
-    assert programs_about(target) == [body, inset] and target.nodes[-1].programs == [
-        body
-    ]
+    assert programs_about(target) == [body, inset] and [ask_text(target)] == [body]
     choose(env, "Gray Ogre")
     paying = observe(env)
-    assert programs_about(paying) == [body, inset]
+    assert programs_about(paying)[:2] == [body, inset]
     position = policy.prepare(paying)
     logits, _ = policy(position)
     (payment,) = [
-        o for o in paying.offers if o.operands[0].role == word("OfferRole", "Pay")
+        o
+        for o in offer_edges(paying)
+        if literal_parts(o)[0].word == word("variant", "Action::PayCost")
     ]
-    assert logits.shape == (len(paying.offers),)
-    env.step(position.actions[payment.action])
+    assert logits.shape == (len(offer_edges(paying)),)
+    env.step(position.actions[payment.offered])
     stacked = observe(env)
     assert programs_about(stacked) == [body, inset]
     for view in (paying, stacked):
-        (edge,) = [e for e in view.edges if e.role == word("EdgeRole", "Target")]
+        (edge,) = [
+            e for e in view.edges if answer(e, "target") and e.source != view.turn
+        ]
         assert view.nodes[edge.source].programs[0][
-            slice(*edge.span)
+            slice(edge.span.start, edge.span.end)
         ] == body and edge.source == about(view)
         assert (
             view.nodes[edge.target].definition
-            == target.nodes[target.offers[0].focus[0]].definition
+            == target.nodes[offer_focus(offer_edges(target)[0])[0]].definition
         )
     resolve(env)
     exile = observe(env)
     (recast,) = [
-        o for o in exile.offers if o.operands[0].role == word("OfferRole", "Cast")
+        o
+        for o in offer_edges(exile)
+        if literal_parts(o)[0].word == word("variant", "Action::CastSpell")
     ]
-    assert columns(exile, recast.focus[0])["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    assert (
+        columns(exile, offer_focus(recast)[0])["zone"]
+        == int(managym.ZoneEnum.EXILE) + 1
+    )
     # The adventure's exile grants the creature cast; the offer names that permission.
-    face, permission = recast.operands
-    assert face.program == creature.operands[0].program
-    assert permission.role == word("OfferRole", "Permission")
-    env.step(recast.action)
+    face, permission = literal_parts(recast)
+    assert face.text == literal_parts(creature)[0].text
+    assert permission.word == word("field", "permission")
+    env.step(recast.offered)
     resolve(env)
     actor = env.current_agent_index()
     assert actor is not None
@@ -575,27 +606,29 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
         ("Monica Rambeau",), ("Plains",) * 4 + ("Mountain",), mana_floats="all"
     )
     scene = observe(env)
-    back = scene.offers[
+    back = offer_edges(scene)[
         next(i for i, label in enumerate(choices(env)) if "Photon" in label)
     ]
     (front,) = [
-        o for o in scene.offers if o.focus == back.focus and o.action != back.action
+        o
+        for o in offer_edges(scene)
+        if offer_focus(o) == offer_focus(back) and o.offered != back.offered
     ]
-    assert front.operands[0].program == back.operands[0].program
-    ((kind, back_id),) = back.operands[1].program
+    assert literal_parts(front)[0].text == literal_parts(back)[0].text
+    ((kind, back_id),) = literal_parts(back)[1].text
     assert (
         kind == TOKEN_KINDS["definition_ref"]
-        and back_id != scene.nodes[back.focus[0]].definition
+        and back_id != scene.nodes[offer_focus(back)[0]].definition
     )
     position = policy.prepare(scene)
     logits, _ = policy(position)
-    difference = logits[back.action] - logits[front.action]
+    difference = logits[back.offered] - logits[front.offered]
     assert difference != 0
     # Photon is present only in the offer. Its catalog embedding must affect
     # the choice even though both casts have the same focus and effect text.
     (gradient,) = torch.autograd.grad(difference, policy.cards.weight)
     assert gradient[policy.vocabulary.cards[back_id]].norm() > 0
-    env.step(position.actions[back.action])
+    env.step(position.actions[back.offered])
     paying = observe(env)
     assert paying.nodes[about(paying)].definition == back_id
     pay(env)
@@ -615,19 +648,21 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
 def test_tidal_haven_land_offer_names_the_face_that_enters() -> None:
     env = priority_root(("Tidal Errand",), ("Island",) * 2)
     scene = observe(env)
-    land = scene.offers[choose(env, "Tidal Haven")]
+    land = offer_edges(scene)[choose(env, "Tidal Haven")]
     (front,) = [
-        o for o in scene.offers if o.focus == land.focus and o.action != land.action
+        o
+        for o in offer_edges(scene)
+        if offer_focus(o) == offer_focus(land) and o.offered != land.offered
     ]
-    assert front.operands[0].role == word("OfferRole", "Cast")
-    assert land.operands[0].role == word("OfferRole", "Land")
+    assert literal_parts(front)[0].word == word("variant", "Action::CastSpell")
+    assert literal_parts(land)[0].word == word("variant", "Action::PlayLand")
     actor = env.current_agent_index()
     assert actor is not None
     after = env.observation_for_player(actor)
     haven = next(
         p for p in after.agent_permanents if p.characteristics.name == "Tidal Haven"
     )
-    assert land.operands[1].program == [
+    assert literal_parts(land)[1].text == [
         (TOKEN_KINDS["definition_ref"], haven.registry_key)
     ]
     assert not after.stack_objects

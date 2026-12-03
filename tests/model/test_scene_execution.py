@@ -9,7 +9,19 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
@@ -23,13 +35,13 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     assert owner == 1 - caster
     scene = observe(env)
     names = definition_names(env)
-    assert scene.prompt_kind == word("PromptKind", "Modes")
+    assert ask_text(scene)[0] == word("variant", "Effect::Modal")
     spell = scene.nodes[about(scene)]
     assert (
         spell.definition is not None and names[spell.definition] == "Uncharted Voyage"
     )
     assert columns(scene, about(scene))["viewer_controls"] == 0
-    (instructions,) = spell.programs
+    instructions = spell.programs[0]
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("Effect::Surveil"),
@@ -37,14 +49,14 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     bindings = [
         edge
         for edge in scene.edges
-        if edge.source == about(scene) and edge.role == word("EdgeRole", "Target")
+        if edge.source == about(scene) and answer(edge, "target")
     ]
     (target,) = {edge.target for edge in bindings}
-    assert len(bindings) == len(scene.offers) == 2
-    for edge, offer in zip(bindings, scene.offers, strict=True):
+    assert len(bindings) == len(offer_edges(scene)) == 2
+    for edge, offer in zip(bindings, offer_edges(scene), strict=True):
         assert edge.span is not None
-        start, end = edge.span
-        assert instructions[start:end] == offer.operands[0].program
+        start, end = edge.span.start, edge.span.end
+        assert instructions[start:end] == literal_parts(offer)[0].text
     ogre = scene.nodes[target].definition
     assert ogre is not None and names[ogre] == "Gray Ogre"
 
@@ -55,9 +67,9 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
         logits, value = policy(position)
     assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite().all()
     ends = set()
-    for offer in scene.offers:
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", "Bullet")
+    for offer in offer_edges(scene):
+        (operand,) = literal_parts(offer)
+        assert operand.word is None
         (end,) = [
             end
             for end in ("Top", "Bottom")
@@ -65,10 +77,10 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
                 TOKEN_KINDS["variant"],
                 managym.catalog_token_value(f"LibraryEnd::{end}"),
             )
-            in operand.program
+            in operand.text
         ]
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         player = branch.observation_for_player(owner).agent
         rank = 0 if end == "Top" else player.zone_counts[managym.ZoneEnum.LIBRARY] - 1
         assert player.known_library[rank] == ogre
@@ -85,26 +97,28 @@ def test_discard_marks_the_first_card_until_the_whole_choice_commits() -> None:
     choose(env, "Target You")
     resolve(env)
     first = observe(env)
-    assert first.prompt_kind == word("PromptKind", "Discard")
+    assert ask_text(first)[0] == word("variant", "Effect::Discard")
     names = definition_names(env)
     selected = next(
-        o for o in first.offers if printing(names, first, o.focus[0]) == "Plains"
+        o
+        for o in offer_edges(first)
+        if printing(names, first, offer_focus(o)[0]) == "Plains"
     )
-    env.step(selected.action)
+    env.step(selected.offered)
     second = observe(env)
-    assert second.prompt_kind == first.prompt_kind
-    assert first.nodes[-1].programs != second.nodes[-1].programs
-    (marked,) = [
-        a.target for a in second.edges if a.role == word("EdgeRole", "Selected")
-    ]
+    assert ask_text(second)[0] == ask_text(first)[0]
+    assert [ask_terms(first)] != [ask_terms(second)]
+    (marked,) = [a.target for a in second.edges if answer(a, "selected")]
     assert printing(names, second, marked) == "Plains"
-    assert all(marked not in o.focus for o in second.offers)
+    assert all(marked not in offer_focus(o) for o in offer_edges(second))
     before = env.decision_observation()
     assert before.agent.zone_counts[managym.ZoneEnum.HAND] == 3
     finish = next(
-        o for o in second.offers if printing(names, second, o.focus[0]) == "Forest"
+        o
+        for o in offer_edges(second)
+        if printing(names, second, offer_focus(o)[0]) == "Forest"
     )
-    env.step(finish.action)
+    env.step(finish.offered)
     after = env.observation_for_player(before.agent.player_index)
     assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 1
     assert {

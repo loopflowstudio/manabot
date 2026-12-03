@@ -109,9 +109,7 @@ impl<'a> Instructions<'a> {
                 return Ok((index, 0));
             }
         }
-        Err(AgentError(
-            "Scene target has no consuming instruction".into(),
-        ))
+        Err(AgentError("target has no consuming instruction".into()))
     }
 
     pub fn prompt(&self, requirement: usize) -> Result<(Program, usize), AgentError> {
@@ -134,7 +132,7 @@ impl<'a> Instructions<'a> {
         } else {
             body.windows(selected.len())
                 .rposition(|window| window == selected)
-                .ok_or_else(|| AgentError("Scene target is outside its source program".into()))?
+                .ok_or_else(|| AgentError("target is outside its source program".into()))?
         };
         if self.whole {
             return Ok((base..base + selected.len(), operand));
@@ -147,5 +145,28 @@ impl<'a> Instructions<'a> {
         }
         let end = start + program(&self.spans[index])?.len() - 2;
         Ok((start..end, operand))
+    }
+}
+
+#[test]
+fn effect_execution_borrowed_abilities_bind_the_exiled_printing() {
+    use crate::cards::content_pack::default_content_pack;
+    use crate::cards::tokens::name_value;
+    use crate::state::card::CardDefId;
+    let ogre = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for (definition, reference) in [
+        (ogre, (TokenKind::DefinitionRef as u16, ogre.0 as i32)),
+        (CardDefId::ANONYMOUS, (TokenKind::Null as u16, 0)),
+    ] {
+        assert_eq!(
+            effect_program(&[Effect::HaveAbilitiesOf { definition }]).unwrap(),
+            [
+                (
+                    TokenKind::Variant as u16,
+                    name_value("Effect::HaveAbilitiesOf")
+                ),
+                reference
+            ],
+        );
     }
 }

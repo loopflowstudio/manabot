@@ -369,7 +369,7 @@ class ScenePolicy(nn.Module):
         nodes = nodes.index_add(
             0, torch.cat(scene.value_nodes), projected.to(nodes.dtype)
         )
-        return torch.cat((nodes[:-1], nodes[-1:] + self.words(scene.prompt_kind)))
+        return nodes
 
     def forward(self, scene: SceneInput[Tensor]) -> tuple[Tensor, Tensor]:
         return self.forward_many([scene])[0]
@@ -415,15 +415,15 @@ class ScenePolicy(nn.Module):
         target = torch.cat(
             [s.edge_target + i for s, i in zip(scenes, offsets[:-1], strict=True)]
         )
-        roles = self.words(torch.cat([s.edge_role for s in scenes]))
-        texts = programs[torch.cat([s.edge_text for s in scenes])]
-        amounts = programs[torch.cat([s.edge_amount for s in scenes])]
-        operands = self.operand(torch.cat([s.edge_operand for s in scenes])[:, None])
+        roles = self.words(torch.cat([s.edge_kind for s in scenes]))
+        texts = programs[torch.cat([s.edge_span for s in scenes])]
+        literals = programs[torch.cat([s.edge_literal for s in scenes])]
+        operands = self.operand(torch.cat([s.edge_slot for s in scenes])[:, None])
         counts = torch.cat([s.node_count for s in scenes])[:, None]
         edges = Edges(
             source,
             target,
-            self.edge_norm(roles + (texts + amounts) + operands),
+            self.edge_norm(roles + (texts + literals) + operands),
             counts[source],
             counts[target],
         )
@@ -435,15 +435,11 @@ class ScenePolicy(nn.Module):
     def readout(
         self, scene: SceneNodes[Tensor], programs: Tensor, attended: Tensor
     ) -> tuple[Tensor, Tensor]:
-        context = attended[-1]
-        empty = context.new_zeros((len(scene.actions), context.shape[0]))
-        operands = empty.index_add(
-            0,
-            scene.operand_offer,
-            (self.words(scene.operand_role) + programs[scene.offer_text]).tanh(),
-        )
-        focus = empty.index_add(0, scene.focus_offer, attended[scene.focus_node])
+        text = programs[scene.offer_span] + programs[scene.offer_literal]
         logits = self.score(
-            torch.cat((operands, focus, context.expand_as(operands)), dim=1)
+            torch.cat(
+                (text, attended[scene.offer_target], attended[scene.offer_source]),
+                dim=1,
+            )
         )
-        return logits.squeeze(-1), self.value(context).squeeze(-1)
+        return logits.squeeze(-1), self.value(attended[scene.turn]).squeeze(-1)

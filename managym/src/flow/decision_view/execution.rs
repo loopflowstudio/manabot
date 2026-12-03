@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    instructions::effect_program, nodes::Controlled, program, target_amount, AgentError, EdgeRole,
-    EventWord, NodeData, Program, Projection,
+    answer, instructions::effect_program, nodes::EffectNode, number, program, target_amount,
+    AgentError, EdgeKind, EventWord, NodeData, Program, Projection,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -28,7 +28,7 @@ impl Projection<'_> {
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
     pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {
-        let programs = &mut self.scene.nodes[node].programs;
+        let programs = &mut self.nodes[node].programs;
         if programs.is_empty() {
             programs.push(text);
             return (0, programs[0].len());
@@ -47,9 +47,9 @@ impl Projection<'_> {
         let node = self.resolving_node(frame, choice)?;
         if frame.batch.is_some() {
             self.event_prompt(frame)?;
-            self.prompt_edges.push((EdgeRole::Resolves, node));
+            self.context.push((answer("resolving"), node));
         } else {
-            self.prompt_edges.push((EdgeRole::About, node));
+            self.ask_on(node);
         }
         Ok(node)
     }
@@ -63,8 +63,9 @@ impl Projection<'_> {
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
         let node = self.node(
-            NodeData::Resolving(Controlled {
+            NodeData::Effect(EffectNode {
                 viewer_controls: (frame.controller == self.viewer).into(),
+                ..EffectNode::default()
             }),
             definition.map(crate::state::card::CardDefId),
             Vec::new(),
@@ -77,8 +78,13 @@ impl Projection<'_> {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, EdgeRole::Target, target, 0)
-                    .amount = target_amount(slot.share, slot.division);
+                self.instruction_edge(node, span, answer("target"), target, 0)
+                    .literal
+                    .extend(
+                        target_amount(slot.share, slot.division)
+                            .into_iter()
+                            .flat_map(number),
+                    );
             }
         }
         let iteration = frame
@@ -89,8 +95,13 @@ impl Projection<'_> {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, EdgeRole::RemainingTarget, target, operand)
-                    .amount = target_amount(slot.share, slot.division);
+                self.instruction_edge(node, span, answer("remaining"), target, operand)
+                    .literal
+                    .extend(
+                        target_amount(slot.share, slot.division)
+                            .into_iter()
+                            .flat_map(number),
+                    );
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -111,13 +122,18 @@ impl Projection<'_> {
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
                             let target = self.target(slot.target);
-                            self.instruction_edge(node, span, EdgeRole::Target, target, 0)
-                                .amount = target_amount(slot.share, slot.division);
+                            self.instruction_edge(node, span, answer("target"), target, 0)
+                                .literal
+                                .extend(
+                                    target_amount(slot.share, slot.division)
+                                        .into_iter()
+                                        .flat_map(number),
+                                );
                         }
                     }
                     if actor != frame.controller {
                         let player = self.target(Target::Player(actor));
-                        self.instruction_edge(node, span, EdgeRole::ActsFor, player, 0);
+                        self.instruction_edge(node, span, answer("controller"), player, 0);
                     }
                 }
             }
@@ -133,12 +149,12 @@ impl Projection<'_> {
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
             let value = EffectValue::SourcePower;
-            self.scene.nodes[node]
+            self.nodes[node]
                 .programs
                 .push(program(&(&value, game.effect_value(&value, frame)))?);
         }
         if let Some(object) = source {
-            self.object_edge(node, object, EdgeRole::Source);
+            self.object_edge(node, object, (EdgeKind::Source, None));
         }
         if !frame.selected.is_empty()
             && reads(ContextRead::Selected)
@@ -149,7 +165,7 @@ impl Projection<'_> {
                 }))
         {
             for &object in &frame.selected {
-                self.object_edge(node, object, EdgeRole::Selected);
+                self.object_edge(node, object, answer("selected"));
             }
         }
         match &frame.completion {
@@ -158,16 +174,16 @@ impl Projection<'_> {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                    _ => return Err(AgentError("unknown Scene operation completion".into())),
+                    _ => return Err(AgentError("unknown operation completion".into())),
                 };
-                self.scene.nodes[node]
+                self.nodes[node]
                     .programs
                     .push(vec![(TokenKind::Variant as u16, name_value(event))]);
                 let player = self.target(Target::Player(*player));
-                self.edge(node, player, EdgeRole::CompletesFor);
+                self.edge(node, player, answer("player"));
             }
             FrameCompletion::TurnFaceUp(_) => {
-                self.scene.nodes[node]
+                self.nodes[node]
                     .programs
                     .push(vec![EventWord::TurnsFaceUp.word()]);
             }

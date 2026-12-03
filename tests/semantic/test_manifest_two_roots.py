@@ -22,7 +22,7 @@ from manabot.env.observation import (
 )
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 import managym
-from managym._managym import _scene as observe_scene
+from managym._managym import _Scene, _scene as observe_scene
 from managym.disclosure import DecklistDisclosure
 from managym.experience_projection import decision_surface_view
 from tests.fixtures.observation_rows import observation_arrays
@@ -87,18 +87,7 @@ def opponent_views(env: managym.Env) -> dict[str, object]:
             key: np.asarray(value).tobytes()
             for key, value in observation_arrays(SPACE, observation).items()
         },
-        "scene": (
-            scene.prompt_kind,
-            [(n.kind, n.definition, n.values, n.programs) for n in scene.nodes],
-            [
-                (e.source, e.target, e.role, e.span, e.operand, e.amount)
-                for e in scene.edges
-            ],
-            [
-                (o.action, o.focus, [(p.role, p.program) for p in o.operands])
-                for o in scene.offers
-            ],
-        ),
+        "scene": _Scene.pack([scene]),
         "text": text.text,
         "capture": text.capture_json,
         "frame": env.semantic_decision_frame_json(),

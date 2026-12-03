@@ -9,9 +9,15 @@ from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
+    answer,
+    ask_text,
     columns,
     enable_messages,
+    literal_parts,
+    offer_edges,
+    offer_focus,
     printing,
+    relation,
     resolve,
     word,
 )
@@ -21,7 +27,20 @@ def links(scene: _Scene, source: int, role: str) -> list[int]:
     return [
         edge.target
         for edge in scene.edges
-        if edge.source == source and edge.role == word("EdgeRole", role)
+        if edge.source == source
+        and (
+            relation(edge, "Source")
+            if role in ("Source", "CopiedFrom")
+            else answer(
+                edge,
+                {
+                    "Target": "target",
+                    "Selected": "selected",
+                    "InheritedTarget": "inherited",
+                    "Resolves": "resolving",
+                }[role],
+            )
+        )
     ]
 
 
@@ -56,8 +75,8 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     logits, value = policy(prepared)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     assert not torch.isclose(logits[0], logits[1])
-    rows = [offer.focus[0] for offer in aimed.offers]
-    assert prepared.focus_node.tolist() == rows
+    rows = [offer_focus(offer)[0] for offer in offer_edges(aimed)]
+    assert prepared.offer_target.tolist() == rows
     assert set(columns(aimed, row)["stack_depth"] for row in rows) == {1, 2}
     source = links(aimed, rows[0], "Source")
     assert len(source) == 1 and source == links(aimed, rows[1], "Source")
@@ -66,11 +85,11 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     assert (
         aimed.nodes[rows[0]].kind
         == aimed.nodes[rows[1]].kind
-        == word("NodeKind", "Ability")
+        == word("NodeKind", "Effect")
     )
 
     for action, row in zip(prepared.actions, rows, strict=True):
-        assert aimed.offers[action].focus == [row]
+        assert offer_focus(offer_edges(aimed)[action]) == [row]
         depth = columns(aimed, row)["stack_depth"]
         expected = (giant, ogre)[depth - 1]
         [target_row] = links(aimed, row, "Target")
@@ -88,7 +107,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
 
         retarget = observe(branch)
         subject = about(retarget)
-        assert retarget.prompt_kind == word("PromptKind", "Retarget")
+        assert ask_text(retarget)
         current_stack = branch.observation_for_player(actor).stack_objects
         addressed = next(
             index
@@ -96,22 +115,22 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
             if entry.stack_object_id == bend.targets[0].stack_object_id
         )
         assert columns(retarget, subject)["stack_depth"] == addressed
-        assert retarget.nodes[-1].programs == aimed.nodes[row].programs
+        assert ask_text(retarget) == aimed.nodes[row].programs[0]
         assert links(retarget, subject, "InheritedTarget") == links(
             retarget, subject, "Target"
         )
         [inherited] = links(retarget, subject, "InheritedTarget")
         assert printing(names, retarget, inherited) == original_targets[2 - depth]
-        [resolving] = links(retarget, len(retarget.nodes) - 1, "Resolves")
+        [resolving] = links(retarget, retarget.ask.holder, "Resolves")
         assert printing(names, retarget, resolving) == "Bolt Bend"
-        assert all(offer.focus != [inherited] for offer in retarget.offers)
+        assert all(offer_focus(offer) != [inherited] for offer in offer_edges(retarget))
         changed = policy.prepare(retarget)
         scores, estimate = policy(changed)
         assert scores.isfinite().all() and estimate.isfinite()
         [slot] = [
             index
-            for index, offer in enumerate(retarget.offers)
-            if printing(names, retarget, offer.focus[0]) == "Wildheart Invoker"
+            for index, offer in enumerate(offer_edges(retarget))
+            if printing(names, retarget, offer_focus(offer)[0]) == "Wildheart Invoker"
         ]
         branch.step(changed.actions[slot])
 
@@ -162,7 +181,7 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     assert columns(first, pending)["stack_depth"] == 0
     assert columns(first, original)["stack_depth"] == 1
     assert first.nodes[pending].programs == first.nodes[original].programs
-    assert columns(first, -1)["operand"] == 0
+    assert all(edge.slot == 0 for edge in offer_edges(first))
     [old_first] = links(first, pending, "InheritedTarget")
     assert printing(names, first, old_first) == "Gray Ogre"
     choose(env, "Target Opponent")
@@ -171,28 +190,27 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     pending = about(second)
     [old_second] = links(second, pending, "InheritedTarget")
     assert printing(names, second, old_second) == "Hill Giant"
-    assert columns(second, -1)["operand"] == 1
+    assert all(edge.slot == 1 for edge in offer_edges(second))
     [selected] = links(second, pending, "Selected")
     assert columns(second, selected)["is_viewer"] == 0
     assert {
-        (edge.role, edge.operand): edge.target
+        (edge.literal[0], edge.slot): edge.target
         for edge in second.edges
         if edge.source == pending
-        and edge.role
-        in {word("EdgeRole", "Selected"), word("EdgeRole", "InheritedTarget")}
+        and (answer(edge, "selected") or answer(edge, "inherited"))
     } == {
-        (word("EdgeRole", "Selected"), 0): selected,
-        (word("EdgeRole", "InheritedTarget"), 1): old_second,
+        (word("field", "selected"), 0): selected,
+        (word("field", "inherited"), 1): old_second,
     }
     [keep] = [
         offer
-        for offer in second.offers
-        if offer.operands[0].role == word("OfferRole", "KeepTarget")
+        for offer in offer_edges(second)
+        if literal_parts(offer)[0].word == word("field", "inherited")
     ]
-    assert keep.focus == [old_second]
+    assert offer_focus(keep) == [old_second]
     observation = env.observation_for_player(actor)
     [original_entry] = observation.stack_objects
-    env.step(keep.action)
+    env.step(keep.offered)
     copy_entry, still_original = env.observation_for_player(actor).stack_objects
     assert (
         copy_entry.is_copy
@@ -240,7 +258,7 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     assert printing(definition_names(env), pending, copy) == "Lightning Bolt"
     assert columns(pending, copy)["is_copy"] == 1
     assert not links(pending, copy, "CopiedFrom")
-    assert pending.nodes[-1].programs == pending.nodes[copy].programs
+    assert ask_text(pending) == pending.nodes[copy].programs[0]
     choose(env, "(Wind Drake)")
     [entry] = env.observation_for_player(actor).stack_objects
     assert entry.is_copy

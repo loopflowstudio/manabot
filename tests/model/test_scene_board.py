@@ -13,9 +13,17 @@ from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
+    answer,
+    ask_terms,
+    ask_text,
     columns,
     enable_messages,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
     printing,
+    relation,
     resolve,
     word,
 )
@@ -35,13 +43,15 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
         scene = observe(branch)
         offers = choices(branch)
         assert not any("Gray Ogre" in offer for offer in offers)
-        (land,) = scene.offers[
-            next(i for i, label in enumerate(offers) if "Island" in label)
-        ].focus
+        (land,) = offer_focus(
+            offer_edges(scene)[
+                next((i for i, label in enumerate(offers) if "Island" in label))
+            ]
+        )
         hand = [
             i
             for i, node in enumerate(scene.nodes)
-            if node.kind == word("NodeKind", "Card")
+            if object_in(node, "card")
             and columns(scene, i)["zone"] == int(managym.ZoneEnum.HAND) + 1
         ]
         own = [i for i in hand if columns(scene, i)["viewer_owns"]]
@@ -62,7 +72,7 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
     env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
     policy = ScenePolicy(32, 4).eval()
     scene = observe(env)
-    prompt = columns(scene, -1)
+    prompt = columns(scene, scene.turn)
     assert prompt["phase"] == int(managym.PhaseEnum.PRECOMBAT_MAIN) + 1
     assert prompt["step"] == int(managym.StepEnum.PRECOMBAT_MAIN_STEP) + 1
     assert prompt["step_after_passes"] == int(managym.StepEnum.COMBAT_BEGIN) + 1
@@ -77,16 +87,17 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
         while "Pass priority" in choices(env):
             choose(env, "Pass priority")
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", declaring)
-        assert scene.nodes[about(scene)].kind == word("NodeKind", "Permanent")
-        (act,) = [
-            offer
-            for offer in scene.offers
-            if offer.operands[0].role == word("OfferRole", role)
-        ]
-        assert acting in choices(env)[act.action]
-        (focus,) = act.focus
-        assert scene.nodes[focus].kind == word("NodeKind", target)
+        assert ask_text(scene)[0] == word(
+            "variant",
+            "Rule::Attackers" if declaring == "DeclareAttacker" else "Rule::Blockers",
+        )
+        assert object_in(scene.nodes[about(scene)], "permanent")
+        (act,) = [offer for offer in offer_edges(scene) if offer_focus(offer)]
+        assert acting in choices(env)[act.offered]
+        (focus,) = offer_focus(act)
+        assert scene.nodes[focus].kind == word(
+            "NodeKind", "Object" if target == "Permanent" else target
+        )
         if role == "Block":
             assert (
                 columns(scene, focus)["attacking"] == 1
@@ -94,20 +105,20 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
             )
         (decline,) = [
             offer
-            for offer in scene.offers
-            if offer.operands[0].role == word("OfferRole", "Decline")
+            for offer in offer_edges(scene)
+            if literal_parts(offer)[0].word == word("variant", "Action::Decline")
         ]
-        assert not decline.focus
+        assert not offer_focus(decline)
         prepared = policy.prepare(scene)
         scores, _ = policy(prepared)
         assert torch.isfinite(scores).all()
-        env.step(prepared.actions[act.action])
+        env.step(prepared.actions[act.offered])
 
     scene = observe(env)
     combatants = [
         columns(scene, i)
         for i, node in enumerate(scene.nodes)
-        if node.kind == word("NodeKind", "Permanent")
+        if object_in(node, "permanent")
     ]
     assert sorted(
         (c["attacking"], c["tapped"], c["blocking"], c["blocked"]) for c in combatants
@@ -116,11 +127,11 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
         managym.StepEnum.COMBAT_FIRST_STRIKE_DAMAGE,
         managym.StepEnum.COMBAT_DAMAGE,
     ):
-        assert columns(scene, -1)["step_after_passes"] == int(step) + 1
+        assert columns(scene, scene.turn)["step_after_passes"] == int(step) + 1
         for _ in range(2):
             choose(env, "Pass priority")
         scene = observe(env)
-        assert columns(scene, -1)["step"] == int(step) + 1
+        assert columns(scene, scene.turn)["step"] == int(step) + 1
 
 
 @torch.no_grad()
@@ -138,25 +149,25 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     policy = ScenePolicy(32, 4).eval()
     scene = observe(env)
     foretell = {
-        printing(names, scene, offer.focus[0]): offer
-        for offer in scene.offers
-        if offer.operands[0].role == word("OfferRole", "Foretell")
+        printing(names, scene, offer_focus(offer)[0]): offer
+        for offer in offer_edges(scene)
+        if literal_parts(offer)[0].word == word("variant", "Action::Foretell")
     }
     assert foretell.keys() == cast_costs.keys()
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
-    assert logits.shape == (len(scene.offers),) and logits.isfinite().all()
+    assert logits.shape == (len(offer_edges(scene)),) and logits.isfinite().all()
     assert value.isfinite()
-    assert len({logits[offer.action].item() for offer in foretell.values()}) == 2
+    assert len({logits[offer.offered].item() for offer in foretell.values()}) == 2
     labels = choices(env)
     cases: dict[str, list[SceneInput[torch.Tensor]]] = {"R": [], "G": []}
     for card, offer in foretell.items():
-        assert labels[offer.action].endswith(f"Foretell {card}")
+        assert labels[offer.offered].endswith(f"Foretell {card}")
         branch = env.clone_env()
-        branch.step(prepared.actions[offer.action])
+        branch.step(prepared.actions[offer.offered])
         spending = observe(branch)
-        assert spending.prompt_kind == word("PromptKind", "Spend")
-        assert spending.nodes[-1].programs == [offer.operands[0].program]
+        assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
+        assert [ask_terms(spending)] == [literal_parts(offer)[0].text]
         subject = about(spending)
         assert printing(names, spending, subject) == card
         assert columns(spending, subject)["zone"] == int(managym.ZoneEnum.HAND) + 1
@@ -198,7 +209,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
             (back,) = [
                 i
                 for i, node in enumerate(hidden.nodes)
-                if node.kind == word("NodeKind", "Card")
+                if object_in(node, "card")
                 and columns(hidden, i)["zone"] == int(managym.ZoneEnum.EXILE) + 1
             ]
             assert (
@@ -220,27 +231,30 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
             choose(branch, f"({land})")
         cast = observe(branch)
         (cast_offer,) = [
-            cast.offers[i]
+            offer_edges(cast)[i]
             for i, label in enumerate(choices(branch))
             if label.endswith(f"using foretell for {{{cast_costs[card] - 1}}}{{R}}")
         ]
-        (focus,) = cast_offer.focus
+        (focus,) = offer_focus(cast_offer)
         assert printing(names, cast, focus) == card
-        (_, permission) = cast_offer.operands
-        assert permission.role == word("OfferRole", "Permission")
+        (_, permission) = literal_parts(cast_offer)
+        assert permission.word == word("field", "permission")
         (may_cast,) = [
             edge
             for edge in cast.edges
-            if edge.source == focus and edge.role == word("EdgeRole", "MayCast")
+            if edge.source == focus and answer(edge, "grantee")
         ]
         assert may_cast.span is not None
         assert (
-            permission.program == cast.nodes[focus].programs[0][slice(*may_cast.span)]
+            permission.text
+            == cast.nodes[focus].programs[0][
+                slice(may_cast.span.start, may_cast.span.end)
+            ]
         )
         ready = policy.prepare(cast)
         cast_scores, _ = policy(ready)
         assert cast_scores.isfinite().all()
-        after = branch.step(ready.actions[cast_offer.action])[0]
+        after = branch.step(ready.actions[cast_offer.offered])[0]
         if cast_costs[card] == 2:
             choose(branch, "Spend {G}")
             after = branch.decision_observation()
@@ -296,25 +310,25 @@ def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -
 
     names = definition_names(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "EnterAttacking")
+    assert ask_text(scene)[0] == word("variant", "Rule::Attackers")
     assert printing(names, scene, about(scene)) == ally
-    assert word("EventWord", "EntersTapped") in scene.nodes[-1].programs[0]
+    assert word("EventWord", "EntersTapped") in ask_terms(scene)
     position = local_policy.prepare(scene)
     logits, value = local_policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     assert logits.unique().numel() == 2
 
     outcomes = {}
-    for action, offer in zip(position.actions, scene.offers, strict=True):
-        assert action == offer.action
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", "Attack")
-        (focus,) = offer.focus
+    for action, offer in zip(position.actions, offer_edges(scene), strict=True):
+        assert action == offer.offered
+        (operand,) = literal_parts(offer)
+        assert operand.word is None
+        (focus,) = offer_focus(offer)
         attacks_player = scene.nodes[focus].kind == word("NodeKind", "Player")
         if attacks_player:
             assert columns(scene, focus)["is_viewer"] == 0
         else:
-            assert scene.nodes[focus].kind == word("NodeKind", "Permanent")
+            assert object_in(scene.nodes[focus], "permanent")
             assert printing(names, scene, focus) == kaito
 
         branch = env.clone_env()
@@ -323,7 +337,7 @@ def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -
         (token,) = [
             i
             for i, node in enumerate(entered.nodes)
-            if node.kind == word("NodeKind", "Permanent")
+            if object_in(node, "permanent")
             and node.definition is not None
             and names[node.definition] == ally
         ]
@@ -335,7 +349,7 @@ def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -
         (link,) = [
             edge
             for edge in entered.edges
-            if edge.source == token and edge.role == word("EdgeRole", "Attacks")
+            if edge.source == token and relation(edge, "Attacks")
         ]
         if attacks_player:
             assert entered.nodes[link.target].kind == word("NodeKind", "Player")
@@ -367,7 +381,7 @@ def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -
         choose(branch, f"({creature})")
         resolve(branch)
         scene = observe(branch)
-        (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "AttachedTo")]
+        (link,) = [e for e in scene.edges if relation(e, "Attached")]
         assert names[scene.nodes[link.source].definition] == "Pacifism"
         assert names[scene.nodes[link.target].definition] == creature
         positions.append(scene)
@@ -395,7 +409,7 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     choose(env, "(Gray Ogre)")
     resolve(env)
     scene = observe(env)
-    (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "Holds")]
+    (link,) = [e for e in scene.edges if answer(e, "exiled_object")]
     assert names[scene.nodes[link.source].definition] == "Banishing Light"
     assert names[scene.nodes[link.target].definition] == "Gray Ogre"
     assert columns(scene, link.target)["zone"] == int(managym.ZoneEnum.EXILE) + 1
@@ -412,10 +426,9 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     choose(env, "(Banishing Light)")
     resolve(env)
     scene = observe(env)
-    assert not any(e.role == word("EdgeRole", "Holds") for e in scene.edges)
+    assert not any(answer(e, "exiled_object") for e in scene.edges)
     assert any(
-        node.kind == word("NodeKind", "Permanent")
-        and names[node.definition] == "Gray Ogre"
+        object_in(node, "permanent") and names[node.definition] == "Gray Ogre"
         for node in scene.nodes
     )
 
@@ -429,6 +442,6 @@ def test_ty_lee_sustains_the_untap_effect_on_its_selected_creature() -> None:
     resolve(env)
     scene = observe(env)
     names = definition_names(env)
-    (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "Sustains")]
+    (link,) = [e for e in scene.edges if relation(e, "Affects")]
     assert names[scene.nodes[link.source].definition] == card
     assert names[scene.nodes[link.target].definition] == "Hill Giant"

@@ -11,14 +11,24 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import about, columns, read_priority, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    read_priority,
+    resolve,
+    word,
+)
 
 
 def watchers(scene: _Scene) -> list[int]:
     return [
         i
         for i, node in enumerate(scene.nodes)
-        if node.kind == word("NodeKind", "DelayedTrigger")
+        if node.kind == word("NodeKind", "Effect") and len(node.programs) == 4
     ]
 
 
@@ -57,7 +67,7 @@ def priority_pair() -> tuple[_Scene, _Scene]:
         assert "Counterspell" in choices(branch)[0]
         scene = observe(branch)
         (watcher,) = watchers(scene)
-        assert scene.nodes[about(scene)].kind == word("NodeKind", "Spell")
+        assert object_in(scene.nodes[about(scene)], "spell")
         body, predicate, frequency, expiry = scene.nodes[watcher].programs
         assert body and variant("DelayedEvent::Whenever") in predicate
         assert variant("TriggerCondition::Attacks") in predicate
@@ -130,14 +140,10 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
         [variant("DelayedExpiry::ThisTurn")],
     ]
     assert earth_programs[-1] == [variant("DelayedExpiry::Never")]
-    watched = {
-        a.source: a.target for a in scene.edges if a.role == word("EdgeRole", "Watches")
-    }
+    watched = {a.source: a.target for a in scene.edges if answer(a, "watched")}
     assert columns(scene, watched[land])["power"] == 4
     assert columns(scene, watched[blood])["damage"] == 2
-    remembered = [
-        a.target for a in scene.edges if a.role == word("EdgeRole", "Remembers")
-    ]
+    remembered = [a.target for a in scene.edges if answer(a, "remembered")]
     assert remembered == [watched[blood]]
 
     fired = env.clone_env()
@@ -147,26 +153,29 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
     stacked = observe(fired)
     (survivor,) = watchers(stacked)
     assert stacked.nodes[survivor].programs == earth_programs
-    assert stacked.nodes[about(stacked)].kind == word("NodeKind", "Ability")
+    assert stacked.nodes[about(stacked)].kind == word("NodeKind", "Effect")
     assert stacked.nodes[about(stacked)].programs == [blood_programs[0]]
     resolve(fired)
     assert columns(observe(fired), 1)["life"] == 17
 
-    turn = columns(scene, -1)["turn"]
+    turn = columns(scene, scene.turn)["turn"]
     for _ in range(40):
         expired = observe(env)
         if columns(expired, -1)["turn"] > turn:
             break
         (offer,) = [
             offer
-            for offer in expired.offers
-            if offer.operands[0].role
-            in (word("OfferRole", "Pass"), word("OfferRole", "Decline"))
+            for offer in offer_edges(expired)
+            if literal_parts(offer)[0].word
+            in (
+                word("variant", "Action::PassPriority"),
+                word("variant", "Action::Decline"),
+            )
         ]
-        env.step(offer.action)
+        env.step(offer.offered)
     else:
         pytest.fail("next turn was not reached")
     (survivor,) = watchers(expired)
     assert expired.nodes[survivor].programs == earth_programs
-    assert not any(e.role == word("EdgeRole", "About") for e in expired.edges)
+    assert not any(answer(e, "subject") for e in expired.edges)
     assert all(columns(expired, i)["life"] == 20 for i in (0, 1))

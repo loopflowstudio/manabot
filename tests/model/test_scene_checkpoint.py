@@ -68,6 +68,15 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     assert isinstance(rebound, ScenePolicy)
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
+    r2_columns = catalog["columns"]
+    catalog["columns"] = r2_columns[:-1]
+    metadata["writer_catalog"] = json.dumps(catalog)
+    write_safetensors(path, arrays, metadata)
+    with pytest.raises(UnsupportedPolicy, match="different node layout"):
+        BACKEND.load_policy(path)
+
+    catalog["columns"] = r2_columns
+    metadata["writer_catalog"] = json.dumps(catalog)
     meta["hypers"]["observation_hypers"]["policy_input_version"] = 11
     metadata["hypers"] = json.dumps(meta["hypers"])
     write_safetensors(path, arrays, metadata)

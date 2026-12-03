@@ -10,7 +10,21 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 @pytest.fixture(scope="module")
@@ -27,22 +41,22 @@ def tap_offers(
     names: dict[int, str],
     remaining: int,
 ) -> dict[str, int]:
-    assert scene.prompt_kind == word("PromptKind", "TapCost")
-    (terms,) = scene.nodes[-1].programs
+    assert ask_text(scene)[0] == word("variant", "CostComponent::Tap")
+    (terms,) = [ask_terms(scene)]
     assert [value for kind, value in terms if kind == TOKEN_KINDS["integer"]] == [
         remaining
     ]
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
-    assert logits.shape == (len(scene.offers),)
+    assert logits.shape == (len(offer_edges(scene)),)
     assert logits.isfinite().all() and value.isfinite()
-    assert logits.unique().numel() == len(scene.offers)
+    assert logits.unique().numel() == len(offer_edges(scene))
     offers = {}
-    for offer in scene.offers:
-        (permanent,) = offer.focus
-        (tap,) = offer.operands
-        assert tap.role == word("OfferRole", "Tap")
-        offers[printing(names, scene, permanent)] = prepared.actions[offer.action]
+    for offer in offer_edges(scene):
+        (permanent,) = offer_focus(offer)
+        (tap,) = literal_parts(offer)
+        assert tap.word == word("variant", "Effect::Tap")
+        offers[printing(names, scene, permanent)] = prepared.actions[offer.offered]
     return offers
 
 
@@ -51,7 +65,7 @@ def cost_taps(names: dict[int, str], scene: _Scene) -> set[str]:
     return {
         printing(names, scene, edge.target)
         for edge in scene.edges
-        if edge.source == subject and edge.role == word("EdgeRole", "TappedForCost")
+        if edge.source == subject and answer(edge, "tapped")
     }
 
 
@@ -67,19 +81,19 @@ def test_katara_announces_each_payable_x_and_resolves_at_that_size(
     priority = observe(env)
     activated = choose(env, f"({katara})")
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "AnnounceX")
+    assert ask_text(scene)[0] == word("field", "x")
     subject = about(scene)
-    assert scene.nodes[subject].kind == word("NodeKind", "Ability")
+    assert scene.nodes[subject].kind == word("NodeKind", "Effect")
     assert columns(scene, subject)["stack_depth"] == 0
     (source,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == subject and edge.role == word("EdgeRole", "Source")
+        if edge.source == subject and relation(edge, "Source")
     ]
-    assert scene.nodes[source].kind == word("NodeKind", "Permanent")
+    assert object_in(scene.nodes[source], "permanent")
     assert printing(names, scene, source) == katara
-    (terms,) = scene.nodes[subject].programs
-    assert terms == priority.offers[activated].operands[0].program
+    terms = scene.nodes[subject].programs[0]
+    assert terms == literal_parts(offer_edges(priority)[activated])[0].text
 
     native = env.decision_observation().action_space.actions
     assert [action.mode_index for action in native] == [1, 2, 3]
@@ -88,12 +102,12 @@ def test_katara_announces_each_payable_x_and_resolves_at_that_size(
     assert logits.shape == (3,)
     assert logits.isfinite().all() and logits.unique().numel() == 3
     assert value.isfinite()
-    for offer, x in zip(scene.offers, [1, 2, 3], strict=True):
-        (amount,) = offer.operands
-        assert amount.role == word("OfferRole", "X")
-        assert amount.program == [(TOKEN_KINDS["integer"], x)]
+    for offer, x in zip(offer_edges(scene), [1, 2, 3], strict=True):
+        (amount,) = literal_parts(offer)
+        assert amount.word is None
+        assert amount.text == [(TOKEN_KINDS["integer"], x)]
         branch = env.clone_env()
-        branch.step(prepared.actions[offer.action])
+        branch.step(prepared.actions[offer.offered])
         payment = observe(branch)
         assert columns(payment, about(payment))["x"] == x
         for payer in payers[:x]:
@@ -141,7 +155,7 @@ def test_rioter_taps_an_ally_and_exiles_the_announced_target(
     (bound,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == subject and edge.role == word("EdgeRole", "Target")
+        if edge.source == subject and answer(edge, "target")
     ]
     assert printing(names, scene, bound) == ogre
     assert columns(scene, bound)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
@@ -165,7 +179,7 @@ def test_rioter_taps_an_ally_and_exiles_the_announced_target(
         )
         resolved = observe(branch)
         assert any(
-            e.role == word("EdgeRole", "Holds")
+            answer(e, "exiled_object")
             and printing(names, resolved, e.source) == rioter
             and printing(names, resolved, e.target) == ogre
             for e in resolved.edges
@@ -206,12 +220,12 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
             prepared = observe(paid)
             (cast,) = [
                 offer
-                for offer in prepared.offers
-                if offer.operands[0].role == word("OfferRole", "CastPrepared")
+                for offer in offer_edges(prepared)
+                if literal_parts(offer)[0].word == word("field", "prepared")
             ]
             assert any(
-                e.source == cast.focus[0]
-                and e.role == word("EdgeRole", "PreparedBy")
+                e.source == offer_focus(cast)[0]
+                and relation(e, "Source")
                 and printing(names, prepared, e.target) == trio
                 for e in prepared.edges
             )
@@ -225,7 +239,7 @@ def check_discard_receipt(
     (paid,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == subject and edge.role == word("EdgeRole", "DiscardedForCost")
+        if edge.source == subject and answer(edge, "discarded")
     ]
     assert printing(names, scene, paid) == card_name
     assert columns(scene, paid)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
@@ -253,8 +267,8 @@ def test_discard_activation_pays_before_drawing(
     subject = about(scene)
     assert printing(names, scene, subject) == name
     assert columns(scene, subject)["stack_depth"] == 0
-    assert scene.prompt_kind == word("PromptKind", "DiscardCost")
-    (terms,) = scene.nodes[-1].programs
+    assert ask_text(scene)[0] == word("variant", "Effect::Discard")
+    (terms,) = [ask_terms(scene)]
     assert (TOKEN_KINDS["integer"], 1) in terms
     assert (
         TOKEN_KINDS["variant"],
@@ -269,15 +283,15 @@ def test_discard_activation_pays_before_drawing(
     assert logits.isfinite().all() and value.isfinite()
     assert logits.unique().numel() == env.action_count()
     picked = set()
-    for offer in scene.offers:
-        (row,) = offer.focus
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", "SelectCard")
+    for offer in offer_edges(scene):
+        (row,) = offer_focus(offer)
+        (operand,) = literal_parts(offer)
+        assert operand.word is None
         assert columns(scene, row)["zone"] == int(managym.ZoneEnum.HAND) + 1
         card = printing(names, scene, row)
         picked.add(card)
         branch = env.clone_env()
-        branch.step(prepared.actions[offer.action])
+        branch.step(prepared.actions[offer.offered])
         assert (
             branch.observation_for_player(actor).agent.zone_counts[
                 managym.ZoneEnum.HAND
@@ -286,12 +300,15 @@ def test_discard_activation_pays_before_drawing(
         )
         if legendary_only:
             paying = observe(branch)
-            assert paying.prompt_kind == word("PromptKind", "PayMana")
-            assert paying.nodes[about(paying)].programs == scene.nodes[subject].programs
+            assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
+            assert (
+                paying.nodes[about(paying)].programs[0]
+                == scene.nodes[subject].programs[0]
+            )
             check_discard_receipt(paying, names, name, card)
             choose(branch, "(Island)")
             spending = observe(branch)
-            assert spending.prompt_kind == word("PromptKind", "Spend")
+            assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
             check_discard_receipt(spending, names, name, card)
             position = activation_policy.prepare(spending)
             spend_logits, _ = activation_policy(position)
@@ -323,15 +340,17 @@ def test_discarded_card_stays_linked_to_thrill_of_possibility(
     names = definition_names(env)
     choose(env, spell)
     discard = observe(env)
-    assert discard.prompt_kind == word("PromptKind", "DiscardCost")
+    assert ask_text(discard)[0] == word("variant", "Effect::Discard")
     assert printing(names, discard, about(discard)) == spell
     position = activation_policy.prepare(discard)
     logits, value = activation_policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     pick = next(
-        o for o in discard.offers if printing(names, discard, o.focus[0]) == card
+        o
+        for o in offer_edges(discard)
+        if printing(names, discard, offer_focus(o)[0]) == card
     )
-    env.step(position.actions[pick.action])
+    env.step(position.actions[pick.offered])
     stacked = observe(env)
     assert columns(stacked, about(stacked))["stack_depth"] == 1
     check_discard_receipt(stacked, names, spell, card)
@@ -354,15 +373,15 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     resolve(env)
     resolve(env)
     scene = observe(env)
-    activate, passed = scene.offers
-    assert activate.operands[0].role == word("OfferRole", "Activate")
-    assert passed.operands[0].role == word("OfferRole", "Pass")
-    (source,) = activate.focus
+    activate, passed = offer_edges(scene)
+    assert literal_parts(activate)[0].word == word("variant", "Action::ActivateAbility")
+    assert literal_parts(passed)[0].word == word("variant", "Action::PassPriority")
+    (source,) = offer_focus(activate)
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
     _, printed = policy.vocabulary.printed[clue]
-    assert tuple(activate.operands[0].program) == printed
+    assert tuple(literal_parts(activate)[0].text) == printed
     position = policy.prepare(scene)
     assert clue in position.programs.card_definitions
     logits, value = policy(position)
@@ -371,7 +390,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     before = env.decision_observation()
     seat = before.agent.player_index
     hand = before.agent.zone_counts[managym.ZoneEnum.HAND]
-    env.step(position.actions[activate.action])
+    env.step(position.actions[activate.offered])
     paid = env.observation_for_player(seat)
     assert paid.agent.zone_counts[managym.ZoneEnum.HAND] == hand
     assert all(p.registry_key != clue for p in paid.agent_permanents)
@@ -381,7 +400,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     stacked = observe(env)
 
     ability = stacked.nodes[about(stacked)]
-    assert ability.kind == word("NodeKind", "Ability") and ability.definition == clue
+    assert ability.kind == word("NodeKind", "Effect") and ability.definition == clue
     (body,) = ability.programs
     assert any(printed[i : i + len(body)] == tuple(body) for i in range(len(printed)))
     resolve(env)
@@ -399,13 +418,23 @@ def test_granted_activation_focuses_both_permanents_it_taps() -> None:
     scene = observe(env)
     names = definition_names(env)
     (offer,) = (
-        o for o in scene.offers if o.operands[0].role == word("OfferRole", "Activate")
+        o
+        for o in offer_edges(scene)
+        if literal_parts(o)[0].word == word("variant", "Action::ActivateAbility")
     )
-    assert [printing(names, scene, row) for row in offer.focus] == [
-        "Gray Ogre",
-        "Fishing Pole",
+    (source,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == offer.target and relation(edge, "Source")
     ]
-    env.step(offer.action)
+    (grantor,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == offer.target and answer(edge, "grantor")
+    ]
+    assert printing(names, scene, source) == "Gray Ogre"
+    assert printing(names, scene, grantor) == "Fishing Pole"
+    env.step(offer.offered)
     resolve(env)
     permanents = env.observation_for_player(actor).agent_permanents
     assert all(p.tapped for p in permanents)
@@ -423,16 +452,18 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     names = definition_names(env)
     (activate,) = [
         offer
-        for offer in scene.offers
-        if offer.operands[0].role == word("OfferRole", "Activate")
+        for offer in offer_edges(scene)
+        if literal_parts(offer)[0].word == word("variant", "Action::ActivateAbility")
     ]
-    (source,) = activate.focus
+    (source,) = offer_focus(activate)
     assert printing(names, scene, source) == crawler
     assert columns(scene, source)["zone"] == int(managym.ZoneEnum.HAND) + 1
     definition = scene.nodes[source].definition
     assert definition is not None
     policy = ScenePolicy(32, 4).eval()
-    assert tuple(activate.operands[0].program) in policy.vocabulary.printed[definition]
+    assert (
+        tuple(literal_parts(activate)[0].text) in policy.vocabulary.printed[definition]
+    )
     position = policy.prepare(scene)
     assert definition in position.programs.card_definitions
     logits, value = policy(position)
@@ -442,10 +473,10 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
         and value.isfinite()
     )
 
-    env.step(position.actions[activate.action])
+    env.step(position.actions[activate.offered])
     resolve(env)
     search = observe(env)
-    assert search.prompt_kind == word("PromptKind", "SearchLibrary")
+    assert ask_text(search)[0] == word("variant", "ZoneType::Library")
     assert printing(names, search, about(search)) == crawler
     raw = env.decision_observation()
     assert raw.agent.zone_counts[managym.ZoneEnum.HAND] == 0
@@ -455,12 +486,14 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
         for c in raw.agent_cards
         if c.zone == managym.ZoneEnum.GRAVEYARD
     ] == [crawler]
-    assert {printing(names, search, o.focus[0]) for o in search.offers if o.focus} == {
-        "Swamp"
-    }
-    pick = next(o for o in search.offers if o.focus)
-    (decline,) = [o for o in search.offers if not o.focus]
-    swamp = search.nodes[pick.focus[0]].definition
+    assert {
+        printing(names, search, offer_focus(o)[0])
+        for o in offer_edges(search)
+        if offer_focus(o)
+    } == {"Swamp"}
+    pick = next(o for o in offer_edges(search) if offer_focus(o))
+    (decline,) = [o for o in offer_edges(search) if not offer_focus(o)]
+    swamp = search.nodes[offer_focus(pick)[0]].definition
     assert swamp is not None
     position = policy.prepare(search)
     logits, value = policy(position)
@@ -471,7 +504,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     )
     for offer, found in ((pick, 1), (decline, 0)):
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         own = branch.observation_for_player(seat)
         other = branch.observation_for_player(1 - seat)
         assert own.agent.zone_counts[managym.ZoneEnum.HAND] == found
@@ -487,47 +520,47 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
     choose(env, "[+1]")
     scene = observe(env)
     names = definition_names(env)
-    assert scene.prompt_kind == word("PromptKind", "Target")
+    assert ask_text(scene)
     assert printing(names, scene, about(scene)) == kaito
     (source,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == about(scene) and edge.role == word("EdgeRole", "Source")
+        if edge.source == about(scene) and relation(edge, "Source")
     ]
-    assert scene.nodes[source].kind == word("NodeKind", "Permanent")
+    assert object_in(scene.nodes[source], "permanent")
     assert printing(names, scene, source) == kaito
     body = scene.nodes[about(scene)].programs[0]
-    assert scene.nodes[-1].programs == [body]
+    assert ask_text(scene) == body
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
     targets = []
-    for offer in scene.offers:
-        if offer.focus:
-            assert offer.operands[0].role == word("OfferRole", "Target")
-            target = printing(names, scene, offer.focus[0])
+    for offer in offer_edges(scene):
+        if offer_focus(offer):
+            assert literal_parts(offer)[0].word is None
+            target = printing(names, scene, offer_focus(offer)[0])
         else:
-            assert offer.operands[0].role == word("OfferRole", "Finish")
+            assert literal_parts(offer)[0].word == word("variant", "Action::Decline")
             target = None
         targets.append(target)
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         stacked = observe(branch)
 
         bound = [
             edge
             for edge in stacked.edges
-            if edge.source == about(stacked) and edge.role == word("EdgeRole", "Target")
+            if edge.source == about(stacked) and answer(edge, "target")
         ]
         assert [printing(names, stacked, e.target) for e in bound] == (
             [target] if target else []
         )
         for edge in bound:
-            assert edge.span == (0, len(body)) and edge.operand == 0
+            assert (edge.span.start, edge.span.end) == (0, len(body)) and edge.slot == 0
         resolve(branch)
         discard = observe(branch)
-        assert discard.prompt_kind == word("PromptKind", "Discard")
+        assert ask_text(discard)[0] == word("variant", "Effect::Discard")
         raw = branch.decision_observation()
         assert raw.agent.zone_counts[managym.ZoneEnum.HAND] == 3
         assert [
@@ -535,9 +568,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
             for p in raw.agent_permanents
             if p.cant_be_blocked_this_turn
         ] == ([target] if target else [])
-        affected = [
-            edge for edge in discard.edges if edge.role == word("EdgeRole", "Affects")
-        ]
+        affected = [edge for edge in discard.edges if relation(edge, "Affects")]
         assert [printing(names, discard, edge.target) for edge in affected] == (
             [target] if target else []
         )
@@ -552,11 +583,11 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
                 ) in effect
         selected = next(
             o
-            for o in discard.offers
-            if printing(names, discard, o.focus[0]) == "Mountain"
+            for o in offer_edges(discard)
+            if printing(names, discard, offer_focus(o)[0]) == "Mountain"
         )
-        assert selected.operands[0].role == word("OfferRole", "SelectCard")
-        branch.step(policy.prepare(discard).actions[selected.action])
+        assert literal_parts(selected)[0].word is None
+        branch.step(policy.prepare(discard).actions[selected.offered])
         after = branch.observation_for_player(raw.agent.player_index)
         assert after.agent.zone_counts[managym.ZoneEnum.HAND] == 2
         assert [

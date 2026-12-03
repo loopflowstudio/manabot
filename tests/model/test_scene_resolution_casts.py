@@ -10,7 +10,20 @@ from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 @pytest.fixture(scope="module")
@@ -28,10 +41,10 @@ def variant(name: str) -> tuple[int, int]:
 def score(policy: ScenePolicy, scene: _Scene) -> tuple[int, ...]:
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
-    assert prepared.actions == tuple(range(len(scene.offers)))
-    assert logits.shape == (len(scene.offers),)
+    assert prepared.actions == tuple(range(len(offer_edges(scene))))
+    assert logits.shape == (len(offer_edges(scene)),)
     assert logits.isfinite().all() and value.isfinite()
-    assert logits.unique().numel() == len(scene.offers)
+    assert logits.unique().numel() == len(offer_edges(scene))
     return prepared.actions
 
 
@@ -43,12 +56,14 @@ def pay_and_stack(
     paid: int,
 ) -> tuple[_Scene, _Scene]:
     paying = observe(env)
-    assert paying.prompt_kind == word("PromptKind", "PayMana")
-    assert paying.nodes[-1].programs == [price]
+    assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
+    assert [ask_terms(paying)] == [price]
     (payment,) = [
-        o for o in paying.offers if o.operands[0].role == word("OfferRole", "Pay")
+        o
+        for o in offer_edges(paying)
+        if literal_parts(o)[0].word == word("variant", "Action::PayCost")
     ]
-    env.step(score(policy, paying)[payment.action])
+    env.step(score(policy, paying)[payment.offered])
     (spell,) = env.decision_observation().stack_objects
     assert spell.characteristics is not None and spell.characteristics.name == name
     assert spell.mana_spent == paid
@@ -81,29 +96,27 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
     resolve(env)
 
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     assert printing(names, scene, about(scene)) == chandra
-    cast, decline = scene.offers
-    (card,) = cast.focus
+    cast, decline = offer_edges(scene)
+    (card,) = offer_focus(cast)
     assert printing(names, scene, card) == ogre
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
     assert any(
-        e.role == word("EdgeRole", "SelectsFrom")
-        and e.source == len(scene.nodes) - 1
-        and e.target == card
+        answer(e, "from") and e.source == scene.ask.holder and e.target == card
         for e in scene.edges
     )
-    body, price = cast.operands
-    assert body.role == word("OfferRole", "Cast")
-    assert price.role == word("OfferRole", "Pay")
-    (outcome,) = decline.operands
-    assert outcome.role == word("OfferRole", "Decline")
-    assert variant("Effect::DealDamageToPlayer") in outcome.program
-    assert (TOKEN_KINDS["integer"], 2) in outcome.program
+    body, price = literal_parts(cast)
+    assert body.word == word("variant", "Action::CastSpell")
+    assert price.word == word("variant", "Action::PayCost")
+    (outcome,) = literal_parts(decline)
+    assert outcome.word == word("variant", "Action::Decline")
+    assert variant("Effect::DealDamageToPlayer") in outcome.text
+    assert (TOKEN_KINDS["integer"], 2) in outcome.text
     actions = score(policy, scene)
 
     branch = env.clone_env()
-    branch.step(actions[decline.action])
+    branch.step(actions[decline.offered])
     after = branch.observation_for_player(actor)
     assert after.opponent.life == 18 and not after.stack_objects
     assert any(
@@ -111,8 +124,8 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
         for c in after.agent_cards
     )
 
-    env.step(actions[cast.action])
-    pay_and_stack(env, policy, price.program, ogre, 3)
+    env.step(actions[cast.offered])
+    pay_and_stack(env, policy, price.text, ogre, 3)
     resolve(env)
     after = env.observation_for_player(actor)
     assert after.opponent.life == 20
@@ -140,26 +153,29 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
 
     names = definition_names(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     assert printing(names, scene, about(scene)) == bilbo
-    assert variant("ZoneType::Graveyard") in scene.nodes[-1].programs[0]
-    cast, decline = scene.offers
-    (card,) = cast.focus
+    assert variant("ZoneType::Graveyard") in ask_terms(scene)
+    cast, decline = offer_edges(scene)
+    (card,) = offer_focus(cast)
     assert printing(names, scene, card) == smaug
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
-    body, face, price, replacement = cast.operands
-    assert [p.role for p in cast.operands] == [
-        word("OfferRole", role) for role in ("Cast", "Face", "Pay", "Permission")
+    body, face, price, replacement = literal_parts(cast)
+    assert [p.word for p in literal_parts(cast)] == [
+        word("variant", "Action::CastSpell"),
+        word("field", "face"),
+        word("variant", "Action::PayCost"),
+        word("field", "permission"),
     ]
-    assert face.program == [
+    assert face.text == [
         (TOKEN_KINDS["field"], managym.catalog_token_value("adventure"))
     ]
-    assert variant("ReplacementEffect::GraveyardInstead") in replacement.program
-    assert variant("Redirect::Exile") in replacement.program
+    assert variant("ReplacementEffect::GraveyardInstead") in replacement.text
+    assert variant("Redirect::Exile") in replacement.text
     actions = score(policy, scene)
 
     branch = env.clone_env()
-    branch.step(actions[decline.action])
+    branch.step(actions[decline.offered])
     after = branch.observation_for_player(actor)
     assert not after.stack_objects
     assert any(
@@ -167,16 +183,16 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
         for c in after.agent_cards
     )
 
-    env.step(actions[cast.action])
+    env.step(actions[cast.offered])
     target = observe(env)
-    assert target.prompt_kind == word("PromptKind", "Target")
+    assert ask_text(target)
     choose(env, ogre)
-    paying, stacked = pay_and_stack(env, policy, price.program, "Spew Flame", 4)
+    paying, stacked = pay_and_stack(env, policy, price.text, "Spew Flame", 4)
     for view in (target, paying, stacked):
-        assert view.nodes[about(view)].programs == [
-            body.program,
-            face.program,
-            replacement.program,
+        assert view.nodes[about(view)].programs[:3] == [
+            body.text,
+            face.text,
+            replacement.text,
         ]
     resolve(env)
     choose(env, "Exile instead")
@@ -234,33 +250,33 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
 
     names = definition_names(env)
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
-    assert variant("ZoneType::Exile") in scene.nodes[-1].programs[0]
+    assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
+    assert variant("ZoneType::Exile") in ask_terms(scene)
     (attacker,) = [
         e.target
         for e in scene.edges
-        if e.source == about(scene) and e.role == word("EdgeRole", "Source")
+        if e.source == about(scene) and relation(e, "Source")
     ]
     assert printing(names, scene, attacker) == rioter
     holds = {
         printing(names, scene, e.target): e.source
         for e in scene.edges
-        if e.role == word("EdgeRole", "Holds")
+        if answer(e, "exiled_object")
     }
     assert holds.keys() == {ty_lee, suki}
     assert holds[ty_lee] == attacker and holds[suki] != attacker
-    cast, decline = scene.offers
-    (card,) = cast.focus
+    cast, decline = offer_edges(scene)
+    (card,) = offer_focus(cast)
     assert printing(names, scene, card) == ty_lee
-    assert not decline.focus and decline.operands[0].role == word(
-        "OfferRole", "Decline"
+    assert not offer_focus(decline) and literal_parts(decline)[0].word == word(
+        "variant", "Action::Decline"
     )
-    _, price = cast.operands
-    assert price.role == word("OfferRole", "Pay")
+    _, price = literal_parts(cast)
+    assert price.word == word("variant", "Action::PayCost")
     actions = score(policy, scene)
 
     branch = env.clone_env()
-    branch.step(actions[decline.action])
+    branch.step(actions[decline.offered])
     after = branch.observation_for_player(actor)
     assert not after.stack_objects
     assert {
@@ -269,8 +285,8 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
         if c.zone == managym.ZoneEnum.EXILE
     } == {ty_lee, suki}
 
-    env.step(actions[cast.action])
-    pay_and_stack(env, policy, price.program, ty_lee, 3)
+    env.step(actions[cast.offered])
+    pay_and_stack(env, policy, price.text, ty_lee, 3)
     resolve(env)
     after = env.observation_for_player(actor)
     assert any(p.characteristics.name == ty_lee for p in after.agent_permanents)

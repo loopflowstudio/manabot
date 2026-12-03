@@ -36,9 +36,7 @@ class PackedScenes:
     values: np.ndarray
     node_programs: np.ndarray
     edges: np.ndarray
-    offers: np.ndarray
-    operands: np.ndarray
-    focus: np.ndarray
+    actions: np.ndarray
     program_offsets: np.ndarray
     tokens: np.ndarray
 
@@ -51,8 +49,7 @@ class PackedScenes:
         return cls(
             scene_table(
                 tables["scenes"],
-                "node_start node_end edge_start edge_end offer_start offer_end "
-                "prompt_kind prompt_value viewer",
+                "node_start node_end edge_start edge_end action_start action_end turn holder viewer",
             ),
             scene_table(
                 tables["nodes"],
@@ -62,23 +59,9 @@ class PackedScenes:
             np.frombuffer(tables["node_programs"], dtype=np.int32),
             scene_table(
                 tables["edges"],
-                "source target kind value operand has_amount amount program start end",
+                "source target kind value slot program start end literal offered",
             ),
-            np.frombuffer(
-                tables["offers"],
-                dtype=np.dtype(
-                    [
-                        ("action", "=i4"),
-                        ("metadata", "=i4", (2,)),
-                        ("operand_start", "=i4"),
-                        ("operand_end", "=i4"),
-                        ("focus_start", "=i4"),
-                        ("focus_end", "=i4"),
-                    ]
-                ),
-            ),
-            scene_table(tables["operands"], "kind value program"),
-            np.frombuffer(tables["focus"], dtype=np.int32),
+            np.frombuffer(tables["actions"], dtype=np.int32).reshape(-1, 2),
             np.frombuffer(tables["program_offsets"], dtype=np.int32),
             np.frombuffer(tables["tokens"], dtype=np.int32).reshape(-1, 2),
         )
@@ -101,8 +84,12 @@ class SceneRow:
         return int(self.bounds["viewer"])
 
     @property
-    def prompt_kind(self) -> tuple[int, int]:
-        return int(self.bounds["prompt_kind"]), int(self.bounds["prompt_value"])
+    def turn(self) -> int:
+        return int(self.bounds["turn"])
+
+    @property
+    def holder(self) -> int:
+        return int(self.bounds["holder"])
 
     @property
     def nodes(self) -> np.ndarray:
@@ -113,8 +100,10 @@ class SceneRow:
         return self.batch.edges[self.bounds["edge_start"] : self.bounds["edge_end"]]
 
     @property
-    def offers(self) -> np.ndarray:
-        return self.batch.offers[self.bounds["offer_start"] : self.bounds["offer_end"]]
+    def action_metadata(self) -> np.ndarray:
+        return self.batch.actions[
+            self.bounds["action_start"] : self.bounds["action_end"]
+        ]
 
 
 @dataclass(frozen=True)
@@ -129,7 +118,7 @@ class SceneRows:
     def action_metadata(self) -> tuple[np.ndarray, ...]:
         # Retain these independently of model preparation. The learning reference
         # and combat statistics use the same native action kinds as v11.
-        return tuple(scene.offers["metadata"] for scene in self.scenes)
+        return tuple(scene.action_metadata for scene in self.scenes)
 
     @cached_property
     def action_counts(self) -> np.ndarray:

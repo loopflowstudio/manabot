@@ -9,7 +9,17 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, word
+from tests.fixtures.scene_nodes import (
+    about,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    word,
+)
 
 
 @torch.no_grad()
@@ -45,9 +55,9 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
     picks = ("Hill Giant", "Hill Giant", "Llanowar Elves")
     for placed, recipient in enumerate(picks):
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "DistributeCounters")
+        assert ask_text(scene)[0] == word("variant", "Effect::AddCounters")
         assert printing(names, scene, about(scene)) == "Crashing Wave"
-        (prompt,) = scene.nodes[-1].programs
+        (prompt,) = [ask_terms(scene)]
         assert stun in prompt
         assert [w for w in prompt if w[0] == integer] == [(integer, 3 - placed)]
 
@@ -67,8 +77,8 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
         assert logits.unique().numel() == 3
         assert prepared.actions == tuple(range(len(raw.action_space.actions)))
         actions = {}
-        for offer, action in zip(scene.offers, prepared.actions, strict=True):
-            (focus,) = offer.focus
+        for offer, action in zip(offer_edges(scene), prepared.actions, strict=True):
+            (focus,) = offer_focus(offer)
             name = printing(names, scene, focus)
             assert columns(scene, focus)["tapped"] == 1
             assert columns(scene, focus)["viewer_controls"] == 0
@@ -83,10 +93,10 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
             native = raw.action_space.actions[action]
             assert native.action_type == managym.ActionEnum.SELECT_CARD
             assert native.focus == [opposing[name].object_id]
-            (operand,) = offer.operands
-            assert operand.role == word("OfferRole", "PlaceCounter")
-            assert stun in operand.program
-            assert [w for w in operand.program if w[0] == integer] == [(integer, 1)]
+            (operand,) = literal_parts(offer)
+            assert operand.word is None
+            assert stun in operand.text
+            assert [w for w in operand.text if w[0] == integer] == [(integer, 1)]
             actions[name] = action
         assert set(actions) == {"Hill Giant", "Wind Drake", "Llanowar Elves"}
 

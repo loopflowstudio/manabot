@@ -9,7 +9,18 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    resolve,
+    word,
+)
 
 
 @torch.no_grad()
@@ -24,22 +35,20 @@ def test_wary_thespian_scores_and_executes_both_surveil_offers() -> None:
     actor = raw.agent.player_index
     names = definition_names(env)
     subject = about(scene)
-    assert scene.prompt_kind == word("PromptKind", "Surveil")
+    assert ask_text(scene)[0] == word("variant", "Effect::Surveil")
     assert printing(names, scene, subject) == "Wary Thespian"
     assert [
         (edge.source, columns(scene, edge.target)["is_viewer"])
         for edge in scene.edges
-        if edge.role == word("EdgeRole", "CompletesFor")
+        if answer(edge, "player")
     ] == [(subject, 1)]
     completion = [
         (TOKEN_KINDS["variant"], managym.catalog_token_value("GameEvent::Surveilled"))
     ]
     assert completion in scene.nodes[subject].programs
 
-    (inspected,) = [
-        edge for edge in scene.edges if edge.role == word("EdgeRole", "Inspected")
-    ]
-    assert (inspected.source, inspected.operand) == (subject, 0)
+    (inspected,) = [edge for edge in scene.edges if answer(edge, "looked")]
+    assert (inspected.source, inspected.slot) == (subject, 0)
     definition = raw.agent.known_library[0]
     assert scene.nodes[inspected.target].definition == definition
     other = env.observation_for_player(1 - actor)
@@ -50,9 +59,9 @@ def test_wary_thespian_scores_and_executes_both_surveil_offers() -> None:
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
-    send, keep = scene.offers
+    send, keep = offer_edges(scene)
     library = managym.ZoneEnum.LIBRARY
-    for offer, focus, role, destination, label in (
+    for offer, expected_focus, role, destination, label in (
         (
             send,
             [inspected.target],
@@ -62,13 +71,15 @@ def test_wary_thespian_scores_and_executes_both_surveil_offers() -> None:
         ),
         (keep, [], "Finish", "LibraryEnd::Top", "Keep on top"),
     ):
-        assert offer.focus == focus
-        (operand,) = offer.operands
-        assert operand.role == word("OfferRole", role)
-        assert operand.program == [
+        assert offer_focus(offer) == expected_focus
+        (operand,) = literal_parts(offer)
+        assert operand.word == (
+            None if role == "SelectCard" else word("variant", "Action::Decline")
+        )
+        assert operand.text == [
             (TOKEN_KINDS["variant"], managym.catalog_token_value(destination))
         ]
-        action = prepared.actions[offer.action]
+        action = prepared.actions[offer.offered]
         assert raw.action_space.actions[action].description == label
 
         branch = env.clone_env()
@@ -96,41 +107,37 @@ def test_surveil_marks_a_pick_until_finishing_then_orders_the_kept_cards() -> No
     initial = observe(env)
     actor = env.decision_observation().agent.player_index
     by_rank = {
-        edge.operand: edge.target
-        for edge in initial.edges
-        if edge.role == word("EdgeRole", "Inspected")
+        edge.slot: edge.target for edge in initial.edges if answer(edge, "looked")
     }
     assert set(by_rank) == {0, 1, 2}
-    pick = next(o for o in initial.offers if o.focus == [by_rank[0]])
+    pick = next(o for o in offer_edges(initial) if offer_focus(o) == [by_rank[0]])
     definition = initial.nodes[by_rank[0]].definition
     assert definition is not None
-    env.step(pick.action)
+    env.step(pick.offered)
 
     partial = observe(env)
-    (selected,) = [
-        edge for edge in partial.edges if edge.role == word("EdgeRole", "Selected")
-    ]
+    (selected,) = [edge for edge in partial.edges if answer(edge, "selected")]
     assert selected.source == about(partial)
     assert partial.nodes[selected.target].definition == definition
     assert (
         columns(partial, selected.target)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
     )
-    assert {target for o in partial.offers for target in o.focus} == {
+    assert {target for o in offer_edges(partial) for target in offer_focus(o)} == {
         edge.target
         for edge in partial.edges
-        if edge.role == word("EdgeRole", "Inspected") and edge.operand in (1, 2)
+        if answer(edge, "looked") and edge.slot in (1, 2)
     }
-    (finish,) = [offer for offer in partial.offers if not offer.focus]
-    env.step(finish.action)
+    (finish,) = [offer for offer in offer_edges(partial) if not offer_focus(offer)]
+    env.step(finish.offered)
 
     order = observe(env)
-    assert order.prompt_kind == word("PromptKind", "OrderLibrary")
-    assert len(order.offers) == 2
-    first, last = reversed(order.offers)
-    expected = [order.nodes[o.focus[0]].definition for o in (first, last)]
-    env.step(first.action)
-    (remaining,) = observe(env).offers
-    env.step(remaining.action)
+    assert ask_text(order)[0] == word("field", "order")
+    assert len(offer_edges(order)) == 2
+    first, last = reversed(offer_edges(order))
+    expected = [order.nodes[offer_focus(o)[0]].definition for o in (first, last)]
+    env.step(first.offered)
+    (remaining,) = offer_edges(observe(env))
+    env.step(remaining.offered)
     after = env.observation_for_player(actor)
     assert [after.agent.known_library[rank] for rank in range(2)] == expected
     assert [

@@ -9,14 +9,27 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_text,
+    columns,
+    literal_parts,
+    offer_edges,
+    offer_focus,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 def trigger_link(scene: _Scene, occurrence: int, role: str) -> int:
     (target,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == occurrence and edge.role == word("EdgeRole", role)
+        if edge.source == occurrence
+        and (relation(edge, "Source") if role == "Source" else answer(edge, "context"))
     ]
     return target
 
@@ -50,19 +63,19 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         managym.ActionEnum.CHOOSE_TRIGGER
     ] * 2
     order = observe(env)
-    assert order.prompt_kind == word("PromptKind", "OrderTriggers")
-    assert all(edge.role != word("EdgeRole", "About") for edge in order.edges)
+    assert ask_text(order)[0] == word("variant", "Rule::Triggers")
+    assert all(not answer(edge, "subject") for edge in order.edges)
     names = definition_names(env)
     policy = ScenePolicy(32, 4).eval()
     position = policy.prepare(order)
     scores, value = policy(position)
     assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()
     placed: list[tuple[int, int]] = []
-    for slot, offer in enumerate(order.offers):
-        (occurrence,) = offer.focus
-        (operand,) = offer.operands
-        assert position.actions[slot] == offer.action == slot
-        assert operand.role == word("OfferRole", "PlaceTrigger") and not operand.program
+    for slot, offer in enumerate(offer_edges(order)):
+        (occurrence,) = offer_focus(offer)
+        (operand,) = literal_parts(offer)
+        assert position.actions[slot] == offer.offered == slot
+        assert operand.word is None and not operand.text
         assert printing(names, order, occurrence) == "Ashroot Animist"
         assert columns(order, occurrence)["stack_depth"] == 0
         source = trigger_link(order, occurrence, "Source")
@@ -83,18 +96,18 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         branch = env.clone_env()
         branch.step(position.actions[slot])
         targeting = observe(branch)
-        assert targeting.prompt_kind == word("PromptKind", "Target")
+        assert ask_text(targeting)
 
         choosing = about(targeting)
         source = trigger_link(targeting, choosing, "Source")
         assert columns(targeting, source)["power"] == first
         assert trigger_link(targeting, choosing, "TriggeredBy") == source
         assert targeting.nodes[choosing].programs == body
-        assert targeting.nodes[-1].programs == body
+        assert [ask_text(targeting)] == body
         waiting = [
             i
             for i, row in enumerate(targeting.nodes)
-            if row.kind == word("NodeKind", "Ability") and i != choosing
+            if row.kind == word("NodeKind", "Effect") and i != choosing
         ]
         (pending,) = waiting
         assert (
@@ -105,16 +118,16 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
         for card in ("Gray Ogre", "Hill Giant"):
             target = observe(branch)
             pick = next(
-                choice.action
-                for choice in target.offers
-                if printing(names, target, choice.focus[0]) == card
+                choice.offered
+                for choice in offer_edges(target)
+                if printing(names, target, offer_focus(choice)[0]) == card
             )
             branch.step(pick)
         priority = observe(branch)
         top_row, bottom_row = (
             i
             for i, row in enumerate(priority.nodes)
-            if row.kind == word("NodeKind", "Ability")
+            if row.kind == word("NodeKind", "Effect")
         )
         for occurrence, power in ((top_row, second), (bottom_row, first)):
             cause = trigger_link(priority, occurrence, "TriggeredBy")

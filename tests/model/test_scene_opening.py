@@ -10,7 +10,16 @@ from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, word
+from tests.fixtures.scene_nodes import (
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    word,
+)
 
 
 def opening_game() -> managym.Env:
@@ -51,15 +60,22 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
     ) -> None:
         assert env.current_agent_index() == seat
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", prompt)
         assert (
-            columns(scene, -1)["turn"]
-            == columns(scene, -1)["phase"]
-            == columns(scene, -1)["step"]
+            ask_text(scene)[0]
+            == {
+                "OpeningHand": word("variant", "Rule::Mulligan"),
+                "OpeningBottom": word("variant", "LibraryEnd::Bottom"),
+                "OpeningEntry": word("variant", "ZoneType::Battlefield"),
+            }[prompt]
+        )
+        assert (
+            columns(scene, scene.turn)["turn"]
+            == columns(scene, scene.turn)["phase"]
+            == columns(scene, scene.turn)["step"]
             == 0
         )
-        assert scene.nodes[-1].programs == (
-            [[(TOKEN_KINDS["integer"], remaining)]] if remaining else []
+        assert ask_terms(scene) == (
+            [(TOKEN_KINDS["integer"], remaining)] if remaining else []
         )
         view = env.observation_for_player(seat)
         assert known_library(scene, 0) == view.agent.known_library
@@ -69,14 +85,24 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
         assert logits.shape == (env.action_count(),)
         assert logits.isfinite().all() and value.isfinite()
         matching = []
-        for index, offer in enumerate(scene.offers):
+        for index, offer in enumerate(offer_edges(scene)):
             name = None
-            if offer.focus:
-                (target,) = offer.focus
+            if offer_focus(offer):
+                (target,) = offer_focus(offer)
                 assert columns(scene, target)["viewer_owns"]
                 assert columns(scene, target)["zone"] == int(managym.ZoneEnum.HAND) + 1
                 name = names[scene.nodes[target].definition]
-            if offer.operands[0].role == word("OfferRole", role) and name == card:
+            if (
+                literal_parts(offer)[0].word
+                == {
+                    "Mulligan": word("variant", "Rule::Mulligan"),
+                    "KeepHand": word("field", "kept"),
+                    "BottomCard": word("variant", "LibraryEnd::Bottom"),
+                    "BeginOnBattlefield": word("variant", "ZoneType::Battlefield"),
+                    "Finish": word("variant", "Action::Decline"),
+                }[role]
+                and name == card
+            ):
                 matching.append(index)
         (selected,) = matching
         env.step(prepared.actions[selected])
@@ -112,12 +138,10 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
             play(env, seat, "OpeningEntry", "BeginOnBattlefield", card)
             play(env, seat, "OpeningEntry", "Finish")
         scene = observe(env)
-        assert scene.prompt_kind == word("PromptKind", "Priority")
-        assert columns(scene, -1)["turn"] == 1
+        assert ask_text(scene)[0] == word("variant", "Rule::Priority")
+        assert columns(scene, scene.turn)["turn"] == 1
         assert {
-            names[row.definition]
-            for row in scene.nodes
-            if row.kind == word("NodeKind", "Permanent")
+            names[row.definition] for row in scene.nodes if object_in(row, "permanent")
         } == {axe, quicksilver}
         assert len(known_library(scene, 0)) == 2 and not known_library(scene, 1)
 

@@ -12,7 +12,21 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    literal_parts,
+    object_in,
+    offer_edges,
+    offer_focus,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 def variant(name: str) -> tuple[int, int]:
@@ -23,7 +37,19 @@ def source_node(scene: _Scene, role: str) -> int:
     (node,) = [
         edge.target
         for edge in scene.edges
-        if edge.source == len(scene.nodes) - 1 and edge.role == word("EdgeRole", role)
+        if edge.source == scene.ask.holder
+        and (
+            relation(edge, "Source")
+            if role == "Source"
+            else answer(
+                edge,
+                {
+                    "PlacedBy": "by",
+                    "DiscardController": "discard_controller",
+                    "EntersUnder": "controller",
+                }[role],
+            )
+        )
     ]
     return node
 
@@ -58,10 +84,10 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     viewer = env.current_agent_index()
     assert viewer is not None
     scene = observe(env)
-    assert scene.prompt_kind == word("PromptKind", "OrderReplacement")
+    assert ask_text(scene)[0] == word("variant", "Rule::Replacements")
     assert columns(scene, about(scene))["is_viewer"] == 1
     assert printing(names, scene, source_node(scene, "Source")) == "Lightning Bolt"
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert event[0] == word("EventWord", "Damage")
     assert (TOKEN_KINDS["integer"], 3) in event and (TOKEN_KINDS["boolean"], 0) in event
     assert env.observation_for_player(viewer).agent.life == 20
@@ -71,25 +97,27 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     assert logits[0] != logits[1]
     # Both offers see the same focus in the control. Their effect words alone
     # must still distinguish adding a fire counter's worth of damage from doubling.
-    logits, _ = policy(replace(position, focus_node=position.focus_node[:1].expand(2)))
+    logits, _ = policy(
+        replace(position, offer_target=position.offer_target[:1].expand(2))
+    )
     assert logits[0] != logits[1]
     dealt = {}
-    for offer in scene.offers:
-        (rule,) = offer.operands
-        (source,) = offer.focus
-        assert rule.role == word("OfferRole", "ApplyReplacement")
+    for offer in offer_edges(scene):
+        (rule,) = literal_parts(offer)
+        (source,) = offer_focus(offer)
+        assert rule.word is None
         name = printing(names, scene, source)
         if name == "Fated Firepower":
-            assert variant("DamageTransform::Add") in rule.program
+            assert variant("DamageTransform::Add") in rule.text
             (counters,) = scene.nodes[source].programs
             assert (
                 variant("CounterKind::fire") in counters
                 and (TOKEN_KINDS["integer"], 1) in counters
             )
         else:
-            assert variant("DamageTransform::Double") in rule.program
+            assert variant("DamageTransform::Double") in rule.text
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         dealt[name] = 20 - branch.observation_for_player(viewer).agent.life
     assert dealt == {"Fated Firepower": 8, "Twinflame Tyrant": 7}
 
@@ -116,7 +144,7 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
         assert printing(names, scene, about(scene)) == "Gray Ogre"
         assert printing(names, scene, source_node(scene, "Source")) == "Snakeskin Veil"
         assert columns(scene, source_node(scene, "PlacedBy"))["is_viewer"] == 1
-        (event,) = scene.nodes[-1].programs
+        (event,) = [ask_terms(scene)]
         assert event[0] == word("EventWord", "CounterChange")
         assert variant("CounterKind::plus_one_plus_one") in event
         assert variant("EventCause::Effect") in event
@@ -127,9 +155,11 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
         assert logits.numel() == (2 if modified else 3)
         name = "Doubling Season" if modified else "Caradora, Heart of Alacria"
         first = next(
-            o for o in scene.offers if printing(names, scene, o.focus[0]) == name
+            o
+            for o in offer_edges(scene)
+            if printing(names, scene, offer_focus(o)[0]) == name
         )
-        env.step(position.actions[first.action])
+        env.step(position.actions[first.offered])
     ogre = next(
         p
         for p in env.observation_for_player(viewer).agent_permanents
@@ -158,28 +188,27 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     names = definition_names(env)
     assert printing(names, scene, about(scene)) == "Fog Bank"
     assert printing(names, scene, source_node(scene, "Source")) == "Gray Ogre"
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert (TOKEN_KINDS["integer"], 2) in event and (TOKEN_KINDS["boolean"], 1) in event
     position = policy.prepare(scene)
     logits, _ = policy(position)
     assert logits[0] != logits[1]
-    printed, shield = sorted(scene.offers, key=lambda o: len(o.operands))
-    assert printed.focus == shield.focus == [about(scene)]
-    (prevention,) = printed.operands
-    assert variant("DamageTransform::PreventAll") in prevention.program
-    prevention, origin = shield.operands
-    assert variant("ReplacementEffect::PreventCombatDamage") in prevention.program
-    ((kind, definition),) = origin.program
+    printed, shield = sorted(offer_edges(scene), key=lambda o: len(literal_parts(o)))
+    assert printed.target == shield.target == about(scene)
+    (prevention,) = literal_parts(printed)
+    assert variant("DamageTransform::PreventAll") in prevention.text
+    prevention, origin = literal_parts(shield)
+    assert variant("ReplacementEffect::PreventCombatDamage") in prevention.text
+    ((kind, definition),) = origin.text
     assert (
-        origin.role == word("OfferRole", "CreatedBy")
-        and kind == TOKEN_KINDS["definition_ref"]
+        origin.word == word("field", "source") and kind == TOKEN_KINDS["definition_ref"]
     )
     assert names[definition] == "Fleeting Flight"
     viewer = env.current_agent_index()
     assert viewer is not None
-    for offer in scene.offers:
+    for offer in offer_edges(scene):
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         (blocker,) = branch.observation_for_player(viewer).agent_permanents
         assert blocker.characteristics.name == "Fog Bank" and blocker.damage == 0
 
@@ -196,7 +225,7 @@ def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -
     assert printing(definition_names(env), scene, source) == "Fanatical Firebrand"
     assert columns(scene, source)["zone"] == 0
     assert any(
-        node.kind == word("NodeKind", "Card")
+        object_in(node, "card")
         and node.definition == scene.nodes[source].definition
         and columns(scene, i)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
         for i, node in enumerate(scene.nodes)
@@ -204,9 +233,9 @@ def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -
     viewer = env.current_agent_index()
     assert viewer is not None
     position = policy.prepare(scene)
-    for offer in scene.offers:
+    for offer in offer_edges(scene):
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         assert branch.observation_for_player(viewer).agent.life == 16
 
 
@@ -228,10 +257,10 @@ def test_simultaneous_damage_names_each_pending_recipient() -> None:
         assert columns(scene, about(scene))["damage"] == 0
         prevent = next(
             o
-            for o in scene.offers
-            if variant("DamageTransform::PreventAll") in o.operands[0].program
+            for o in offer_edges(scene)
+            if variant("DamageTransform::PreventAll") in literal_parts(o)[0].text
         )
-        env.step(prevent.action)
+        env.step(prevent.offered)
     survivors = env.observation_for_player(viewer).agent_permanents
     assert (
         recipients
@@ -255,7 +284,7 @@ def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) ->
     assert columns(scene, about(scene))["zone"] == int(managym.ZoneEnum.HAND) + 1
     assert printing(names, scene, source_node(scene, "Source")) == "Seize the Spoils"
     assert columns(scene, source_node(scene, "DiscardController"))["is_viewer"] == 1
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert event[0] == word("EventWord", "ZoneMove")
     assert event.index(variant("ZoneType::Hand")) < event.index(
         variant("ZoneType::Graveyard")
@@ -267,17 +296,20 @@ def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) ->
     position = policy.prepare(scene)
     scores, _ = policy(position)
     assert scores.numel() == 2 and torch.isfinite(scores).all()
-    assert {columns(scene, o.focus[0])["viewer_controls"] for o in scene.offers} == {
+    assert {
+        columns(scene, offer_focus(o)[0])["viewer_controls"] for o in offer_edges(scene)
+    } == {
         0,
         1,
     }
-    for offer in scene.offers:
-        assert printing(names, scene, offer.focus[0]) == "Dryad Militant"
+    for offer in offer_edges(scene):
+        assert printing(names, scene, offer_focus(offer)[0]) == "Dryad Militant"
         assert (
-            variant("ReplacementEffect::GraveyardInstead") in offer.operands[0].program
+            variant("ReplacementEffect::GraveyardInstead")
+            in literal_parts(offer)[0].text
         )
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         view = branch.observation_for_player(0)
         assert any(
             c.zone == managym.ZoneEnum.EXILE
@@ -306,7 +338,7 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
     names = definition_names(env)
     assert columns(scene, about(scene))["is_viewer"] == 1
     assert printing(names, scene, source_node(scene, "Source")) == "Revenge of the Rats"
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert event[0] == word("EventWord", "CreateTokens")
     (token,) = [value for kind, value in event if kind == TOKEN_KINDS["definition_ref"]]
     assert names[token] == "Rat Token"
@@ -315,11 +347,13 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
     position = policy.prepare(scene)
     scores, _ = policy(position)
     assert scores.numel() == 2 and torch.isfinite(scores).all()
-    for offer in scene.offers:
-        assert printing(names, scene, offer.focus[0]) == "Doubling Season"
-        assert variant("ReplacementEffect::MultiplyTokens") in offer.operands[0].program
+    for offer in offer_edges(scene):
+        assert printing(names, scene, offer_focus(offer)[0]) == "Doubling Season"
+        assert (
+            variant("ReplacementEffect::MultiplyTokens") in literal_parts(offer)[0].text
+        )
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         rats = [
             p for p in branch.observation_for_player(0).agent_permanents if p.is_token
         ]
@@ -353,7 +387,7 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
         assert columns(scene, about(scene))["life"] == 24
         assert env.observation_for_player(0).opponent.life == 20
         source = printing(names, scene, source_node(scene, "Source"))
-        (event,) = scene.nodes[-1].programs
+        (event,) = [ask_terms(scene)]
         assert (
             event[0] == word("EventWord", "LifeChange")
             and word("EventWord", "Lifelink") in event
@@ -363,12 +397,12 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
         position = policy.prepare(scene)
         scores, _ = policy(position)
         assert scores.numel() == 2 and torch.isfinite(scores).all()
-        assert len({o.focus[0] for o in scene.offers}) == 2
-        for offer in scene.offers:
-            assert printing(names, scene, offer.focus[0]) == "Angel of Vitality"
+        assert len({offer_focus(o)[0] for o in offer_edges(scene)}) == 2
+        for offer in offer_edges(scene):
+            assert printing(names, scene, offer_focus(offer)[0]) == "Angel of Vitality"
             assert (
                 variant("ReplacementEffect::ModifyLifeGain")
-                in offer.operands[0].program
+                in literal_parts(offer)[0].text
             )
         env.step(position.actions[int(scores.argmax())])
     assert gains == {"Healer's Hawk": 1, "Vampire Nighthawk": 2}
@@ -388,7 +422,7 @@ def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
     resolve(env)
     scene = observe(env)
     names = definition_names(env)
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert event[0] == word("EventWord", "CreateTokens")
     assert [
         names[value] for kind, value in event if kind == TOKEN_KINDS["definition_ref"]
@@ -420,11 +454,11 @@ def test_direct_life_gain_keeps_the_resolving_ability_as_source(
         printing(definition_names(env), scene, source_node(scene, "Source"))
         == "Vampire Neonate"
     )
-    (event,) = scene.nodes[-1].programs
+    (event,) = [ask_terms(scene)]
     assert event == [word("EventWord", "LifeChange"), (TOKEN_KINDS["integer"], 1)]
     position = policy.prepare(scene)
-    for offer in scene.offers:
+    for offer in offer_edges(scene):
         branch = env.clone_env()
-        branch.step(position.actions[offer.action])
+        branch.step(position.actions[offer.offered])
         view = branch.observation_for_player(0)
         assert (view.agent.life, view.opponent.life) == (23, 19)

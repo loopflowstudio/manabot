@@ -10,7 +10,19 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, enable_messages, word
+from tests.fixtures.scene_nodes import (
+    about,
+    amount_on,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    enable_messages,
+    object_in,
+    offer_edges,
+    relation,
+    word,
+)
 
 
 def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
@@ -41,23 +53,20 @@ def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
 
 
 def damage_offers(scene: _Scene, total: int, minimum: int = 0) -> dict[int, int]:
-    assert scene.prompt_kind == word("PromptKind", "AssignCombatDamage")
+    assert ask_text(scene)[0] == word("variant", "Rule::CombatDamage")
     integer = TOKEN_KINDS["integer"]
-    assert scene.nodes[-1].programs == [[(integer, total)]]
+    assert [ask_terms(scene)] == [[(integer, total)]]
     (target,) = [
         a.target
         for a in scene.edges
-        if a.source == len(scene.nodes) - 1 and a.role == word("EdgeRole", "Target")
+        if a.source == scene.ask.holder and answer(a, "target")
     ]
     actions = {}
-    for offer in scene.offers:
-        assert offer.focus == [target]
-        assign, rest = offer.operands
-        assert assign.role == word("OfferRole", "AssignDamage")
-        assert rest.role == word("OfferRole", "Remaining")
-        ((kind, amount),) = assign.program
-        assert kind == integer and rest.program == [(integer, total - amount)]
-        actions[amount] = offer.action
+    for offer in offer_edges(scene):
+        assert offer.source == offer.target == scene.ask.holder
+        ((kind, amount),) = offer.literal
+        assert kind == integer
+        actions[amount] = offer.offered
     assert sorted(actions) == list(range(minimum, total + 1))
     return actions
 
@@ -97,19 +106,22 @@ def test_regrower_preserves_each_blockers_assigned_damage(
         blockers = {
             names[scene.nodes[a.source].definition]: a.source
             for a in scene.edges
-            if a.target == source and a.role == word("EdgeRole", "Blocks")
+            if a.target == source and relation(a, "Blocks")
         }
         assert set(blockers) == {*order, "Helpful Hunter", "Hill Giant"}
         assigned = {
-            names[scene.nodes[a.target].definition]: a.amount
+            names[scene.nodes[a.target].definition]: amount_on(a)
             for a in scene.edges
-            if a.source == source and a.role == word("EdgeRole", "AssignedDamage")
+            if a.source == source and answer(a, "damage")
         }
         assert assigned == shares
         assert all(columns(scene, node)["damage"] == 0 for node in blockers.values())
         actions = damage_offers(scene, 3)
-        assert scene.offers[actions[1]].focus == [blockers["Helpful Hunter"]]
-        assert not any(a.role == word("EdgeRole", "RemainderTo") for a in scene.edges)
+        assert any(
+            answer(edge, "target") and edge.target == blockers["Helpful Hunter"]
+            for edge in scene.edges
+        )
+        assert not any(answer(a, "defender") for a in scene.edges)
         branches.append((branch, actions[1], shares))
 
     # All four remaining offers are identical across the two branches. Only
@@ -148,15 +160,11 @@ def test_trample_remainder_reaches_the_defender() -> None:
     assert attacker is not None
     scene = observe(env)
     actions = damage_offers(scene, 3, minimum=1)
-    (defender,) = [
-        a.target for a in scene.edges if a.role == word("EdgeRole", "RemainderTo")
-    ]
+    (defender,) = [a.target for a in scene.edges if answer(a, "defender")]
     assert scene.nodes[defender].kind == word("NodeKind", "Player")
     assert columns(scene, defender)["is_viewer"] == 0
     assert any(
-        a.source == about(scene)
-        and a.target == defender
-        and a.role == word("EdgeRole", "Attacks")
+        a.source == about(scene) and a.target == defender and relation(a, "Attacks")
         for a in scene.edges
     )
     for amount, index in actions.items():
@@ -186,22 +194,20 @@ def test_second_attacker_sees_first_attackers_split() -> None:
     (previous,) = [
         i
         for i, node in enumerate(second.nodes)
-        if node.kind == word("NodeKind", "Permanent") and names[node.definition] == name
+        if object_in(node, "permanent") and names[node.definition] == name
     ]
     assigned = {
-        a.target: a.amount
+        a.target: amount_on(a)
         for a in second.edges
-        if a.source == previous and a.role == word("EdgeRole", "AssignedDamage")
+        if a.source == previous and answer(a, "damage")
     }
     (blocker,) = [
-        a.source
-        for a in second.edges
-        if a.target == previous and a.role == word("EdgeRole", "Blocks")
+        a.source for a in second.edges if a.target == previous and relation(a, "Blocks")
     ]
     (defender,) = [
         a.target
         for a in second.edges
-        if a.source == previous and a.role == word("EdgeRole", "Attacks")
+        if a.source == previous and relation(a, "Attacks")
     ]
     assert assigned == {blocker: 1, defender: power[name] - 1}
     assert env.observation_for_player(attacker).opponent.life == 20

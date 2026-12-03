@@ -1,6 +1,7 @@
 //! Flat Scene tables for the Python policy. Row and program ranges are
 //! half-open. Node and action joins stay local to the decision.
-use super::{Scene, Word};
+use super::Scene;
+use crate::flow::decision_view::Word;
 use pyo3::{
     prelude::*,
     types::{PyBytes, PyDict},
@@ -14,9 +15,7 @@ pub struct PackedScenes {
     values: Vec<[i32; 1]>,
     node_programs: Vec<[i32; 1]>,
     edges: Vec<[i32; 10]>,
-    offers: Vec<[i32; 7]>,
-    operands: Vec<[i32; 3]>,
-    focus: Vec<[i32; 1]>,
+    actions: Vec<[i32; 2]>,
     program_offsets: Vec<[i32; 1]>,
     tokens: Vec<[i32; 2]>,
 }
@@ -46,7 +45,7 @@ impl PackedScenes {
         };
         for scene in scenes {
             let node_start = batch.nodes.len();
-            for node in &scene.nodes {
+            for node in &scene.view.nodes {
                 let program_start = coordinate(batch.node_programs.len());
                 for program in &node.programs {
                     let index = intern(program, &mut batch);
@@ -69,62 +68,48 @@ impl PackedScenes {
             }
 
             let edge_start = batch.edges.len();
-            for edge in &scene.edges {
-                let (kind, value) = edge.role;
-                let (program, start, end) = edge.span.map_or((-1, 0, 0), |(start, end)| {
+            for edge in &scene.view.edges {
+                let (kind, value) = edge.kind;
+                let (program, start, end) = edge.span.as_ref().map_or((-1, 0, 0), |span| {
+                    let text_start = batch.nodes[node_start + edge.source][3] as usize;
                     (
-                        batch.node_programs[batch.nodes[node_start + edge.source][3] as usize][0],
-                        coordinate(start),
-                        coordinate(end),
+                        batch.node_programs[text_start + span.text][0],
+                        coordinate(span.start),
+                        coordinate(span.end),
                     )
                 });
+                let literal = intern(&edge.literal, &mut batch);
                 batch.edges.push([
                     coordinate(edge.source),
                     coordinate(edge.target),
                     i32::from(kind),
                     value,
-                    coordinate(edge.operand),
-                    i32::from(edge.amount.is_some()),
-                    edge.amount.unwrap_or_default(),
+                    coordinate(edge.slot),
                     program,
                     start,
                     end,
+                    literal,
+                    edge.offered.map_or(-1, coordinate),
                 ]);
             }
 
-            let offer_start = batch.offers.len();
-            for offer in &scene.offers {
-                let operand_start = coordinate(batch.operands.len());
-                let focus_start = coordinate(batch.focus.len());
-                for operand in &offer.operands {
-                    let (kind, value) = operand.role;
-                    let index = intern(&operand.program, &mut batch);
-                    batch.operands.push([i32::from(kind), value, index]);
-                }
-                batch
-                    .focus
-                    .extend(offer.focus.iter().map(|&node| [coordinate(node)]));
-                batch.offers.push([
-                    coordinate(offer.action),
-                    offer.action_type,
-                    i32::from(offer.declared),
-                    operand_start,
-                    coordinate(batch.operands.len()),
-                    focus_start,
-                    coordinate(batch.focus.len()),
-                ]);
-            }
-            let (kind, value) = scene.prompt_kind;
+            let action_start = batch.actions.len();
+            batch.actions.extend(
+                scene
+                    .action_metadata
+                    .iter()
+                    .map(|&(kind, declared)| [kind, i32::from(declared)]),
+            );
             batch.scenes.push([
                 coordinate(node_start),
                 coordinate(batch.nodes.len()),
                 coordinate(edge_start),
                 coordinate(batch.edges.len()),
-                coordinate(offer_start),
-                coordinate(batch.offers.len()),
-                i32::from(kind),
-                value,
-                coordinate(scene.viewer),
+                coordinate(action_start),
+                coordinate(batch.actions.len()),
+                coordinate(scene.view.turn),
+                coordinate(scene.view.ask.holder),
+                coordinate(scene.view.viewer.0),
             ]);
         }
         batch
@@ -137,9 +122,7 @@ impl PackedScenes {
         put(&out, "values", &self.values)?;
         put(&out, "node_programs", &self.node_programs)?;
         put(&out, "edges", &self.edges)?;
-        put(&out, "offers", &self.offers)?;
-        put(&out, "operands", &self.operands)?;
-        put(&out, "focus", &self.focus)?;
+        put(&out, "actions", &self.actions)?;
         put(&out, "program_offsets", &self.program_offsets)?;
         put(&out, "tokens", &self.tokens)?;
         Ok(out)

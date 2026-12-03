@@ -65,7 +65,7 @@ def test_scene_trains_on_complete_tla_games() -> None:
             rows.action_counts, batch.action_data.legal_counts
         )
         assert all(
-            scene.offers[action]["action"] == action
+            np.count_nonzero(scene.edges["offered"] == action) == 1
             for scene, action in zip(rows.scenes, batch.actions.ravel(), strict=True)
         )
         before = learner.agent.value.weight.detach().clone()

@@ -1,7 +1,7 @@
 //! Public event proposals and the choices that must finish before they commit.
 use super::{
-    instructions::effect_program, number, offers::unsupported, program, EdgeRole, EventWord,
-    OfferRole, Program, Projection, PromptKind, Word,
+    answer, choices::unsupported, field, instructions::effect_program, literal, number, program,
+    variant, EdgeKind, EventWord, Program, Projection, Word,
 };
 use crate::{
     agent::action::{Action, AgentError},
@@ -60,7 +60,7 @@ fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
         TokenSource::Registered(key) => {
             let definition = pack
                 .token_id(key)
-                .ok_or_else(|| AgentError(format!("unknown Scene token {key}")))?;
+                .ok_or_else(|| AgentError(format!("unknown token {key}")))?;
             Ok(vec![word(definition)])
         }
         TokenSource::Copy { values, exceptions } => {
@@ -92,9 +92,9 @@ impl Projection<'_> {
     pub(super) fn entry_answer(
         &mut self,
         node: usize,
-        answer: &EntryChoice,
+        choice: &EntryChoice,
     ) -> Result<(), AgentError> {
-        let (kind, value) = match answer {
+        let (kind, value) = match choice {
             EntryChoice::Color(color) => (EntryChoiceKind::Color, program(color)?),
             EntryChoice::CreatureType(kind) => (EntryChoiceKind::CreatureType, program(kind)?),
             EntryChoice::CardName(name) => (
@@ -103,13 +103,13 @@ impl Projection<'_> {
             ),
             EntryChoice::Opponent(seat) => {
                 let opponent = self.target(Target::Player(*seat));
-                self.edge(node, opponent, EdgeRole::ChosenOpponent);
+                self.edge(node, opponent, answer("opponent"));
                 return Ok(());
             }
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
-        self.scene.nodes[node].programs.push(terms);
+        self.nodes[node].programs.push(terms);
         Ok(())
     }
 
@@ -124,12 +124,12 @@ impl Projection<'_> {
                 entry,
             } = &pending.event
             {
-                if let Some(answer) = entry.chosen.as_ref().filter(|_| !entry.is_face_down()) {
+                if let Some(choice) = entry.chosen.as_ref().filter(|_| !entry.is_face_down()) {
                     if let Some(node) =
                         self.move_subject(*object_id, *from, ZoneType::Battlefield, entry)
                     {
-                        self.entry_answer(node, answer)?;
-                        self.prompt_edges.push((EdgeRole::Selected, node));
+                        self.entry_answer(node, choice)?;
+                        self.context.push((answer("selected"), node));
                     }
                 }
             }
@@ -139,7 +139,7 @@ impl Projection<'_> {
 
     /// Some resolving spells have left the stack list, and a damage source
     /// may already have left play. Only the viewer's reference can name it.
-    fn replacement_object(&mut self, object: ObjectId) -> Option<usize> {
+    pub(super) fn replacement_object(&mut self, object: ObjectId) -> Option<usize> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
@@ -198,17 +198,17 @@ impl Projection<'_> {
         }
         if let Some(player) = entry.controller {
             let node = self.target(Target::Player(player));
-            self.prompt_edges.push((EdgeRole::EntersUnder, node));
+            self.context.push((answer("controller"), node));
         }
         if let Some(defender) = entry
             .attack_target
             .and_then(|t| self.game.attack_target_subject(t))
         {
             let node = self.target(defender);
-            self.prompt_edges.push((EdgeRole::Attacks, node));
+            self.context.push(((EdgeKind::Attacks, None), node));
         }
         if let Some(node) = entry.attached_to.and_then(|id| self.replacement_object(id)) {
-            self.prompt_edges.push((EdgeRole::AttachedTo, node));
+            self.context.push(((EdgeKind::Attached, None), node));
         }
         Ok(())
     }
@@ -222,11 +222,11 @@ impl Projection<'_> {
         let batch = frame
             .batch
             .as_ref()
-            .ok_or_else(|| AgentError("missing Scene replacement batch".into()))?;
+            .ok_or_else(|| AgentError("missing replacement batch".into()))?;
         let pending = batch
             .events
             .get(batch.cursor)
-            .ok_or_else(|| AgentError("missing Scene replacement event".into()))?;
+            .ok_or_else(|| AgentError("missing replacement event".into()))?;
         self.answered_entries(batch)?;
         let (event, terms, recipient, source) = match &pending.event {
             ProposedEvent::Damage {
@@ -255,7 +255,7 @@ impl Projection<'_> {
             } => {
                 if let Some(seat) = by {
                     let player = self.target(Target::Player(*seat));
-                    self.prompt_edges.push((EdgeRole::PlacedBy, player));
+                    self.context.push((answer("by"), player));
                 }
                 (
                     EventWord::CounterChange,
@@ -311,7 +311,7 @@ impl Projection<'_> {
                     terms.extend(program(&cause)?);
                     if let Some(seat) = player {
                         let node = self.target(Target::Player(seat));
-                        self.prompt_edges.push((EdgeRole::DiscardController, node));
+                        self.context.push((answer("discard_controller"), node));
                     }
                 } else if pending.sacrifice.is_some() {
                     terms.push(EventWord::Sacrifice.word());
@@ -348,16 +348,16 @@ impl Projection<'_> {
                 )
             }
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
-                return Err(AgentError("unnormalized Scene replacement event".into()));
+                return Err(AgentError("unnormalized replacement event".into()));
             }
         };
         if let Some(target) = recipient {
-            self.prompt_edges.push((EdgeRole::About, target));
+            self.ask_on(target);
         }
-        self.prompt_program.push(event.word());
-        self.prompt_program.extend(terms);
+        self.ask_text.push(event.word());
+        self.ask_text.extend(terms);
         if let Some(node) = source.and_then(|object| self.replacement_object(object)) {
-            self.prompt_edges.push((EdgeRole::Source, node));
+            self.context.push(((EdgeKind::Source, None), node));
         }
         Ok(&pending.event)
     }
@@ -372,24 +372,24 @@ impl Projection<'_> {
             object_id, entry, ..
         } = self.event_prompt(frame)?
         else {
-            return Err(AgentError("Scene entry copy needs a zone move".into()));
+            return Err(AgentError("entry copy needs a zone move".into()));
         };
-        self.scene.prompt_kind = PromptKind::EnterAsCopy.word();
+        self.ask_term = Some(variant("ReplacementEffect::EntersAsCopy"));
         let replacement = self
             .game
             .printed_entry_replacements(*object_id, entry)
             .get(replacement_index)
-            .ok_or_else(|| AgentError("missing Scene entry copy replacement".into()))?;
-        let mut copy = vec![OfferRole::CopyPermanent.text(program(replacement)?)];
+            .ok_or_else(|| AgentError("missing entry copy replacement".into()))?;
+        let mut copy = vec![program(replacement)?];
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x > 0) {
-            copy.push(OfferRole::X.text(number(spell.x.into())));
+            copy.push(number(spell.x.into()));
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
                 target: target @ Target::Permanent(_),
                 ..
             } => Ok((copy.clone(), vec![view.target(*target)])),
-            Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
+            Action::Decline { .. } => Ok((vec![vec![variant("Action::Decline")]], vec![])),
             _ => Err(unsupported(action)),
         })
     }
@@ -400,12 +400,12 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.scene.prompt_kind = PromptKind::EnterAttacking.word();
+        self.ask_term = Some(variant("Rule::Attackers"));
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
                 target: target @ (Target::Player(_) | Target::Permanent(_)),
                 ..
-            } => Ok((vec![OfferRole::Attack.bare()], vec![view.target(*target)])),
+            } => Ok((vec![Program::new()], vec![view.target(*target)])),
             _ => Err(unsupported(action)),
         })
     }
@@ -419,11 +419,11 @@ impl Projection<'_> {
         let batch = frame
             .batch
             .as_ref()
-            .ok_or_else(|| AgentError("missing Scene entry batch".into()))?;
+            .ok_or_else(|| AgentError("missing entry batch".into()))?;
         self.answered_entries(batch)?;
-        self.scene.prompt_kind = PromptKind::OrderEntryChoices.word();
+        self.ask_term = Some(field("order"));
         if let Some(source) = frame.source().and_then(|id| self.replacement_object(id)) {
-            self.prompt_edges.push((EdgeRole::Source, source));
+            self.context.push(((EdgeKind::Source, None), source));
         }
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, .. } = action else {
@@ -437,7 +437,7 @@ impl Projection<'_> {
                 entry,
             } = question.event(batch)
             else {
-                return Err(AgentError("Scene entry order needs a zone move".into()));
+                return Err(AgentError("entry order needs a zone move".into()));
             };
             let entrant = view
                 .move_subject(*object_id, *from, *to, entry)
@@ -450,7 +450,7 @@ impl Projection<'_> {
                 } => program(&question.kind)?,
                 _ => vec![],
             };
-            Ok((vec![OfferRole::ChooseEntrant.text(terms)], vec![entrant]))
+            Ok((vec![terms], vec![entrant]))
         })
     }
 
@@ -462,27 +462,27 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.scene.prompt_kind = PromptKind::ChooseEntryValue.word();
-        self.prompt_program.extend(program(&kind)?);
+        self.ask_term = Some(field("chosen"));
+        self.ask_text.extend(program(&kind)?);
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, player } = action else {
                 return Err(unsupported(action));
             };
             let operand = match (kind, scope.option(*mode)) {
                 (EntryChoiceKind::Color, Some(NameOption::Name(row))) => {
-                    OfferRole::EntryValue.text(program(&Color::COLORS[row])?)
+                    program(&Color::COLORS[row])?
                 }
                 (EntryChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
-                    OfferRole::EntryValue.text(program(&creature_type_names()[row])?)
+                    program(&creature_type_names()[row])?
                 }
                 (EntryChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
                     let types = creature_type_names();
                     let bounds = (types[group.start], types[group.end - 1]);
-                    OfferRole::EntryValueGroup.text(program(&bounds)?)
+                    literal(Some(field("group")), program(&bounds)?)
                 }
                 (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
-                    return Ok((vec![OfferRole::EntryValue.bare()], vec![opponent]));
+                    return Ok((vec![Program::new()], vec![opponent]));
                 }
                 _ => return Err(unsupported(action)),
             };
@@ -505,11 +505,11 @@ impl Projection<'_> {
         else {
             unreachable!("expected a naming decision");
         };
-        self.scene.prompt_kind = PromptKind::NameCard.word();
+        self.ask_term = Some(field("name"));
         match after {
             AfterNaming::Entry { question } => {
                 self.event_prompt(frame)?;
-                self.prompt_program.extend(program(&question.kind)?);
+                self.ask_text.extend(program(&question.kind)?);
             }
             AfterNaming::Exile { count } => {
                 let node = self.resolving_choice(frame, decision)?;
@@ -520,7 +520,7 @@ impl Projection<'_> {
                 let span = self.instruction_span(node, text);
                 if let Some(target) = self.game.present_primary_target(frame) {
                     let target = self.target(target);
-                    self.instruction_edge(node, span, EdgeRole::Target, target, 0);
+                    self.instruction_edge(node, span, answer("target"), target, 0);
                 }
             }
         }
@@ -537,11 +537,11 @@ impl Projection<'_> {
                             &installed,
                         )
                     });
-                    OfferRole::NameGroup.text(bounds.to_vec())
+                    literal(Some(field("group")), bounds.to_vec())
                 }
                 Some(NameOption::Name(row)) => {
                     let name = &names.get(row).expect("offered card name").name;
-                    OfferRole::NameCard.text(vec![name_word(name, &installed)])
+                    literal(None, vec![name_word(name, &installed)])
                 }
                 None => return Err(unsupported(action)),
             };
@@ -558,19 +558,19 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.scene.prompt_kind = PromptKind::OrderReplacement.word();
+        self.ask_term = Some(variant("Rule::Replacements"));
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, .. } = action else {
                 return Err(unsupported(action));
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut operands = vec![OfferRole::ApplyReplacement.text(program(&candidate.effect)?)];
+            let mut operands = vec![program(&candidate.effect)?];
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
-                operands.push(
-                    OfferRole::CreatedBy
-                        .text(vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)]),
-                );
+                operands.push(literal(
+                    Some(field("source")),
+                    vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)],
+                ));
             }
             let focus = view.replacement_object(candidate.source());
             Ok((operands, focus.into_iter().collect()))
