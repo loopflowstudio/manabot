@@ -1,11 +1,11 @@
-at: 09ef8a01a2b4f5ddba7b7c08a5649293510606d9
+at: 65bb842f55c273e105b56181430903639877aaee
 first:
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork hypotheses, controls and evaluation schedule
   - path: docs/learning.md
     why: Clock semantics and how to measure advantage scale
   - path: docs/experiment-metrics.md
-    why: Cast-timing metric definitions and report location
+    why: Cast timing and scaled advantage metrics
   - path: scripts/credit_assignment_probe.py
     why: Checkpoint admission, local commands and JSON summaries
   - path: manabot/eval/credit_assignment_probe.py
@@ -34,8 +34,10 @@ first:
     why: Independent traces and their shared leave-one-out root targets
   - path: manabot/training/updates/selection.py
     why: Stratified filtering and sampled pass metrics
+  - path: manabot/training/updates/damped_policy.py
+    why: Scaled advantage magnitude on the actor's retained rows
   - path: manabot/training/panels.py
-    why: Main-1 pass advantage and retention in Etude
+    why: Main-1 pass timing and actor advantage in Etude
   - path: manabot/training/updates/objective.py
     why: Surrogate scaling leaves regularizer gradients intact
   - path: manabot/training/loops/self_play.py

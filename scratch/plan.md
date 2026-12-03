@@ -201,7 +201,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 3. **Done in `7adde23ac`.** Paired snapshot and filter probes, plus the fixed parent timing callback `manabot.eval.timing_drift.play`. Target 6.
 4. **Done in `e27782bf2`.** Nine warm-start arms, balanced training and held-out filter replay, matched-update evaluation and timing KL. The sampler came from `3c10b45b0` and Torch warm-start admission from `81987a823`.
 5. **Done in `09ef8a01a`.** Filter replay reports the scale on retained decision-0.50 rows, and each scaled arm looks up its own trace name. Review targets 1–3.
-6. **Next.** Read the scale back from the run: log `actor_advantage_abs_mean`, chart it in `ML`, document it (review targets above). Teaches nothing new about the design; it closes the hand-off so Wave 2's result can rule out the magnitude confound. Probe and experiment unchanged.
+6. **Done in `65bb842f5`.** Damped updates report scaled advantage magnitude on retained actor rows, and the ML overview charts it near retention.
 
 ### Pass 1 verification
 
@@ -232,6 +232,11 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 - `uv run --no-sync python scripts/verify_plan.py run --base 70c6cdea1` passed in 23.477 seconds. All 278 tests passed, including the probe and experiment files. The hand-computed regression gives a kept-row scale of `2 / 2.25` and a different whole-batch standard deviation ratio.
 - The public API check passed in 0.90 seconds. Offline `etude check experiments/credit_assignment_forks.py` accepted all nine arms in 0.65 seconds. Scoped Ruff lint and format checks passed.
 - The CPU `filter-replay` CLI wrote `advantage_scale` for all 11 traces on a 64-row Elemental fixture. The `0.01` floor kept two decision-0.50 rows. The docs show those example values. The four fork entries remain provisional pending a full parent probe at launch.
+
+### Pass 6 verification
+
+- `uv run --no-sync python scripts/verify_plan.py run --base 02957adcb` passed in 53.985 seconds with 316 passing tests and three skips. The known selection mask produces a scaled magnitude of `0.55`. The critic-only update omits the metric, and the local CPU self-play run saves it at both updates on Etude's `updates` clock.
+- The public API check (0.74 seconds), offline Etude declaration check for all nine arms (0.49 seconds), and scoped Ruff lint and format checks passed.
 
 ## Deferred findings
 
