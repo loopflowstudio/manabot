@@ -888,7 +888,7 @@ def training_jobs(
         )
         teacher = teacher_input("w160l8")
         inputs = (corpus_input(), teacher, *VAST_JOURNALS)
-        hours, cap = Decimal("2"), Decimal("2.90")
+        hours, cap = Decimal("2"), Decimal("2.20")
     elif comparison == "w384l8-qk":
         config = Config(
             policy="w384l8-qk", arms=(*ARMS, "leak_ceiling"), hand_sensitivity=True
