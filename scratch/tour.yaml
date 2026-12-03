@@ -1,4 +1,4 @@
-at: 8a248787135805ea007642d30ff5acf4cef372df
+at: ee87ce5766947270c23b4a7a8e3f898f56240ee5
 first:
   - path: scratch/plan.md
     why: Card cohort, handoff checks and measured performance
@@ -10,6 +10,8 @@ first:
     why: Which permissions allow each face to be cast
   - path: managym/src/flow/proposed_event.rs
     why: Transformed entry and attachment legality
+  - path: managym/src/agent/observation_encoder.rs
+    why: Protection qualities reach policy facts; a subtype is a text token
   - path: managym/src/flow/combat_actions.rs
     why: Legal choices for the last undeclared attacker
   - path: academy/ui/src/lib/board/view.ts
