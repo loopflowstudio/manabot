@@ -179,44 +179,63 @@ cards.
     scopes (anthems like "creatures you control have flying") now push an
     entry per board rebuild; check `bench_steps` in CI.
 
-## Review findings (concept review of the replan, 2026-12-03)
+## Review findings (concept review of the built branch at `32a784517`, 2026-12-03)
 
-- **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
-  (targets 1-3, 6). Keep `AnnouncedSpell` as the PendingChoice carrier and
-  mirror each choice onto `SpellOnStack` when made. *Choice for review:*
-  collapsing `AnnouncedSpell` into the stack entry (`Operation::Spell` names
-  the stack object) changes the serialized PendingChoice/snapshot shape once;
-  passed over here because that shape cannot be undone after snapshots ship.
-  Deferred below as a File Task.
-- **F2 - replace `can_pay_priced_spell`'s early-return chain:** Fix here,
-  Slice 3. Affordability becomes one walk over the branch's `CostComponent`s
-  through the shared 601.2g/h solver, with the `PaymentModel` fast path when
-  nothing interacts. Preserve MTG-676's Bargain and printed-sacrifice
-  semantics in the shared walk. Verify that priority offers Feed the Cycle
-  with Teval, a Swamp and a nontoken Food.
-- **F3 - 601.2g->601.2h boundary:** Checked 2026-12-03: not every 601.2h
-  payment leaves a receipt contribution (discard pays through the
-  `DiscardPayment` frame; counter removal has no `How` variant), so the
-  boundary cannot be derived from the receipt. Store it as a named
-  `PaymentStep::{ManaAbilities, Costs}` on `Payment` (CR wording) in place of
-  the planned `mana_window_open: bool`; every `mana_window_open` mention below
-  means this step. The commutative fixed-tap exception is one predicate shared
-  by live offers and `CoupledSearch`. *Choice for review:* deriving from
-  `owed` advancement was the alternative; passed over because not every
-  601.2h component advances `owed` the same way and a named step reads
-  plainly in snapshots.
-- **F4 - one CR 614.12 "abilities as it enters" reader:** Fix here, Slice 4.
-  Generalize `LayerBoard::land_type_overwrites` into entry ability changes
-  `(source, predicate, change)` covering land-type overwrite,
-  `LoseAllAbilities` and keyword grant/loss; `printed_entry_replacements` and
-  the 616.1d daybound check both read it. Empty list = printed face, zero
-  clones. Replaces the planned `StaticKinds::alters_daybound` (every mention
-  below means this list). Extra directed test: an authored enters-tapped land
-  entering under board-wide `LoseAllAbilities` enters untapped (check CR
-  614.12's example first).
-- **F5 - slice order:** realigned M1 (Slice 1) -> Slice 2 -> Slice 3 (after
-  MTG-676 sync) -> Slice 4 (after MTG-577 sync; it is at deliver/land).
-  Adopted.
+The replan's F1–F5 were all built (see Build progress). The built-branch
+review (`scratch/concept-review.html`) found:
+
+- **R1 - branch reverted #719 (fixed in realign):** the MTG-676 sync merge
+  `ddabe3e5d` resolved eleven files to pre-#719 versions (WebSocket Origin
+  check, website headers/TLS 1.3, release action SHA pins). None changed
+  between `87905b30c` and `origin/main`, so they were restored exactly from
+  `87905b30c` in the realign commit; `tests/academy/test_ws_origin.py`
+  `test_card_art.py` 11 passed.
+- **R2 - two CR 614.12 readers after sync:** Fix here, next pass (sync).
+  Main's `61f1e79d8` deleted `land_type_overwrites` and added
+  `ProspectiveEntry` / `EnteringPermanent` (full layer evaluation of the
+  entrant, `entering_characteristics(.., EntryMoment::Replacement)`); trial
+  merge conflicts in `layers.rs`, `statics.rs`, `proposed_event.rs`,
+  `day_night.rs`. *Recommended, taken (reversible):* resolve onto main's
+  `ProspectiveEntry`; keep the CR 616.1d check in `member_question` after
+  copy choices (and the re-ask after each replacement), reading the
+  prospective view's keywords; delete `AbilityChange`,
+  `EntryAbilityChange`, `record_entry_ability_changes`, `entry_has_keyword`,
+  `entry_covered_by`, `predicate_for`. Alternative passed over: keep both
+  readers (two answers to one rules question plus a per-rebuild anthem cost).
+  This also removes the Engine Budget anthem watch.
+- **R3 - zeroed `Mana` component:** Fix here. `complete_announced_payment`
+  zeroes the still-present `Mana` component and reinserts the graveyard-exile
+  picks at index 0, breaking `Payment`'s "exactly one Mana component until
+  spent" invariant. Have the advance step drop `Mana` once fully spent so
+  the picks become `owed[0]`; check `advance_payment`'s Mana arm and
+  `mana_step()` callers.
+- **R4 - misplaced docs:** Fix here. `complete_announced_payment`'s doc sits
+  on `fn delve`; `pending_receipt` has two stacked paragraphs.
+- Notes, no fix: delve arrivals counted by priority and live play through
+  one predicate (`joins_graveyard_unreplaced`); a chosen-not-made discard
+  shows on the receipt while still in hand (truthful if labeled "chosen").
+
+## Review targets
+
+The next pass (sync with `origin/main`, then implement) must make true:
+
+1. `git diff origin/main...HEAD` touches none of #719's eleven files, and
+   `grep -c _is_allowed_ws_origin managym/academy/server.py` is 2.
+2. After the sync, one CR 614.12 reader: `rg 'EntryAbilityChange|entry_has_keyword|entry_covered_by|predicate_for|land_type_overwrites' managym/` is empty; night entry reads `ProspectiveEntry`.
+3. Slice 4's five `vow.rs` witnesses and
+   `cr_614_replacement::an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped`
+   pass on the synced engine; add the counter-granted daybound test if a test
+   static can grant daybound to creatures with a +1/+1 counter (main's
+   `EnteringPermanent` carries entry counters).
+4. No `Payment` holds a zero-cost `Mana` component: graveyard-exile picks
+   follow the spent mana by `owed` order alone; Kessig Wolfrider witnesses
+   (`vow::kessig_wolfrider_*`) still pass.
+5. `complete_announced_payment` and `pending_receipt` carry one correct doc
+   each.
+6. Card roots touched (vow, tla, tdm, a_c, d_g), `rules_tests`,
+   `managym-engine --lib flow::`, `cargo check -p managym --features python`
+   green; conformance/pinned-pilot digests re-checked after the sync and
+   re-recorded only with a stated cause.
 
 ## Deferred findings
 
@@ -319,6 +338,13 @@ cards.
 ### Slice 4 — done (`93e27c3c9`): entering face at CR 616.1d in `member_question`; see Build progress.
 
 ### Slice 5 — done (`c5aa85042`, `b603d80de`): conformance evidence, Academy demo digests and pinned pilot re-recorded for the CR 601.2a cast order; see Handoff Checks Record.
+
+
+### Slice 6 — next (sync + R2–R4): merge `origin/main`, resolving the CR 614.12
+conflict onto main's `ProspectiveEntry` (R2) and keeping #719's files as
+main has them; then drop the zeroed `Mana` component (R3) and fix the docs
+(R4). Meets Review targets 1–6. Teaches whether main's prospective view
+expresses counter-granted daybound and whether the sync moves digests.
 
 ---
 
