@@ -4122,14 +4122,19 @@ fn brine_comber() -> CardDefinition {
                 ..Default::default()
             },
         ),
-        back_face: Some(Box::new(disturbed_aura(
-            "Brinebound Gift",
-            &[Color::White, Color::Blue],
-            TargetSpec::Creature,
-            vec![],
-            vec![spirit_on_enter_or_aura_target(TriggerSubject::Attached)],
-            "Whenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.",
-        ))),
+        // Unlike the other disturbed Auras, its Oracle exile line reads "this
+        // Aura" rather than its name.
+        back_face: Some(Box::new(PrintedCharacteristics {
+            text_box: "Enchant creature\nWhenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.\nIf this Aura would be put into a graveyard from anywhere, exile it instead.".into(),
+            ..disturbed_aura(
+                "Brinebound Gift",
+                &[Color::White, Color::Blue],
+                TargetSpec::Creature,
+                vec![],
+                vec![spirit_on_enter_or_aura_target(TriggerSubject::Attached)],
+                "Whenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.",
+            )
+        })),
         ..Default::default()
     }
 }

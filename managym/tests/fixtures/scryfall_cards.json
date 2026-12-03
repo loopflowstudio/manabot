@@ -21356,7 +21356,6 @@
     "power": null,
     "toughness": null,
     "keywords": [
-      "Lifelink",
       "Enchant"
     ],
     "oracle_text": "Enchant creature\nEnchanted creature has flying, lifelink, and protection from Vampires, and it gets +X/+X, where X is the number of permanents you control that are Spirits and/or enchantments.\nIf Katilda's Rising Dawn would be put into a graveyard from anywhere, exile it instead.",
