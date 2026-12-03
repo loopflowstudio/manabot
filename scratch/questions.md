@@ -316,3 +316,31 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   budget once its direct readouts and fixture checks are ready.
 - `git diff --check` and the API snapshot diff passed. The QK closeout
   changed report and scratch text. Its integration rerun is deferred to CI.
+
+### Expanded planted control and direct readout
+
+- Pass base `804553a2013756f4f24a58be581cce47935b3945`. Frozen source
+  `b350169566f5805ffc78497ad35a86f399635b5b` includes the positive-control
+  prediction and cap. Within the frozen splits, 3,141 training and 402
+  held-out builds contain four or more instants and one worth four or more
+  mana. Lost Days appears in 1,898 and 231 of those builds.
+- The reserve checks printed colored and hybrid costs against the floating
+  pool and ready printed mana sources. It uses payable costs before a
+  target exists, and the native cast and target offers govern the actual
+  choices. Timing uses conservative printed-card and board estimates for
+  qualifying targets and blockers. Nonland mana abilities with additional
+  costs, alternative payments, and payment discounts are outside that
+  estimate. The benchmark compares the latest opposing pass in each root's
+  delta and uses 64 seeded hand draws per root per learned arm, with exact
+  probabilities for one unknown card and for the physical deal.
+- Both 4/4 CPU smokes used the same seeds and decks and changed every
+  recorded action trace. The plain scored 64 exact roots in 118.54 s and
+  the planted scored 60 in 256.54 s, with zero overflows and all probability
+  rows finite. The timing replay verified all four games per producer.
+  Plain held through 0/1 eligible opponent turns and never cast at end step.
+  Planted held through 8/14 and cast two instants at the opponent's end
+  step. The artifacts are in `/tmp/mtg659-full-plain-smoke` and
+  `/tmp/mtg659-planted-verified-smoke`.
+- The scoped verifier passed 227 tests in 25.168 s. The focused timing and
+  planted tests passed ten tests in 9.01 s. The public API check passed with
+  no snapshot change, and package boundaries passed 51 tests with one skip.

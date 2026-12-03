@@ -208,23 +208,14 @@ The next concept review passes when:
    choice changes on admitted redraws, with QK less sensitive on open-mana passes.
 7. **QK scores and recommendation.** `d9ec4b348` records the verified result. Keep keyframes as the PR 3 baseline pending a game-specific public-log gain.
 8. **Instant timing.** `b6ba1a241` verified all four frozen timing samples. None of the 927 casts occurred at end step.
-9. **Full planted control.** Reserve for the most expensive payable instant
-   and make risky attacks conditional on a payable trick or removal. Gate
-   creature-removal offers on the five requested timing cases and cover each
-   with a directed test. Use only the experimental producer. Sample eligible
-   human builds within the frozen splits, prioritizing builds with a 4+ mana
-   instant among decks with four or more instants. Check the timing and the
-   planted choices on fixture-sized paired plain and planted journals.
-10. **Control readout and recommendation.** Report predicted probability and
-    truth for any instant, Lost Days and instants of mana value at most two.
-    Use the opponent's public pass and its untapped mana for the readout
-    buckets. Run the planted producer at 600/128 games and 2,000 updates per
-    arm on Etude within the existing USD 10 total cap. QK was already running
-    when the control was requested. Read its result from the existing run.
-    Include the expanded producer in the instant timing table and use the
-    frozen QK and full planted contrasts to decide whether to compare commit
-    boards. The existing privileged arm already combines the viewer's own
-    keyframes and strictly earlier opposing observations and actions.
+9. **Expanded planted control and direct readout.** `b35016956` passed all five timing cases and scored the paired smoke on identical deals.
+10. **Scored control and recommendation.** Verify Etude's
+    `offline_hand_belief/planted@0` at 600/128 games, 2,000 updates per arm
+    and within the USD 10 shared cap. Fetch `scores.json` and
+    `held_out/games.jsonl`. Add the planted NLL contrasts, per-arm instant
+    probabilities versus truth, and cast timing to
+    `experiments/reports/offline_hand_belief.md`. Use the frozen learned
+    comparisons alongside the planted result to close the commit-board gate.
 
 ## Deferred findings
 

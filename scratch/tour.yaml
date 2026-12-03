@@ -1,4 +1,4 @@
-at: d9ec4b3488e46dfe5a42d5e40a919b2a0ae1123a
+at: b350169566f5805ffc78497ad35a86f399635b5b
 first:
   - path: experiments/reports/offline_hand_belief.md
     why: Frozen scores, interpretation and producer comparisons
@@ -17,11 +17,15 @@ first:
   - path: experiments/instant_timing.py
     why: Verified instant casts and holds across turn boundaries
   - path: experiments/planted_hand_tell.py
-    why: Quench reserve heuristic used as a control
+    why: Instant reserve, combat tell, and removal timing
+  - path: experiments/instant_readout.py
+    why: Hand-event probabilities after public priority passes
   - path: experiments/offline_hand_belief.py
     why: Frozen inputs, producer selection and paired intervals
   - path: tests/belief/test_hand_history.py
     why: Replay invariance, draw isolation and planted behavior
+  - path: tests/belief/test_planted_hand_tell.py
+    why: Native offers across the five removal windows
   - path: tests/belief/test_instant_timing.py
     why: Recorded holding and casting at the end step
   - path: managym/src/known_decklist/tests.rs
