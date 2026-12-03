@@ -14,6 +14,9 @@ choose the higher paired point estimate, with B breaking a tie.
 Every game must pass replay and match the checkpoint sampling seed across
 arms. The comparison runs locally with a USD 0 rental cap.
 
+Both hold policies lost 2.50 percentage points to the immediate arm. The
+frozen rule keeps `native-v4`.
+
 ## Design
 
 - **Immediate (v4 + attack-trigger/blocker fixes).** Use the existing
@@ -23,7 +26,7 @@ arms. The comparison runs locally with a USD 0 rental cap.
 - **Hold (A).** Cast at a declared opposing attacker or at a worthy target
   on the opponent's end step. Immediate lethal keeps its existing priority.
 - **Hold with exceptions (B).** Also cast before an active opposing attack
-  trigger, in the first empty-stack window after the opponent has shown blue
+  trigger, in an empty-stack window when the opponent has shown blue
   and has zero open mana, or to clear a blocker for a profitable attack at
   the start of own combat.
 
@@ -49,11 +52,8 @@ position. It attributes that copy to its last such window.
 
 ## Held-out results
 
-Both timing arms scored 31.25%, 2.50 percentage points below the immediate
-arm. Both paired upper bounds are below zero, so the frozen rule keeps
-`native-v4`. The results refute all three predicted gains. The retained
-selector uses the original `native-v4` rules. The shared attack-trigger and
-blocker valuation changes are part of the frozen comparison.
+Both timing arms scored 31.25%. Both paired upper bounds against immediate
+are below zero. The results refute all three predicted gains.
 
 | Heuristic arm | Wins | Losses | Draws | Score (95% deal interval) |
 | --- | ---: | ---: | ---: | ---: |
@@ -128,14 +128,35 @@ played 128 self-play games on the first 32 held-out deals on the M4 Max.
 Every arm met the 50 µs mean, 1 ms maximum thread CPU, and 5 s self-play
 budgets in this sample.
 
+## Limits
+
+Hold delayed casts without reserving mana. Across the games, it left 190
+copies in hand at game end that had been castable during a closed window,
+compared with 12 for immediate.
+
+The shown-blue tapped-out exception could open any empty-stack priority
+window on either turn (`EffectContext::window` in `impact.rs` at `fa10a1408`).
+Through this exception, hold with exceptions made 208 of its 578 casts in
+its own upkeep and draw steps.
+
+The comparison covers instant creature removal against a single checkpoint,
+against which the heuristic won about a third of its games. The results
+rule out the two tested selectors. A selector that keeps mana available
+for held removal would require its own comparison.
+
 ## Training smoke
 
 The immediate arm changed 2 of 4,370 choices when replaying the 16 native-v4
 self-play games recorded at `664509d7c`. In both seatings of deal `1492900`,
 turn 12 changed an announced removal target from Fire Navy Trebuchet to Fire
 Sages. Fire Sages could stop the 2-power attackers in a trade, so the new
-blocker comparison removed the extra value of clearing Trebuchet. The retained
-comparison labels this arm with its shared fixes.
+blocker comparison removed the extra value of clearing Trebuchet.
+
+The shared attack-trigger recognition and blocker-relief fixes were removed
+with the timing arms. `main` uses the original `native-v4` valuation. The
+immediate arm won 216 of 640 games. The earlier `native-v4` run won 217 of 640
+on the same split against the same checkpoint. Deal pairing between those
+runs remains unverified. [Native heuristic v4 report](native_heuristic_v4.md#against-w160l8)
 
 All 48 games on the four training deals passed replay with zero invalid
 games or divergences. The 16 checkpoint deal/leg seeds matched across all

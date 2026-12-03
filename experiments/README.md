@@ -204,6 +204,10 @@ at the source each run pinned; ac601834d is the last revision carrying them.
 
 ## Index
 
+[Instant creature removal timing, MTG-672](reports/instant_removal_timing.md)
+was **completed 2026-12-02** (USD 0). Both hold policies scored −2.50
+percentage points relative to immediate removal, so `native-v4` stays.
+
 [One token per game thing, MTG-344](reports/one_token_layout.md): **completed
 2026-11-14**, exploratory (USD 2.65). Input v10 rows and input v11's one token
 per game thing are indistinguishable against the heuristic at matched updates,
