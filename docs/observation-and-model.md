@@ -128,13 +128,15 @@ multiplier is exactly 1 throughout training.
 pooled board. The baseline and Elemental self-play recipes enable focus
 scoring. Checkpoints that omit `focus_film` use the additive head.
 
-On the constructed attack decision, the test trains on 100 combinations of
-power and toughness. It counts updates until the model assigns at least 90%
-probability to the correct choice on every board (“attack iff power is at
-least 3”). Across seeds 0, 1 and 2, the additive model took 102, 119 and 108
-updates. Enabling `focus_film` took 88, 90 and 81, and enabling both
-`focus_film` and `stream_norm` took 83, 91 and 80. The totals were 329, 259
-and 254 updates respectively for this supervised decision.
+The test teaches “attack iff power is at least 3” on all 100 combinations of
+power and toughness from 0 to 9. After 60 full-batch Adam updates with default
+attention QK normalization (`attention_qk_norm=True`), it measures mean
+negative log-likelihood across the boards. In a 60-seed sweep, the ratio to
+the additive head's loss averaged 0.577 with `focus_film` and 0.457 with both
+`focus_film` and `stream_norm` (sample standard deviations 0.043 and 0.040).
+Adding cards or observation columns can shift the initial weights for a given
+seed, so the test sums losses over three seeds and requires the two ratios
+to stay below 0.8 and 0.65, respectively.
 
 ### Estimating value
 
