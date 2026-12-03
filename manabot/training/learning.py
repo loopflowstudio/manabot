@@ -172,6 +172,7 @@ class DampedPolicyLearning(Strict):
     learning_rate_power: float = Field(default=1.1, ge=0)
     learning_rate_min: float = Field(default=5e-6, gt=0)
     learning_rate_max: float = Field(default=1e-4, gt=0)
+    warmup_updates: int = Field(default=0, ge=0, strict=True)
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
@@ -197,6 +198,7 @@ class DampedPolicyLearning(Strict):
 
         `iteration` is the one-based collection/update iteration. A decision
         schedule reads `learner_transitions`, the decisions learned before it.
+        Warmup scales the clamped rate using the absolute update number.
         """
         if iteration < 1:
             raise ValueError("Damped policy iteration must be positive")
@@ -212,11 +214,16 @@ class DampedPolicyLearning(Strict):
                 if self.iteration_schedule is not None
                 else iteration
             )
-        rate = self.learning_rate_scale / position**self.learning_rate_power
-        return (
-            min(self.learning_rate_max, max(self.learning_rate_min, rate)),
-            self.tau_scale / position**self.tau_power,
+        rate = min(
+            self.learning_rate_max,
+            max(
+                self.learning_rate_min,
+                self.learning_rate_scale / position**self.learning_rate_power,
+            ),
         )
+        if iteration <= self.warmup_updates:
+            rate *= (iteration - 1) / self.warmup_updates
+        return rate, self.tau_scale / position**self.tau_power
 
 
 # float32 is exact single precision. tf32 lets CUDA matmul and cuDNN use TF32

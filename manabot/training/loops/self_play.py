@@ -660,6 +660,9 @@ def resume_model(saved: ModelConfig, model: ModelConfig) -> None:
 
 
 def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if saved.get("gradient") == "damped_policy" and "warmup_updates" not in saved:
+        saved = {**saved, "warmup_updates": 0}
     if saved != current:
         raise ValueError(
             "resumed learning settings differ from the saved run; "
