@@ -1,0 +1,51 @@
+<h1>QA: state triggers fire on transient states (MTG-678)</h1>
+<p>Driven through a debug wheel of this branch (<code>maturin build</code> without <code>--release</code>, loaded ahead of the editable checkout) with the Python <code>Env</code> a training run or Academy session uses: real casts, targets and priority passes, with skip-trivial on.</p>
+
+<h2>1. A Crocodile that is alone for a moment</h2>
+<p>Seat 1 (one-based) controls Emperor Crocodile and Gray Ogre and casts Stroke of Midnight (“Destroy target nonland permanent. Its controller creates a 1/1 Human”) on its own Ogre. Within that one resolution, the Crocodile is briefly the only creature before the Human arrives.</p>
+<pre>== Stroke my Gray Ogre beside Crocodile (transient alone)
+ board: ['Emperor Crocodile', 'Gray Ogre', 'Plains', 'Plains', 'Plains'] | opp: []
+ target offers: ['ChooseTarget', 'ChooseTarget'] [['Emperor Crocodile'], ['Gray Ogre']]
+  [0] board=['Human Token'] stack=[] gy=['Emperor Crocodile', 'Gray Ogre', 'Stroke of Midnight']
+      facts=['Stroke of Midnight was cast; its announced costs are committed.',
+             'Stroke of Midnight finished resolving.', 'Seat 1 sacrificed Emperor Crocodile.']</pre>
+<p>Controls, from the same position:</p>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>Stroke the Crocodile itself</td><td>Crocodile destroyed; Ogre and Human stay; no sacrifice fact</td></tr>
+<tr><td>Stroke the Ogre with Hill Giant also present</td><td>Crocodile, Giant and Human stay; no trigger</td></tr>
+<tr><td>Stroke the opponent's Gray Ogre</td><td>Crocodile and Giant stay; no trigger</td></tr>
+</table>
+
+<h2>2. Random play: no lone Crocodile without its trigger, never two</h2>
+<p>80 biased random games (85% non-pass), decks of Emperor Crocodile, Gray Ogre, Savannah Lions, Stroke of Midnight, Lightning Bolt, Mazemind Tome and Skycoach Conductor. At every decision, from both viewers: a player whose only creature is a Crocodile must have exactly one <code>TriggeredAbility</code> on the stack sourced from it.</p>
+<pre>{'games': 80, 'finished': 80, 'steps': 10092, 'croc_on_board_decisions': 5666,
+ 'lone_croc_priority': 9, 'croc_trig_on_stack': 5, 'croc_sacrificed_facts': 329}
+violations 0
+errors 0
+84.7s (debug)</pre>
+<p>Sacrifices followed Crocodile casts, Bolts and Strokes, for example <code>Stroke of Midnight finished resolving. / Seat 2 sacrificed Emperor Crocodile.</code></p>
+
+<h2>3. Snapshot and replay restore with a trigger pending</h2>
+<p>In 40 more games, every position with a Crocodile trigger on the stack plus 3% of other positions went through <code>snapshot().to_replay_json()</code> → <code>from_replay_json().restore()</code>. Each restored game was then stepped alongside a live clone for 25 shared random actions, comparing digests after every step.</p>
+<pre>{'restores_random': 160, 'restores_with_croc_trigger': 6} bad []</pre>
+
+<h2>4. The plan's demo commands, as written</h2>
+<pre>cargo nextest run -p managym --test rules_tests -E 'test(cr_603_8_…) | test(cr_704_4_maro_…)'
+  PASS cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness
+  PASS cr_704_4_maro_survives_but_transient_empty_hand_triggers      (5 min cold debug build)
+cargo test -p managym-cards --test s_z emperor_crocodile
+  ok emperor_crocodile_does_not_trigger_when_a_wipe_also_kills_its_companion
+  ok emperor_crocodile_triggers_while_its_only_companion_is_in_exile
+  ok emperor_crocodile_captures_a_type_change_and_triggers_for_each_appearance
+  ok emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore</pre>
+
+<h2>Fixed</h2>
+<p>Nothing in the change broke. The QA note <code>.lf/qa/engine.md</code> now records the Stroke of Midnight witness and the invariant checker. It also explains why All Aboard is not a witness: it is cast from the prepared Conductor, which is itself a companion. Two traps are noted there: <code>source_card_registry_key</code> is an integer, and priority labels are raw enum names.</p>
+
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><b>Crocodile's trigger text reads like a formula.</b> On the stack and in viewer text it is <code>Emperor Crocodile — When the number of each other creature you control = 0: Sacrifice this</code>, while the printed text is “When you control no other creatures, sacrifice this creature.” It comes from the generic <code>Condition::Compare</code> fallback in <code>managym/src/agent/ability_description.rs</code>. That fallback is shared with an existing VOW card with the same <code>count() == 0</code> shape (<code>vow.rs:3335</code>), so rewording it would change that card's text and recorded evidence. It was left out of this change.</li>
+<li>Olivia's granted trigger was not reached in random play, because it needs an attack that returns a creature. It relies on its directed card tests.</li>
+</ol>
+<p>Not reached: Academy's browser view. This change has no wire, observation or presentation change, and the frames above come from the same native decision surface Academy uses.</p>
