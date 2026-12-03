@@ -5980,6 +5980,35 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
     assert_eq!(game.library_top_objects(owner, 1), [object]);
 }
 
+#[test]
+fn basic_supertype_follows_a_temporary_copy_and_its_departure() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let copied = game.copiable_values(game.permanent_object(mountain).unwrap());
+    let nonbasic = CardPredicate::nonbasic();
+    assert!(game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(ogre).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    let basic = CardPredicate::basic_land();
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    assert!(game.recorded_object_matches_predicate(object, &basic, Asker::Rules));
+    assert!(!game.recorded_object_matches_predicate(object, &nonbasic, Asker::Rules));
+    assert!(game.recorded_object_matches_predicate(graveyard, &nonbasic, Asker::Rules));
+}
+
 /// CR 608.2h, 707.8a: a token copy of a departed creature uses the copiable
 /// values it last had. A front-face-up transforming card leaves no snapshot,
 /// yet its copy is a transforming token; a single-faced copy of that face

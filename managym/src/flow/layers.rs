@@ -3211,7 +3211,6 @@ fn live_predicate_view<'a>(
         types: &view.types,
         subtypes: &view.subtypes,
         all_creature_types: view.has_all_creature_types(),
-        supertypes: &game.copiable_printed(permanent.object).supertypes,
         colors: &view.colors,
         name: &view.name,
         keywords: view.keywords,
@@ -3238,7 +3237,6 @@ struct CharacteristicView<'a> {
     types: &'a CardTypes,
     subtypes: &'a [String],
     all_creature_types: bool,
-    supertypes: &'a [String],
     colors: &'a Colors,
     name: &'a str,
     keywords: Keywords,
@@ -3254,8 +3252,7 @@ struct CharacteristicView<'a> {
     counters: &'a Counters,
 }
 
-/// Mana value, combat and arrival status, which few predicates read: a live
-/// permanent computes them only when asked, a departure recorded them.
+/// A live permanent supplies these facts on demand. A departure recorded them.
 enum DerivedStatus<'a> {
     Live {
         game: &'a Game,
@@ -3270,6 +3267,13 @@ enum DerivedStatus<'a> {
 }
 
 impl DerivedStatus<'_> {
+    fn copiable_supertypes(&self) -> &[String] {
+        match self {
+            Self::Live { game, object, .. } => &game.copiable_printed(*object).supertypes,
+            Self::Departed { facts, .. } => &facts.supertypes,
+        }
+    }
+
     fn has_abilities(&self, statics_present: Option<bool>) -> bool {
         match self {
             Self::Live {
@@ -3316,7 +3320,6 @@ pub(super) fn matches_departure(
         types: &facts.types,
         subtypes: &facts.subtypes,
         all_creature_types: lki.creature_types.is_all(),
-        supertypes: &facts.supertypes,
         colors: &facts.colors,
         name: &facts.name,
         keywords: lki.keywords,
@@ -3361,7 +3364,10 @@ impl CharacteristicView<'_> {
                     if s.eq_ignore_ascii_case("legendary") {
                         self.is_legendary
                     } else {
-                        self.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s))
+                        self.derived
+                            .copiable_supertypes()
+                            .iter()
+                            .any(|t| t.eq_ignore_ascii_case(s))
                     }
                 })
                 && p.card_type.is_none_or(|t| self.types.types.contains(&t))
