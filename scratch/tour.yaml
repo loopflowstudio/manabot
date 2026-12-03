@@ -1,15 +1,15 @@
-at: db74e09584c1e0e3981413c79a61c437418c8862
+at: 104c3d06e0cddf784e06dc37629be095aa2d3e47
 first:
   - path: docs/engine.md
-    why: Describes the payment and counted tap choices
+    why: Describes the amount choice, payment and reflexive trigger
   - path: managym/src/scene/offers.rs
-    why: Projects the retained activation through fees and spending
+    why: Binds each native X to the paid instruction
   - path: managym/src/scene/nodes.rs
-    why: Names the counted tap prompt
+    why: Names the optional amount prompt
   - path: managym/src/scene/mod.rs
-    why: Marks the player paying the activation fee
-  - path: tests/model/test_scene_spending.py
-    why: Executes both fees and two successive tap selections
+    why: Keeps the paid X on the stack
+  - path: tests/model/test_scene_optional_payments.py
+    why: Executes each amount and decline through native play
   - path: scratch/plan.md
-    why: Records the checks and reproduces the next coverage gap
+    why: Records verification and the next uncovered decision
 hide: []

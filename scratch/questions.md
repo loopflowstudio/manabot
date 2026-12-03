@@ -337,3 +337,10 @@ survive changes to the source. The selected-tap prompt uses a separate
 TapCost word for the remaining number and predicate. I floated Mountain
 before announcing White Lotus Hideout so choosing to tap Island creates
 a spend choice and leaves an observable difference between the fee paths.
+
+## Optional X payments
+
+I gave the amount selection its own `ChoosePaymentX` prompt and reused the
+existing numeric `X` operand. The test exercises paid X=0 because it creates
+a reflexive trigger and decline skips it. The first run found that the stack
+row dropped the native X even though the waiting trigger retained it.
