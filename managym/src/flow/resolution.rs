@@ -3,7 +3,7 @@
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
 use rand::seq::SliceRandom;
-use std::sync::Arc;
+use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 use crate::{
     cards::content_pack::default_content_pack,
@@ -47,7 +47,7 @@ use crate::{
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
-        subtype::CreatureTypes,
+        subtype::{subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
     },
 };
@@ -1301,21 +1301,28 @@ impl Game {
     /// the candidates and the stored sampling commitment are one value:
     /// "doesn't share a land type with a land you control" becomes the land
     /// types the resolving player controls now (CR 205.3i).
-    fn captured_selection_predicate(
+    fn captured_selection_predicate<'a>(
         &self,
-        predicate: &CardPredicate,
+        predicate: &'a CardPredicate,
         controller: PlayerId,
-    ) -> CardPredicate {
-        let mut captured = predicate.clone();
-        if captured.source_relation == Some(SourceRelation::SharesNoLandTypeWithYourLands) {
-            captured.source_relation = None;
-            for &land_type in crate::state::subtype::land_type_names() {
-                if self.controls_land_type(controller, land_type) {
-                    captured = captured.and_not(CardPredicate::subtype(land_type));
-                }
-            }
+    ) -> Cow<'a, CardPredicate> {
+        if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
+            return Cow::Borrowed(predicate);
         }
-        captured
+        let board = self.layer_board();
+        let land_types: BTreeSet<_> = self
+            .iter_battlefield_permanents(controller)
+            .map(|id| board.view(id))
+            .filter(|view| view.is_land())
+            .flat_map(|land| &land.subtypes)
+            .filter(|name| subtype_corresponds_to(name, CardType::Land))
+            .collect();
+        let mut captured = predicate.clone();
+        captured.source_relation = None;
+        for land_type in land_types {
+            captured = captured.and_not(CardPredicate::subtype(land_type));
+        }
+        Cow::Owned(captured)
     }
 
     /// The owner and zone a zone selector reads: the resolving player's,
@@ -1940,7 +1947,7 @@ impl Game {
             } => {
                 // One predicate, read once, both offers the candidates and
                 // is stored as the selection's sampling commitment.
-                let predicate = &self.captured_selection_predicate(predicate, frame.controller);
+                let predicate = self.captured_selection_predicate(predicate, frame.controller);
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -1955,7 +1962,7 @@ impl Game {
                 );
                 let outside = *from == ObjectSelector::OutsideGame;
                 let pool = if outside {
-                    self.outside_game_candidates(frame.controller, predicate, Asker::Frame(frame))
+                    self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))
                 } else {
                     self.select(from, frame)
                 };
@@ -1974,7 +1981,7 @@ impl Game {
                             || ((!cards_only || self.state.card_of(object).is_some())
                                 && self.object_matches_predicate(
                                     object,
-                                    predicate,
+                                    &predicate,
                                     Asker::Frame(frame),
                                 )))
                             && max_mv.is_none_or(|limit| {
@@ -2044,7 +2051,7 @@ impl Game {
                                         .into_iter()
                                         .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
                                         .min(),
-                                    ..predicate.clone()
+                                    ..predicate.into_owned()
                                 },
                             })
                         }),

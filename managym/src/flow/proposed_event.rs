@@ -2868,23 +2868,6 @@ impl Game {
             );
             return;
         }
-        if let (
-            ProposedEvent::Damage { amount, .. },
-            ReplacementEffect::ModifyDamage {
-                transform: DamageTransform::PreventAndRemoveCounters { kind, then },
-                ..
-            },
-        ) = (&mut pending.event, &candidate.effect)
-        {
-            pending.counter_removal = Some(PreventedCounterRemoval {
-                source: candidate.identity.source,
-                kind: *kind,
-                amount: *amount,
-                then: then.clone(),
-            });
-            *amount = 0;
-            return;
-        }
         match (&mut pending.event, &candidate.effect) {
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
@@ -2954,7 +2937,14 @@ impl Game {
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}
-                DamageTransform::PreventAndRemoveCounters { .. } => unreachable!("applied above"),
+                DamageTransform::PreventAndRemoveCounters { kind, then } => {
+                    pending.counter_removal = Some(PreventedCounterRemoval {
+                        source: candidate.identity.source,
+                        kind: *kind,
+                        amount: std::mem::take(amount),
+                        then: then.clone(),
+                    });
+                }
             },
             (
                 ProposedEvent::CreateTokens { definition, .. },
@@ -3104,9 +3094,7 @@ impl Game {
         result
     }
 
-    /// Counter results of a committed event (including damage) stay inside
-    /// that event's batch; they do not start another replacement/trigger pass.
-    pub(crate) fn commit_counter_change(
+    fn commit_counter_change(
         &mut self,
         target: ObjectId,
         kind: CounterKind,
@@ -3121,41 +3109,44 @@ impl Game {
             return false;
         };
         if let Some(by) = by.filter(|_| delta > 0) {
-            self.record_counters_put(permanent_id, kind, delta, by);
-            self.emit(GameEvent::CountersPut {
-                permanent: permanent_id,
-                kind,
-                count: delta,
-                total,
-                by,
-                trained: training && kind == CounterKind::PlusOnePlusOne,
-            });
+            self.emit_counters_put(permanent_id, kind, delta, total, by, training);
         }
         true
     }
 
-    /// Turn history of `by` putting counters on a permanent (CR 122.6):
-    /// "if you've put one or more +1/+1 counters on a creature this turn".
-    pub(crate) fn record_counters_put(
+    /// Record counters put during entry or by an effect before matching triggers (CR 122.6).
+    pub(crate) fn emit_counters_put(
         &mut self,
         permanent: PermanentId,
         kind: CounterKind,
         count: i32,
+        total: i32,
         by: PlayerId,
+        training: bool,
     ) {
-        if kind == CounterKind::PlusOnePlusOne
-            && count > 0
-            && self.layer_view(permanent).is_creature()
-        {
+        if kind == CounterKind::PlusOnePlusOne && self.layer_view(permanent).is_creature() {
             self.state
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
+        self.emit(GameEvent::CountersPut {
+            permanent,
+            kind,
+            count,
+            total,
+            by,
+            trained: training && kind == CounterKind::PlusOnePlusOne,
+        });
     }
 
     /// Remove up to `amount` `kind` counters from a current permanent and
     /// return how many were removed.
-    fn remove_counters_up_to(&mut self, object: ObjectId, kind: CounterKind, amount: i32) -> i32 {
+    pub(super) fn remove_counters_up_to(
+        &mut self,
+        object: ObjectId,
+        kind: CounterKind,
+        amount: i32,
+    ) -> i32 {
         let Ok(permanent_id) = self.lookup_current_permanent(object) else {
             return 0;
         };

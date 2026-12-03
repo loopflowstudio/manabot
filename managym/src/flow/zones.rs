@@ -1343,15 +1343,7 @@ impl Game {
                 .counters
                 .clone();
             for (kind, count) in counters.iter() {
-                self.record_counters_put(permanent, kind, count, holder);
-                self.emit(GameEvent::CountersPut {
-                    permanent,
-                    kind,
-                    count,
-                    total: count,
-                    by: holder,
-                    trained: false,
-                });
+                self.emit_counters_put(permanent, kind, count, count, holder, false);
             }
         }
         if old_zone == Some(ZoneType::Battlefield) {

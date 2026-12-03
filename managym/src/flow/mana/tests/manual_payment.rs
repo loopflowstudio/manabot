@@ -10,7 +10,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
-        payment::{CostComponent, Operation, Payment, PaymentProgress},
+        payment::{creature_counters_cost, CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
     state::{
@@ -946,6 +946,21 @@ fn repeatable_mana_suffix_uses_the_stack() {
     assert_eq!(game.state.stack_objects.len(), 1);
     assert_eq!(game.pooled_mana(player), Mana::default());
     assert!(game.state.permanents[permanent].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn distributed_counter_cost_accepts_more_than_u32_counters() {
+    let player = PlayerId(0);
+    let mut game = payment_game(347, [("Gray Ogre", 40)]);
+    let id = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let payer = game.state.permanents[id].as_mut().unwrap();
+    for kind in [CounterKind::Charge, CounterKind::Quest, CounterKind::Stun] {
+        payer.change_counters(kind, i32::MAX);
+    }
+    let source = payer.object;
+    assert!(game.nonmana_parts_payable(player, source, [creature_counters_cost(6)], None));
 }
 
 #[test]

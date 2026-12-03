@@ -175,6 +175,19 @@ fn werewolf(
     }
 }
 
+fn single_faced(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        back_face: None,
+    }
+}
+
 fn creature_face(
     name: &str,
     subtypes: &[&str],
@@ -1647,25 +1660,17 @@ fn exploit_zombie(
     abilities: Vec<Ability>,
     text_box: String,
 ) -> CardDefinition {
-    CardDefinition {
+    single_faced(
         key,
         scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
-            power: Some(power),
-            toughness: Some(toughness),
+        PrintedCharacteristics {
             keywords: Keywords::of(keywords),
             abilities: std::iter::once(Ability::exploit())
                 .chain(abilities)
                 .collect(),
-            text_box: text_box.into(),
-            ..Default::default()
+            ..creature(name, cost, subtypes, power, toughness, &text_box)
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn diver_skaab() -> CardDefinition {
@@ -1876,12 +1881,7 @@ fn trainee(
     mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
     printed.abilities.insert(0, Ability::training());
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed,
-        ..Default::default()
-    }
+    single_faced(key, scryfall_id, printed)
 }
 
 fn gryff_rider() -> CardDefinition {
@@ -2217,12 +2217,13 @@ fn patchwork_crawler() -> CardDefinition {
     }
 }
 
+/// The sacrificed creature's toughness as it last existed (CR 608.2h).
+fn sacrificed_toughness() -> EffectValue {
+    ObjectSelector::Paid(How::Sacrificed).property(ObjectProperty::Toughness, Aggregate::Sum)
+}
+
 fn geralf_visionary_stitcher() -> CardDefinition {
     let text_box = "Zombies you control have flying.\n{U}, {T}, Sacrifice another nontoken creature: Create an X/X blue Zombie creature token, where X is the sacrificed creature's toughness.";
-    // The sacrificed creature's toughness as it last existed (CR 608.2h).
-    let toughness = || {
-        ObjectSelector::Paid(How::Sacrificed).property(ObjectProperty::Toughness, Aggregate::Sum)
-    };
     CardDefinition {
         key: "vow.geralf_visionary_stitcher",
         scryfall_id: "69890076-9cc4-434f-8618-63b00fdf4515",
@@ -2248,8 +2249,8 @@ fn geralf_visionary_stitcher() -> CardDefinition {
                 ],
                 effects: vec![Effect::create_sized_token(
                     "token.zombie_x_u",
-                    toughness(),
-                    toughness(),
+                    sacrificed_toughness(),
+                    sacrificed_toughness(),
                 )],
                 ..Default::default()
             }],
@@ -2336,11 +2337,9 @@ fn catapult_fodder() -> CardDefinition {
                         another: true,
                     }),
                 ],
-                // The sacrificed creature's toughness as it last existed (CR 608.2h).
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: ObjectSelector::Paid(How::Sacrificed)
-                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                    amount: sacrificed_toughness(),
                 }],
                 ..Default::default()
             }],
@@ -4379,22 +4378,9 @@ fn creature_with_plus_one_counter() -> CardPredicate {
     }
 }
 
-fn plain_creature(
-    key: &'static str,
-    scryfall_id: &'static str,
-    printed: PrintedCharacteristics,
-) -> CardDefinition {
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed,
-        back_face: None,
-    }
-}
-
 fn angelic_quartermaster() -> CardDefinition {
     let others = TargetSpec::Creature;
-    plain_creature(
+    single_faced(
         "vow.angelic_quartermaster",
         "41d81b88-c19b-4148-89ba-ae8fb53843e1",
         PrintedCharacteristics {
@@ -4426,7 +4412,7 @@ fn ollenbock_escort() -> CardDefinition {
     let countered = TargetSpec::PermanentYouControl {
         predicate: creature_with_plus_one_counter(),
     };
-    plain_creature(
+    single_faced(
         "vow.ollenbock_escort",
         "f7a659bf-9d85-4011-980e-c3a8dc4513e9",
         PrintedCharacteristics {
@@ -4483,7 +4469,7 @@ fn sigardas_summons() -> CardDefinition {
 }
 
 fn unholy_officiant() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.unholy_officiant",
         "8a4c04a4-e68b-4d3d-89c8-29cdaaac36b2",
         PrintedCharacteristics {
@@ -4510,7 +4496,7 @@ fn unholy_officiant() -> CardDefinition {
 }
 
 fn cobbled_lancer() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.cobbled_lancer",
         "4a2d3ba4-07c7-46bd-8241-0fa41105b771",
         PrintedCharacteristics {
@@ -4558,7 +4544,7 @@ fn necroduality() -> CardDefinition {
 }
 
 fn selhoff_entomber() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.selhoff_entomber",
         "f8805db2-5a26-43cf-9b74-f882c283e5e4",
         PrintedCharacteristics {
@@ -4583,7 +4569,7 @@ fn selhoff_entomber() -> CardDefinition {
 }
 
 fn skywarp_skaab() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.skywarp_skaab",
         "73168804-3c22-4fcb-907a-2f08999c0cea",
         PrintedCharacteristics {
@@ -4621,7 +4607,7 @@ fn wretched_throng() -> CardDefinition {
         named: Some("Wretched Throng".into()),
         ..Default::default()
     };
-    plain_creature(
+    single_faced(
         "vow.wretched_throng",
         "eb3991f0-76b8-4f77-9d67-0e2b11fda750",
         PrintedCharacteristics {
@@ -4695,7 +4681,7 @@ fn aim_for_the_head() -> CardDefinition {
 
 fn archghoul_of_thraben() -> CardDefinition {
     let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-    plain_creature(
+    single_faced(
         "vow.archghoul_of_thraben",
         "0cf81c9d-ddb2-470e-8a4a-590049713e95",
         PrintedCharacteristics {
@@ -4738,7 +4724,7 @@ fn diregraf_scavenger() -> CardDefinition {
     let card = TargetSpec::GraveyardCard {
         predicate: CardPredicate::default(),
     };
-    plain_creature(
+    single_faced(
         "vow.diregraf_scavenger",
         "f72eb127-3f4c-42ed-8ba6-b6d83ea18545",
         PrintedCharacteristics {
@@ -4801,7 +4787,7 @@ fn dying_to_serve() -> CardDefinition {
 }
 
 fn headless_rider() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.headless_rider",
         "c24018e8-b8f1-44a5-9355-8b79f363569d",
         PrintedCharacteristics {
@@ -4829,7 +4815,7 @@ fn headless_rider() -> CardDefinition {
 }
 
 fn undead_butler() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.undead_butler",
         "2c9b8582-8887-4652-82e2-f9b11ee21545",
         PrintedCharacteristics {
@@ -4876,7 +4862,7 @@ fn undead_butler() -> CardDefinition {
 }
 
 fn unhallowed_phalanx() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.unhallowed_phalanx",
         "d5ec541b-1799-4c0e-a3fb-c008cf2eb911",
         PrintedCharacteristics {
@@ -4894,7 +4880,7 @@ fn unhallowed_phalanx() -> CardDefinition {
 }
 
 fn wedding_security() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.wedding_security",
         "1ddfdd10-2a99-4376-abee-f868b0d5e7c1",
         PrintedCharacteristics {
@@ -4978,7 +4964,7 @@ fn dormant_grove() -> CardDefinition {
 }
 
 fn hamlet_vanguard() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.hamlet_vanguard",
         "f31e108b-8cb5-4f30-b68b-274aa7ac2a81",
         PrintedCharacteristics {
@@ -5042,7 +5028,7 @@ fn laid_to_rest() -> CardDefinition {
 }
 
 fn moldgraf_millipede() -> CardDefinition {
-    plain_creature(
+    single_faced(
         "vow.moldgraf_millipede",
         "5252ea27-63d1-4b80-beae-8e016373d004",
         PrintedCharacteristics {
@@ -5080,7 +5066,7 @@ fn sawblade_slinger() -> CardDefinition {
             ..CardPredicate::creature()
         },
     };
-    plain_creature(
+    single_faced(
         "vow.sawblade_slinger",
         "225773f9-1843-4ee0-8564-8e4a5dfef775",
         PrintedCharacteristics {

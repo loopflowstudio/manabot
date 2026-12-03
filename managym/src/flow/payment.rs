@@ -887,13 +887,24 @@ impl Game {
                 cost.count == 0
             }
             CostComponent::RemoveCounters {
-                kind: Some(kind),
+                kind,
                 remaining,
+                choosing_from,
                 ..
             } => {
-                self.commit_counter_change(object, *kind, -1, None, false);
-                *remaining -= 1;
-                *remaining == 0
+                let kind = match *kind {
+                    Some(kind) => kind,
+                    None => {
+                        let mut kinds = self.removable_kinds(object, None);
+                        let first = kinds.next().expect("legal object has a removable counter");
+                        if kinds.next().is_some() {
+                            *choosing_from = Some(object);
+                            return false;
+                        }
+                        first
+                    }
+                };
+                self.remove_cost_counter(object, kind, remaining)
             }
             CostComponent::Exile { .. } => {
                 self.move_object(object, ZoneType::Exile);
@@ -945,13 +956,17 @@ impl Game {
                     >= cost.count
             }
             CostComponent::RemoveCounters {
-                kind, remaining, ..
+                from,
+                kind,
+                remaining,
+                ..
             } => {
-                self.cost_objects(player, source, frame, component, receipt)
+                self.select(from, frame)
                     .into_iter()
-                    .map(|object| self.removable_count(object, *kind))
-                    .sum::<u32>()
-                    >= u32::from(*remaining)
+                    .flat_map(|object| self.removable_counters(object, *kind))
+                    .map(|(_, count)| u64::from(count.unsigned_abs()))
+                    .sum::<u64>()
+                    >= u64::from(*remaining)
             }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
@@ -1214,19 +1229,14 @@ impl Game {
         };
         // A spell being cast is no card its own cost can exile (CR 601.2a);
         // an ability's source is excluded only when the cost moves it.
-        let (object, excluded) = match &payment.operation {
-            Operation::Activation {
-                source, ability, ..
-            } => {
-                let object = self.activation_source_object(*source);
-                let excluded =
-                    object.filter(|_| ability.source_leaves() || ability.discards_source());
-                (object, excluded)
+        let object = self.payment_source_object(&payment.operation);
+        let excluded = match &payment.operation {
+            Operation::Activation { ability, .. }
+                if !ability.source_leaves() && !ability.discards_source() =>
+            {
+                None
             }
-            Operation::Spell(_) => {
-                let spell = payment.operation.spell();
-                (spell, spell)
-            }
+            _ => object,
         };
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let matches = self
@@ -1334,43 +1344,30 @@ impl Game {
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
-    /// The counters of `kind` (any kind when `None`) on `object`.
-    fn removable_count(&self, object: ObjectId, kind: Option<CounterKind>) -> u32 {
-        self.counters_on(object)
-            .filter(|(k, _)| kind.is_none_or(|kind| kind == *k))
-            .map(|(_, count)| count.max(0) as u32)
-            .sum()
-    }
-
-    /// The counters on `object`, in `CounterKind` order; none once it has
-    /// left the battlefield.
-    fn counters_on(&self, object: ObjectId) -> impl Iterator<Item = (CounterKind, i32)> + '_ {
+    /// Only positive counts are stored, in CounterKind order.
+    fn removable_counters(
+        &self,
+        object: ObjectId,
+        kind: Option<CounterKind>,
+    ) -> impl Iterator<Item = (CounterKind, i32)> + '_ {
         self.state
             .permanent_of(object)
             .and_then(|id| self.state.permanents[id].as_ref())
             .into_iter()
             .flat_map(|permanent| permanent.counters.iter())
-            .filter(|(_, count)| *count > 0)
+            .filter(move |(present, _)| kind.is_none_or(|kind| kind == *present))
     }
 
-    /// Remove one counter of `kind` from `object` as part of the front
-    /// counter-removal cost, then owe one fewer. Removing counters fires no
-    /// trigger here.
-    fn remove_cost_counter(&mut self, payment: &mut Payment, object: ObjectId, kind: CounterKind) {
-        self.commit_counter_change(object, kind, -1, None, false);
-        let CostComponent::RemoveCounters {
-            remaining,
-            choosing_from,
-            ..
-        } = &mut payment.owed[0]
-        else {
-            unreachable!("a counter-removal cost is owed");
-        };
-        *choosing_from = None;
+    /// Pay one counter and report whether it completes this component.
+    fn remove_cost_counter(
+        &mut self,
+        object: ObjectId,
+        kind: CounterKind,
+        remaining: &mut u16,
+    ) -> bool {
+        self.remove_counters_up_to(object, kind, 1);
         *remaining -= 1;
-        if *remaining == 0 {
-            payment.owed.remove(0);
-        }
+        *remaining == 0
     }
 
     /// Name the kind of counter to remove from the object just chosen for
@@ -1383,18 +1380,24 @@ impl Game {
         let mut payment = self.pending_payment(player)?.clone();
         let CostComponent::RemoveCounters {
             kind,
-            choosing_from: Some(object),
+            remaining,
+            choosing_from,
             ..
-        } = payment.owed[0]
+        } = &mut payment.owed[0]
         else {
             return Err(AgentError("no counter kind is being chosen".into()));
         };
+        let object = choosing_from
+            .take()
+            .ok_or_else(|| AgentError("no counter kind is being chosen".into()))?;
         let kind = self
-            .removable_kinds(object, kind)
+            .removable_kinds(object, *kind)
             .find(|kind| *kind as usize == mode)
             .ok_or_else(|| AgentError("that creature has no counter of this kind".into()))?;
         self.pending_choice = None;
-        self.remove_cost_counter(&mut payment, object, kind);
+        if self.remove_cost_counter(object, kind, remaining) {
+            payment.owed.remove(0);
+        }
         self.advance_payment(player, payment)
     }
 
@@ -1405,9 +1408,7 @@ impl Game {
         object: ObjectId,
         kind: Option<CounterKind>,
     ) -> impl Iterator<Item = CounterKind> + '_ {
-        self.counters_on(object)
-            .map(|(kind, _)| kind)
-            .filter(move |k| kind.is_none_or(|kind| kind == *k))
+        self.removable_counters(object, kind).map(|(kind, _)| kind)
     }
 
     /// The parts of `operation`'s total cost its payer chooses how to pay,
@@ -1823,6 +1824,10 @@ impl Game {
                 );
             }
             component @ (CostComponent::Sacrifice(..)
+            | CostComponent::RemoveCounters {
+                choosing_from: None,
+                ..
+            }
             | CostComponent::Exile { .. }
             | CostComponent::Behold(_)
             | CostComponent::Reveal(_)) => {
@@ -1898,29 +1903,6 @@ impl Game {
                     };
                 } else {
                     payment.owed.remove(0);
-                }
-            }
-            component @ CostComponent::RemoveCounters {
-                kind,
-                choosing_from: None,
-                ..
-            } => {
-                if !self
-                    .announced_cost_objects(player, &payment, &component)
-                    .contains(&object)
-                {
-                    return Err(AgentError("no counter here can pay this cost".into()));
-                }
-                self.pending_choice = None;
-                match self.removable_kinds(object, kind).collect::<Vec<_>>()[..] {
-                    [kind] => self.remove_cost_counter(&mut payment, object, kind),
-                    _ => {
-                        if let CostComponent::RemoveCounters { choosing_from, .. } =
-                            &mut payment.owed[0]
-                        {
-                            *choosing_from = Some(object);
-                        }
-                    }
                 }
             }
             CostComponent::RemoveCounters { .. } => {

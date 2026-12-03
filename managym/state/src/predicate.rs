@@ -40,7 +40,7 @@ impl SourceRelation {
         source: PredicateSource<'_>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
-        has_subtype: impl Fn(&str) -> bool,
+        has_subtype: impl FnOnce(&str) -> bool,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -363,7 +363,7 @@ impl CardPredicate {
         source: Option<PredicateSource<'_>>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
-        has_subtype: impl Fn(&str) -> bool,
+        has_subtype: impl FnOnce(&str) -> bool,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| relation.matches(source, name, has_color, has_subtype))
