@@ -1047,3 +1047,50 @@ and the public API check passed.
 CUDA agreement and timing remain for R12c. It still needs the R11 lease
 deletion and settled spend before a new launch. MLX Scene and the full Rust
 debug suite and Engine Budget remain deferred.
+
+## R12c frozen comparison
+
+Started at `4b61fc02c327f4f2e2db34be9794100ecfb63612`. The R12b checks and
+nine replays are recorded above. R11 Scene seed 40903's u400 export arrived
+and passed the R2 identity check. Its paired u400 score is still missing.
+The shared launcher reports terminal success, ended rentals and zero
+reservations for R11. RunPod independently showed all four pods absent.
+Etude still flags the committed total as estimated. Its RunPod client
+allows six hours after the last billed hour or rental end for settlement,
+and the launcher refreshes bills at most hourly. No R12c rental was started.
+
+Chose a 45% prediction for each seed and the previous 1.5× time threshold.
+The new Scene seeds 50903 and 50904 pair in order with the retained controls
+40903 and 40904. The smoke seed is 50901. The frozen revision is
+`83be8c72f0b0a0ec1a80c6f2c383bf9c8598bc56`. The schedule uses 16 complete
+deals per head-to-head and eight per anchor, for 320 crossed games in all.
+
+CPU train-mode log-probability errors were zero before and after one Adam
+step. Value errors were 1.19e-7 and 2.98e-7. A real one-update CPU run via
+`etude train` wrote a raw Scene checkpoint (SHA-256
+`43bf77bcf2e32762068cbfac86e483c571735bc49c0530739116801c953a446e`) that
+reopened through the evaluator's verified input path, alongside the two
+v11 u400 pins and the fixed v11 u50 pin. No comparison games were scored.
+The verification runner for this pass passed 275 checks in 18.736 s with
+one CUDA skip. The package boundaries and pinned v11 pilot passed 52 checks
+in 13.02 s with one MLX skip. The public API check, Ruff, and the Etude
+declaration check passed. CUDA BF16 parity and timing still need the L4.
+
+Once `etude limits` reports R11 settled, record that total in the R11
+report. The shared launcher uses Etude 0.5.3. The recipe's training runtime
+still uses the repository lock. RunPod quoted the same L4 at USD 0.69/hour.
+Set the USD 12 ceiling and select only the smoke in the first submission:
+
+```sh
+etude limit set tla_scene_parity --max-usd 12
+doppler run -p etude -c prd -- doppler run -p manabot -c prd -- \
+  uv run --no-sync --with etude-sdk==0.5.3 etude queue experiments/tla_scene_parity.py \
+  --job scene-smoke --rent mtg344-l4 --source r2://manabot/jobs \
+  --revision 83be8c72f0b0a0ec1a80c6f2c383bf9c8598bc56
+```
+
+Check the smoke setup log for both CUDA parity measurements, the u10 raw
+checkpoint and terminal outcome, and verify the rental ended. Then submit
+`--job scene-medium` at the same revision. Score the delivered endpoints
+using `etude eval` on the local CPU. Confirm both rentals are gone and
+record the launcher spend once.

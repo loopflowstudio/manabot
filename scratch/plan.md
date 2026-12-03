@@ -422,24 +422,21 @@ Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimen
 
 ## Next passes
 
-- **R11 (stopped, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400, 31/32 vs
+- **R11 (training complete, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400, 31/32 vs
   own u50, 14/32 vs v11 u50 anchor, 0/32 vs heuristic; 1.20× v11 active time.
   Readout: 5.75 vs 4.26 ms per learner row, 1.58 vs 0.68 s collection prep per
   update; 146 Scene cutoffs / 4,606 dropped offers over 1.1M decisions (v11 0)
-  (`.runs/mtg-609-r11/seed-40904-readout.json`). **Open:** Scene seed 40903
-  rental `mtg344-l4-0e2ac84c8169` was still running at 19:14 UTC (latest ckpt
-  u300); this realign could not reach RunPod (no DNS from the sandbox). R12c
-  must confirm its deletion and record R11's settled spend once before any
-  new launch.
-- **R12c — paid comparison.** Reconcile the R11 lease and spend. Freeze recipe,
-  prediction and cap in `experiments/reports/` (w64, 4 heads, 2 blocks, same
-  LR schedule, first-64, 16-row chunks, BF16, raw checkpoints). One L4 smoke,
-  then two fresh Scene seeds to u400 scored against the retained R11 v11 u400
-  checkpoints and anchors. **For review:** reusing the R11 v11 arm instead of
-  retraining it; v11's pinned policy still agrees after the shared exhaust
-  refactor, and reuse saves about USD 9.
-  Budget: R11 cap was USD 20 (settled unknown), so assume ≤USD 27 remains;
-  cap R12c at USD 12 (USD 10 training, USD 2 smoke/eval).
+  (`.runs/mtg-609-r11/seed-40904-readout.json`). Scene seed 40903 also delivered
+  u400. RunPod confirms all four rentals are absent. See the
+  [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
+- **R12c — paid comparison (`83be8c72f`, frozen).** The [recipe](../experiments/tla_scene_parity.py),
+  [prediction and USD 12 cap](../experiments/reports/tla_scene_parity.md), and
+  CUDA parity gate are committed. CPU smoke and artifact admission passed.
+  **Blocked:** Etude still marks R11 spend estimated. Record the settled
+  launcher total in the R11 report before starting the ten-update L4 smoke.
+  After the smoke passes BF16 parity, train Scene seeds 50903 and 50904 to
+  u400 and score the frozen schedule. The recipe reuses the two pinned R11
+  v11 u400 checkpoints. [Evidence and commands](questions.md#r12c-frozen-comparison).
 - **R13 — report and ship.** If Scene still trails, name the next one-factor
   screen (encoder, depth, LR, printed-frame columns) on a development seed
   confirmed on fresh seeds, as a follow-up rather than more passes here.

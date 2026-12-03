@@ -1,17 +1,13 @@
-at: f281d5af902ff95dc4191ae4aabfdfd971297408
+at: 3c072a0bef36b58606126edcdcaba212c61c7006
 first:
-  - path: docs/engine.md
-    why: Describes the board facts available to Scene
-  - path: managym/src/scene/nodes.rs
-    why: Defines player and object columns
-  - path: managym/src/scene/mod.rs
-    why: Projects effective characteristics and removes constant Turn programs
-  - path: manabot/scene/checkpoint.py
-    why: Reports the writing revision for older layouts
-  - path: tests/model/test_scene_board_facts.py
-    why: Compares paired live priorities
-  - path: managym/src/scene/tests.rs
-    why: Guards the complete Scene against concealed printing leaks
-  - path: tests/eval/test_vector_eval.py
-    why: Trains, reopens and replays a fresh checkpoint
+  - path: experiments/reports/tla_scene_parity.md
+    why: States the prediction, cost cap and paired scoring
+  - path: experiments/reports/tla-scene-v11-medium-rerun.md
+    why: Records control completion and the billing prerequisite
+  - path: experiments/tla_scene_parity.py
+    why: Pins controls and declares smoke, training and evaluation
+  - path: tests/training/test_scene_self_play.py
+    why: Checks CPU and CUDA rollout agreement across Adam
+  - path: tests/eval/test_experiment_files.py
+    why: Checks the frozen seed and deal assignments
 hide: []
