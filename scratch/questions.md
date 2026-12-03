@@ -197,3 +197,7 @@
 - Decision pass 2 keeps the original card-gate base `c3205c05c` for continuity across the six measured changes. The current merge base `664509d7c` adds training-deck grouping and focus-scoring changes outside the curated scalar workloads. The next trial uses the existing live/departed predicate context for supertype reads.
 
 - For the supertype trial, reused the release binaries for `900b85496`. Only scratch files changed between that build and `31e5d599b`. Reran the gate base `c3205c05c` immediately after the candidate for each default workload. Hall of Echoes supplies the temporary-copy scaling check.
+
+## Compress after the performance gate
+
+- Kept the stored Behold decision, cast offer and selection fields so the simplifications reuse existing replay identities. Public piles enter both viewers’ observations through the shared public reveal list before either player’s private looks.

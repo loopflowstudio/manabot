@@ -1,83 +1,65 @@
-at: 411e6272c022daa6fe213a4caa3f159a03396e1b
+at: e8f6d796082a5f4cd4aff3239c739969b7e848fd
 first:
   - path: scratch/plan.md
-    why: Cohorts, decisions, and verification for the 77 cards
+    why: Card scope, rules decisions, and measured performance
   - path: docs/engine.md
-    why: Resolution, combat, copying, and casting behavior
-  - path: managym/README.md
-    why: Player targets and combat destinations in play
+    why: How players cast, choose, pay, and copy
+  - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl
+    why: Card definitions and test evidence by Oracle identity
+  - path: managym/cards/src/fra.rs
+    why: How the FRA cards express their printed instructions
   - path: managym/state/src/ability.rs
-    why: Player draws, property values, and shared payments
-  - path: managym/state/src/mana.rs
-    why: Monocolored hybrid pips and announced hybrid obligations
-  - path: managym/state/src/effect.rs
-    why: Latest temporary copy and timestamp per appearance
+    why: Authored payment costs, cast windows, and selections
   - path: managym/state/src/card.rs
-    why: Classifies mana outputs before reading activation costs
-  - path: managym/src/flow/mana.rs
-    why: Reuses tap and counter costs when building payment sources
+    why: Activation restrictions and costs read by mana planning
+  - path: managym/state/src/mana.rs
+    why: Monocolored hybrid symbols and announced mana obligations
+  - path: managym/state/src/effect.rs
+    why: Temporary copies and their timestamps
   - path: managym/src/flow/payment.rs
-    why: Reads source costs in payment order
-  - path: managym/src/flow/selection_sampling.rs
-    why: Exact public objects, hand visibility, and sampler pins
-  - path: managym/src/agent/observation.rs
-    why: Both players’ deck counts share the viewer’s pins
-  - path: managym/src/agent/continuation.rs
-    why: Decision codes 40-44 and delayed mana trigger code 9
-  - path: managym/src/flow/play.rs
-    why: Hybrid announcement, permission, and targeting authority
+    why: Eligible payment objects and remaining sacrifice counts
   - path: managym/src/flow/decision.rs
-    why: Resolution payments, entry answers, and child frames
-  - path: managym/src/flow/layers.rs
-    why: Reads copiable supertypes on demand during predicate matching
-  - path: managym/src/flow/statics.rs
-    why: Reads each matching candidate’s power, mana value and history
-  - path: managym/src/flow/zones.rs
-    why: Counts cards using the supplied predicate and asker
-  - path: managym/src/flow/game.rs
-    why: Tracks damage history alongside other life inputs
-  - path: managym/src/flow/damage.rs
-    why: Records noncombat damage when it is dealt
+    why: Payment offers, public reveals, and cast continuations
   - path: managym/src/flow/resolution.rs
-    why: Draw recipients, property reads, and resolution choices
+    why: Freezes cast limits and resumes each player’s selection
+  - path: managym/src/flow/play.rs
+    why: Casting permissions, hybrid announcements, and target choices
+  - path: managym/src/flow/mana.rs
+    why: Mana sources, payment planning, and triggered production
+  - path: managym/src/flow/mana/preview.rs
+    why: Previews a cast using the resolving instruction’s offer
   - path: managym/src/flow/proposed_event.rs
-    why: Replacement order, entry choices, and simultaneous events
-  - path: managym/src/flow/triggers.rs
-    why: Attack size matches each creature's declared destination
+    why: Replacement ordering, entry choices, and simultaneous events
+  - path: managym/src/flow/layers.rs
+    why: On-demand copiable supertypes and counted characteristics
+  - path: managym/src/flow/statics.rs
+    why: Power, mana value, and graveyard history for predicates
+  - path: managym/src/flow/selection_sampling.rs
+    why: Public reveals and exact objects pinned during sampling
+  - path: managym/src/agent/observation.rs
+    why: Visible cards and deck counts for each viewer
+  - path: managym/src/agent/continuation.rs
+    why: Stable obligation codes for pending decisions
   - path: managym/src/cards/token_renames.rs
     why: Checkpoint vocabulary for replaced rules names
-  - path: managym/cards/src/fra.rs
-    why: FRA definitions and Prophesied End's direct draw
-  - path: managym/cards/src/fdn.rs
-    why: Scrawling Crawler draws in player order
-  - path: managym/cards/src/lea.rs
-    why: Ancestral Recall targets a player
-  - path: managym/cards/src/fut.rs
-    why: Tarmogoyf's characteristics and Rites of Flourishing's draw
   - path: managym/cards/tests/cards/fra.rs
-    why: Both viewers’ Behold rows and exact sampler pins
-  - path: managym/cards/tests/cards/lea.rs
-    why: Ancestral Recall draws for the chosen player
-  - path: managym/cards/tests/cards/ody.rs
-    why: Citadel payments still work at lethal life totals
-  - path: managym/cards/tests/cards/hob.rs
-    why: Hybrid announcements on both faces of Thranduil
-  - path: managym/cards/tests/cards/ktk.rs
-    why: Prowess stack order after hybrid announcement
-  - path: managym/src/flow/resolution_tests.rs
-    why: Basic supertype survives in the departed copy’s record
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Swarm’s graveyard power changes a nested predicate match
+    why: Behold visibility, cast budgets, and FRA card outcomes
   - path: managym/cards/tests/cards/tla.rs
-    why: Swarm and Suki track power across zones
-  - path: tests/academy/test_decision_surface.py
-    why: Defender override and historical bytes after reconnect
-  - path: tests/academy/test_payment_preview.py
-    why: Academy targets before paying for Ancestral Recall
+    why: Signed power budgets and once-per-turn casting
+  - path: managym/cards/tests/cards/hob.rs
+    why: Paid Adventure casts, previews, and hybrid announcements
+  - path: managym/cards/tests/cards/fdn.rs
+    why: Private piles and choices to discard or sacrifice
+  - path: managym/src/flow/resolution_tests.rs
+    why: Retained decisions, copied supertypes, and hidden information
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Graveyard power changes a nested predicate match
   - path: managym/cards/tests/cards/observability.rs
     why: Rules vocabulary and policy input checks
-  - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl
-    why: Definition and test evidence by Oracle identity
+  - path: tests/academy/test_decision_surface.py
+    why: Defender override and historical observations after reconnect
+  - path: tests/academy/test_payment_preview.py
+    why: Target selection before payment
 hide:
   - path: managym/academy/fixtures/choice-navigation-opening-v1.json
     why: Regenerated frames verified by navigation tests

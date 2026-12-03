@@ -536,3 +536,9 @@ failures that reproduce before compress at `e46904a16`:
 `match_fixtures::fixtures_are_exact_and_deterministic` (heavy fixture drift
 120/13/572 → 120/16/574). The emblem-count test now reads the catalog size
 (Chandra's emblem made it 5).
+
+## Compress after the final performance review
+
+`e8f6d7960` removes the duplicate public-pile traversal from observations and sampling. Resolution payments build their object offers from one candidate scan. Opening and resuming a cast use the same frozen offer, including its remaining budget and once-per-turn key.
+
+All 28 focused debug tests passed, including public and private piles, Behold, three-permanent sacrifice, signed power selections, Adventure previews, repeated casts under one budget, once-per-turn casting, and payment restoration across forks. The performance figures above describe the earlier measured build.
