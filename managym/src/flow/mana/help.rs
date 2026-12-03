@@ -133,9 +133,11 @@ impl Game {
             cost,
             permissions,
             self.payment_life_owed(player),
+            None,
         )
     }
 
+    /// If a sacrifice is required, at least one candidate must leave the rest payable.
     pub(in crate::flow) fn payable_with_help_and_life(
         &self,
         player: PlayerId,
@@ -143,17 +145,28 @@ impl Game {
         cost: &ManaCost,
         permissions: CostPermissionContext,
         life: u32,
+        sacrifices: Option<&[PermanentId]>,
     ) -> bool {
+        if sacrifices == Some(&[]) {
+            return false;
+        }
         let help = permissions.help.for_remaining_cost(cost);
         let mut model = self.payment_model_with_help(player, None, help);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
-        model.payable(
-            pool.clone(),
-            self.cost_obligations(player, cost, permissions, life, model.coupled.is_some()),
-            SourcePolicy::All,
-        )
+        let obligations =
+            self.cost_obligations(player, cost, permissions, life, model.coupled.is_some());
+        match sacrifices {
+            None => model.payable(pool.clone(), obligations, SourcePolicy::All),
+            Some(candidates) => candidates.iter().any(|&permanent| {
+                model.reserving_sacrifice(permanent).payable(
+                    pool.clone(),
+                    obligations.clone(),
+                    SourcePolicy::All,
+                )
+            }),
+        }
     }
 
     /// Graveyard cards whose exile leaves a payable announced cost.

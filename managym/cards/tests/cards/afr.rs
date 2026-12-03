@@ -47,6 +47,43 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
 }
 
 #[test]
+fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
+        inspect::{card_of, now, offered_cards, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::state::payment::{How, Toward};
+    let mut s = five_color_unfunded_setup(&[
+        "Deadly Dispute",
+        "Teval, Arbiter of Virtue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    assert!(!castable(&mut s, dispute));
+    let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    cast_card(&mut s, dispute);
+    select_card(&mut s, ogre);
+    assert_eq!(offered_cards(&s), [giant]);
+    select_card(&mut s, giant);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
     for mode in 0..3 {
         let mut s = five_color_setup(&[

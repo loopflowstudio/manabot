@@ -39,7 +39,18 @@ cards.
   - `managym/src/flow/payment.rs` (`CostComponent::ExileFromGraveyard`, `can_pay_activation_graveyard_exile`, `reserved_graveyard_exiles`)
   - `managym/state/src/card.rs` (`GraveyardExileCost`)
   - **Sync boundary:** This checkout starts on `main` (`ac7e2ee22c7bb7fa47820badeb48c6e0011644e4`, which includes FRA Part 2's unified `ActivatedAbilityDefinition::costs: Vec<PaymentCost>`). Slices 1–3 build and verify the shared CR 601.2a/g/h engine, F5/F6 unifications, and the 4 `main`-registered reproductions (`Teval + Mountain + Thrill + Hill Giant`, `Feed the Cycle + Swamp + nontoken Food`, `Thrill + Ogre`, `Think Twice flashback`) directly on `main`. Once MTG-577 lands on `main` (or via `lf sync MTG-577` at the `sync` step), Slice 3 adds the `Kessig Wolfrider` + `Clone` copying `Sculpture` Treasure test and deletes `can_pay_activation_graveyard_exile` / `reserved_graveyard_exiles`, and Slice 4 moves `Game::night_entry_face` into `member_question` and cleans up `arsonist_attack`.
-- **MTG-676 (sibling Task):** Owns bargain's sacrifice permission check (`play.rs::can_pay_priced_spell`). Keep bargain's sacrifice path clean and compatible with the unified 601.2g/h solver without colliding with MTG-676.
+- **MTG-676 (stack parent, PR #721, synced at `fe619c490`):** Owns
+  affordability for Bargain and printed sacrifice costs. Both checks pass
+  the spell's mana permissions and life cost to the payment model. Reserve
+  each sacrifice candidate independently so it can tap before it leaves
+  and its sacrifice pays only once. Preserve the Archon's Glory regressions
+  for Delve, flashback, Treasure mana, and Improvise, plus Deadly
+  Dispute with Delve. MTG-675 owns the Forage and Delve interaction and the
+  shared 601.2g–h payment order. The MTG-676 plan and benchmark results remain
+  in `fe619c490:scratch/plan.md`.
+- The sync includes MTG-577 through
+  `d351e71a3`, including Howling Moon and the day/night engine needed by
+  Slices 3–4.
 
 ---
 
@@ -92,10 +103,9 @@ cards.
 - **F2 - replace `can_pay_priced_spell`'s early-return chain:** Fix here,
   Slice 3. Affordability becomes one walk over the branch's `CostComponent`s
   through the shared 601.2g/h solver, with the `PaymentModel` fast path when
-  nothing interacts. The bargain arm belongs to MTG-676 (open,
-  `manabot.bda61d-bargain-checks-the`): sync it before Slice 3 and leave that
-  arm's semantics to it. Success: Feed the Cycle + Teval + Swamp + nontoken
-  Food offered at priority.
+  nothing interacts. Preserve MTG-676's Bargain and printed-sacrifice
+  semantics in the shared walk. Verify that priority offers Feed the Cycle
+  with Teval, a Swamp and a nontoken Food.
 - **F3 - 601.2g->601.2h boundary:** Checked 2026-12-03: not every 601.2h
   payment leaves a receipt contribution (discard pays through the
   `DiscardPayment` frame; counter removal has no `How` variant), so the
@@ -213,7 +223,7 @@ cards.
 ### Slice 2 — done (`d0e88b59d`); see Build progress. F6 (`selected` picks, `reserved_graveyard_picks`, delete `reserved_graveyard_exiles`) moves into Slice 3.
 
 ### Slice 3 — CR 601.2g mana window before CR 601.2h real-transition cost payment, shared by search & live play (~45–50 min)
-- **Mechanism:** M2 (riskiest core engine slice) + F2 (replace `can_pay_priced_spell`'s early-return chain; sync MTG-676 first and leave the bargain arm to it) + F3 (`PaymentStep`).
+- **Mechanism:** M2 + F2 (replace `can_pay_priced_spell`'s remaining early returns while preserving MTG-676's sacrifice checks) + F3 (`PaymentStep`).
 - **Work:**
   1. Add `mana_window_open: bool` to `Payment` (`flow/payment.rs`).
   2. Generalize `FrameCompletion::DiscardPayment` -> `FrameCompletion::CostStep` (`flow/decision.rs`, `flow/payment.rs`) so `Sacrifice`, `Discard`, `Forage`, and `ExileFromGraveyard` commit their actual `EventBatch` immediately in 601.2h (running replacement effects and queuing triggers rather than deferring to `announced_cost_batch`).

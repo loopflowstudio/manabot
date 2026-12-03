@@ -157,11 +157,9 @@ def _ssl_context() -> Any:
     try:
         import certifi
 
-        ctx = ssl.create_default_context(cafile=certifi.where())
+        return ssl.create_default_context(cafile=certifi.where())
     except ImportError:
-        ctx = ssl.create_default_context()
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    return ctx
+        return ssl.create_default_context()
 
 
 def _cache_dir() -> Path:
@@ -247,10 +245,7 @@ def _locate_or_fetch_trophy_corpus() -> Path | None:
         return repo_candidate
     cache_root = _cache_dir() / "sha256"
     cached = cache_root / _POOLS_V2_SHA256
-    if (
-        cached.is_file()
-        and hashlib.sha256(cached.read_bytes()).hexdigest() == _POOLS_V2_SHA256
-    ):
+    if cached.is_file():
         return cached
     if not _hosted_pools_enabled():
         return None
@@ -274,10 +269,7 @@ def _locate_or_fetch_trophy_corpus() -> Path | None:
         pool_url = str(pool_entry["url"])
         cache_root.mkdir(parents=True, exist_ok=True)
         dest = cache_root / pool_sha
-        if (
-            dest.is_file()
-            and hashlib.sha256(dest.read_bytes()).hexdigest() == pool_sha
-        ):
+        if dest.is_file():
             return dest
         req = Request(pool_url, headers={"User-Agent": "managym-academy"})
         with urlopen(req, timeout=60, context=_ssl_context()) as resp:
