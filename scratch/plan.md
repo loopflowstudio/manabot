@@ -189,3 +189,4 @@ Record these multi-card VOW archetype scenarios in `managym/cards/tests/cards/vo
 
 - Slice 1: directed checks above passed; full handoff checks wait for Slice 5.
 - Slice 5 at `1f507bbf0`: conformance_tests 3 passed (86 s); catalog 21 passed; `managym-engine --lib state_edit` 23 passed (119 s); observability nextest 98 passed; `card_tests.py` ok (47 s); `public_api.py check` matches (309 s, includes the extension build); pytest text_observation label/every_observed_field 14 passed, test_input_scales 14 passed (after the width pin), effect_vocabulary+admission 20 passed, test_pinned_pilot 1 passed; `--test vow` 177 passed, `--test a_c akh::` passed; `refresh_academy_fixtures.py` ok.
+- verify_plan.py run --base aeea8f3d4 (on 1f507bbf0): every check passed (card roots 2078, engine vector_env, pytest 232), but no receipt: committing the plan mid-run changed its inputs. Rerun to record one.
