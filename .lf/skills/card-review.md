@@ -19,8 +19,9 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    changed mechanism. Identify who owns its caches and where work grows with
    board size. Check that the plan names stress shapes for `card-perf` to measure.
    Flag card-specific engine dispatch, duplicated rules state, adapters,
-   fused multi-axis variants and obsolete predecessors. The next 20 cards of
-   the same kind should need only card-file edits.
+   fused multi-axis variants and obsolete predecessors. For each new option,
+   identify a card or required rules interaction that needs it. If none does,
+   recommend cutting the option and the code that handles it.
 3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
    [card-batch](card-batch.md) to the implementation. Look for missed interactions,
    scaling costs and rules spread across owners. For a missed interaction, give
