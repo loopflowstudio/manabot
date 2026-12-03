@@ -191,3 +191,8 @@ Dominating Vampire and Steps attribution
 Performance review pass 3
 
 - Reuse the last synced base and the unchanged 512-game tape for the allocator comparison. Treat page statistics as process totals. A sampled allocation site is a place to measure, and attributing the excess to that site requires a per-caller count.
+
+Printed rules-text measurement
+
+- The catalog control restores the base VOW cards, tokens and printing tables on the candidate engine. Compare its page requests on the curated action tape. Use the full catalog for every acceptance measurement.
+- Keep printed rules text on the face as an immutable shared string. A retained observation owns a reference to the face text it showed, including generated text and text read from historical JSON.

@@ -1,13 +1,13 @@
-at: 89ed374b6383c513b344c54563d7342875c8dcb5
+at: d95cc4c302067922861960f8ad4e2d742974c2c9
 first:
   - path: scratch/plan.md
-    why: cohort audit, primitives and slice findings
+    why: card coverage, performance comparisons and allocator controls
   - path: managym/README.md
     why: entry replacement timing and attacking defenders
   - path: managym/state/src/ability.rs
     why: new triggers, conditions, values and selectors
   - path: managym/state/src/card.rs
-    why: SacrificeCost count, attacking moves
+    why: sacrifice counts, attacking moves and immutable face text
   - path: managym/state/src/predicate.rs
   - path: managym/state/src/permanent.rs
   - path: managym/cards/src/tokens.rs
@@ -33,6 +33,8 @@ first:
     why: projected and committed permanent construction
   - path: managym/src/flow/layers.rs
     why: entry characteristics against the battlefield at each choice
+  - path: managym/src/agent/observation.rs
+    why: visible rows retain the shown face’s text
   - path: managym/src/agent/ability_description.rs
     why: text for the new variants
   - path: managym/cards/tests/cards/vow.rs

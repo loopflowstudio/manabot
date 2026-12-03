@@ -269,7 +269,43 @@ Fresh locked, default-feature release builds on the M4 Max compared synced base 
 
 On the same Steps binaries, `MIMALLOC_SHOW_STATS=1` reported **27.2k total allocator pages on base and 126.2k on candidate**. Peak live pages were 207 and 213. With `MIMALLOC_ARENA_EAGER_COMMIT=1` the totals were again 27.2k and 126.2k, and the candidate still retired 2.22% more instructions. All four statistics runs matched the stock digest. These totals cover the whole process. How many of the extra pages came from rules-text clones remains open.
 
-**Next pass.** Account for the extra page requests by allocation size and caller on the §12 action tape. Start at `printed_characteristics_data` in `managym/src/agent/observation.rs`. Use the candidate engine with base catalog membership as a diagnostic control to distinguish the added definitions from a change to per-step engine work. Keep a fix only if the full-catalog release run reduces the Steps excess and preserves visible rows, including the exact text of each shown face, along with the curated and constructed digests. The remaining superlinear Estate payment and Olivia attachment/trigger work from §11 stays with engine-performance. Full suites and the same-runner time budget remain with CI.
+**DONE `d95cc4c30` — attribute page requests by caller, isolate the catalog contribution and share printed face text with viewer rows.** The full-catalog result and controls are in §14.
+
+## 14. Allocator page attribution
+
+A temporary Cargo path patch to the locked `libmimalloc-sys 0.1.49` recorded the block size and up to 19 return addresses at the fresh-page counter in `v3/src/arena.c`. Each arm built in its own target directory. Addresses were adjusted for the executable slide and grouped by size class and first caller outside allocation helpers using `nm -n -C`. The Steps example hashed each action count and choice as two little-endian u32s. On the same M4 Max, all three release builds reproduced the §12 action tape, 117,146 steps, and the §5 game digest. These are allocator pages acquired over the process lifetime. Requests at a caller need not be proportional to the live bytes that caller owns.
+
+| Page acquisitions | Base `865fe8975` | Full catalog, engine `89ed374b6` | Candidate engine, base catalog |
+| --- | ---: | ---: | ---: |
+| All sizes | 27,365 | 126,221 | 27,441 |
+| 224-byte blocks | 1 | 83,174 | 1 |
+| Of those, printed rules-text clone in `printed_characteristics_data` | 0 | 62,157 | 0 |
+| 2,560-byte blocks | 12 | 29,968 | 12 |
+| Of those, `build_continuation_frames` | 0 | 10,473 | 0 |
+| Of those, `pure_payment_model` | 0 | 10,193 | 0 |
+| Of those, `populate_cards` | 0 | 5,961 | 0 |
+| All other block sizes | 27,352 | 13,079 | 27,428 |
+
+Across sizes, the printed rules-text clone requested 4,977 / 62,931 / 4,991 pages respectively. Symbolizing the return address placed it at the second string clone in the printed characteristics builder, after the name. The control restored the two original VOW cards, the original token catalog and the two printing tables on the candidate engine. This accounts for 98,780 of the 98,856 extra page acquisitions on this tape. The unchanged gameplay still allocates rows, payments and frames. Their page costs depend on which definitions the allocator already holds.
+
+### Full-catalog result
+
+Each printed face owns its rules text as an `Arc<str>`. A visible card, spell, permanent or private sideboard entry takes its reference from the face it already displays. A transform can replace that face while an earlier observation retains its original text. Historical JSON deserializes the recorded text directly.
+
+The stock, locked release examples ran without the allocator probe or benchmark features. Base and pre-change counts are the same-machine §13 measurements. The last column compares the new run with the synced base.
+
+| Workload | Base instructions | Before sharing | After sharing | After vs. base |
+| --- | ---: | ---: | ---: | ---: |
+| Steps | 35,830,376,017 | 36,598,901,565 | 35,620,898,528 | −0.58% |
+| Search-64 | 615,321,285,146 | 623,177,163,125 | 624,472,684,512 | +1.49% |
+
+Steps retired 2.67% fewer instructions than the preceding candidate. Stock page acquisitions fell from 126.2k to 52.6k, with 212 pages live at peak. Search retired 0.21% more instructions than the preceding candidate. All 120 Search action counts, simulations, game digests, score digests and cap counts matched §13.
+
+A separate replay hashed the canonical viewer JSON including history returned from all 512 resets and 117,146 steps. Both full-catalog engines produced `a365ce702ee24e0d63ff0b0eff4d3b440fccd707679adada179be5a72c2fab15`. Both runs reproduced the Steps digest with zero caps. All 435 constructed work records and the §5 digest matched, as did the four Dominating Vampire resolution records through 32 copies and the §11 digest.
+
+All 12 focused debug tests passed, including the retained hand observation across Bloodseeker's transform, copied spell and token rows, catalog conformance, clone allocations, both layer/payment oracles and all four `bench_states` self-tests. A Python 3.13 smoke using the rebuilt extension read the Bloodseeker hand text, private Blood Fountain sideboard text and Blood token text, and round-tripped the observation JSON byte for byte.
+
+The planned optimization passes are complete. Advance to engine-performance review with the Search and page-count residuals above. The shared Estate payment and Olivia attachment work from §11 remains with engine-performance. CI owns the full suites and the same-runner timing gate.
 
 ## Deferred findings
 
