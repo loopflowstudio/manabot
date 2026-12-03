@@ -116,9 +116,7 @@ Verdict: review 8's fix holds and the stated success is met. One mismatch: `unch
 2. **One rule for "which copy".** One selector shared by `apply_card_state` and `departing_copy`: ordinal required only when the copies differ in recorded state, for states and moves alike. All 55 existing ordinals stay valid; no transcript changes. *Passed over:* leave two rules (states always need `nth` among duplicates).
 3. `Play.kind`/`Play.seat` and hand-cleared combat: left (reviews 7–8 answers).
 
-### Pass 15 — Next: build concept review 9 findings 1–2 (code + docs + test only; no data or log-format change)
-
-Deliver the three-way report and the shared copy selector; rerun `report` over all nine games (expect 201 · 153 · 171 of 525, give or take ordinals the relaxed state rule no longer forces), the corpus tests, compile byte-comparison of all nine logs (must be unchanged), Torch-free import and `scripts/public_api.py check`. Teaches whether the record is otherwise settled for the 30-game Task.
+### Pass 15 — Complete in `151618270`. Report distinguishes broadcast looks from play dependencies, and moves and card states share copy selection. [Counts and byte comparison](broadcast-review.md#pass-15)
 
 ## Scope (Q3 (a))
 

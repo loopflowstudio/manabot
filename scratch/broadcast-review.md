@@ -441,3 +441,23 @@ game construction disabled. The logs, report and screenshot are under
 
 The transcript and framework-free import checks passed all 26 tests. The
 public API matched its snapshot.
+
+## Pass 15
+
+Across nine games, the report counts 200 of 525 moves or life changes seen
+by a look, 153 needed by a later play, and 172 unconfirmed. It counts 62
+state-only plays separately. Kaldheim upper final G1 shows 41 seen, 7
+needed, and 13 unconfirmed of 61.
+
+The shared copy selector accounts for the difference from the strict
+ordinal baseline of 201 seen, 153 needed, and 171 unconfirmed. Erasing the
+97s combat damage in Worlds 2017 leaves two identical Khenras. The 103s
+look can now address the first copy, and the 109s camera gap resets the
+position. Four other trials reach a later rejecting play after passing a
+card-state update that previously required `nth`.
+
+All nine CLI compiles match Pass 14 byte for byte, retaining the 879 GRE
+states previously checked in Academy. All 27 transcript and framework-free
+import checks passed, including the pinned parser and the draw, land drop,
+and life-look regression. The public API matched its snapshot. The report
+and compiles are under `.runs/pro-games/pass15/`.

@@ -1,4 +1,4 @@
-at: c58c4cbbc723d1c406161b4fbd3b0be90805a418
+at: 1516182701668023e4860f958fd5c9f6f831206a
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
@@ -11,9 +11,11 @@ first:
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
   - path: manabot/pro_games/positions.py
-    why: Select the departing copy and preserve recorded state
+    why: Shared copy selection and errors tied to timeline entries
   - path: manabot/pro_games/validate.py
-    why: Timeline checks and play erasure diagnostics
+    why: Find the first entry that rejects an erased play
+  - path: manabot/pro_games/__main__.py
+    why: Report broadcast checks, play dependencies, and unconfirmed plays
   - path: manabot/pro_games/readable.py
     why: Moves, copy numbers and card updates under each play
   - path: content/pro_games/transcripts/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.json
@@ -27,7 +29,7 @@ first:
   - path: managym/arena_log.py
     why: Shared GRE zone IDs and result labels
   - path: tests/pro_games/test_transcript.py
-    why: Card targeting, turn resets and pinned parser conformance
+    why: Erasure classification, copy selection, and pinned parser conformance
 hide:
   - path: content/pro_games/readable/
     why: Generated from the reviewed timeline files
