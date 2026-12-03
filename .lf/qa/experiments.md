@@ -62,11 +62,12 @@ Read when the change touches experiment launches or reports (`experiments/`).
   and scores must match Torch exactly.
 - Local comparison reports frozen at a source revision (for example
   `instant_removal_timing.md` at `fa10a1408`): `git worktree add --detach
-  /private/tmp/<x> <sha>`, clone the checkout's release cache with `cp -cR
-  managym/target/release /private/tmp/<x>/managym/target/` (APFS clone, so the
-  documented `maturin develop --release` takes about 45 s instead of a cold
-  build), then run the report's commands verbatim there. Compare the new
-  `summary.json` with the authoring run's receipt key by key; everything except
-  the arms' wall-clock timing must match. The MTG-672 train split takes 18 s at
-  440 MB peak RSS; its 160-deal held-out split takes about 11 minutes at 1.2 GB.
-  Remove the worktree with `git worktree remove --force` when finished.
+  /private/tmp/<x> <sha>`, then run the report's commands in that checkout.
+  On APFS, create `managym/target/` in the detached checkout and copy the
+  original checkout's `managym/target/release` directory into it with
+  `cp -cR` to reuse the release cache. Compare the new `summary.json` with
+  the original receipt. Scores, replay results, counts and input digests
+  should match. Check the measured latency and runtime against their budgets.
+  The MTG-672 train split took 18 s at 440 MB peak RSS. The 160-deal held-out
+  split took about 11 minutes at 1.2 GB. Remove the temporary worktree with
+  `git worktree remove --force` when finished.
