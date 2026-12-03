@@ -24,6 +24,7 @@ describe('search setup and thinking', () => {
     const presetBody = render(SearchControl, { props: { value, supported: true, onChange: () => {} } }).body;
     expect(presetBody).not.toContain('type="number"');
     expect(presetBody).toContain(label);
+    expect(presetBody).toContain(`Total rollouts per decision = ${worlds} worlds × searched legal offers at depth 12`);
     expect(presetBody).toContain('Uniform belief (physical deal)');
     expect(presetBody).toContain('α = 0.02 · β = 1');
     expect(presetBody).toContain('uses the finished probe or offers a retry');

@@ -103,6 +103,7 @@ describe('offerEvidence', () => {
         prior: [0.995, 0.005, 0], receipt_sha256: 'receipt', searched_actions: [0],
       },
     }, frame.offers[0].id);
+    expect(evidence.summary).toContain(`Search 16 rollouts · 16 worlds × 1 of ${frame.offers.length} legal offers · depth 12 · 0.20 s`);
     expect(evidence.search?.slice(0, 3).map(({ score, pruned }) => ({ score, pruned }))).toEqual([
       { score: 0.25, pruned: false }, { score: null, pruned: true }, { score: null, pruned: false },
     ]);

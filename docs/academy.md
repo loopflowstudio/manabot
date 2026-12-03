@@ -2024,9 +2024,12 @@ Search-capable policies can use the shared composition below.
 
 #### Search
 
-Choose a registered policy, then select **Quick** (16 worlds) or **Thorough**
-(128 worlds) in its **Search** control. Both presets use depth 12, alpha 0.02,
-beta 1 and a 30-second ceiling. **Custom** lets you set the worlds and depth.
+Choose a registered policy, then select **Quick** (16 rollouts per searched
+legal offer) or **Thorough** (128 per offer) in its **Search** control. The
+total rollouts per decision equal the completed worlds multiplied by the number
+of searched offers. With four searched offers, Quick runs 64 rollouts and
+Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 1 and a
+30-second ceiling. **Custom** lets you set the worlds and depth.
 The control works for the Play opponent and either Watch seat. While a decision
 is pending, the board shows its search budget and elapsed waiting time. Reload
 preserves the configuration. [Hosted policy measurements](../experiments/reports/search_sweep.md)
@@ -2062,8 +2065,9 @@ is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
 When the budget exceeds 16 worlds, search completes a 16-world probe first and
-then refines with the remaining worlds. Academy shows the last completed stage
-and its world count when the decision settles. If the ceiling expires **after**
+then refines with the remaining worlds. Academy shows the last completed
+stage's total rollouts, worlds, and how many native legal offers it searched.
+If the ceiling expires **after**
 the probe finishes, Academy uses the probe. If it expires **before** the first
 stage finishes, the pending decision remains on the board with **Retry search**.
 Only an explicit retry tries it again; reconnecting or changing

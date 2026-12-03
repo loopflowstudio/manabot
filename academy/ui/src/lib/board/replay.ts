@@ -197,9 +197,10 @@ export function offerEvidence(frame: ExperienceFrame, outputs: BotDecision | nul
   if (!outputs || !probability.size) summary.push('Policy not retained');
   if (outputs?.mirror) {
     const m = outputs.mirror;
+    const searched = m.searched_actions?.length ?? m.rollouts / m.worlds;
     summary.push(m.rollouts === 0
       ? `Search skipped · one offer cleared the prior floor · ${m.seconds.toFixed(2)} s`
-      : `Search ${m.worlds} worlds × depth ${m.depth} · ${m.rollouts} rollouts · ${m.seconds.toFixed(2)} s`);
+      : `Search ${m.rollouts} rollouts · ${m.worlds} worlds × ${searched} of ${frame.offers.length} legal offers · depth ${m.depth} · ${m.seconds.toFixed(2)} s`);
   }
   if (outputs?.unavailable) summary.push(outputs.unavailable);
   const scored = !!outputs && (!!outputs.mirror || outputs.search_scores.some(score => score !== null));

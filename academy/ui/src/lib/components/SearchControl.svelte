@@ -117,6 +117,7 @@
         </label>
       </div>
     {/if}
+    <p class="type-caption text-ink-2">Total rollouts per decision = {value.worlds} worlds × searched legal offers at depth {value.depth}. When only one offer clears the prior floor, search uses 0 rollouts.</p>
     <p class="type-caption text-ink-2">Uniform belief (physical deal) · α = {value.alpha} · β = {value.beta} · {value.decision_seconds} s per decision. A timeout uses the finished probe or offers a retry.</p>
   {/if}
 </fieldset>
