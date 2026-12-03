@@ -42,3 +42,10 @@ attempted, valid and replayed games, count draws as half a point and
 resample whole deals for uncertainty. The deals use the training deck
 population. The [original comparison](tla-scene-v11-medium.md) supplied
 one matched update-50 point and no v11 update-400 checkpoints.
+
+## Launch record
+
+2026-12-03. Etude accepted submission `a8bc211f6c42` at
+`256cd61df1c6ab4571a8629df4fe3f392ad61fa8` for four single-run RunPod L4
+placements. An earlier submission, `dbf118147263`, expired during source
+preparation. Etude released its reservation before the retry.

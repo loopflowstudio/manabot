@@ -938,3 +938,14 @@ doppler run -p manabot -c prd -- uv run etude queue experiments/tla_frontier.py 
   --revision 256cd61df1c6ab4571a8629df4fe3f392ad61fa8 \
   --rent mtg344-l4 --source r2://manabot/jobs
 ```
+
+## R11 rerun source preparation
+
+The first queue request, `dbf118147263`, stalled during source
+preparation. I interrupted the client and confirmed the lease expired
+before retrying. The four jobs
+share one repository and commit, so I prepared one source position and
+submitted the four original declarations through the Etude SDK. Etude
+admitted `a8bc211f6c42` at the frozen revision under the same USD 20 limit.
+Local scoring uses the frozen recipe with the scoped R2 listing and keeps
+its Command replay receipts under `.runs/mtg-609-r11/output/arena/`.
