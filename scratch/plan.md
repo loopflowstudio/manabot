@@ -70,11 +70,7 @@ Source: `scratch/concept-review.html` (commit 409c53b33). Its verdict: the exper
 
 ## Review targets
 
-The third concept review (`scratch/concept-review.html`, commit 66dfd30de) found the three scale targets met and every researcher concept with one owner. Its one `Fix here` finding: a fork run never logs the quantity the scale exists to equalize, so the report cannot show the confound stayed removed. The next review passes when:
-
-1. **A run reports the scaled advantage magnitude on the actor's rows.** `update_damped_iteration` (`manabot/training/updates/damped_policy.py`, beside `advantage_abs_mean` and `actor_rows`) logs `actor_advantage_abs_mean = advantage_scale * mean|A[actor_rows]|`, omitted when no row is retained (the cast-timing rule). Every arm logs it, scaled or not. A test with `advantage_scale != 1` and a known mask asserts the value, and that it differs from `advantage_abs_mean`.
-2. **The ML overview charts it.** One `Series` in `manabot/training/panels.py` `ML` near "Retained rows", so scaled arms read against `fork-control-a` in the fork report without downloading checkpoints.
-3. **Docs say the same.** `docs/experiment-metrics.md` defines the key, its omission rule and what flat-across-arms means.
+All met. The fourth concept review (`scratch/concept-review.html`, commit 6385cc360) confirmed the read-back targets (`actor_advantage_abs_mean` logged in `update_damped_iteration`, charted in `ML`, defined in `docs/experiment-metrics.md`) and found no concept finding left for this branch. The only open item is Decision 1 (where the `clock_readings` rename lands against PR #708), which waits for a person at ship-review.
 
 ## Source of truth & technical design
 
