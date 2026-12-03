@@ -63,6 +63,20 @@ Turn **19–22** into four engineering probes. On five mana, compare a three-dro
 
 For the first mana-spending candidate, rank productive legal lines by total mana spent, then mana spent on spells, then the individual costs sorted largest first. With five mana, a three-drop plus cracking a Clue spends more than a lone four-drop. At four mana, a four-drop beats two two-drops if both lines use all four on spells. Execute the first action and inventory the new offers. This ordering is an experiment design choice. The two versions of the Passage position above expose a useful disagreement between spending mana on a spell and enabling lethal.
 
+### What changed in native positions?
+
+I checked the mana ordering by enumerating legal casts from the original visible hand and one Clue activation on a spell-free stack with four or five untapped Mountains. Each branch paid and resolved its actions in managym. It excluded the unknown card the Clue would draw. In this narrow fixture, all spells are vanilla creatures and the relevant activation is known.
+
+| Mana and hand | Native-v4 first play | Best line under the proposed ordering |
+|---|---|---|
+| Five, Gray Ogre and Hill Giant | Hill Giant | Gray Ogre plus crack the Clue, spending five. |
+| Four, same hand | Hill Giant | Hill Giant, spending four. |
+| Four, Hill Giant and two two-drops (Capital Guard and Swab Goblin) | Capital Guard | Hill Giant. Both creature lines spend four on spells, so the four-mana chunk breaks the tie. |
+
+I also checked the land-sequencing example in two first-main positions with Plains and Azorius Guildgate in hand. Native-v4 chose Plains in both. With Glory Seeker in hand, leading with Guildgate then Plains offered Glory Seeker on the second friendly turn. Plains then Guildgate did not. Replacing Glory Seeker with Savannah Lions made Plains the land that gave an immediate cast. These tests establish the available lines. Only matched games can tell us whether choosing them improves playing strength.
+
 ## Test each batch against the same deals
 
 Freeze one independent candidate per batch on native-v4. Draw seeded random pairs from the playable **held-out TLA and FDN trophy pools** and give each candidate the same pairs, crossing both decks and seats. Report each format separately against native-v4. On the same TLA deals, compare each candidate and unchanged v4 with **QK-RMS at update 400**, or use one pinned older TLA frontier checkpoint for every arm. Record the checkpoint digest and match the opponent's sampling seeds across arms. Report win/draw/loss counts, invalid games, paired score changes with intervals resampled by deal, selector latency and the fraction of eligible decisions that actually changed. These are evaluation specifications. The source audit establishes the proposed decisions and leaves their playing strength to those games. [Existing held-out populations](../experiments/fdn_vs_fdn_tla.py) · [Four-leg native heuristic evaluation](../experiments/native_heuristic_v4.py)
+
+For a promising strategy, compare a slower, wider search with a cheaper bounded selector on identical decision positions. Measure agreement at decisions the wider version actually changes, time per decision (including a tail percentile), and whole-game throughput. Then compare both variants on matched deals. A slow reference that finds lethal can establish a tactical opportunity even if its overall game cost rules it out as a default.
