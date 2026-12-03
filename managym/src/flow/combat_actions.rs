@@ -583,6 +583,10 @@ impl Game {
         }
         let blocker_view = board.view(blocker_id);
         let attacker_view = board.view(attacker_id);
+        let blocker_source = super::resolution::TargetingSource::layered(
+            self.live_permanent(blocker_id).controller,
+            blocker_view,
+        );
 
         if blocker_view.static_abilities.iter().any(|ability| {
             matches!(
@@ -604,9 +608,7 @@ impl Game {
                         Asker::Source(attacker.object),
                     )
                 }
-                _ => ability.protects_from(|quality| {
-                    quality.matches(&blocker_view.colors, &blocker_view.types)
-                }),
+                _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
         {
             return false;

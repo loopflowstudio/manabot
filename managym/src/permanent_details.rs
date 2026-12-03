@@ -122,7 +122,9 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    by: crate::state::ability::Actor::Opponent,
+                    spell: None,
                 }
             ) =>
         {

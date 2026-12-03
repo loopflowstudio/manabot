@@ -8,9 +8,10 @@ use super::{
 };
 use crate::{
     agent::observation::PermanentData,
+    cards::content_pack::default_content_pack,
     flow::turn::StepKind,
     state::{
-        card::{CardType, Keyword, Restriction, SourceQuality},
+        card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
     },
 };
@@ -81,23 +82,26 @@ impl<'a> Fighter<'a> {
 
     fn protected_from(self, source: Self) -> bool {
         self.body.protection_from.iter().any(|name| {
-            SourceQuality::ALL.iter().any(|quality| {
-                name == quality.wire_name()
-                    && match quality {
-                        SourceQuality::Everything => true,
-                        SourceQuality::ChosenColor => false,
-                        SourceQuality::Color(color) => source.colors & color.bit() != 0,
-                        SourceQuality::CardType(kind) => match kind {
-                            CardType::Creature => value::is_creature(source.body),
-                            CardType::Artifact => source.body.card_types.is_artifact,
-                            CardType::Land => source.body.card_types.is_land,
-                            CardType::Enchantment => source.body.card_types.is_enchantment,
-                            CardType::Planeswalker => source.body.card_types.is_planeswalker,
-                            CardType::Battle => source.body.card_types.is_battle,
-                            CardType::Kindred => source.body.card_types.is_kindred,
-                            CardType::Instant | CardType::Sorcery => false,
-                        },
-                    }
+            SourceQuality::from_wire_name(name).is_some_and(|quality| match quality {
+                SourceQuality::Everything => true,
+                SourceQuality::ChosenColor => false,
+                SourceQuality::Color(color) => source.colors & color.bit() != 0,
+                SourceQuality::CardType(kind) => match kind {
+                    CardType::Creature => value::is_creature(source.body),
+                    CardType::Artifact => source.body.card_types.is_artifact,
+                    CardType::Land => source.body.card_types.is_land,
+                    CardType::Enchantment => source.body.card_types.is_enchantment,
+                    CardType::Planeswalker => source.body.card_types.is_planeswalker,
+                    CardType::Battle => source.body.card_types.is_battle,
+                    CardType::Kindred => source.body.card_types.is_kindred,
+                    CardType::Instant | CardType::Sorcery => false,
+                },
+                // The observation carries no subtypes; the printed row is
+                // close enough for a combat estimate.
+                SourceQuality::Subtype(subtype) => u32::try_from(source.body.registry_key)
+                    .ok()
+                    .and_then(|key| default_content_pack().definition(CardDefId(key)))
+                    .is_some_and(|definition| definition.printed.has_subtype(subtype)),
             })
         })
     }

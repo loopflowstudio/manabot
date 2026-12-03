@@ -2869,16 +2869,22 @@ impl Game {
                 *permanent,
             ),
             (
-                TriggerCondition::BecomesTargeted { subject },
+                TriggerCondition::BecomesTargeted { subject, by, spell },
                 GameEvent::PermanentTargeted {
                     permanent,
+                    by: targeting,
                     by_controller,
-                    ..
                 },
             ) => {
-                // Ward triggers only for spells and abilities opponents
-                // control (CR 702.21a).
-                *by_controller != source_controller
+                by.includes(source_controller, *by_controller)
+                    && spell.as_ref().is_none_or(|predicate| match targeting {
+                        Target::StackSpell(object) => self.object_matches_predicate(
+                            *object,
+                            predicate,
+                            Asker::Source(source_object),
+                        ),
+                        _ => false,
+                    })
                     && self.subject_matches_permanent(
                         subject,
                         source_object,

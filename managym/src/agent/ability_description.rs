@@ -280,10 +280,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
-        TriggerCondition::BecomesTargeted { subject } => format!(
-            "When {} becomes the target of an opponent's spell or ability",
-            subject_description(subject, attached)
-        ),
+        TriggerCondition::BecomesTargeted { subject, by, spell } => {
+            let targeting = spell.as_ref().map_or_else(
+                || "spell or ability".to_string(),
+                |predicate| predicate_description(predicate, "spell"),
+            );
+            let controlled = match by {
+                Actor::You => " you control",
+                Actor::Opponent => " an opponent controls",
+                Actor::AnyPlayer => "",
+            };
+            format!(
+                "When {} becomes the target of {}{controlled}",
+                subject_description(subject, attached),
+                with_indefinite_article(&targeting)
+            )
+        }
         TriggerCondition::YourAttackingCreatureTriggers => "Whenever a creature you control attacking causes a triggered ability of that creature to trigger".into(),
         TriggerCondition::WhileSourceAttacking { condition } => format!(
             "{} while this is attacking",

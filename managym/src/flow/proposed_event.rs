@@ -1761,6 +1761,7 @@ impl Game {
             }
             return None;
         }
+        let aura = super::resolution::TargetingSource::printed(player, face);
         let candidates: Vec<_> = face
             .enchant()
             .filter(|_| !face.types.is_creature())
@@ -1771,9 +1772,7 @@ impl Game {
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
                     .filter(|&id| {
                         self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))
-                            && !self.protected_from(id, |quality| {
-                                quality.matches(&face.colors(), &face.types)
-                            })
+                            && !self.protected_from(id, |quality| aura.matches(quality))
                     })
             })
             .collect();

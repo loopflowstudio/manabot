@@ -10,7 +10,8 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, CombatRule, EntryCopyScope, EntryScope,
         GraveyardMover, Keyword, Keywords, PrintedCharacteristics, Redirect, ReplacementEffect,
-        Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+        Restriction, SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction,
+        StaticScope,
     },
     effect::{CopyException, Modification},
     mana::{Color, Colors, ManaCost},
@@ -68,6 +69,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         faithbound_judge(),
         radiant_grace(),
         soulcipher_board(),
+        katilda_dawnhart_martyr(),
+        brine_comber(),
+        stormchaser_drake(),
     ]
 }
 
@@ -2044,6 +2048,146 @@ fn dorothea_vengeful_victim() -> CardDefinition {
             vec![],
             "Enchanted creature has \"Whenever this creature attacks, create a 4/4 white Spirit creature token with flying that's tapped and attacking. Sacrifice that token at end of combat.\"",
         ))),
+        ..Default::default()
+    }
+}
+
+/// "The number of permanents you control that are Spirits and/or
+/// enchantments": a Spirit enchantment counts once.
+fn spirits_and_enchantments_you_control() -> EffectValue {
+    ObjectSelector::each_you_control(CardPredicate {
+        any_of: vec![
+            CardPredicate::subtype("Spirit"),
+            CardPredicate::card_type(CardType::Enchantment),
+        ],
+        ..Default::default()
+    })
+    .count()
+}
+
+fn katilda_dawnhart_martyr() -> CardDefinition {
+    let count = spirits_and_enchantments_you_control();
+    let protection = || StaticAbility::Protection(SourceQuality::subtype("Vampire"));
+    CardDefinition {
+        key: "vow.katilda_dawnhart_martyr",
+        scryfall_id: "0ef240aa-2a88-4ec4-888a-918466372adb",
+        printed: PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            power: None,
+            toughness: None,
+            ..disturb_spirit(
+                "Katilda, Dawnhart Martyr",
+                "{1}{W}{W}",
+                &["Spirit", "Warlock"],
+                (0, 0),
+                "{3}{W}{W}",
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+                    statics: vec![
+                        protection(),
+                        StaticAbility::cda(vec![Modification::SetBasePt {
+                            power: Some(count.clone()),
+                            toughness: Some(count.clone()),
+                        }]),
+                    ],
+                    text_box: "Flying, lifelink, protection from Vampires\nKatilda's power and toughness are each equal to the number of permanents you control that are Spirits and/or enchantments.".into(),
+                    ..Default::default()
+                },
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            ..disturbed_aura(
+                "Katilda's Rising Dawn",
+                &[Color::White],
+                TargetSpec::Creature,
+                enchanted(vec![
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying, Keyword::Lifelink])),
+                    Modification::GrantStatic(Box::new(protection())),
+                    Modification::ModifyPt {
+                        power: count.clone(),
+                        toughness: count,
+                    },
+                ]),
+                vec![],
+                "Enchanted creature has flying, lifelink, and protection from Vampires, and it gets +X/+X, where X is the number of permanents you control that are Spirits and/or enchantments.",
+            )
+        })),
+        ..Default::default()
+    }
+}
+
+/// "[Whenever subject] becomes the target of an Aura spell, create a 1/1
+/// white Spirit creature token with flying", also on entering.
+fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::AnyOf(vec![
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+            },
+            TriggerCondition::BecomesTargeted {
+                subject,
+                by: Actor::AnyPlayer,
+                spell: Some(CardPredicate::subtype("Aura")),
+            },
+        ]),
+        intervening_if: None,
+        effects: vec![Effect::create_tokens("token.flying_spirit", 1)],
+    }
+}
+
+fn brine_comber() -> CardDefinition {
+    CardDefinition {
+        key: "vow.brine_comber",
+        scryfall_id: "8d233bc5-8a08-4d38-abd4-21a112141afd",
+        printed: disturb_spirit(
+            "Brine Comber",
+            "{1}{W}{U}",
+            &["Spirit"],
+            (1, 1),
+            "{W}{U}",
+            PrintedCharacteristics {
+                abilities: vec![spirit_on_enter_or_aura_target(TriggerSubject::This)],
+                text_box: "Whenever this creature enters or becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.".into(),
+                ..Default::default()
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Brinebound Gift",
+            &[Color::White, Color::Blue],
+            TargetSpec::Creature,
+            vec![],
+            vec![spirit_on_enter_or_aura_target(TriggerSubject::Attached)],
+            "Whenever this Aura enters or enchanted creature becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn stormchaser_drake() -> CardDefinition {
+    CardDefinition {
+        key: "vow.stormchaser_drake",
+        scryfall_id: "3dd5c860-9d27-40d9-af38-aaf40bd52423",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesTargeted {
+                    subject: TriggerSubject::This,
+                    by: Actor::You,
+                    spell: Some(CardPredicate::default()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into())],
+            }],
+            ..creature(
+                "Stormchaser Drake",
+                "{1}{U}",
+                &["Drake"],
+                2,
+                1,
+                "Flying\nWhenever this creature becomes the target of a spell you control, draw a card.",
+            )
+        },
         ..Default::default()
     }
 }

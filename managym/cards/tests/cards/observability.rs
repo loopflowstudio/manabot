@@ -1638,7 +1638,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::Attached,
         },
         TriggerCondition::TappedForMana { subject: this() },
-        TriggerCondition::BecomesTargeted { subject: this() },
+        TriggerCondition::BecomesTargeted {
+            subject: this(),
+            by: Actor::You,
+            spell: Some(CardPredicate::subtype("Aura")),
+        },
         TriggerCondition::PutsCounters {
             who: Actor::You,
             kind: CounterKind::PlusOnePlusOne,
@@ -4820,9 +4824,15 @@ fn fact_row(rows: &[Vec<f32>], kind: FactKind, id: i32) -> Vec<f32> {
 
 #[test]
 fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
-    let mut s = five_color_setup(&["Knight of Grace", "Progenitus", "Crystal Barricade"]);
+    let mut s = five_color_setup(&[
+        "Knight of Grace",
+        "Progenitus",
+        "Crystal Barricade",
+        "Katilda, Dawnhart Martyr",
+    ]);
     let knight = s.force_permanent_on_battlefield(0, "Knight of Grace");
     let hydra = s.force_permanent_on_battlefield(1, "Progenitus");
+    let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
     s.force_permanent_on_battlefield(1, "Crystal Barricade");
     for viewer in 0..2 {
         let observation = encoded(&s, viewer);
@@ -4841,6 +4851,7 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
                 "StaticAbility::Protection",
                 "SourceQuality::Everything",
             ),
+            (katilda, "StaticAbility::Protection", "Vampire"),
         ] {
             let rows = facts_about(&s, viewer, object_index(&s, viewer, permanent));
             let row = fact_row(&rows, FactKind::EffectProgram, name_value(ability));

@@ -1,7 +1,7 @@
 //! Innistrad: Crimson Vow card behavior and shared rules interactions.
 
 use crate::support::{
-    cards::walk_attack_declaration,
+    cards::{walk_attack_declaration, walk_block_declaration},
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, inject_ability, move_card, move_from_library, pin_top,
@@ -2026,4 +2026,225 @@ fn soulcipher_board_counts_creature_cards_down_to_cipherbound_spirit() {
     assert_eq!(name(&s, spirit), "Cipherbound Spirit");
     assert_eq!(s.game().characteristics(spirit).pt(), (3, 2));
     assert!(keywords(&s, spirit).has(Keyword::Flying));
+}
+
+// Protection from Vampires and becoming the target ---------------------------
+
+/// Katilda's power and toughness count the permanents its controller
+/// controls that are Spirits and/or enchantments: a Spirit enchantment
+/// counts once.
+#[test]
+fn katilda_counts_spirits_and_enchantments_once_each() {
+    let mut s = five_color_setup(&["Katilda, Dawnhart Martyr", "Drogskol Infantry", "Gray Ogre"]);
+    let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
+    assert_eq!(s.game().characteristics(katilda).pt(), (1, 1));
+    s.force_permanent_on_battlefield(0, "Drogskol Infantry");
+    s.force_permanent_on_battlefield(1, "Drogskol Infantry");
+    assert_eq!(s.game().characteristics(katilda).pt(), (2, 2));
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = disturb_onto(&mut s, "Drogskol Infantry", ogre);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(katilda).pt(), (3, 3));
+    let aura = permanent_of(&s, card).expect("the Aura resolves");
+    until_end_of_turn(
+        &mut s,
+        aura,
+        Modification::AddSubtypes(vec!["Spirit".into()]),
+    );
+    assert_eq!(s.game().characteristics(katilda).pt(), (3, 3));
+}
+
+/// Protection from Vampires (CR 702.16): no Vampire, changeling included,
+/// blocks Katilda, and a Vampire's ability can't target it, while other
+/// creatures block and are targeted normally.
+#[test]
+fn katilda_cant_be_blocked_or_targeted_by_vampires() {
+    let mut s = five_color_setup(&[
+        "Katilda, Dawnhart Martyr",
+        "Vampire Spawn",
+        "Taurean Mauler",
+        "Gray Ogre",
+        "Olivia Voldaren",
+    ]);
+    let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spawn = s.force_permanent_on_battlefield(1, "Vampire Spawn");
+    let mauler = s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    clear_summoning_sickness(&mut s, olivia);
+
+    activate(&mut s, olivia, 0);
+    assert!(!s.choose_target(Target::Permanent(katilda)));
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, mauler).damage, 1);
+
+    clear_summoning_sickness(&mut s, katilda);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, katilda);
+    let asked = walk_block_declaration(&mut s);
+    let offered = |blocker| {
+        asked
+            .iter()
+            .any(|(asked, attackers)| *asked == blocker && attackers.contains(&katilda))
+    };
+    assert!(offered(ogre));
+    assert!(!offered(spawn));
+    assert!(!offered(mauler));
+}
+
+/// Damage from a Vampire source is prevented (CR 702.16e): a blocked
+/// Vampire Spawn deals Katilda none.
+#[test]
+fn katilda_takes_no_damage_from_a_vampire() {
+    let mut s = five_color_setup(&["Katilda, Dawnhart Martyr", "Vampire Spawn"]);
+    let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
+    let spawn = s.force_permanent_on_battlefield(1, "Vampire Spawn");
+    clear_summoning_sickness(&mut s, spawn);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, spawn);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    let block = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+                if *blocker == katilda && *attacker == spawn)
+        })
+        .expect("Katilda may block a Vampire");
+    s.step_action(block);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert!(s.game().state.permanents[katilda].is_some());
+    assert_eq!(permanent(&s, katilda).damage, 0);
+    assert_eq!(permanent(&s, spawn).damage, 1);
+}
+
+/// Disturbed as Katilda's Rising Dawn, the Aura grants flying, lifelink,
+/// protection from Vampires and +X/+X, counting itself as an enchantment.
+#[test]
+fn katildas_rising_dawn_grants_protection_from_vampires() {
+    let mut s = five_color_setup(&["Katilda, Dawnhart Martyr", "Gray Ogre", "Olivia Voldaren"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_from_library(&mut s, 0, "Katilda, Dawnhart Martyr", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "333WW");
+    refresh(&mut s);
+    assert_eq!(casts(&s, card), [(SpellProfile::BackFace, None)]);
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(current_object(&s, card).name, "Katilda's Rising Dawn");
+    let host = s.game().characteristics(ogre);
+    assert_eq!(host.pt(), (3, 3));
+    assert!(host.keywords.has(Keyword::Flying) && host.keywords.has(Keyword::Lifelink));
+
+    let olivia = s.force_permanent_on_battlefield(1, "Olivia Voldaren");
+    clear_summoning_sickness(&mut s, olivia);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "1R");
+    activate(&mut s, olivia, 0);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(other)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, other).damage, 1);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+}
+
+fn spirit_tokens(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Spirit Token").len()
+}
+
+/// Brine Comber makes a flying Spirit as it enters and whenever an Aura
+/// spell targets it, a disturbed Aura included, but not for other spells
+/// (CR 603.2, 115.7).
+#[test]
+fn brine_comber_makes_spirits_on_entering_and_aura_targets() {
+    let mut s = five_color_setup(&[
+        "Brine Comber",
+        "Radiant Grace",
+        "Drogskol Infantry",
+        "Giant Growth",
+    ]);
+    let comber = cast(&mut s, "Brine Comber");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let comber = permanent_of(&s, comber).expect("Brine Comber resolves");
+    assert_eq!(spirit_tokens(&s), 1);
+    let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+    assert_eq!(s.game().characteristics(spirit).pt(), (1, 1));
+    assert!(keywords(&s, spirit).has(Keyword::Flying));
+
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(comber)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 1);
+
+    cast(&mut s, "Radiant Grace");
+    assert!(s.choose_target(Target::Permanent(comber)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 2);
+
+    disturb_onto(&mut s, "Drogskol Infantry", comber);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 3);
+}
+
+/// Disturbed as Brinebound Gift, the Aura makes a Spirit as it enters and
+/// whenever an Aura spell targets its creature, not another creature.
+#[test]
+fn brinebound_gift_makes_spirits_for_its_creature() {
+    let mut s = five_color_setup(&["Brine Comber", "Gray Ogre", "Drogskol Infantry"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    disturb_onto(&mut s, "Brine Comber", ogre);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 1);
+
+    disturb_onto(&mut s, "Drogskol Infantry", other);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 1);
+    disturb_onto(&mut s, "Drogskol Infantry", ogre);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 2);
+}
+
+/// Stormchaser Drake draws when a spell its controller controls targets it,
+/// not for an opponent's spell or its controller's ability.
+#[test]
+fn stormchaser_drake_draws_for_its_controllers_spells_only() {
+    let mut s = five_color_setup(&["Stormchaser Drake", "Giant Growth", "Olivia Voldaren"]);
+    let drake = s.force_permanent_on_battlefield(0, "Stormchaser Drake");
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    clear_summoning_sickness(&mut s, olivia);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(drake)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    activate(&mut s, olivia, 0);
+    assert!(s.choose_target(Target::Permanent(drake)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let growth = move_from_library(&mut s, 1, "Giant Growth", ZoneType::Hand);
+    s.set_player_mana_pool(1, "G");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }

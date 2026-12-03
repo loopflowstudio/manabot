@@ -20,7 +20,7 @@ use crate::{
             DiscardCause, EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent,
             TokenSource, ZoneEntry,
         },
-        statics::Asker,
+        statics::{Asker, Characteristics},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -46,7 +46,7 @@ use crate::{
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
-        subtype::CreatureTypes,
+        subtype::{CreatureTypes, SubtypeSet},
         zone::ZoneType,
     },
 };
@@ -81,11 +81,14 @@ impl EffectFrame {
 /// Characteristics of the spell or ability source, with its decision's
 /// controller. An ability keeps its controller even if its source changes hands.
 /// Stored as compact bitmasks so target legality checks never allocate.
+/// One value answers every protection and hexproof-from quality (CR 702.16:
+/// damage, enchanting or equipping, blocking and targeting alike).
 #[derive(Clone, Copy)]
 pub(crate) struct TargetingSource {
     pub(super) controller: PlayerId,
     colors: u8,
     types: u16,
+    subtypes: SubtypeSet,
 }
 
 #[inline]
@@ -106,14 +109,31 @@ impl TargetingSource {
             controller,
             colors: face.color_bits(),
             types: types_mask(&face.types),
+            subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
         }
     }
 
-    fn from_characteristics(controller: PlayerId, colors: &Colors, types: &CardTypes) -> Self {
+    /// A permanent's characteristics after continuous effects.
+    pub(super) fn layered(controller: PlayerId, view: &Characteristics) -> Self {
+        Self {
+            controller,
+            colors: Color::bits(&view.colors),
+            types: types_mask(&view.types),
+            subtypes: SubtypeSet::new(&view.subtypes, view.has_all_creature_types()),
+        }
+    }
+
+    fn recorded(
+        controller: PlayerId,
+        colors: &Colors,
+        types: &CardTypes,
+        subtypes: &[String],
+    ) -> Self {
         Self {
             controller,
             colors: Color::bits(colors),
             types: types_mask(types),
+            subtypes: SubtypeSet::new(subtypes, false),
         }
     }
 
@@ -124,6 +144,7 @@ impl TargetingSource {
             SourceQuality::ChosenColor => false,
             SourceQuality::Color(color) => (self.colors & color.bit()) != 0,
             SourceQuality::CardType(card_type) => (self.types & card_type_bit(card_type)) != 0,
+            SourceQuality::Subtype(subtype) => self.subtypes.contains(subtype),
         }
     }
 }
@@ -206,20 +227,20 @@ impl Game {
         source: ObjectId,
     ) -> TargetingSource {
         if let Some(id) = self.state.permanent_of(source) {
-            let view = self.layer_view(id);
-            TargetingSource::from_characteristics(controller, &view.colors, &view.types)
+            TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
-            TargetingSource::from_characteristics(
+            TargetingSource::recorded(
                 controller,
                 &lki.battlefield.colors,
                 &lki.battlefield.types,
+                &lki.battlefield.subtypes,
             )
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
-            TargetingSource::from_characteristics(
-                controller,
-                &spell.colors,
-                &self.recorded_spell_printing(source, spell.profile).types,
-            )
+            let printing = self.recorded_spell_printing(source, spell.profile);
+            TargetingSource {
+                colors: Color::bits(&spell.colors),
+                ..TargetingSource::printed(controller, printing)
+            }
         } else {
             TargetingSource::printed(controller, self.state.source_base(source).1)
         }
@@ -243,10 +264,12 @@ impl Game {
         recipient: PermanentId,
         source: PermanentId,
     ) -> bool {
-        self.protected_from(recipient, |quality| {
-            let view = self.layer_view(source);
-            quality.matches(&view.colors, &view.types)
-        })
+        let controller = self.state.permanents[source]
+            .as_ref()
+            .expect("live protection source")
+            .controller;
+        let source = TargetingSource::layered(controller, &self.layer_view(source));
+        self.protected_from(recipient, |quality| source.matches(quality))
     }
 
     pub(crate) fn permanent_power_or_lki(&self, object: ObjectId) -> Option<i32> {
@@ -4226,6 +4249,7 @@ impl Game {
                 controller,
                 colors: 0,
                 types: 0,
+                subtypes: SubtypeSet::default(),
             },
             Asker::Rules,
         )

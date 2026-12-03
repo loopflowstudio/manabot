@@ -1442,6 +1442,8 @@ pub enum SourceQuality {
     Color(Color),
     CardType(CardType),
     ChosenColor,
+    /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
+    Subtype(&'static str),
 }
 
 impl SourceQuality {
@@ -1485,7 +1487,16 @@ impl SourceQuality {
             Self::CardType(CardType::Land) => "land",
             Self::CardType(CardType::Planeswalker) => "planeswalker",
             Self::CardType(CardType::Sorcery) => "sorcery",
+            Self::Subtype(subtype) => subtype,
         }
+    }
+
+    /// "protection from Vampires": the subtype as the table spells it.
+    pub fn subtype(name: &str) -> Self {
+        Self::Subtype(
+            crate::subtype::canonical_subtype(name)
+                .unwrap_or_else(|| panic!("unclassified subtype {name:?}")),
+        )
     }
 
     pub fn from_wire_name(name: &str) -> Option<Self> {
@@ -1496,7 +1507,7 @@ impl SourceQuality {
             .or(match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
-                _ => None,
+                _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
 
@@ -1507,6 +1518,7 @@ impl SourceQuality {
             Self::ChosenColor => "SourceQuality::ChosenColor".into(),
             Self::Color(color) => format!("Color::{color:?}"),
             Self::CardType(kind) => format!("CardType::{kind:?}"),
+            Self::Subtype(subtype) => subtype.into(),
         }
     }
 
@@ -1518,15 +1530,6 @@ impl SourceQuality {
             }
             (Self::ChosenColor, _) => None,
             (quality, _) => Some(quality),
-        }
-    }
-
-    pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
-        match self {
-            Self::Everything => true,
-            Self::ChosenColor => false,
-            Self::Color(color) => colors.contains(&color),
-            Self::CardType(card_type) => types.types.contains(&card_type),
         }
     }
 }

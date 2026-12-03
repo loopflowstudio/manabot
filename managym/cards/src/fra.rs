@@ -8909,6 +8909,8 @@ fn ruric_thar_biomagus() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::BecomesTargeted {
                         subject: TriggerSubject::This,
+                        by: Actor::Opponent,
+                        spell: None,
                     },
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(1.into())],
