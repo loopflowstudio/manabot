@@ -176,6 +176,15 @@ def test_ml_shows_main1_pass_advantage_and_retention_after_retained_rows() -> No
     )
 
 
+def test_ml_shows_actor_advantage_magnitude_near_retained_rows() -> None:
+    panels = self_play_report().ml
+    titles = [panel.title for panel in panels]
+    panel = panels[titles.index("Retained rows") + 2]
+    assert isinstance(panel, Series)
+    assert panel.title == "Actor advantage magnitude"
+    assert panel.keys == ("actor_advantage_abs_mean",)
+
+
 def test_perf_draws_peak_vram_when_a_run_logged_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

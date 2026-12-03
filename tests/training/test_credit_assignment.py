@@ -453,7 +453,7 @@ def test_filter_retains_negative_credit_and_critic_coverage(
     collector = collector_for(agent, "both")
     batch = collect(collector, agent, 1)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
-    rule = learning(min_advantage=0.6, filter_scope=scope)
+    rule = learning(min_advantage=0.6, filter_scope=scope, advantage_scale=0.5)
     targets = compute_batch_targets(
         torch_backend, trainer, AdmittedRollout(trainer.agent, batch), rule
     )
@@ -466,6 +466,13 @@ def test_filter_retains_negative_credit_and_critic_coverage(
     result = update_damped_iteration(torch_backend, trainer, batch, rule, 1)
     assert result["actor_exposures"] == 3
     assert result["critic_exposures"] == (8 if scope == "actor" else 3)
+    metrics = metric_row(result)
+    assert metrics["actor_advantage_abs_mean"] == pytest.approx(
+        0.5 * (1.4 + 1.2 + 0.7) / 3
+    )
+    assert metrics["actor_advantage_abs_mean"] != pytest.approx(
+        metrics["advantage_abs_mean"]
+    )
     for marker in markers(batch):
         selected = marker in (3, 2, 12)
         assert bool((old_policy[marker] != agent.offers[marker]).any()) == selected

@@ -222,6 +222,15 @@ separately counts explicit skips and records without a loss. Missing retention i
 unavailable, never zero. Optimizer exposures can differ from selected rows because
 recipes can reuse rows or select actor and critic samples differently.
 
+`actor_advantage_abs_mean` records the mean absolute policy advantage on the
+rows retained for the actor, multiplied by `advantage_scale`. Damped updates
+record it at every scale, including `1.0`, and omit it when no actor rows are
+retained. `advantage_abs_mean` still records the unscaled mean absolute
+advantage over the collection batch. In the `ML` overview, compare the
+**Actor advantage magnitude** curves near **Retained rows**. Similar values
+across forks at matched updates show that their actor rows carry similar mean
+advantage magnitude after scaling.
+
 Entropy is `−sum(p log p)` over legal offers, in nats. A uniform binary distribution
 has entropy ln(2), about 0.6931, but that value alone cannot establish two legal
 actions: larger skewed distributions or averages of different supports can have

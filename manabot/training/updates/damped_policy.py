@@ -246,6 +246,10 @@ def update_damped_iteration(
         )
     with track("Selection and health diagnostics"):
         advantage_rows = to_host(targets.advantages)
+        if diagnostics["retained"]:
+            diagnostics["actor_advantage_abs_mean"] = learning.advantage_scale * float(
+                np.abs(advantage_rows[actor_rows]).mean()
+            )
         health = batch_health(
             batch.action_data,
             advantage_rows,

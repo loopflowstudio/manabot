@@ -326,6 +326,7 @@ class UpdateDiagnostics(TypedDict, total=False):
     return_mean: float
     value_residual_abs_mean: float
     advantage_abs_mean: float
+    actor_advantage_abs_mean: float
     advantage_scale: float
     bootstrapped_tail_fraction: float
     action_types: list[int]

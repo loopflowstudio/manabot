@@ -151,6 +151,7 @@ ML: tuple[MetricPanel, ...] = (
         title="Main-1 pass with castable spell",
         keys=("cast_timing/main1/advantage_mean", "cast_timing/main1/retention_rate"),
     ),
+    Series(title="Actor advantage magnitude", keys=("actor_advantage_abs_mean",)),
     Series(title="Clipped steps", keys=("numerical/clip_fraction",), unit="fraction"),
     Series(
         title="Behavior log-ratio",
