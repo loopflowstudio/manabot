@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-675 concept review: casting order, cost payment, entering face</title>
+<title>MTG-675 concept review (built branch): casting order, cost payment, entering face</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,189 +848,235 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-675 concept review: casting order, cost payment, entering face</h1>
+<h1>MTG-675 concept review (built branch): casting order, cost payment, entering face</h1>
 
-<p><strong>Area reviewed:</strong> the entire casting path, from CR 601.2a announcement through 601.2g mana abilities, 601.2h cost payment and 601.2i becoming cast. That path covers <code>begin_cast</code>, the announcement <code>PendingChoice</code>s, <code>Payment</code>, affordability (<code>can_pay_priced_spell</code>, <code>PaymentModel</code>, <code>CoupledSearch</code>) and <code>commit_spell_payment</code>. The review also covers the battlefield-entry replacement loop where CR 614.12 and 616.1 choose an entering permanent's face and abilities. <strong>Use served:</strong> a person in Academy, the policy, or search casting a spell with interacting costs (delve with discard, forage, sacrifice, flashback), and night entries of daybound cards. The work is a re-plan: build pass 1 stopped on M1, and no code has changed on the branch yet. This page therefore reviews the plan against the code at <code>HEAD</code> (main at FRA Part 2). MTG-577, which supplies the VOW day/night cards, is landing now and is not yet synced.</p>
+<p><strong>Area reviewed:</strong> the whole branch against its base <code>87905b30c</code>, as it stands at <code>32a784517</code> after Slices 1–5. The branch covers casting from CR 601.2a announcement through 601.2g mana abilities, 601.2h costs and 601.2i completion (<code>begin_cast</code>, <code>Payment</code>/<code>CostStage</code>, <code>can_pay_priced_spell</code>, <code>PaymentModel</code>, <code>CoupledSearch</code>), plus the CR 614.12/616.1 entry loop that chooses a daybound card's face. I compared it with current <code>origin/main</code> because this branch has to sync before it lands. <strong>Use served:</strong> a person in Academy, the policy or search casting a spell with interacting costs (delve with a discard, forage, sacrifice or graveyard exile, flashback), and night entries of daybound cards. The previous page reviewed the replan before any code existed. This page replaces it.</p>
 
 <h2>Do the people's concepts and the code's concepts line up?</h2>
 
 <table>
-<tr><th>What a person knows / does</th><th>Code concept today</th><th>Lines up?</th><th>After the plan</th></tr>
-<tr><td>"I announce a spell; it is on the stack while I choose X, modes, targets" (CR 601.2a)</td><td>The card stays in hand/graveyard/exile until <code>commit_spell_payment</code>; the choices live in <code>CastChoices</code> + <code>AnnouncedSpell</code> copied through every <code>PendingChoice</code></td><td><b>No.</b> The spell is in the wrong zone for the whole announcement. Flashback cards can feed their own delve, and graveyard reads see the card being cast.</td><td>The replanned M1 pushes the <code>StackObject::Spell</code> at 601.2a. <b>Still split:</b> the stack entry and <code>AnnouncedSpell</code> both hold x/kicked/mode/targets (F1)</td></tr>
-<tr><td>"Where I cast it from" (flashback, exile permissions)</td><td><code>casting_zone</code> infers the origin from the card's <em>current</em> zone</td><td><b>No.</b> The origin is inferred, not recorded.</td><td><b>Yes:</b> <code>CastOrigin</code> on <code>CastChoices</code>, read once</td></tr>
-<tr><td>"First I activate mana abilities, then I pay costs" (601.2g → 601.2h)</td><td><code>Payment.owed</code> order only; mana abilities stay open after a discard or sacrifice</td><td><b>No.</b> There is no step boundary.</td><td>The <code>mana_window_open</code> flag. <b>Yes</b>, but this may be derivable rather than stored (F3)</td></tr>
-<tr><td>"Can I pay this at all?"</td><td>Three answers: <code>can_pay_priced_spell</code>'s early-return chain, <code>PaymentModel</code> arithmetic and <code>CoupledSearch</code> forks</td><td><b>No.</b> Each extra-cost kind returns early, so combinations fail (Feed the Cycle = forage + delve)</td><td>M2 shares transitions with live play. <b>Partly:</b> it deletes <code>can_forage</code> only, not the chain (F2)</td></tr>
-<tr><td>"What I have paid so far"</td><td><code>PaymentReceipt</code> (committed) plus <code>TapPower.selected</code>, <code>Forage.exiled</code> and MTG-577's <code>reserved_graveyard_exiles</code></td><td><b>No.</b> In-flight picks have three shapes.</td><td><b>Yes:</b> F6 puts one <code>selected</code> list on the component and keeps the receipt committed-only</td></tr>
-<tr><td>"What am I paying for right now?" (nested mana ability, CR 605.3a)</td><td><code>decision_context_from_frames</code> reports the enclosing spell</td><td><b>No.</b></td><td><b>Yes</b> (M3)</td></tr>
-<tr><td>"Which face enters at night" (CR 616.1d after a copy choice)</td><td>MTG-577's <code>night_entry_face</code> picks the face eagerly in <code>zone_move_proposal</code>, before copy replacements apply</td><td><b>No.</b></td><td><b>Yes:</b> the face is chosen in <code>member_question</code> after 616.1c</td></tr>
-<tr><td>"Abilities the permanent will have as it enters" (CR 614.12)</td><td><code>land_type_overwrites</code> list consulted by <code>printed_entry_replacements</code></td><td>Partial. Only land-type overwrites count.</td><td><b>No.</b> M4 adds a second probe, the <code>alters_daybound</code> bool: one concept, two mechanisms (F4)</td></tr>
+<tr><th>What a person knows / does</th><th>Code concept at HEAD</th><th>Lines up?</th></tr>
+<tr><td>"I announce a spell; it is on the stack while I choose X, modes and targets" (CR 601.2a)</td><td><code>push_spell_to_stack</code> runs at 601.2a after the fallible checks. Each choice is written onto <code>SpellOnStack</code> when it is made. <code>AnnouncedSpell</code> stays as the <code>PendingChoice</code> carrier.</td><td><b>Yes.</b> The full collapse is still open (Question 2).</td></tr>
+<tr><td>"Where I cast it from"</td><td><code>CastChoices::origin: CastOrigin</code>, read once</td><td><b>Yes</b></td></tr>
+<tr><td>"First mana abilities, then costs" (601.2g → 601.2h)</td><td><code>Payment.stage: CostStage::{ManaAbilities, Costs, ChosenCostsMade}</code>. Help taps and delve move it to <code>Costs</code>. Chosen discards, sacrifices and exiles move the cards together when 601.2g ends.</td><td><b>Yes.</b> The names follow the CR. Choosing a cost early and making it later is a stated, reversible choice (questions.md).</td></tr>
+<tr><td>"Can I pay this at all?"</td><td><code>can_pay_priced_spell</code> is one walk (<code>can_forage</code> is deleted). Live play uses <code>graveyard_arrivals</code> + <code>cost_obligations</code>. <code>CoupledSearch</code> closes on the stage.</td><td><b>Mostly.</b> Both affordability paths share one arrival predicate, <code>joins_graveyard_unreplaced</code>, and each counts arrivals itself (see the note below).</td></tr>
+<tr><td>"What am I paying for right now?" (CR 605.3a)</td><td><code>ManaUpfront.paid</code> + <code>decision_context_from_frames</code> reads the innermost mana frame</td><td><b>Yes</b></td></tr>
+<tr><td>"Which face enters at night" (CR 616.1d after 616.1c)</td><td><code>enters_transformed_at_night</code> is asked in <code>member_question</code> after the copy replacements</td><td><b>Yes</b> on the branch</td></tr>
+<tr><td>"The abilities the permanent will have as it enters" (CR 614.12)</td><td>Branch: <code>LayerBoard::entry_ability_changes</code> + <code>entry_has_keyword</code>'s own keyword toggle. Main: <code>ProspectiveEntry</code>/<code>EnteringPermanent</code>, a full layer evaluation of the entrant.</td><td><b>No.</b> After a sync there would be two CR 614.12 readers (F2)</td></tr>
+<tr><td>"Main's security hardening is still in place"</td><td>The branch diff deletes #719's Academy WebSocket Origin check, website headers and pinned release action SHAs</td><td><b>No.</b> Merging this branch would revert them (F1)</td></tr>
 </table>
 
 <h2>Review targets</h2>
-<p>The plan has no <code>## Review targets</code> section. Its own "Plan contradiction" section asks for M1 to be replanned; this review answers that request in F1.</p>
+<p><code>scratch/plan.md</code> has no <code>## Review targets</code> section. The findings from the previous page (F1–F5 in the plan) were all built. F4 was built as <code>entry_ability_changes</code>, which main has since overtaken (F2 below).</p>
 
-<h2>Biggest mismatch: the announcing spell has two owners once it is on the stack</h2>
+<h2>Biggest mismatch: main already replaced the CR 614.12 reader that Slice 4 generalized</h2>
 
-<p>The proposed M1 replacement is right: push the <code>StackObject::Spell</code> at 601.2a. That keeps <code>assert_stack_consistent</code> and the v11 focus/row contract, and it is what paper and Arena show. It then defers <code>targets</code>, <code>mode</code>, <code>x</code>, <code>kicked</code> and the rest to 601.2i, so during the announcement the entry on the stack holds defaults while the real choices travel in <code>AnnouncedSpell</code>. <code>push_spell_to_stack</code> writes <code>x</code> and <code>kicked</code> from <code>cast</code>, but at 601.2a neither has been chosen. Observation stack rows, Academy's stack and LLM text would therefore read X = 0 and unkicked after the player announced X = 5. That is a wrong fact in the shared decision surface, not merely a missing one.</p>
+<p>Slice 4 widened <code>land_type_overwrites</code> into <code>entry_ability_changes</code>, a list of (source, controller, scope, change) entries. It then added <code>entry_has_keyword</code>, which recomputes layer 6 for one keyword by replaying that list in order. While this branch was building, main's <code>61f1e79d8</code> (VOW Blood and Vampires) deleted <code>land_type_overwrites</code> and replaced it with a real prospective permanent. <code>member_question</code> rebuilds a <code>ProspectiveEntry</code> each replacement round. <code>EnteringPermanent</code> runs <code>evaluate_board</code> with the entrant on the board (<code>entering_characteristics(.., EntryMoment::Replacement)</code>). The fast path is "no layer effects, so use the unmodified view". <code>own_entry_replacements</code> reads <code>view.abilities_lost</code> from that view. A trial merge (<code>git merge-tree</code>) conflicts in <code>layers.rs</code>, <code>statics.rs</code>, <code>proposed_event.rs</code> and <code>day_night.rs</code>. Keeping both mechanisms would give the engine two answers to "what abilities will it have as it enters", and only one of them is the layer system.</p>
 
-<div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:66-81</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,267 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>**Proposed replacement for M1 (needs realign):** at 601.2a push the</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>`StackObject::Spell` through the existing `push_spell_to_stack` (empty</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>targets, no mode, empty receipt) and record `CastOrigin { object, zone }` on</td></tr>
-<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>`CastChoices`; at 601.2i fill `targets`, `target_req_indices`,</td></tr>
-<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>`target_divisions`, `target_shares`, `mode` and `spent` on that entry, then</td></tr>
-<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>emit `SpellCast` / `PermanentTargeted` and record the cast as today. This</td></tr>
-<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>keeps both contracts, shows the announced spell publicly on the stack (CR</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>601.2a), and needs one new rule: the announcing spell is excluded from its own</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>target candidates (CR 115.5). Origin-dependent reads still move to</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>`cast.origin`: `casting_mana_cost` (`play.rs:620` hand check),</td></tr>
-<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>`casting_zone`, `CastChoices::grant` (grants name the pre-move appearance</td></tr>
-<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>and `grants_naming` filters stale appearances, so origin lookups must skip</td></tr>
-<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>that zone filter), `exile_alternative_objects`,</td></tr>
-<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>`end_until_source_cast_from_exile`, and `SpellOnStack.cast_from`.</td></tr>
-<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>Slices 2 (M3 + F6) and 4 (M4) do not depend on M1 and can proceed in either</td></tr>
-<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>plan; Slice 3&#39;s flashback/graveyard reproductions depend on the replanned M1.</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/day_night.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/day_night.rs:114-157</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -110,23 +117,41 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="117"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="111" data-line="118"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="112" data-line="119"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="114"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// double-faced card proposed front face up with daybound enters</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="115"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// transformed (CR 702.145b, 712.11a), so replacements see that face.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="116"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// A token copy is no card, so it enters front face up and then</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="117"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// transforms like any other permanent; a face-down entry shows no face</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="118"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// to choose.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="119"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(crate) fn night_entry_face(&amp;self, object: ObjectId, face: EntryFace) -&gt; EntryFace {</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>    /// CR 702.145b, 712.11a: at night a transforming double-faced card that</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>    /// would enter front face up with daybound enters transformed. Daybound</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>    /// is read from the face as it would enter, under the board-wide statics</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>    /// that would change its abilities (CR 614.12). A token copy is no card,</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>    /// so it enters front face up and then transforms like any other</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>    /// permanent; a face-down entry shows no face to choose.</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>    pub(crate) fn enters_transformed_at_night(&amp;self, object: ObjectId, entry: &amp;ZoneEntry) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>        if entry.face != EntryFace::Front || self.state.turn.day_night != Some(DayNight::Night) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>            return false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="130"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>        let card = self.state.entry_object(object);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if face == EntryFace::Front</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="122"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;&amp; self.state.turn.day_night == Some(DayNight::Night)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;&amp; card.is_card()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="124"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;&amp; card.keywords.has(Keyword::Daybound)</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        card.is_card()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="132"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign"> </td><td>            &amp;&amp; default_content_pack().transforming_faces(card).is_some()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="126"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="127"><td class="lf-ln lf-ln-old">127</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            EntryFace::Transformed</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="128"><td class="lf-ln lf-ln-old">128</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        } else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="129"><td class="lf-ln lf-ln-old">129</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            face</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>            &amp;&amp; self.entry_has_keyword(object, entry, Keyword::Daybound)</td></tr>
+<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>    /// Whether the face that would enter has `keyword` once the board&#39;s</td></tr>
+<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>    /// ability-changing statics apply, in layer and timestamp order</td></tr>
+<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>    /// (CR 613, 614.12). With none on the board this reads the printed face.</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>    fn entry_has_keyword(&amp;self, object: ObjectId, entry: &amp;ZoneEntry, keyword: Keyword) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        let Some(face) = self.battlefield_entry_face(object, entry) else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>            return false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        let mut has = face.keywords.has(keyword);</td></tr>
+<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>        for change in &amp;self.layer_board().entry_ability_changes {</td></tr>
+<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>            let next = match &amp;change.change {</td></tr>
+<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>                AbilityChange::LoseAbilities =&gt; false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>                AbilityChange::AddKeywords(keywords) if keywords.has(keyword) =&gt; true,</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>                AbilityChange::LoseKeywords(keywords) if keywords.has(keyword) =&gt; false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>                _ =&gt; continue,</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>            };</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>            if next != has &amp;&amp; self.entry_covered_by(object, entry, change) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>                has = next;</td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="130" data-line="154"><td class="lf-ln lf-ln-old">130</td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>        has</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="131" data-line="156"><td class="lf-ln lf-ln-old">131</td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="132" data-line="157"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign"> </td><td>}</td></tr>
 </tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:38-50</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>pub struct AnnouncedSpell {</td></tr>
-<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>    #[serde(rename = &quot;card&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>    pub object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    #[serde(flatten)]</td></tr>
-<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>    pub cast: CastChoices,</td></tr>
-<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>    pub mode: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>    pub targets: Vec&lt;Target&gt;,</td></tr>
-<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    pub target_req_indices: Vec&lt;usize&gt;,</td></tr>
-<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    pub target_divisions: Vec&lt;i32&gt;,</td></tr>
-<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>    pub target_shares: Vec&lt;u8&gt;,</td></tr>
-<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>}</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:737-781</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="737"><td class="lf-ln lf-ln-single">737</td><td>    pub(crate) fn push_spell_to_stack(</td></tr>
-<tr class="lf-code-row" data-line="738"><td class="lf-ln lf-ln-single">738</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="739"><td class="lf-ln lf-ln-single">739</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="740"><td class="lf-ln lf-ln-single">740</td><td>        controller: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td>        targets: Vec&lt;Target&gt;,</td></tr>
-<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>        target_req_indices: Vec&lt;usize&gt;,</td></tr>
-<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>    ) -&gt; ObjectId {</td></tr>
-<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>        self.spend_play_route(controller, cast.route);</td></tr>
-<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>        let cast_from = self.state.zones.zone_of(object).expect(&quot;cast source zone&quot;);</td></tr>
-<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>        // CR 400.7g, h: the spell is the object the card became on the stack.</td></tr>
-<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>        let object = self.move_object_with_entry(</td></tr>
-<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td>            object,</td></tr>
-<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>            ZoneType::Stack,</td></tr>
-<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>            ZoneEntry {</td></tr>
-<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>                profile: cast.profile,</td></tr>
-<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td>                library_top_departure: self.is_library_top(object),</td></tr>
-<tr class="lf-code-row" data-line="754"><td class="lf-ln lf-ln-single">754</td><td>                ..Default::default()</td></tr>
-<tr class="lf-code-row" data-line="755"><td class="lf-ln lf-ln-single">755</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="756"><td class="lf-ln lf-ln-single">756</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="757"><td class="lf-ln lf-ln-single">757</td><td>        let id = self.state.id_gen_mut().next_id();</td></tr>
-<tr class="lf-code-row" data-line="758"><td class="lf-ln lf-ln-single">758</td><td>        let source_definition_id = self.state[object].definition_id;</td></tr>
-<tr class="lf-code-row" data-line="759"><td class="lf-ln lf-ln-single">759</td><td>        self.state</td></tr>
-<tr class="lf-code-row" data-line="760"><td class="lf-ln lf-ln-single">760</td><td>            .stack_objects_mut()</td></tr>
-<tr class="lf-code-row" data-line="761"><td class="lf-ln lf-ln-single">761</td><td>            .push(StackObject::Spell(SpellOnStack {</td></tr>
-<tr class="lf-code-row" data-line="762"><td class="lf-ln lf-ln-single">762</td><td>                id,</td></tr>
-<tr class="lf-code-row" data-line="763"><td class="lf-ln lf-ln-single">763</td><td>                object,</td></tr>
-<tr class="lf-code-row" data-line="764"><td class="lf-ln lf-ln-single">764</td><td>                controller,</td></tr>
-<tr class="lf-code-row" data-line="765"><td class="lf-ln lf-ln-single">765</td><td>                cast_from,</td></tr>
-<tr class="lf-code-row" data-line="766"><td class="lf-ln lf-ln-single">766</td><td>                flashback: cast.flashback,</td></tr>
-<tr class="lf-code-row" data-line="767"><td class="lf-ln lf-ln-single">767</td><td>                from_prepared: cast.from_prepared,</td></tr>
-<tr class="lf-code-row" data-line="768"><td class="lf-ln lf-ln-single">768</td><td>                profile: cast.profile,</td></tr>
-<tr class="lf-code-row" data-line="769"><td class="lf-ln lf-ln-single">769</td><td>                exile_instead_of_graveyard: cast.exile_instead_of_graveyard,</td></tr>
-<tr class="lf-code-row" data-line="770"><td class="lf-ln lf-ln-single">770</td><td>                source_definition_id,</td></tr>
-<tr class="lf-code-row" data-line="771"><td class="lf-ln lf-ln-single">771</td><td>                targets,</td></tr>
-<tr class="lf-code-row" data-line="772"><td class="lf-ln lf-ln-single">772</td><td>                target_shares: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="773"><td class="lf-ln lf-ln-single">773</td><td>                target_req_indices,</td></tr>
-<tr class="lf-code-row" data-line="774"><td class="lf-ln lf-ln-single">774</td><td>                target_divisions: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="775"><td class="lf-ln lf-ln-single">775</td><td>                kicked: cast.kicked,</td></tr>
-<tr class="lf-code-row" data-line="776"><td class="lf-ln lf-ln-single">776</td><td>                x: cast.x,</td></tr>
-<tr class="lf-code-row" data-line="777"><td class="lf-ln lf-ln-single">777</td><td>                mode: None,</td></tr>
-<tr class="lf-code-row" data-line="778"><td class="lf-ln lf-ln-single">778</td><td>                spent: Default::default(),</td></tr>
-<tr class="lf-code-row" data-line="779"><td class="lf-ln lf-ln-single">779</td><td>            }));</td></tr>
-<tr class="lf-code-row" data-line="780"><td class="lf-ln lf-ln-single">780</td><td>        object</td></tr>
-<tr class="lf-code-row" data-line="781"><td class="lf-ln lf-ln-single">781</td><td>    }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:284-340</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -281,15 +281,72 @@ impl NodeSource {</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>/// What a board-wide static does to the abilities of an object it covers.</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>pub(super) enum AbilityChange {</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>    /// Losing all (or all nonmana) abilities, or becoming a basic land type,</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>    /// which removes the land&#39;s other abilities (CR 305.7).</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>    LoseAbilities,</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>    AddKeywords(Keywords),</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>    LoseKeywords(Keywords),</td></tr>
+<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>/// One static&#39;s ability change over a predicate scope, kept so an object</td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>/// about to enter can ask whether it would be covered (CR 614.12).</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>pub(super) struct EntryAbilityChange {</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>    pub source: ObjectId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>    pub controller: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>    pub scope: StaticScope,</td></tr>
+<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>    pub change: AbilityChange,</td></tr>
+<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>impl EntryAbilityChange {</td></tr>
+<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>    /// The predicate an object entering under `controller` must match to be</td></tr>
+<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>    /// covered; `None` when the scope cannot reach it. An entrant is never</td></tr>
+<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>    /// the source, so &quot;other&quot; scopes read as their plain forms.</td></tr>
+<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>    pub fn predicate_for(&amp;self, controller: PlayerId) -&gt; Option&lt;&amp;CardPredicate&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>        match &amp;self.scope {</td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>            StaticScope::All(p) | StaticScope::Other(p) =&gt; Some(p),</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>            StaticScope::YouControl(p) | StaticScope::OtherYouControl(p)</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>                if self.controller == controller =&gt;</td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>            {</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>                Some(p)</td></tr>
+<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>            StaticScope::OpponentsControl(p) if self.controller != controller =&gt; Some(p),</td></tr>
+<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>impl AbilityChange {</td></tr>
+<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>    fn of(operation: &amp;Operation) -&gt; Option&lt;Self&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>        match operation {</td></tr>
+<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>            Operation::LandType(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>            | Operation::Modify(</td></tr>
+<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>                Modification::LoseAllAbilities | Modification::LoseNonManaAbilities,</td></tr>
+<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td>            ) =&gt; Some(Self::LoseAbilities),</td></tr>
+<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>            Operation::Modify(Modification::AddKeywords(keywords)) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>                Some(Self::AddKeywords(keywords.clone()))</td></tr>
+<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign">+</td><td>            Operation::Modify(Modification::LoseKeywords(keywords)) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign">+</td><td>                Some(Self::LoseKeywords(keywords.clone()))</td></tr>
+<tr class="lf-add lf-code-row" data-line="334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign">+</td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="336"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="338"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">338</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="339"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">339</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="284" data-line="340"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new">340</td><td class="lf-sign"> </td><td>/// Borrowed result of one CR 613 pass handed to [`Game::compute_board`] before</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="285" data-line="341"><td class="lf-ln lf-ln-old">285</td><td class="lf-ln lf-ln-new">341</td><td class="lf-sign"> </td><td>/// the thread-local scratch buffers are cleared.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="286" data-line="342"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new">342</td><td class="lf-sign"> </td><td>pub(super) struct EvaluatedBoard&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="287" data-line="343"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new">343</td><td class="lf-sign"> </td><td>    objects: &amp;&#39;a mut [Option&lt;LayerObject&gt;],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="288" data-line="344"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new">344</td><td class="lf-sign"> </td><td>    owned_views: &amp;&#39;a mut [Option&lt;Characteristics&gt;],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="289" data-line="345"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign"> </td><td>    seeds: &amp;&#39;a [Option&lt;Arc&lt;SourceSeed&gt;&gt;],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Land-type overwrites active in layer 4, including when the battlefield</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="291"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// has no matching land yet. Entry consults them before a land exists.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="292"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub land_type_overwrites: Vec&lt;(ObjectId, CardPredicate)&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="293" data-line="350"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign"> </td><td>    pub command_static_sources: [Vec&lt;ObjectId&gt;; 2],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="294" data-line="351"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign"> </td><td>    pub reads: StateReads,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="295" data-line="352"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign"> </td><td>}</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><b>Plan as written:</b> push an empty <code>SpellOnStack</code> at 601.2a. Every announcement <code>PendingChoice</code> keeps carrying <code>CastChoices</code> + <code>AnnouncedSpell</code>. At 601.2i the engine copies targets, mode, x, kicked, divisions and shares onto the entry. Until then the stack shows defaults.</p>
+<p><b>Branch:</b> each layer-4/6 static that changes abilities pushes an <code>EntryAbilityChange</code> on every board rebuild, including every "creatures you control have flying" anthem. That cost is why the plan lists an Engine Budget watch. <code>entry_has_keyword</code> toggles <code>Daybound</code> through the list. <code>printed_entry_replacements</code> scans the same list for <code>LoseAbilities</code>. The scope-to-controller translation (<code>predicate_for</code>, <code>entry_covered_by</code>) is a second copy of the logic for how a static scope reaches an object. Entry counters are not read, so the counter-granted daybound test could not be written.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><b>Recommended:</b> the stack entry is the announced spell. Each announcement step writes its answer onto the <code>SpellOnStack</code> as it is made: <code>x</code> at AnnounceX, <code>kicked</code> at KickerChoice, <code>mode</code> at SpellMode, targets/divisions at ChooseTargets. 601.2i then only records <code>spent</code> and emits <code>SpellCast</code>/<code>PermanentTargeted</code>. Every reader (observation, Academy, LLM, search) sees one truthful spell throughout.</p>
-<p><b>Minimum in this Task:</b> write each choice onto the entry when it is made, so no surface shows a stale value. <b>Full collapse</b> (<code>Operation::Spell</code> names the stack object and <code>AnnouncedSpell</code> is deleted) changes the serialized <code>PendingChoice</code>/snapshot shape. It is listed as Question 1 because it cannot be undone once snapshots ship.</p>
+<p><b>Recommended at sync:</b> take main's <code>ProspectiveEntry</code>. Keep this branch's CR 616.1d placement in <code>member_question</code>, but make the question read the prospective view:</p>
+<pre>// member_question, after copy_choices is empty and copy counters applied
+if let Some(entering) = &amp;entering {
+    if self.enters_transformed_at_night(entering) {   // night, Front, card, TDFC,
+        entry.face = EntryFace::Transformed;          // and replacement_view().keywords
+        continue;                                     //   has Daybound
+    }
+}</pre>
+<p>Delete <code>AbilityChange</code>, <code>EntryAbilityChange</code>, <code>record_entry_ability_changes</code>, <code>entry_has_keyword</code>, <code>entry_covered_by</code> and <code>predicate_for</code>. The cost then falls on night entries of transforming cards, which are rare, instead of on every board rebuild, so the anthem perf watch goes away. Main's fast path still applies: with no layer effects, the view is the printed face. <code>EnteringPermanent</code> carries the entry's counters, so the counter-granted case comes for free. Slice 4's five <code>vow.rs</code> tests and <code>cr_614_replacement::an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped</code> stay as the witnesses.</p>
 
   </div>
 </div>
 
-
-<p><b>Counterexample the replan must handle:</b> <code>announce</code> aborts when its closure returns <code>Err</code>. If the push happens inside the closure and a later announcement step fails, a stack entry is left behind.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/knowledge.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/knowledge.rs:202-222</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    pub(super) fn announce(</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>        kind: Announcement,</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>        accept: impl FnOnce(&amp;mut Self) -&gt; Result&lt;(), AgentError&gt;,</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>        self.begin_announcement(kind);</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        let result = accept(self);</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        if result.is_err() {</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>            self.abort_announcement(kind);</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>        } else if matches!(</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>            kind,</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>            Announcement::Spell</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>                | Announcement::Ability</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>                | Announcement::Land</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>                | Announcement::Foretell</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>        ) {</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>            // CR 104.4b: a successful priority action breaks a pass loop.</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>            self.state.priority_mut().clear_loop_watch();</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>        result</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Make every check that can fail run before the push. Alternatively, have <code>abort_announcement(Announcement::Spell)</code> pop the entry and move the card back to <code>CastOrigin</code>. The first is smaller and matches "only payable casts are admitted."</p>
-
-<p><b>Already there:</b> the plan's "one new rule" for CR 115.5 already exists. <code>legal_spell_targets</code> filters <code>Target::StackSpell(object)</code>; it only needs the live stack id, which the <code>PendingChoice</code>s will hold after the move.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:3146-3162</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3146"><td class="lf-ln lf-ln-single">3146</td><td></td></tr>
-<tr class="lf-code-row" data-line="3147"><td class="lf-ln lf-ln-single">3147</td><td>    /// Legal targets for one targeting requirement of `object` with already</td></tr>
-<tr class="lf-code-row" data-line="3148"><td class="lf-ln lf-ln-single">3148</td><td>    /// resolved `face`, excluding `object` itself from stack-spell targets.</td></tr>
-<tr class="lf-code-row" data-line="3149"><td class="lf-ln lf-ln-single">3149</td><td>    pub(crate) fn legal_spell_targets&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-code-row" data-line="3150"><td class="lf-ln lf-ln-single">3150</td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-code-row" data-line="3151"><td class="lf-ln lf-ln-single">3151</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="3152"><td class="lf-ln lf-ln-single">3152</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="3153"><td class="lf-ln lf-ln-single">3153</td><td>        face: &amp;PrintedCharacteristics,</td></tr>
-<tr class="lf-code-row" data-line="3154"><td class="lf-ln lf-ln-single">3154</td><td>        requirement: &amp;&#39;a TargetRequirement,</td></tr>
-<tr class="lf-code-row" data-line="3155"><td class="lf-ln lf-ln-single">3155</td><td>    ) -&gt; impl Iterator&lt;Item = Target&gt; + &#39;a {</td></tr>
-<tr class="lf-code-row" data-line="3156"><td class="lf-ln lf-ln-single">3156</td><td>        self.targets_for_characteristics(</td></tr>
-<tr class="lf-code-row" data-line="3157"><td class="lf-ln lf-ln-single">3157</td><td>            requirement,</td></tr>
-<tr class="lf-code-row" data-line="3158"><td class="lf-ln lf-ln-single">3158</td><td>            AbilitySource::new(object, None),</td></tr>
-<tr class="lf-code-row" data-line="3159"><td class="lf-ln lf-ln-single">3159</td><td>            super::resolution::TargetingSource::printed(player, face),</td></tr>
-<tr class="lf-code-row" data-line="3160"><td class="lf-ln lf-ln-single">3160</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="3161"><td class="lf-ln lf-ln-single">3161</td><td>        .filter(move |target| *target != Target::StackSpell(object))</td></tr>
-<tr class="lf-code-row" data-line="3162"><td class="lf-ln lf-ln-single">3162</td><td>    }</td></tr>
-</tbody></table></div></div>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1 — Announcement choices live on the stack entry from 601.2a</span>
+    <span class="lf-decision-title">F1: the MTG-676 sync merge reverted main&#39;s #719 security hardening and four other main files</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Realign M1 to the push at 601.2a with each choice written onto <code>SpellOnStack</code> when it is made. Run every fallible check before the push. Drop the "new CR 115.5 rule", since <code>legal_spell_targets</code> already excludes the spell. <b>Narrow reproduction:</b> cast an X spell with a target (for example Fireball-shaped) and pause at ChooseTargets after announcing X = 3. The acting viewer's observation stack row and Academy frame must read X = 3. Files: <code>flow/play.rs</code> (<code>begin_cast</code>, <code>commit_spell_payment</code>), <code>flow/zones.rs::push_spell_to_stack</code>, <code>flow/knowledge.rs::announce</code>. Whether to delete <code>AnnouncedSpell</code> is Question 1.</p>
+<p><code>ddabe3e5d</code> ("Merge fe619c490…", the MTG-676 sync) resolved these files to MTG-676's pre-#719 versions: <code>.github/workflows/release.yml</code> (release action SHA pins), <code>managym/academy/server.py</code> (<code>_is_allowed_ws_origin</code>), <code>tests/academy/test_ws_origin.py</code> (deleted), <code>website/main.py</code>, <code>website/Dockerfile</code> and <code>website/.dockerignore</code> (security headers, TLS 1.3), <code>deploy/academy-dns.py</code>, <code>managym/academy/card_art.py</code>, <code>managym/academy/deck_pools.py</code>, <code>manabot/sim/policy_provider.py</code> and <code>tests/academy/test_card_art.py</code>. I checked that MTG-676 changes none of them relative to its own base (<code>d351e71a3</code>), and that none of them changed between <code>87905b30c</code> and <code>origin/main</code>. Restoring them is therefore exact: <code>git checkout origin/main -- &lt;those paths&gt;</code>. Without that, landing this PR silently reverts #719. <b>Reproduction:</b> <code>git show HEAD:managym/academy/server.py | grep -c _is_allowed_ws_origin</code> → 0; on <code>origin/main</code> → 2.</p>
+<div class="lf-codeblock" data-path="managym/academy/server.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/server.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -22,7 +22,6 @@ import secrets</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="22" data-line="22"><td class="lf-ln lf-ln-old">22</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td>import sqlite3</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="23" data-line="23"><td class="lf-ln lf-ln-old">23</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>import threading</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="24" data-line="24"><td class="lf-ln lf-ln-old">24</td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign"> </td><td>from typing import Any, Callable, Literal, TypedDict</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="25"><td class="lf-ln lf-ln-old">25</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>from urllib.parse import urlparse</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="26" data-line="25"><td class="lf-ln lf-ln-old">26</td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="27" data-line="26"><td class="lf-ln lf-ln-old">27</td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign"> </td><td>from fastapi import (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="28" data-line="27"><td class="lf-ln lf-ln-old">28</td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign"> </td><td>    FastAPI,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -4077,28 +4076,8 @@ async def _start_game(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4077" data-line="4076"><td class="lf-ln lf-ln-old">4077</td><td class="lf-ln lf-ln-new">4076</td><td class="lf-sign"> </td><td>    return live</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4078" data-line="4077"><td class="lf-ln lf-ln-old">4078</td><td class="lf-ln lf-ln-new">4077</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4079" data-line="4078"><td class="lf-ln lf-ln-old">4079</td><td class="lf-ln lf-ln-new">4078</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4080"><td class="lf-ln lf-ln-old">4080</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>_LOOPBACK_HOSTS = frozenset({&quot;127.0.0.1&quot;, &quot;localhost&quot;, &quot;::1&quot;})</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4081"><td class="lf-ln lf-ln-old">4081</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4082"><td class="lf-ln lf-ln-old">4082</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4083"><td class="lf-ln lf-ln-old">4083</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def _is_allowed_ws_origin(websocket: WebSocket) -&gt; bool:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4084"><td class="lf-ln lf-ln-old">4084</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    origin = websocket.headers.get(&quot;origin&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4085"><td class="lf-ln lf-ln-old">4085</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if not origin:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4086"><td class="lf-ln lf-ln-old">4086</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return True</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4087"><td class="lf-ln lf-ln-old">4087</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    parsed = urlparse(origin)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4088"><td class="lf-ln lf-ln-old">4088</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if parsed.scheme not in (&quot;http&quot;, &quot;https&quot;) or not parsed.hostname:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4089"><td class="lf-ln lf-ln-old">4089</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return False</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4090"><td class="lf-ln lf-ln-old">4090</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    origin_host = parsed.hostname.lower()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4091"><td class="lf-ln lf-ln-old">4091</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if origin_host in _LOOPBACK_HOSTS:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4092"><td class="lf-ln lf-ln-old">4092</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return True</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4093"><td class="lf-ln lf-ln-old">4093</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    request_host = (websocket.headers.get(&quot;host&quot;) or &quot;&quot;).split(&quot;:&quot;)[0].lower()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4094"><td class="lf-ln lf-ln-old">4094</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    return bool(request_host) and origin_host == request_host</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4095"><td class="lf-ln lf-ln-old">4095</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4096"><td class="lf-ln lf-ln-old">4096</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4097" data-line="4079"><td class="lf-ln lf-ln-old">4097</td><td class="lf-ln lf-ln-new">4079</td><td class="lf-sign"> </td><td>@app.websocket(&quot;/ws/play&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4098" data-line="4080"><td class="lf-ln lf-ln-old">4098</td><td class="lf-ln lf-ln-new">4080</td><td class="lf-sign"> </td><td>async def play_socket(websocket: WebSocket) -&gt; None:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4099"><td class="lf-ln lf-ln-old">4099</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if not _is_allowed_ws_origin(websocket):</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4100"><td class="lf-ln lf-ln-old">4100</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        await websocket.close(code=1008)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="4101"><td class="lf-ln lf-ln-old">4101</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4102" data-line="4081"><td class="lf-ln lf-ln-old">4102</td><td class="lf-ln lf-ln-new">4081</td><td class="lf-sign"> </td><td>    _cleanup_expired_games()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4103" data-line="4082"><td class="lf-ln lf-ln-old">4103</td><td class="lf-ln lf-ln-new">4082</td><td class="lf-sign"> </td><td>    await websocket.accept()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4104" data-line="4083"><td class="lf-ln lf-ln-old">4104</td><td class="lf-ln lf-ln-new">4083</td><td class="lf-sign"> </td><td>    # The game this connection last took up or started.</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="F1 — Announcement choices live on the stack entry from 601.2a">
+  <div data-choice="f1" data-label="F1: the MTG-676 sync merge reverted main&#39;s #719 security hardening and four other main files">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1040,63 +1086,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2 — Replace can_pay_priced_spell&#39;s early-return chain, not just can_forage</span>
+    <span class="lf-decision-title">F2: one CR 614.12 reader. Rebuild Slice 4&#39;s daybound check on main&#39;s ProspectiveEntry at sync</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The chain returns early for each of sacrifice, bargain, forage and help. That shape is the cause of the Feed the Cycle defect (forage returns before delve help is considered) and of the sacrifice + help gaps. M2 builds the shared CR 601.2g/h solver, so affordability should become one walk over the branch's <code>CostComponent</code>s through that solver, with the pure-arithmetic <code>PaymentModel</code> fast path when no components interact. The plan deletes only <code>can_forage</code>, which would leave the other early returns as parallel authorities. <b>Exception:</b> the bargain arm is being changed by open Task <b>MTG-676</b> (at card-implement in <code>manabot.bda61d-bargain-checks-the</code>, editing this function). Leave that arm to MTG-676 and sync before Slice 3. The test for success is that Feed the Cycle + Teval + Swamp + nontoken Food is offered at priority.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:1133-1180</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1133"><td class="lf-ln lf-ln-single">1133</td><td>    fn can_pay_priced_spell(</td></tr>
-<tr class="lf-code-row" data-line="1134"><td class="lf-ln lf-ln-single">1134</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="1135"><td class="lf-ln lf-ln-single">1135</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="1136"><td class="lf-ln lf-ln-single">1136</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="1137"><td class="lf-ln lf-ln-single">1137</td><td>        cast: CastChoices,</td></tr>
-<tr class="lf-code-row" data-line="1138"><td class="lf-ln lf-ln-single">1138</td><td>        cost: &amp;ManaCost,</td></tr>
-<tr class="lf-code-row" data-line="1139"><td class="lf-ln lf-ln-single">1139</td><td>        life: u32,</td></tr>
-<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>        extra: &amp;[CostComponent],</td></tr>
-<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>        let card = cast.spell(&amp;self.state[object]);</td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>        // A sacrificed or foraged permanent can still tap for mana first,</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>        // but can&#39;t also be sacrificed for it.</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>        let sacrifice = extra.iter().find_map(|part| match part {</td></tr>
-<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>            CostComponent::Sacrifice(cost, _) =&gt; Some(cost),</td></tr>
-<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>            _ =&gt; None,</td></tr>
-<tr class="lf-code-row" data-line="1148"><td class="lf-ln lf-ln-single">1148</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="1149"><td class="lf-ln lf-ln-single">1149</td><td>        if let Some(additional) = sacrifice {</td></tr>
-<tr class="lf-code-row" data-line="1150"><td class="lf-ln lf-ln-single">1150</td><td>            let operation: Operation = Operation::Spell(AnnouncedSpell {</td></tr>
-<tr class="lf-code-row" data-line="1151"><td class="lf-ln lf-ln-single">1151</td><td>                object,</td></tr>
-<tr class="lf-code-row" data-line="1152"><td class="lf-ln lf-ln-single">1152</td><td>                cast,</td></tr>
-<tr class="lf-code-row" data-line="1153"><td class="lf-ln lf-ln-single">1153</td><td>                mode: None,</td></tr>
-<tr class="lf-code-row" data-line="1154"><td class="lf-ln lf-ln-single">1154</td><td>                targets: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1155"><td class="lf-ln lf-ln-single">1155</td><td>                target_req_indices: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1156"><td class="lf-ln lf-ln-single">1156</td><td>                target_divisions: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1157"><td class="lf-ln lf-ln-single">1157</td><td>                target_shares: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1158"><td class="lf-ln lf-ln-single">1158</td><td>            });</td></tr>
-<tr class="lf-code-row" data-line="1159"><td class="lf-ln lf-ln-single">1159</td><td>            return self</td></tr>
-<tr class="lf-code-row" data-line="1160"><td class="lf-ln lf-ln-single">1160</td><td>                .payment_candidates(player, &amp;operation, additional)</td></tr>
-<tr class="lf-code-row" data-line="1161"><td class="lf-ln lf-ln-single">1161</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="1162"><td class="lf-ln lf-ln-single">1162</td><td>                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));</td></tr>
-<tr class="lf-code-row" data-line="1163"><td class="lf-ln lf-ln-single">1163</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1164"><td class="lf-ln lf-ln-single">1164</td><td>        if cast.kicked &amp;&amp; card.bargain() {</td></tr>
-<tr class="lf-code-row" data-line="1165"><td class="lf-ln lf-ln-single">1165</td><td>            return self</td></tr>
-<tr class="lf-code-row" data-line="1166"><td class="lf-ln lf-ln-single">1166</td><td>                .sacrifice_candidates(player, &amp;bargain_cost().predicate, Asker::Source(object))</td></tr>
-<tr class="lf-code-row" data-line="1167"><td class="lf-ln lf-ln-single">1167</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="1168"><td class="lf-ln lf-ln-single">1168</td><td>                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));</td></tr>
-<tr class="lf-code-row" data-line="1169"><td class="lf-ln lf-ln-single">1169</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1170"><td class="lf-ln lf-ln-single">1170</td><td>        if extra</td></tr>
-<tr class="lf-code-row" data-line="1171"><td class="lf-ln lf-ln-single">1171</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="1172"><td class="lf-ln lf-ln-single">1172</td><td>            .any(|part| matches!(part, CostComponent::Forage { .. }))</td></tr>
-<tr class="lf-code-row" data-line="1173"><td class="lf-ln lf-ln-single">1173</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="1174"><td class="lf-ln lf-ln-single">1174</td><td>            return self.can_forage(player, object, cost, life);</td></tr>
-<tr class="lf-code-row" data-line="1175"><td class="lf-ln lf-ln-single">1175</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1176"><td class="lf-ln lf-ln-single">1176</td><td>        let help = self.spell_help(player, object, cast, cost);</td></tr>
-<tr class="lf-code-row" data-line="1177"><td class="lf-ln lf-ln-single">1177</td><td>        if help != Help::default() {</td></tr>
-<tr class="lf-code-row" data-line="1178"><td class="lf-ln lf-ln-single">1178</td><td>            let pool = self.pooled_mana(player);</td></tr>
-<tr class="lf-code-row" data-line="1179"><td class="lf-ln lf-ln-single">1179</td><td>            self.payable_with_help_and_life(</td></tr>
-<tr class="lf-code-row" data-line="1180"><td class="lf-ln lf-ln-single">1180</td><td>                player,</td></tr>
-</tbody></table></div></div>
+<p>See the before/after above. This is a split that the branch extends: it edits the owner (<code>land_type_overwrites</code>), and main has replaced that owner. Do it in the sync step, since the conflict has to be resolved there anyway. Keep: the 616.1d check after copy choices, the re-ask after each applied replacement, <code>battlefield_entry_face</code>'s CR 712.11a/712.14 citation and every Slice 4 test. Add the counter-granted daybound test that was skipped (<code>vow.rs</code>, entering with a +1/+1 counter under a static that grants daybound to creatures with a +1/+1 counter, at night, enters transformed with <code>transforms == 0</code>), if a test static can express that grant.</p>
 </div>
-  <div data-choice="f2" data-label="F2 — Replace can_pay_priced_spell&#39;s early-return chain, not just can_forage">
+  <div data-choice="f2" data-label="F2: one CR 614.12 reader. Rebuild Slice 4&#39;s daybound check on main&#39;s ProspectiveEntry at sync">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1106,13 +1102,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F3 — Derive the 601.2g→601.2h boundary instead of storing mana_window_open</span>
+    <span class="lf-decision-title">F3: graveyard-exile picks reorder owed and zero the Mana component in place</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The boundary is a fact about what has been paid: once any 601.2h component has committed, mana abilities are closed. If every 601.2h payment (discard, sacrifice, exile, help tap, counter removal) is recorded on <code>PaymentReceipt</code> contributions or advances <code>owed</code>, make the boundary a method on <code>Payment</code>. It then needs no new serialized field and no new <code>CoupledMemoKey</code> member. If some 601.2h payment leaves no record, store it as a named step (<code>PaymentStep::ManaAbilities | Costs</code>) after the CR's own words rather than a "window" bool. The commutative fixed-tap exception must be one predicate that live offers and <code>CoupledSearch</code> both call. Not checked here: whether discard currently appears in the receipt.</p>
+<p><code>cost_components</code> puts <code>ExileFromGraveyard</code> after <code>Mana</code>. <code>complete_announced_payment</code> then finds it, removes it, overwrites the still-present Mana component's cost with zero and reinserts the exile at index 0. <code>Payment</code>'s doc states the invariant "exactly one Mana component: it stays until the mana is spent". A zeroed Mana component that the code skips past is a third state that every reader of <code>mana_component()</code> must tolerate. Smaller: let the advance step drop the Mana component once it is fully spent, so <code>owed[0]</code> becomes whatever follows (the exile picks), and leave <code>complete_announced_payment</code> to pay only what comes after. Then "after the mana" is just order in <code>owed</code>, with no special case. Check <code>advance_payment</code>'s Mana arm and <code>mana_step()</code>'s callers before changing it.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:2285-2302</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2285"><td class="lf-ln lf-ln-single">2285</td><td>    pub(crate) fn complete_announced_payment(</td></tr>
+<tr class="lf-code-row" data-line="2286"><td class="lf-ln lf-ln-single">2286</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-code-row" data-line="2287"><td class="lf-ln lf-ln-single">2287</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="2288"><td class="lf-ln lf-ln-single">2288</td><td>        mut payment: Payment,</td></tr>
+<tr class="lf-code-row" data-line="2289"><td class="lf-ln lf-ln-single">2289</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2290"><td class="lf-ln lf-ln-single">2290</td><td>        if let Some(index) = payment</td></tr>
+<tr class="lf-code-row" data-line="2291"><td class="lf-ln lf-ln-single">2291</td><td>            .owed</td></tr>
+<tr class="lf-code-row" data-line="2292"><td class="lf-ln lf-ln-single">2292</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="2293"><td class="lf-ln lf-ln-single">2293</td><td>            .position(|component| matches!(component, CostComponent::ExileFromGraveyard { .. }))</td></tr>
+<tr class="lf-code-row" data-line="2294"><td class="lf-ln lf-ln-single">2294</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="2295"><td class="lf-ln lf-ln-single">2295</td><td>            // The mana is paid and mana abilities are done (CR 601.2g):</td></tr>
+<tr class="lf-code-row" data-line="2296"><td class="lf-ln lf-ln-single">2296</td><td>            // choose the graveyard cards now, including any a mana ability</td></tr>
+<tr class="lf-code-row" data-line="2297"><td class="lf-ln lf-ln-single">2297</td><td>            // put there (CR 601.2h).</td></tr>
+<tr class="lf-code-row" data-line="2298"><td class="lf-ln lf-ln-single">2298</td><td>            let component = payment.owed.remove(index);</td></tr>
+<tr class="lf-code-row" data-line="2299"><td class="lf-ln lf-ln-single">2299</td><td>            *payment.mana_step().0 = ManaCost::default();</td></tr>
+<tr class="lf-code-row" data-line="2300"><td class="lf-ln lf-ln-single">2300</td><td>            payment.owed.insert(0, component);</td></tr>
+<tr class="lf-code-row" data-line="2301"><td class="lf-ln lf-ln-single">2301</td><td>            return self.advance_payment(player, payment);</td></tr>
+<tr class="lf-code-row" data-line="2302"><td class="lf-ln lf-ln-single">2302</td><td>        }</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f3" data-label="F3 — Derive the 601.2g→601.2h boundary instead of storing mana_window_open">
+  <div data-choice="f3" data-label="F3: graveyard-exile picks reorder owed and zero the Mana component in place">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1122,52 +1138,37 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F4 — One CR 614.12 &#39;abilities as it enters&#39; reader, not a daybound bool beside land_type_overwrites</span>
+    <span class="lf-decision-title">F4: two doc comments lost their functions in payment.rs</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The engine already answers "which of the entering face's abilities survive prospective continuous effects" in one place: layer evaluation collects <code>land_type_overwrites</code>, and <code>printed_entry_replacements</code> reads them. M4 adds a second, daybound-specific answer: <code>StaticKinds::alters_daybound</code> plus a prospective layer probe. Generalize the collected list into entry ability changes, each a (source, predicate, change) for land-type overwrite, <code>LoseAllAbilities</code> and keyword grant/loss. One reader then serves both printed entry replacements and the CR 616.1d daybound check. The fast path survives: an empty list means the printed face is the answer, with zero clones.</p>
-<p>This also fixes a likely missed interaction. Under a "permanents lose all abilities" static, a land's printed "enters tapped" should not apply (CR 614.12), but today only land-type overwrites suppress it. <b>Directed test for realign:</b> a tapped-land card (any authored "enters tapped" land) entering under a board-wide <code>Modification::LoseAllAbilities</code> static enters untapped. Check this against CR 614.12's example before adopting it.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:1917-1940</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1917"><td class="lf-ln lf-ln-single">1917</td><td>    /// Own replacements of the face that would enter (CR 614.12). Setting a</td></tr>
-<tr class="lf-code-row" data-line="1918"><td class="lf-ln lf-ln-single">1918</td><td>    /// land to a basic land type removes its printed abilities (CR 305.7).</td></tr>
-<tr class="lf-code-row" data-line="1919"><td class="lf-ln lf-ln-single">1919</td><td>    /// Other permanents can still replace the same entry.</td></tr>
-<tr class="lf-code-row" data-line="1920"><td class="lf-ln lf-ln-single">1920</td><td>    fn printed_entry_replacements(</td></tr>
-<tr class="lf-code-row" data-line="1921"><td class="lf-ln lf-ln-single">1921</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="1922"><td class="lf-ln lf-ln-single">1922</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="1923"><td class="lf-ln lf-ln-single">1923</td><td>        entry: &amp;ZoneEntry,</td></tr>
-<tr class="lf-code-row" data-line="1924"><td class="lf-ln lf-ln-single">1924</td><td>    ) -&gt; &amp;[ReplacementEffect] {</td></tr>
-<tr class="lf-code-row" data-line="1925"><td class="lf-ln lf-ln-single">1925</td><td>        let Some(face) = self.battlefield_entry_face(object, entry) else {</td></tr>
-<tr class="lf-code-row" data-line="1926"><td class="lf-ln lf-ln-single">1926</td><td>            return &amp;[];</td></tr>
-<tr class="lf-code-row" data-line="1927"><td class="lf-ln lf-ln-single">1927</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="1928"><td class="lf-ln lf-ln-single">1928</td><td>        if !face.replacement_effects.is_empty() &amp;&amp; face.types.is_land() {</td></tr>
-<tr class="lf-code-row" data-line="1929"><td class="lf-ln lf-ln-single">1929</td><td>            if self</td></tr>
-<tr class="lf-code-row" data-line="1930"><td class="lf-ln lf-ln-single">1930</td><td>                .layer_board()</td></tr>
-<tr class="lf-code-row" data-line="1931"><td class="lf-ln lf-ln-single">1931</td><td>                .land_type_overwrites</td></tr>
-<tr class="lf-code-row" data-line="1932"><td class="lf-ln lf-ln-single">1932</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="1933"><td class="lf-ln lf-ln-single">1933</td><td>                .any(|(source, predicate)| {</td></tr>
-<tr class="lf-code-row" data-line="1934"><td class="lf-ln lf-ln-single">1934</td><td>                    self.entry_matches_predicate(object, entry, predicate, Asker::Source(*source))</td></tr>
-<tr class="lf-code-row" data-line="1935"><td class="lf-ln lf-ln-single">1935</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="1936"><td class="lf-ln lf-ln-single">1936</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="1937"><td class="lf-ln lf-ln-single">1937</td><td>                return &amp;[];</td></tr>
-<tr class="lf-code-row" data-line="1938"><td class="lf-ln lf-ln-single">1938</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="1939"><td class="lf-ln lf-ln-single">1939</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1940"><td class="lf-ln lf-ln-single">1940</td><td>        &amp;face.replacement_effects</td></tr>
+<p><code>complete_announced_payment</code>'s doc ("The whole announced cost is paid: …") now sits on <code>fn delve</code>, and <code>complete_announced_payment</code> itself has none. <code>pending_receipt</code> carries the old and new paragraphs stacked together. Move the first back and merge the second into one paragraph.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1704-1714</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1704"><td class="lf-ln lf-ln-single">1704</td><td></td></tr>
+<tr class="lf-code-row" data-line="1705"><td class="lf-ln lf-ln-single">1705</td><td>    /// The receipt of the cost being paid. While a decision is suspended it</td></tr>
+<tr class="lf-code-row" data-line="1706"><td class="lf-ln lf-ln-single">1706</td><td>    /// is the innermost payment&#39;s in that decision&#39;s caller chain: a spend</td></tr>
+<tr class="lf-code-row" data-line="1707"><td class="lf-ln lf-ln-single">1707</td><td>    /// choice carries its payment, with the units it has already spent</td></tr>
+<tr class="lf-code-row" data-line="1708"><td class="lf-ln lf-ln-single">1708</td><td>    /// appended as completion appends them, and a mana ability&#39;s own cost or</td></tr>
+<tr class="lf-code-row" data-line="1709"><td class="lf-ln lf-ln-single">1709</td><td>    /// output choice returns to the payment that activated it. Otherwise it</td></tr>
+<tr class="lf-code-row" data-line="1710"><td class="lf-ln lf-ln-single">1710</td><td>    /// is the announced payment&#39;s.</td></tr>
+<tr class="lf-code-row" data-line="1711"><td class="lf-ln lf-ln-single">1711</td><td>    /// What has committed to the innermost pending cost: a resolving</td></tr>
+<tr class="lf-code-row" data-line="1712"><td class="lf-ln lf-ln-single">1712</td><td>    /// payment, a mana ability&#39;s own activation cost (CR 605.3a) or the</td></tr>
+<tr class="lf-code-row" data-line="1713"><td class="lf-ln lf-ln-single">1713</td><td>    /// announced spell or ability that a mana ability is paying toward.</td></tr>
+<tr class="lf-code-row" data-line="1714"><td class="lf-ln lf-ln-single">1714</td><td>    pub(crate) fn pending_receipt(&amp;self) -&gt; Option&lt;PaymentReceipt&gt; {</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:449-458</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="449"><td class="lf-ln lf-ln-single">449</td><td>pub(super) struct StaticKinds {</td></tr>
-<tr class="lf-code-row" data-line="450"><td class="lf-ln lf-ln-single">450</td><td>    pub(super) combat_rules: bool,</td></tr>
-<tr class="lf-code-row" data-line="451"><td class="lf-ln lf-ln-single">451</td><td>    pub(super) entry_trigger_suppression: bool,</td></tr>
-<tr class="lf-code-row" data-line="452"><td class="lf-ln lf-ln-single">452</td><td>    /// Forbids casting spells and activating nonmana abilities (CR 101.2).</td></tr>
-<tr class="lf-code-row" data-line="453"><td class="lf-ln lf-ln-single">453</td><td>    pub(super) nonmana_lock: bool,</td></tr>
-<tr class="lf-code-row" data-line="454"><td class="lf-ln lf-ln-single">454</td><td>    /// Makes spells cost more (CR 601.2f).</td></tr>
-<tr class="lf-code-row" data-line="455"><td class="lf-ln lf-ln-single">455</td><td>    pub(super) spell_cost_increase: bool,</td></tr>
-<tr class="lf-code-row" data-line="456"><td class="lf-ln lf-ln-single">456</td><td>    /// Grants keywords to its controller&#39;s spells.</td></tr>
-<tr class="lf-code-row" data-line="457"><td class="lf-ln lf-ln-single">457</td><td>    pub(super) spell_keyword_grant: bool,</td></tr>
-<tr class="lf-code-row" data-line="458"><td class="lf-ln lf-ln-single">458</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:2206-2214</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2206"><td class="lf-ln lf-ln-single">2206</td><td></td></tr>
+<tr class="lf-code-row" data-line="2207"><td class="lf-ln lf-ln-single">2207</td><td>    /// The whole announced cost is paid: pay what `owed` holds after the</td></tr>
+<tr class="lf-code-row" data-line="2208"><td class="lf-ln lf-ln-single">2208</td><td>    /// mana (life and the source&#39;s own costs), sacrifice what was chosen or</td></tr>
+<tr class="lf-code-row" data-line="2209"><td class="lf-ln lf-ln-single">2209</td><td>    /// is owed, then cast the spell or put the ability on the stack with the</td></tr>
+<tr class="lf-code-row" data-line="2210"><td class="lf-ln lf-ln-single">2210</td><td>    /// receipt.</td></tr>
+<tr class="lf-code-row" data-line="2211"><td class="lf-ln lf-ln-single">2211</td><td>    fn delve(&amp;mut self, payment: &amp;mut Payment, object: ObjectId) {</td></tr>
+<tr class="lf-code-row" data-line="2212"><td class="lf-ln lf-ln-single">2212</td><td>        let exiled = self.move_object(object, ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="2213"><td class="lf-ln lf-ln-single">2213</td><td>        payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);</td></tr>
+<tr class="lf-code-row" data-line="2214"><td class="lf-ln lf-ln-single">2214</td><td>    }</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f4" data-label="F4 — One CR 614.12 &#39;abilities as it enters&#39; reader, not a daybound bool beside land_type_overwrites">
+  <div data-choice="f4" data-label="F4: two doc comments lost their functions in payment.rs">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1175,36 +1176,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F5 — Slice order after the replan</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Slices 2 (M3 + F6) and 4 (M4) do not depend on M1. MTG-577 is at <code>deliver · land --wait-and-fix</code>, so Slice 4 can start as soon as it syncs. Suggested order: realigned M1 (with F1), then Slice 2, then Slice 3 (after syncing MTG-676 for F2's bargain arm), then Slice 4 with F4. M1 stays first because Slice 3's flashback and graveyard reproductions need it.</p>
-</div>
-  <div data-choice="f5" data-label="F5 — Slice order after the replan">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h3>Notes (speculative, no fix asked)</h3>
+<h3>Notes (no fix asked)</h3>
 <ul>
-<li>When the spell's stack entry gets its id at 601.2a instead of 601.2i, <code>id_gen</code> order changes and recorded state digests move. Slice 5 already plans to re-record mutable evidence with the stated cause. Frozen evidence is unaffected.</li>
-<li>Mana abilities that count "spells on the stack" will now count the announcing spell, which is correct under CR 601.2a. No authored card was found to depend on the old behaviour.</li>
-<li>Hidden-world resampling no longer sees the cast card in hand, which is the intended effect.</li>
+<li><b>Delve arrivals are counted twice, by one rule.</b> Priority (<code>can_pay_priced_spell</code>) predicts which discards and sacrifices would land in the graveyard. Live play (<code>graveyard_arrivals</code>) reads those that were chosen. Both ask <code>joins_graveyard_unreplaced</code>, so the rule has one owner. Merging the counters would force priority to build a receipt it does not have, so this is left alone.</li>
+<li><b>A chosen-not-made discard sits on the receipt.</b> Between the choice and the end of 601.2g, <code>PaymentReceipt</code> lists a discarded card that is still in hand. Academy's "paid" view could show it as paid while it is still visible in hand. That is truthful if labeled "chosen", and the window is short. Check Academy's paid label if a person reports it.</li>
+<li><b>Engine Budget:</b> F2 removes the per-rebuild anthem cost the plan flags for CI. Without F2, <code>bench_steps</code> on Lessons/Allies boards should be checked.</li>
+<li>The two Slice 1 stack-order notes from the last page (id allocation order and "spells on the stack" counts) were confirmed by the re-recorded evidence in Slice 5, with the cause stated.</li>
 </ul>
 
 <h2>Questions</h2>
 <ol>
-<li><b>Collapse <code>AnnouncedSpell</code> into the stack entry?</b> (a) Yes, in this Task: <code>Operation::Spell</code> names the stack object, and the serialized <code>PendingChoice</code>/snapshot shape changes once. (b) No: keep <code>AnnouncedSpell</code> as the carrier and only mirror choices onto the entry as they are made (F1's minimum). Recommendation: (a) if snapshots of mid-announcement games are not yet relied on by retained evidence; otherwise (b) now and (a) as a follow-up Task.</li>
-<li><b>F3:</b> does every 601.2h payment leave a receipt contribution? If yes, derive the boundary. If no, use a named <code>PaymentStep</code>.</li>
+<li><b>F2 at sync:</b> (a) rebuild the daybound check on main's <code>ProspectiveEntry</code> and delete <code>entry_ability_changes</code> (recommended); (b) keep the branch's list beside main's view. (b) leaves two CR 614.12 readers, and the anthem cost runs on every rebuild.</li>
+<li><b>Collapse <code>AnnouncedSpell</code> into the stack entry</b> (carried over from the last review, still in Deferred findings). This changes the serialized <code>PendingChoice</code>/snapshot shape. It needs a person's decision and its own Task.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-675"},"directory":"/Users/jack/src/manabot.067634-pay-costs-and","base":"f7fe5b62aec360616f7dbe1db39f6bd6488d27f6","head":"9abea100f","path":"scratch/concept-review.html","build_id":"7802f4497f9c9b0d","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-675"},"directory":"/Users/jack/src/manabot.067634-pay-costs-and","base":"87905b30c","head":"32a784517","path":"scratch/concept-review.html","build_id":"14a2845769dfc777","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
