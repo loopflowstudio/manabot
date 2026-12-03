@@ -1,13 +1,17 @@
-at: e27782bf2238468aaabf701dfc78073201b8f7e7
+at: 09ef8a01a2b4f5ddba7b7c08a5649293510606d9
 first:
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork hypotheses, controls and evaluation schedule
   - path: docs/learning.md
-    why: Clock semantics and how to configure the traces
+    why: Clock semantics and how to measure advantage scale
   - path: docs/experiment-metrics.md
     why: Cast-timing metric definitions and report location
+  - path: scripts/credit_assignment_probe.py
+    why: Checkpoint admission, local commands and JSON summaries
+  - path: manabot/eval/credit_assignment_probe.py
+    why: Paired credit estimates and scale on retained rows
   - path: experiments/credit_assignment_forks.py
-    why: Warm starts, wave recipes and matched evaluation declarations
+    why: Warm starts, trace scales and matched evaluations
   - path: manabot/backends/torch/runtime.py
     why: Fresh Adam starts from the admitted policy's weights
   - path: manabot/training/decks.py
@@ -21,11 +25,7 @@ first:
   - path: manabot/training/rollout/collection.py
     why: Clock readings stay aligned with retained decision rows
   - path: manabot/policy/credit_clock.py
-    why: Turning native readings and actions into trace counters
-  - path: scripts/credit_assignment_probe.py
-    why: Checkpoint admission, local commands and JSON summaries
-  - path: manabot/eval/credit_assignment_probe.py
-    why: Paired credit estimates and filter replay
+    why: Trace names and counters for lambda returns
   - path: manabot/eval/policy_games.py
     why: Batched self-play and isolated snapshot continuations
   - path: manabot/eval/timing_drift.py
@@ -43,7 +43,7 @@ first:
   - path: tests/training/test_credit_assignment.py
     why: Replay agreement and hand-calculated training outcomes
   - path: tests/eval/test_credit_assignment_probe.py
-    why: CPU commands, estimator checks and timing callback
+    why: CPU commands, retained-row scale and timing callback
   - path: tests/eval/test_experiment_files.py
     why: Declared waves, paired deals and continuation milestones
 hide:
