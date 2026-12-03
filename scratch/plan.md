@@ -460,6 +460,55 @@ Search used 644,836,885,010 before and 652,420,439,021 after (+1.18%,
 Performance review should remeasure the 2% whole-branch budget against
 synced main on the same runner.
 
+### Engine performance review, pass 2 — iterate on curated search
+
+Slice 9 achieved its intended speedup. Sharing the seven-enchantment check
+reduced a cold Comber priority rebuild by 22.1% at 4 Hauntings and 37.9% at
+24 versus pass start. Marginal cost still rose from 4,808 to 5,995 to 7,684
+retired instructions per additional copy over the three size intervals. The
+earlier unconditional Fervor control also showed rising marginal cost.
+Sizes 32 and 64 still lack comparable full runs.
+
+The review reproduced the 124-row Comber digest
+`ac9d2c843e2515ea6eec524f2954657523ae8c9c0fb207c57cfe6baabb50c561`
+and the observed 7/11/19/27 trigger-order choices. The directed debug test
+passed again for opposing controllers, ability loss, a new creature and the
+seventh enchantment leaving. The scoped verifier at `c6cd321c9` covers the
+same engine tree.
+
+Fresh comparison of the Task's synced main `fc16e59d4` against `e5740b7c1`
+(engine at `101a0ec64`) on the same arm64 Mac, Rust 1.98.1. Both builds
+used locked default-feature release examples. The harness and curated
+decks were identical. Default runs were sequential under `/usr/bin/time -l`.
+
+| Benchmark | Main instructions | Candidate instructions | Change | Main / candidate seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 35,815,080,665 | 36,258,484,539 | +1.24% | 4.91 / 3.67 |
+| `bench_search` | 638,763,295,916 | 652,401,888,702 | +2.14% | 100.99 / 71.36 |
+
+Every non-timing field matched. Steps completed all 512 games with digest
+`14376018159429316568` over 117,146 steps. All three search score digests,
+per-decision action counts and simulation totals matched, with zero cap hits.
+Wall times varied with contention. Both earlier run orders showed a search
+instruction increase across Slice 9 alone (+1.18% and +1.33%).
+
+A separate 12-second CPU sample of candidate search found 315 leaf samples
+in `evaluate_board` and call paths through `instruction_range` into condition
+evaluation and recipient matching. This locates work in the changed evaluator.
+The share of the increase due to threshold lookup or batch setup is unknown.
+A debugger check for map insertion stopped at macOS authorization before it
+produced a hit count.
+
+**Next pass.** In `managym/src/flow/layers.rs`, measure how often curated
+search builds an ability batch with zero or one eligible threshold, and how
+often the answer is reused. Compare the pass-start evaluator with a version
+that keeps the ordinary path cheap and remembers a repeated threshold without
+a tree allocation. Keep the change only if it recovers the curated cost
+and preserves the four-size Comber gains. Use `managym/examples/bench_search.rs`,
+`bench_steps.rs`, the `comber-aura` recipe in `bench_states.rs`, and the
+two-seat threshold test in `managym/cards/tests/cards/vow.rs`. Shared
+dependency scans and event allocation remain follow-ups for `engine-performance`.
+
 ---
 
 ## Implementation Slices (Build Order, Riskiest Primitive First)
