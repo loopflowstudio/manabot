@@ -33,6 +33,8 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 
 18. Set PR #722 back to draft while the paired-probe evidence is pending. The PR had no review requests or auto-merge when it was converted.
 
+19. The 2026-12-03 warm-Adam direction requires a learner milestone from `tla_fdn_champion/w384l8@65501` at u400. The parent is past u400. Its retained R2 milestone contains the raw and EMA policies. Direct reads for `out/policies/00000400-learner.safetensors` and the u400 rolling save's `learner.safetensors` and `state.json` returned absent. The raw policy read succeeded. Preserve the pending learner input requirement and use the staged raw checkpoint for the offline probe.
+
 PR #708 was still open on 2026-12-03 at the third review; the rename question above stands for ship-review.
 
 ## Found at QA (2026-12-03)
