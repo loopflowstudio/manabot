@@ -291,3 +291,9 @@ balance. Torch reads the share and span through the shared program table.
 
 The text renderer currently rejects Rolling Thunder's `divide_amount`
 stage. The Scene check takes the published native offer directly.
+
+## Counter distribution
+
+The prompt carries the counter kind and remaining count. Each native
+selection offers one counter of that kind and points to its recipient.
+The creature rows show completed placements through their counter badges.
