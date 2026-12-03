@@ -523,3 +523,30 @@ fn foundations_5e_zombify() {
     let returned = permanent_of(&s, ours).expect("returned");
     assert!(!permanent(&s, returned).tapped);
 }
+
+#[test]
+fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, top_spell, zone_of},
+        play::{cast, cast_card, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = library(&s, 0);
+    s.set_player_mana_pool(0, "1BB");
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 1);
+    assert!(top_spell(&s).flashback);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, zenith), Some(ZoneType::Exile));
+    let after = library(&s, 0);
+    assert_eq!(after.len(), before.len());
+    assert!(after != before, "the library must still shuffle");
+}

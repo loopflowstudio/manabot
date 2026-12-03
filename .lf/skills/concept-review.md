@@ -3,10 +3,15 @@ extends: builtin
 ---
 ## In this repository
 
+Trace the operations a downstream caller needs across the process boundary.
 Check hot paths for throughput, cache and memory ownership, thread safety,
-statistical validity and composability. When the execution model changes,
-revisit the wrappers, caps and batch layouts it justified. Trace a downstream
-caller across the process boundary to see which operations it still needs.
+statistical validity and composability. Revisit wrappers, caps and batch
+layouts when their execution model changes.
+
+Before adding history to a policy input, walk two successive decisions from
+the viewer's seat using only the observations the policy already receives.
+Which public choice, or detail of the board when it was made, disappears
+between them? Use that example to decide what extra history to capture.
 
 Model Comprehensive Rules state directly. Before splitting a format into types,
 apply its rules to the same deck with and without a known pool. Pass the pool
@@ -37,6 +42,17 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
   (`token_renames.rs`) is not a break.
 
 Apply this rule regardless of PR size or immediate player-visible gain.
+
+**Verify each new or reshaped shared rules mechanism.** Compare how active
+and recently landed card-coverage and engine work represent the same mechanic.
+Identify what the implementations can share and which rules require a distinction.
+Check the adopt-or-diverge reasoning in `## Shared mechanisms` against its
+cited implementation and the directed Rust test against the source scenario.
+Consult another engine only for an open rules or scaling question. Recover a
+missing note from the introducing slice's commit. If the citation is still
+missing or unchecked, inspect the closest precedent in
+Phase, Forge or XMage. Supply the checked note, including its directed test,
+in the finding for realignment.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,

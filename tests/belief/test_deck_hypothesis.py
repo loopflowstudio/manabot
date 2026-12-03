@@ -35,6 +35,7 @@ from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 import managym
+from managym.enums import ActionEnum, StepEnum
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
 from tests.fixtures.training_records import recording
 
@@ -172,6 +173,38 @@ def test_checkpoint_round_trip_and_key_rebinding_for_inserted_card(
         np.full((1, len(cards_exp.keys)), 4, dtype=np.int32),
     )
     assert probs[0, new_idx] > 0.0
+
+
+def test_gameplay_history_is_invariant_to_trivial_pass_dispatch() -> None:
+    players = [
+        managym.PlayerConfig(name, {"Mountain": 20}, {}, world=managym.WORLD_SETUP)
+        for name in ("viewer", "opponent")
+    ]
+    setup = managym.GameSetup(players, decklists="closed")
+    digests: dict[bool, str] = {}
+    pass_counts: dict[bool, int] = {}
+    for skip_trivial in (False, True):
+        env = managym.Env(seed=42, skip_trivial=skip_trivial)
+        obs, _ = env.reset(setup)
+        log = PublicEventLog(name_to_idx={"Mountain": 0}, num_cards=1)
+        pass_counts[skip_trivial] = 0
+        while int(obs.turn.step) != StepEnum.PRECOMBAT_MAIN_STEP:
+            action = obs.action_space.actions[0]
+            if int(action.action_type) == ActionEnum.PRIORITY_PASS_PRIORITY:
+                assert len(obs.action_space.actions) == 1
+                pass_counts[skip_trivial] += 1
+            log.record_action(obs, 0)
+            obs, _, done, truncated, _ = env.step(0)
+            assert not (done or truncated)
+
+        before_land = len(log.kinds)
+        assert int(obs.action_space.actions[0].action_type) == ActionEnum.PRIORITY_PLAY_LAND
+        log.record_action(obs, 0)
+        assert len(log.kinds) == before_land + 1
+        digests[skip_trivial] = log.snapshot(obs, viewer=0).digest
+
+    assert pass_counts[False] > pass_counts[True] == 0
+    assert digests[False] == digests[True]
 
 
 def test_gameplay_context_is_strictly_viewer_safe_and_journal_cursor_deduplicates(

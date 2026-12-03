@@ -114,7 +114,9 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
                 .definitions()
                 .map(|definition| {
                     let json = serde_json::to_string(definition).expect("serializable definition");
-                    if json.contains("ColorsSpentToCast") {
+                    if json.contains("ColorsSpentToCast")
+                        || json.contains(r#""ManaSpentToCast":{"color":"#)
+                    {
                         Some(SpentManaRead::Colors)
                     } else if json.contains("ManaSpentToCast") {
                         Some(SpentManaRead::Amount)
@@ -160,6 +162,7 @@ impl ContentPack {
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
+            let mut artifacts = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -172,17 +175,23 @@ impl ContentPack {
                 }
                 let card = &row.definition;
                 names.insert(card.name.clone(), Some(id));
+                if !row.fixture && card.types.is_artifact() {
+                    artifacts.insert(card.name.as_str());
+                }
                 if let Some(inset) = &card.inset {
-                    names
-                        .entry(inset.characteristics().name.clone())
-                        .or_insert(None);
+                    let face = inset.characteristics();
+                    names.entry(face.name.clone()).or_insert(None);
+                    if !row.fixture && face.types.is_artifact() {
+                        artifacts.insert(face.name.as_str());
+                    }
                 }
             }
-            NameVocabulary::new(
+            NameVocabulary::with_artifacts(
                 names
                     .into_iter()
                     .map(|(name, definition)| NameCandidate { name, definition })
                     .collect(),
+                &artifacts,
             )
         }))
     }
@@ -548,10 +557,12 @@ impl ContentPack {
 
     /// The raw faces `object` transforms between (CR 712.9, 712.10): a
     /// double-faced card's (including modal) or a transforming token's (CR 707.8a).
-    /// A copy of one face on any other backing, a melded permanent and a
-    /// face-down permanent have none. Physical backing decides, never the
-    /// catalog row of the face it shows.
+    /// Single-faced copies, melded permanents and face-down permanents have
+    /// no accessible second face. Look at the physical object.
     pub fn transforming_faces(&self, object: &Object) -> Option<TransformingFaces> {
+        if object.is_face_down() {
+            return None;
+        }
         match object.form {
             Some(_) => object.form_faces().cloned(),
             None => self.catalog_faces(object.definition_id, object.copiable_definition()),
@@ -588,7 +599,13 @@ impl ContentPack {
             back_face: self
                 .transforming_faces(card)
                 .filter(|faces| !faces.back_up)
-                .map(|faces| faces.back.1.name.clone()),
+                .map(|faces| {
+                    if card.copy_overrides_faces() {
+                        card.name.clone()
+                    } else {
+                        faces.back.1.name.clone()
+                    }
+                }),
         }
     }
 
@@ -597,8 +614,38 @@ impl ContentPack {
             definition_id: object.definition_id.catalog_id(),
             definition: self.object_row(object),
             faces: self.transforming_faces(object),
+            copy_overrides_faces: object.copy_overrides_faces(),
             copy: object.copy().cloned(),
         }
+    }
+
+    /// The catalog face that reconstructs this appearance with its inherited
+    /// copy exceptions. A pending creation's exceptions apply after this match.
+    pub(crate) fn catalog_copiable_row(&self, values: &CopiableValues) -> Option<CardDefId> {
+        let root = values.copy.as_ref().map(|copy| copy.of);
+        let back = root.and_then(|id| self.back_face_row(id).map(|(back, _)| back));
+        [values.definition_id, root, back]
+            .into_iter()
+            .flatten()
+            .find(|&id| {
+                let Some(row) = self.row(id) else {
+                    return false;
+                };
+                // A catalog back face and a single-faced copy of it both
+                // lack a back_face field, but only the former has another face.
+                if row.definition.back_face != values.definition.back_face
+                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
+                {
+                    return false;
+                }
+                let mut printed = Arc::clone(&row.definition.printed);
+                if let Some(copy) = &values.copy {
+                    for exception in &copy.exceptions {
+                        exception.apply(Arc::make_mut(&mut printed));
+                    }
+                }
+                printed == values.definition.printed
+            })
     }
 
     /// A departed ordinary card needs only its catalog id. Retain a snapshot
@@ -630,6 +677,7 @@ impl ContentPack {
             definition_id: Some(lki.definition_id),
             faces: self.catalog_faces(lki.definition_id, Arc::clone(&definition.printed)),
             definition,
+            copy_overrides_faces: false,
             copy: None,
         }
     }

@@ -56,6 +56,7 @@ pub enum CounterKind {
     Wish,
     Divinity,
     Fellowship,
+    Manifestation,
 }
 
 impl CounterKind {
@@ -82,6 +83,7 @@ impl CounterKind {
             CounterKind::Wish => "wish",
             CounterKind::Divinity => "divinity",
             CounterKind::Fellowship => "fellowship",
+            CounterKind::Manifestation => "manifestation",
             CounterKind::Incubation => "incubation",
             CounterKind::Page => "page",
             CounterKind::Soul => "soul",
@@ -99,7 +101,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 26] = [
+    pub const ALL: [CounterKind; 27] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -126,6 +128,7 @@ impl CounterKind {
         CounterKind::Wish,
         CounterKind::Divinity,
         CounterKind::Fellowship,
+        CounterKind::Manifestation,
     ];
 }
 
@@ -223,6 +226,55 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    Opponent(PlayerId),
+}
+
+/// Damage that still matters after marked damage is removed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PermanentDamageHistory(u8);
+
+impl PermanentDamageHistory {
+    const TAKEN_THIS_TURN: u8 = 1;
+    const DEALT_COMBAT: u8 = 2;
+
+    /// This permanent was dealt damage this turn, even if it is no longer marked.
+    pub fn taken_this_turn(self) -> bool {
+        self.0 & Self::TAKEN_THIS_TURN != 0
+    }
+
+    pub fn record_taken(&mut self) {
+        self.0 |= Self::TAKEN_THIS_TURN;
+    }
+
+    /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
+    pub fn dealt_combat(self) -> bool {
+        self.0 & Self::DEALT_COMBAT != 0
+    }
+
+    /// Return whether this is the first combat damage of this incarnation.
+    pub fn record_dealt_combat(&mut self) -> bool {
+        let first = !self.dealt_combat();
+        self.0 |= Self::DEALT_COMBAT;
+        first
+    }
+
+    fn clear_turn(&mut self) {
+        self.0 &= !Self::TAKEN_THIS_TURN;
+    }
+}
+
+impl serde::Serialize for PermanentDamageHistory {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if self.taken_this_turn() {
+            map.serialize_entry("dealt_damage_this_turn", &true)?;
+        }
+        if self.dealt_combat() {
+            map.serialize_entry("dealt_combat_damage", &true)?;
+        }
+        map.end()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -249,10 +301,8 @@ pub struct Permanent {
     pub summoning_sick: bool,
     pub damage: i32,
     pub deathtouch_damage: bool,
-    /// Dealt damage this turn ("if it was dealt damage this turn"), whether
-    /// or not that damage is still marked; cleared during cleanup.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub dealt_damage_this_turn: bool,
+    #[serde(flatten)]
+    pub damage_history: PermanentDamageHistory,
     /// Turn of this battlefield entry. Zero denotes pregame entry.
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -318,16 +368,22 @@ impl Permanent {
     /// Whether this object has used up the ability: a once-per-object
     /// ability ever (CR 702.177a, 602.5b), "once each turn" already this
     /// turn (CR 602.5b).
-    pub fn activation_used(&self, index: usize, ability: &ActivatedAbilityDefinition) -> bool {
+    pub fn activation_used(
+        &self,
+        index: usize,
+        ability: &ActivatedAbilityDefinition,
+        reuse_exhaust: bool,
+    ) -> bool {
         (self.loyalty_activated_this_turn && ability.loyalty.is_some())
-            || (ability.once_per_object() && self.spent_abilities.contains(&index))
+            || ((ability.once_only || ability.power_up || (ability.exhaust && !reuse_exhaust))
+                && self.spent_abilities.contains(&index))
             || (ability.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty.is_some();
-        if ability.once_per_object() {
+        if ability.once_per_object() && !self.spent_abilities.contains(&index) {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
             self.spent_abilities = spent.into_boxed_slice();
@@ -361,7 +417,7 @@ impl Permanent {
             summoning_sick: true,
             damage: 0,
             deathtouch_damage: false,
-            dealt_damage_this_turn: false,
+            damage_history: PermanentDamageHistory::default(),
             entry_turn: 0,
             timestamp: id,
             counters: Counters::default(),
@@ -415,14 +471,14 @@ impl Permanent {
     pub fn take_damage(&mut self, amount: i32) {
         self.damage += amount;
         if amount > 0 {
-            self.dealt_damage_this_turn = true;
+            self.damage_history.record_taken();
         }
     }
 
     /// "Once each turn" limits and "dealt damage this turn" reset in the
     /// cleanup step.
     pub fn clear_turn_history(&mut self) {
-        self.dealt_damage_this_turn = false;
+        self.damage_history.clear_turn();
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
     }

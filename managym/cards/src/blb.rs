@@ -2,12 +2,12 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetSpec, TriggerCondition, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         feed_the_cycle(),
         lunar_convocation(),
         savor(),
+        bark_knuckle_boxer(),
     ]
 }
 
@@ -55,12 +56,8 @@ fn bakersbane_duo() -> CardDefinition {
 }
 
 fn lunar_convocation() -> CardDefinition {
-    let you_did = |amount: fn(PlayerSelector) -> EffectValue| Condition::Compare {
-        left: Box::new(amount(PlayerSelector::You)),
-        op: CompareOp::Gt,
-        right: Box::new(EffectValue::Fixed(0)),
-    };
-    let gained = || you_did(EffectValue::LifeGainedThisTurn);
+    let you_did = |count| Condition::this_turn_at_least(PlayerSelector::You, count, 1);
+    let gained = || you_did(TurnCount::LifeGained);
     let end_step = |condition, effect| Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
         intervening_if: Some(condition),
@@ -78,7 +75,7 @@ fn lunar_convocation() -> CardDefinition {
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 }),
-                end_step(Condition::AllOf(vec![gained(), you_did(EffectValue::LifeLostThisTurn)]), Effect::create_tokens("token.bat", 1)),
+                end_step(Condition::AllOf(vec![gained(), you_did(TurnCount::LifeLost)]), Effect::create_tokens("token.bat", 1)),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{B}"),
@@ -194,4 +191,31 @@ text_box: "Changeling (This card is every creature type.)\n{1}: Add one mana of 
 },
 ..Default::default()
 }
+}
+
+fn bark_knuckle_boxer() -> CardDefinition {
+    let text_box = "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)";
+    CardDefinition {
+        key: "blb.bark_knuckle_boxer",
+        scryfall_id: "582637a9-6aa0-4824-bed7-d5fc91bda35e",
+        printed: PrintedCharacteristics {
+            name: "Bark-Knuckle Boxer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Raccoon".into(), "Berserker".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Expend(4),
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

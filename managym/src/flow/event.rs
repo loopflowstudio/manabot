@@ -83,6 +83,11 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Every player saw the card as it moved: it arrived face up in a
+        /// public zone, or was shuffled into a library. Only a seen card can
+        /// trigger its own discard ability (CR 603.2f).
+        #[serde(skip)]
+        visible: bool,
     },
     DamageDealt {
         source: Option<ObjectId>,
@@ -256,12 +261,27 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
+    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
+    Crews {
+        creature: PermanentId,
+        vehicle: PermanentId,
+    },
+    /// A permanent turned over without changing appearance identity (CR 701.27).
+    PermanentTransformed {
+        permanent: PermanentId,
+    },
     TurnStarted {
         player: PlayerId,
         turn_number: u32,
     },
     StepStarted {
         step: StepKind,
+    },
+    /// One player's committed discards in a simultaneous event, as the
+    /// cards arrived. Trigger-only.
+    CardsDiscarded {
+        player: PlayerId,
+        cards: Vec<ObjectId>,
     },
     /// The cycling activation is on the stack and its discard has committed.
     CardCycled {
@@ -308,8 +328,11 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    CardsDiscarded,
     BlocksAssigned,
     CardCycled,
+    PermanentTransformed,
+    Crews,
 }
 
 impl GameEvent {
@@ -327,6 +350,7 @@ impl GameEvent {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
+            GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
@@ -355,6 +379,8 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
+            GameEvent::Crews { .. } => EventKind::Crews,
+            GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

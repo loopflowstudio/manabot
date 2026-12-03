@@ -1230,6 +1230,9 @@
           "name_group": {
             "kind": "attribute"
           },
+          "name_group_artifact_only": {
+            "kind": "attribute"
+          },
           "name_index": {
             "kind": "attribute"
           },
@@ -3132,6 +3135,9 @@
           "attacking": {
             "kind": "attribute"
           },
+          "back_face_up": {
+            "kind": "attribute"
+          },
           "blocked": {
             "kind": "attribute"
           },
@@ -3169,6 +3175,9 @@
             "kind": "attribute"
           },
           "damaged_permanents": {
+            "kind": "attribute"
+          },
+          "dealt_combat_damage": {
             "kind": "attribute"
           },
           "dealt_damage_this_turn": {
@@ -3351,6 +3360,9 @@
           "no_maximum_hand_size": {
             "kind": "attribute"
           },
+          "noncombat_damage_taken_last_turn": {
+            "kind": "attribute"
+          },
           "player_index": {
             "kind": "attribute"
           },
@@ -3367,6 +3379,9 @@
             "kind": "attribute"
           },
           "spells_cast": {
+            "kind": "attribute"
+          },
+          "spells_cast_last_turn": {
             "kind": "attribute"
           },
           "spent_graveyard_types": {
@@ -3416,10 +3431,19 @@
           "bent": {
             "kind": "attribute"
           },
+          "cards_discarded": {
+            "kind": "attribute"
+          },
           "cards_drawn": {
             "kind": "attribute"
           },
+          "cards_from_library_to_graveyard": {
+            "kind": "attribute"
+          },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "exhaust_abilities_activated": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3440,6 +3464,9 @@
           "mana_spent_casting": {
             "kind": "attribute"
           },
+          "noncombat_damage_taken": {
+            "kind": "attribute"
+          },
           "nonland_permanents_left": {
             "kind": "attribute"
           },
@@ -3447,6 +3474,15 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "scried": {
+            "kind": "attribute"
+          },
+          "searched_library": {
+            "kind": "attribute"
+          },
+          "surveilled": {
             "kind": "attribute"
           },
           "warped_this_turn": {
@@ -4046,6 +4082,9 @@
             "kind": "attribute"
           },
           "creature_died_this_turn": {
+            "kind": "attribute"
+          },
+          "last_turn_player_id": {
             "kind": "attribute"
           },
           "phase": {

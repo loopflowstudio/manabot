@@ -200,8 +200,11 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   For returning users, copy a pre-change Etude home and resume the same
   recipe to a later update. A home written before any card-definition change
   since (`git log <rev>..HEAD -- managym/cards/src`) is refused by design:
-  resume with `incompatible buffer semantic_cards.lengths`, `manabot sim` with
+  resume with `incompatible buffer <every changed buffer>; the card catalog
+  changed since the run started`, and a warm start or `manabot sim` with
   `checkpoint content binding differs`; use a later home or build main's.
+  After syncing main, rebuild the extension first: a stale `.so` hides the
+  catalog change.
   Policy files differ in their `bc` metadata between runs, so compare tensor
   bytes (parse the safetensors header), not whole files. Compare saved recipes by `snapshot_id` and
   confirm that the prior policy file is byte-identical.
@@ -530,9 +533,19 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   config (<field>)` (or `teacher policy ...`). For the real trophy journey,
   `tla_trophy.settings` needs `experiments/data/mtg409/pools-v2/corpus.json`
   (`doppler run -p manabot -c prd -- uv run --extra artifacts python -m
-  manabot.data fetch <path>`) and the standing `tla-v2` teacher; sibling
+  manabot.data fetch <path>`) and the standing kickstart teacher; sibling
   checkouts' `.runs/` often hold it as `00002000-raw.safetensors` (27,688,498
-  bytes; check `sha256` against `cohort(RECIPE_VERSION).teacher`). Its 8-head
-  model refuses as a warm start into the 5x32 recipe by design; use it as
-  teacher only with `tla_trophy.smoke_config` values (`device: cpu`,
+  bytes). Check its digest against `tla_trophy.teacher_input().sha256`. The
+  8-head checkpoint requires the teacher binding with the 6x64 recipe. Use
+  `tla_trophy.smoke_config` values (`device: cpu`,
   `streams: 2`, `rows: 64`), about 2.5 min for one update.
+- To check run replication, train the local recipe with `--until updates=1`.
+  Rebuild its settings from `config.json` and its retained inputs, then run
+  `self_play` under a fresh `--experiment` with the recorded seed, backend
+  and `updates=record["target_updates"]`. Compare each named raw and EMA
+  tensor byte-for-byte at matching updates. Repeat with a warm start.
+  [Run record and input reconstruction](../../docs/training.md#run-record)
+- For historical recovery, try `--resume` on a copy of a pre-change save
+  missing learning settings. Verify that the refusal names the save's commit
+  and leaves `out/` untouched. For a warm start from its published policy,
+  use a fresh experiment name and the checkpoint's model settings.

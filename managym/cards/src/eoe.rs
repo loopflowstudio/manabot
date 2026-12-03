@@ -10,6 +10,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope, StaticTypeGrant,
+        ToughnessUse,
     },
     effect::Modification,
     mana::ManaCost,
@@ -24,6 +25,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         virulent_silencer(),
         the_dominion_bracelet(),
         unravel(),
+        tapestry_warden(),
     ]
 }
 
@@ -69,7 +71,7 @@ fn lumen_class_frigate() -> CardDefinition {
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::Charge,
-                    EffectValue::PowerTappedToPay,
+                    EffectValue::StationAmount,
                 )],
                 ..Default::default()
             }],
@@ -214,6 +216,31 @@ fn plasma_bolt() -> CardDefinition {
                 otherwise: vec![Effect::deal_damage(2, target())],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tapestry_warden() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.tapestry_warden",
+        scryfall_id: "7cbbab6c-43ae-4e50-97ce-532a3316591a",
+        printed: PrintedCharacteristics {
+            name: "Tapestry Warden".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: [ToughnessUse::CombatDamage, ToughnessUse::Station]
+                .map(|use_for| StaticAbility::UseToughnessIfGreater {
+                    affected: CardPredicate::creature(),
+                    use_for,
+                })
+                .into(),
+            text_box: "Vigilance\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.\nEach creature you control with toughness greater than its power stations permanents using its toughness rather than its power.".into(),
             ..Default::default()
         },
         ..Default::default()

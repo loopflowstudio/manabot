@@ -863,7 +863,7 @@ class Collector:
     _memory_store: MemoryStore | None
     _record_attempt: RecordAttempt | None
     # The deck source's identity is fixed; every game attempt records it.
-    _decks_digest: str | None
+    decks_digest: str | None
     uniform_roster: list[PlayerConfig]
     _win_reward: float
     _lose_reward: float
@@ -1304,7 +1304,7 @@ def open_collector(
                 else None
             ),
             _record_attempt=record_attempt,
-            _decks_digest=deck_source.digest if deck_source is not None else None,
+            decks_digest=deck_source.digest if deck_source is not None else None,
             uniform_roster=uniform_roster,
             _win_reward=float(reward.config.win_reward),
             _lose_reward=float(reward.config.lose_reward),
@@ -1340,8 +1340,12 @@ def open_collector(
                 match, num_envs, matchup_curriculum
             )
         if deck_source is not None:
+            assert collector.decks_digest is not None
             env.set_training_decks(
-                uniform_roster, deck_source.digest, deck_source.sampling, deck_source.group_sizes
+                uniform_roster,
+                collector.decks_digest,
+                deck_source.sampling,
+                deck_source.group_sizes,
             )
         elif uniform_roster:
             env.set_uniform_roster(uniform_roster)
@@ -2680,7 +2684,7 @@ def _settle_attempt(
             matchup=branch.recipe.match
             if branch is not None
             else collector.stream_matches[row].config,
-            decks_digest=collector._decks_digest,
+            decks_digest=collector.decks_digest,
             outcome=outcome,
             actions=actions,
             decision_memory=initial_memory,

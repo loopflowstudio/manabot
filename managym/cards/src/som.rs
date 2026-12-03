@@ -6,9 +6,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        PrintedCharacteristics, ReplacementEffect,
     },
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         painful_quandary(),
         arc_trail(),
         mimic_vat(),
+        quicksilver_gargantuan(),
     ]
 }
 
@@ -264,6 +265,36 @@ fn mimic_vat() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             abilities: vec![imprint],
             activated_abilities: vec![create_copy],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn quicksilver_gargantuan() -> CardDefinition {
+    let text_box = "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.";
+    CardDefinition {
+        key: "som.quicksilver_gargantuan",
+        scryfall_id: "b83f5aea-80f2-4f3d-8508-9619413e0087",
+        printed: PrintedCharacteristics {
+            name: "Quicksilver Gargantuan".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(7),
+            toughness: Some(7),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::creature(),
+                },
+                exceptions: vec![CopyException::SetBasePt {
+                    power: Some(7.into()),
+                    toughness: Some(7.into()),
+                }],
+                additional_counters: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

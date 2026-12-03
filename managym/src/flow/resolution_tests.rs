@@ -98,6 +98,7 @@ fn stack(
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
                     .clone(),
@@ -2522,8 +2523,9 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
             decision: Decision::SearchNamed {
                 player,
                 owner: opponent,
-                name: "Mountain".into(),
-                remaining: 1,
+                name: Some("Mountain".into()),
+                remaining: Some(1),
+                any_number: false,
             },
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);
@@ -2779,7 +2781,10 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     source.keep_opening_hands();
     for to in [
         Redirect::Exile,
-        Redirect::OwnerLibraryShuffled { reveal: false },
+        Redirect::OwnerLibrary {
+            end: None,
+            reveal: false,
+        },
     ] {
         let permanent = source
             .scenario_force_battlefield(viewer, "Gray Ogre", true)
@@ -2875,6 +2880,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 zone: ActivationZone::Hand,
                 ..Default::default()
             },
+            &Default::default(),
         )
         .unwrap();
     let deck = Deck::new(

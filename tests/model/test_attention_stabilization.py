@@ -10,29 +10,29 @@ from manabot.backends.torch.object_attention import (
     qk_rms_norm,
 )
 from manabot.backends.torch.policy import GameObjectAttention
-from manabot.infra.config import ModelConfig
+from manabot.env.observation import ObservationSpace
+from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.model.architecture import architecture_identity
 
 
-def test_attention_defaults_preserve_serialization_and_forward() -> None:
+def test_fresh_and_saved_qk_norm_defaults() -> None:
     default = ModelConfig()
-    explicit = ModelConfig(
-        attention_qk_norm=False, attention_qk_norm_scale=1.3, attention_exclusive=False
-    )
-    for spec in (default, explicit):
-        assert (
-            not {"attention_qk_norm", "attention_qk_norm_scale", "attention_exclusive"}
-            & spec.checkpoint_payload().keys()
-        )
-    enabled = ModelConfig(attention_qk_norm=True)
-    assert enabled.model_dump()["attention_qk_norm"] is True
-    assert "attention_qk_norm_scale" not in enabled.model_dump()
-    assert (
-        ModelConfig.from_checkpoint(
-            enabled.checkpoint_payload()
-        ).attention_qk_norm_scale
-        == 1.3
-    )
+    assert default.attention_qk_norm
+    no_attention = ModelConfig(attention_on=False)
+    assert not no_attention.attention_qk_norm
+    for spec in (default, no_attention, ModelConfig(attention_qk_norm=False)):
+        saved = spec.checkpoint_payload()
+        assert saved == spec.model_dump()
+        assert saved.keys() == ModelConfig.model_fields.keys()
+        assert saved["attention_qk_norm"] is spec.attention_qk_norm
+        assert saved["attention_qk_norm_scale"] == 1.3
+        assert ModelConfig.from_checkpoint(saved) == spec
 
+    assert not ModelConfig.from_checkpoint({}).attention_qk_norm
+    assert not ModelConfig.from_checkpoint({"semantic_pack": "world"}).attention_qk_norm
+
+
+def test_attention_switches_preserve_parameters_and_unnormalized_forward() -> None:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(34)
         layer = GameObjectAttention(16, 2, ownership=False)
@@ -60,7 +60,10 @@ def test_attention_defaults_preserve_serialization_and_forward() -> None:
     [
         ({"attention_on": False, "attention_qk_norm": True}, "require attention_on"),
         ({"attention_on": False, "attention_exclusive": True}, "require attention_on"),
-        ({"attention_qk_norm_scale": 1.5}, "requires attention_qk_norm"),
+        (
+            {"attention_qk_norm": False, "attention_qk_norm_scale": 1.5},
+            "requires attention_qk_norm",
+        ),
         ({"attention_qk_norm": True, "attention_qk_norm_scale": 0}, "greater than 0"),
         (
             {"attention_qk_norm": True, "attention_qk_norm_scale": float("inf")},
@@ -73,6 +76,30 @@ def test_attention_rejects_invalid_config(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         ModelConfig.model_validate(fields)
+
+
+@pytest.mark.parametrize(
+    ("model_header", "identity"),
+    [
+        ({}, "181d511fabcff316ca3e48e493af8ee60c2dcf8dd46b7b5fa5b8d9a00fe2c5ab"),
+        (
+            {"attention_qk_norm": True},
+            "c0b345dda11851ef9f1b29658e0c6716521623b9fb10d3b104d53a8f1c6b698a",
+        ),
+    ],
+)
+def test_historical_architecture_receipts(
+    model_header: dict[str, object], identity: str
+) -> None:
+    # These identities were recorded before configs serialized default fields.
+    observation = ObservationConfig.from_checkpoint({"policy_input_version": 11})
+    assert observation.model_dump().keys() == ObservationConfig.model_fields.keys()
+    assert (
+        architecture_identity(
+            ModelConfig.from_checkpoint(model_header), ObservationSpace(observation)
+        )
+        == identity
+    )
 
 
 @pytest.mark.parametrize(

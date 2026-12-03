@@ -27,18 +27,8 @@ from etude.records import ArtifactRef
 import numpy as np
 from pydantic import BaseModel, TypeAdapter
 
-from experiments import tla_trophies
 from experiments.mana_taps import OBSERVATION
 from experiments.tla_frontier import model
-from experiments.tla_trophies import (
-    Deal,
-    corpus_input,
-    corpus_path,
-    held_out_deal,
-    held_out_pairing,
-    playable,
-    trophy_heuristic,
-)
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EVAL_DEVICES,
@@ -53,6 +43,13 @@ from manabot.eval.agents import PolicyCache, scalar_players
 from manabot.eval.batch_play import BatchReport, play_deals
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
+from manabot.eval.tla_trophy_deals import (
+    Deal,
+    held_out_deal,
+    held_out_pairing,
+    scoring_sources,
+    trophy_heuristic,
+)
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
 from manabot.eval.workers import (
     cuda_memory_bytes,
@@ -62,10 +59,13 @@ from manabot.eval.workers import (
 )
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
+from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Prepared
+from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
+import managym
 
 ARENA = "eval-throughput"
 RANDOM_SEED = 1
@@ -113,11 +113,9 @@ def checkpoint_ref(path: Path, experiment: str) -> CheckpointRef:
 
 def verified_corpus_sha256(count: int) -> str:
     source = corpus_input()
-    path = corpus_path()
-    if file_sha256(path) != source.sha256:
-        raise ValueError(f"trophy corpus differs from the data manifest at {path}")
-    if len(playable("held_out")) < 2 * count:
-        raise ValueError(f"the trophy split has fewer than {2 * count} playable pools")
+    max_deals = len(read_pools(corpus_path(), source.sha256, "held_out")) // 2
+    if count > max_deals:
+        raise ValueError(f"--deals must be at most {max_deals} for this corpus")
     return source.sha256
 
 
@@ -135,7 +133,7 @@ def trophy_matches(
 def sweep_pairing_spec(match: Match) -> PairingSpec:
     return held_out_pairing(
         Deal.model_validate(match.config),
-        playable("held_out"),
+        corpus_path(),
         corpus_input().sha256,
         arena=ARENA,
     )
@@ -143,7 +141,6 @@ def sweep_pairing_spec(match: Match) -> PairingSpec:
 
 def local_pairings(matches: Sequence[Match]) -> dict[str, PairingSpec]:
     """Prepare the deck pairings before timing gameplay."""
-    verified_corpus_sha256(len(matches))
     return {match.key: sweep_pairing_spec(match) for match in matches}
 
 
@@ -226,6 +223,19 @@ def select_managed_device(device: EvalTarget | None) -> EvalTarget:
     return select_device(device, etude_device=lane)
 
 
+def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -> Environment:
+    return Environment(
+        name=ARENA,
+        files=source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()]),
+        config={
+            "pools": corpus_sha256,
+            "heuristic_version": HEURISTIC_VERSION,
+            "card_digest": managym.world_identity()["card_digest"],
+            "precision": precision,
+        },
+    )
+
+
 def run_managed(
     matches: Sequence[Match],
     out: Path,
@@ -238,10 +248,8 @@ def run_managed(
     # Spawned workers import the callback by name even when this CLI is __main__.
     from experiments.eval_throughput import play_sweep
 
-    environment = Environment(
-        name="tla-trophies",
-        files=tla_trophies.ENVIRONMENT_FILES,
-        config={"pools": verified_corpus_sha256(len(matches)), "precision": precision},
+    environment = throughput_environment(
+        verified_corpus_sha256(len(matches)), precision
     )
     overrides = {
         SLOTS_ENV: str(slots),
@@ -516,9 +524,10 @@ def main() -> None:
             "`uv run python -m manabot.data fetch "
             "experiments/data/mtg409/pools-v2/corpus.json`"
         )
-    max_deals = len(playable("held_out")) // 2
-    if deals > max_deals:
-        parser.error(f"--deals must be at most {max_deals} for this corpus")
+    try:
+        verified_corpus_sha256(deals)
+    except ValueError as error:
+        parser.error(str(error))
     out = args.output_dir.resolve()
     if out.exists():
         parser.error(f"--output-dir {out} exists; each arm needs a fresh directory")

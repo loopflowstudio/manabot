@@ -1,4 +1,4 @@
-//! Atomic, representation-neutral input for one acting decision. Capture v6
+//! Atomic, representation-neutral input for one acting decision. Capture v7
 //! combines schema-8 observations with native continuation, content and public-history
 //! authorities. The digest covers every serialized fact, excluding itself.
 
@@ -19,8 +19,8 @@ use crate::{
 
 /// Changes to capture field inclusion, ordering or digest semantics require a
 /// new version. Embedded Observation follows SEMANTIC_DECISION_VERSION.
-/// Version 6 dropped the world label; the content digest identifies the cards.
-pub const DECISION_CAPTURE_VERSION: u16 = 6;
+/// Version 7 binds the opponent hand objects this viewer may identify.
+pub const DECISION_CAPTURE_VERSION: u16 = 7;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DecisionCapture {
@@ -32,6 +32,7 @@ pub struct DecisionCapture {
     pub definitions: BTreeMap<u32, Value>,
     /// Visible physical-card/display-object joins; IDs never confer authorization.
     pub objects: BTreeMap<i32, Value>,
+    pub opponent_hand: Vec<i32>,
     pub history: PublicHistory,
     pub digest: String,
 }
@@ -61,7 +62,7 @@ impl Game {
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.describe_effect_execution(viewer, &mut agent.continuation);
+        self.project_effect_execution(viewer, &mut agent.continuation, true);
         // Capture admits only policy history, not the presentation's prose suffix.
         let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
         let mut objects = BTreeMap::new();
@@ -233,6 +234,11 @@ impl Game {
             content_digest: default_content_pack().content_digest(),
             observation,
             objects,
+            opponent_hand: self
+                .exposed_opponent_hand(viewer)
+                .into_iter()
+                .map(|object| self.observed_object_id(object).0 as i32)
+                .collect(),
             continuation,
             frames: agent.continuation,
             definitions,

@@ -24,6 +24,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        wolf(),
         cat(),
         cat_2_2_w(),
         lifelink_cat(),
@@ -47,6 +48,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         black_rat(),
         scion_of_the_deep(),
         soldier(),
+        soldier_haste(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -67,6 +69,11 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         zeppelin(),
         zombie(),
         cadet(),
+        thopter_1_1_c_flying(),
+        mowu(),
+        sculpture_treasure(),
+        lotus(),
+        angel_3_3_u_flying(),
         fractal(),
         heartwood(),
         blue_red_elemental(),
@@ -517,6 +524,19 @@ fn rabbit() -> TokenDefinition {
     )
 }
 
+/// Frontline Heroism's Soldier has haste in its own characteristics.
+fn soldier_haste() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Soldier"], "Haste");
+    TokenDefinition {
+        key: "token.soldier_haste",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            ..creature(base, 1, 1, [Color::Red])
+        },
+    }
+}
+
 fn soldier() -> TokenDefinition {
     let text_box = "Firebending 1 (Whenever this token attacks, add {R}. This mana lasts until end of combat.)";
     let base = face([CardType::Creature], &["Soldier"], text_box);
@@ -949,6 +969,106 @@ fn heartwood() -> TokenDefinition {
     )
 }
 
+fn thopter_1_1_c_flying() -> TokenDefinition {
+    token(
+        "token.thopter_1_1_c_flying",
+        "8f4e230e-f604-4803-9cbd-fd08d2863db4",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Thopter"],
+                    "Flying",
+                ),
+                1,
+                1,
+                [],
+            )
+        },
+    )
+}
+
+fn mowu() -> TokenDefinition {
+    token(
+        "token.mowu",
+        "5868190d-18f6-43b6-af83-9e0ef585687d",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            ..creature(
+                named_face("Mowu", [CardType::Creature], &["Dog"], ""),
+                3,
+                3,
+                [Color::Green],
+            )
+        },
+    )
+}
+
+fn sculpture_treasure() -> TokenDefinition {
+    token(
+        "token.sculpture_treasure",
+        "a0fec445-c6fb-4ca2-b63f-1d608c418a22",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                sacrifice_source: true,
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Sculpture", "Treasure"],
+                    "{T}, Sacrifice this token: Add one mana of any color.",
+                ),
+                1,
+                1,
+                [],
+            )
+        },
+    )
+}
+
+fn lotus() -> TokenDefinition {
+    token(
+        "token.lotus",
+        "c59b7223-00a9-4c0d-896d-1cd463860c40",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                sacrifice_source: true,
+                effects: vec![Effect::mana_choice(
+                    ["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse),
+                )],
+                ..Default::default()
+            }],
+            ..named_face(
+                "Lotus",
+                [CardType::Artifact],
+                &[],
+                "{T}, Sacrifice this token: Add three mana of any one color.",
+            )
+        },
+    )
+}
+
+fn angel_3_3_u_flying() -> TokenDefinition {
+    token(
+        "token.angel_3_3_u_flying",
+        "5165055a-89e1-471b-ac96-732e593c910b",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Angel"], "Flying"),
+                3,
+                3,
+                [Color::Blue],
+            )
+        },
+    )
+}
+
 fn blue_red_elemental() -> TokenDefinition {
     token(
         "token.blue_red_elemental",
@@ -1027,5 +1147,14 @@ fn cat_beast_2_2_w() -> TokenDefinition {
             2,
             [Color::White],
         ),
+    )
+}
+
+fn wolf() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Wolf"], "");
+    token(
+        "token.wolf",
+        "a53f8031-aaa8-424c-929a-5478538a8cc6",
+        creature(base, 2, 2, [Color::Green]),
     )
 }

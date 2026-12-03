@@ -16,6 +16,35 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import canonical_sha256
 
+# compatibility: remove in 0.4.0 (implicit checkpoint configs)
+# Layout v2 hashed these values as omissions. Keep this projection independent
+# of the defaults used for new models and of the fields saved in checkpoints.
+HISTORICAL_AGENT_OMISSIONS = {
+    "decision_memory": "none",
+    "decision_memory_summaries": 1,
+    "decision_memory_gate_scale": 1.0,
+    "recent_events": False,
+    "policy_film": False,
+    "focus_film": False,
+    "stream_norm": False,
+    "attention_feedforward_dim": None,
+    "attention_qk_norm": False,
+    "attention_qk_norm_scale": 1.3,
+    "attention_exclusive": False,
+}
+HISTORICAL_OBSERVATION_OMISSIONS = {
+    "max_stack_objects": 32,
+    "action_overflow": "error",
+    "mana_payment": "manual",
+    "mana_floats": "off",
+    "decision_memory_include_own": False,
+    "max_decision_records": 0,
+    "max_decision_reference_details": 0,
+    "max_decision_references": 0,
+    "max_decision_members": 0,
+    "policy_history_version": 0,
+}
+
 
 class ParameterCount(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -37,6 +66,11 @@ class ArchitectureReceipt(BaseModel):
     components: dict[str, ParameterCount]
 
 
+# compatibility: remove in 0.4.0 (implicit checkpoint configs)
+def historical_omissions(config: BaseModel, defaults: Mapping[str, object]) -> set[str]:
+    return {name for name, value in defaults.items() if getattr(config, name) == value}
+
+
 def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
     """Hash resolved meaning, not recipe labels, device, seeds or weight bytes.
 
@@ -44,13 +78,10 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
     if tensor shapes stay equal. Source/runtime receipts additionally bind code.
     """
     resolved = ModelConfig.model_validate(spec.model_dump())
-    payload = resolved.model_dump(mode="json")
-    # The vocabulary selector hashes under its historical key so frozen
-    # receipts verify; the rename changed no meaning.
-    payload = {
-        ("semantic_pack" if key == "world" else key): value
-        for key, value in payload.items()
-    }
+    payload = resolved.model_dump(
+        mode="json", exclude=historical_omissions(resolved, HISTORICAL_AGENT_OMISSIONS)
+    )
+    payload["semantic_pack"] = payload.pop("world")
     if (
         resolved.attention_feedforward_dim
         == resolved.hidden_dim * resolved.num_attention_heads
@@ -58,14 +89,12 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
         payload.pop("attention_feedforward_dim", None)
     # Hashed record ids are the historical layout and hash as omitted; the
     # selector names the catalog layout only where it changes the model.
-    payload.pop("record_vocabulary", None)
-    if resolved.catalog_records():
-        payload["record_vocabulary"] = "catalog"
+    if not resolved.catalog_records():
+        del payload["record_vocabulary"]
     # Names added onto definitions are the historical form and hash as
     # omitted; keeping them on candidates changes the model only with a world.
-    payload.pop("definition_names", None)
-    if resolved.world is not None and not resolved.definition_names:
-        payload["definition_names"] = False
+    if resolved.world is None or resolved.definition_names:
+        del payload["definition_names"]
     # These run capacities were absent from the original layout-version 2 receipts.
     observation = space.config.model_dump(
         mode="json",
@@ -74,14 +103,11 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
             "max_effects",
             "max_effect_details",
             "max_effect_members",
-        },
+        }
+        | historical_omissions(space.config, HISTORICAL_OBSERVATION_OMISSIONS),
     )
     return canonical_sha256(
-        {
-            "layout_version": 2,
-            "agent": payload,
-            "observation": observation,
-        }
+        {"layout_version": 2, "agent": payload, "observation": observation}
     )
 
 

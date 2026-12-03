@@ -337,6 +337,33 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
+  `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
+  encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
+  (frames print as `R<n>: …; effect execution: …`) and
+  `decision_context_json(viewer)["pending"]`. Academy's server forwards
+  `pending`, but the browser only types it (`DecisionContextView.pending`) and
+  renders nothing from it, so no browser check reaches it. Random games with
+  five-color FDN+TLA decks (`managym.set_cards(["fdn","tla"])`, 3–4 of each
+  basic) seeded with Uncharted Voyage reach a resolution frame plus its child
+  Surveil frame within about one game in three; a 2-game smoke took 4 s on a
+  debug wheel. At each decision encode both viewers with
+  `encode_policy_batch(ObservationSpace(), [obs])`, read the capture's frame
+  descriptions, and render the text; a debug wheel makes the text/token parity
+  `debug_assert!` live. `uv run --extra play maturin build` first re-syncs the
+  release project (several minutes) before the debug build; do not run
+  another `uv run` while it does. Waiting on a background run, use its PID
+  (`kill -0`), never `pgrep -f '<its command>'`, which matches the waiting
+  shell itself. Unzip the debug wheel to its own directory and run scripts
+  with `PYTHONPATH=<dir>:.` and the venv's python; pytest and `python -c`
+  still import the checkout's `managym/` first, so for consumer tests
+  replace `managym/_managym.cpython-313-darwin.so` atomically (copy, then
+  `mv`) after checking it predates the last Rust commit. Each frame carries
+  its own last-known snapshot, so a Voyage → Surveil pause shows two equal
+  "Last known …" pending lines by design; a departed token copy reads
+  `copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.`
+  (about 80 tokens per frame, not ~270). Seeds 440–480 of the sweep decks
+  hit it.
 - Observation limits (`managym.ObservationLimits`, `ObservationLayout(limits=)`,
   `ObservationConfig.max_*`): crowd a real game rather than a fixture. Play
   30 random steps of the authored `ur-lessons-vs-gw-allies` decks
@@ -350,6 +377,31 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
+- Public fact stream (`managym._managym._enable_public_facts` /
+  `_public_groups`, private): extract the debug wheel into its own
+  `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
+  the checkout's Python modules load beside that extension. Enable after
+  `env.reset`; `clone_env()` and `snapshot().restore()` drop capture, and
+  re-enabling starts a fresh stream at the current board. Play the same
+  seeded game with `skip_trivial=True` and `False`, stepping index 0 on
+  every one-action decision and drawing the RNG only on the others. Compare
+  group headers, role and pass columns and offsets, land-play counts, tail
+  status and every packed board table per viewer. Dispatch settings can change
+  `state_digest()`, so check `is_game_over()` and `winner_index()`. For hidden
+  cards, the native `public_facts_passes_ignore_hidden_legality_and_dispatch`
+  fixture exchanges passes with a castable instant and a dead card, keeping
+  public play fixed. The public stream must match in both cases. The last
+  board row is the current position, and one-based roles join their group's
+  commit board. `env.reset()` also drops capture. A collector-style
+  incremental read resumes at `cursor` when `tail_closed`. Otherwise it
+  re-reads from the last group's `first_fact` and replaces that group. At game end,
+  its running log must equal one full read, apart from board-relative role
+  coordinates. In random-play swaps of hidden cards in a closed decklist,
+  differences can be legitimate. The swapped card may be in a public zone, such as
+  a discarded card in the graveyard. The game may also be further along: a real
+  choice in one game can be an auto-pass in the other, so one log is a strict
+  prefix. Check these before reporting a leak. A capture-off parity check against
+  the merge base at 24 setups × 2 seeds took about 10 minutes per debug engine.
 - To check a card rebuild, add `-v` to the directed `cargo test` command in
   the [card test guide](../../managym/cards/tests/cards/README.md). Look for
   `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and
@@ -386,7 +438,33 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   name's zones from both viewers and walking `semantic_decision_frame_json()`
   strings for labels that name them; this caught doubled type words in trigger
   text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
-  change and compare after the rebuild.
+  change and compare after the rebuild. Build observations from both seats at
+  every step: the debug `TokenWriter` vocabulary check fires only when a row
+  projects (MTG-589 found a copy row carrying an activation's spending context
+  this way). Filter names through `content_pool("world")["definitions"]`
+  (`registry_name`, `eligibility`) to drop back faces; read permanent names
+  from `characteristics.name` (`Permanent.name` is often `None`), and compare
+  `int(action.action_type)` (the enum is unhashable). Sixty-card decks of 16
+  new cards × 3, five of each basic, 80 games took about a minute in debug.
+- Turn-history conditions (Werewolf upkeeps, `TurnHistory`, `last_turn_player_id`):
+  `.runs/qa/werewolf.py` in MTG-589 played four Innistrad front faces
+  (30 Mountain / 14 Forest) against `4 Lightning Bolt / 4 Divination / 30
+  Mountain / 18 Island`. The hero casts Werewolves until one lands, then
+  both players only play lands until a back face appears, then the villain
+  casts everything. Log both viewers' permanents, `turn.last_turn_player_id`
+  and `spells_cast_last_turn`, plus the `Last turn` / `Previous turn's`
+  lines of `capture_text_decision(env).text`, at each turn's first decision.
+  Three of four seeds flipped both ways by turn 9. Seed 0 waited until turn 61
+  for two spells in one turn. `capture_text_decision` needs the checkout on the
+  path: `PYTHONPATH=<site>:.`.
+- Packed observation archives across versions: build `main`'s debug wheel from
+  a detached `/tmp` worktree after `cp -c -R managym/target` (an APFS clone
+  makes the build incremental: minutes, not a cold build). Unzip each wheel
+  into its own `.runs/qa/<site>`. Encode `[opening, env]` with
+  `ObservationLayout(policy_history=True)` and `to_bytes()` under main, then
+  `ObservationBatch.from_bytes` under the branch. Compare
+  `layout.csr_fields[...]` tails, read appended columns as zero and `gather`
+  the restored batch.
 - Local `rustfmt` 1.9.0 reformats files this branch never touched; after
   `cargo fmt --all`, restore every file outside the change with `git checkout`.
 - Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,

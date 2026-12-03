@@ -10,8 +10,8 @@ use std::{cell::LazyCell, ops::ControlFlow};
 use crate::{
     flow::game::Game,
     state::{
-        ability::TriggerCondition,
-        card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
+        ability::{TriggerCondition, TriggerSubject},
+        card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
     },
@@ -143,6 +143,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::RevealLibraryTop
+        | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
@@ -155,6 +156,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
+        | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::UseToughnessIfGreater { .. }
         | StaticAbility::AttacksDespiteDefender(_)
         | StaticAbility::EntersTapped(_)
         | StaticAbility::OpponentsEnterTapped(_)
@@ -170,11 +173,20 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
     }
 }
 
+/// Whether a triggered ability functions while its card is in a hand.
+pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
+    trigger_condition_zones(condition) == FunctionZones::Hand
+}
+
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::Discards {
+            card: TriggerSubject::This,
+            ..
+        } => FunctionZones::Hand,
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
@@ -182,15 +194,18 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
-        TriggerCondition::Sacrificed { .. }
+        TriggerCondition::AnyOf(_)
+        | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
+        | TriggerCondition::Transforms { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Crews { .. }
         | TriggerCondition::Blocks { .. }
         | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
@@ -208,6 +223,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LosesLife { .. }
         | TriggerCondition::BeginningOf { .. }
         | TriggerCondition::Performs { .. }
+        | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
@@ -235,14 +251,21 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::This,
             ..
         }
-        | ReplacementEffect::EntersAsCopy { .. } => FunctionZones::EnteringBattlefield,
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This { .. },
+            ..
+        } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::OtherYouControl(_),
+            ..
+        }
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::OtherYouControl(_),
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
