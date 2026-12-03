@@ -191,6 +191,125 @@ fn archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks() {
     }
 }
 
+/// Bargain is offered under the cast's own payment permissions: with Teval's
+/// delve, a graveyard card pays the {1} an opponent's Thalia adds while the
+/// bargained enchantment stays reserved for its sacrifice.
+#[test]
+fn archons_glory_bargain_uses_delve_from_teval() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, has_action, now, offered_cards, top_spell},
+        play::{cast_card, choose, pass_until, pay_rest, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::Target,
+            payment::{How, Toward},
+            player::ManaPayment,
+        },
+    };
+    for auto in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Archon's Glory",
+            "Teval, Arbiter of Virtue",
+            "Elemental Bond",
+            "Hill Giant",
+            "Thalia, the Survivor",
+        ]);
+        let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
+        let bond = s.game().state.permanents[bond].as_ref().unwrap().object;
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+        if auto {
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        }
+        let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+        // {1}{W} with one Plains and an empty graveyard.
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, glory), "auto={auto}");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let giant = now(&s, giant);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, glory), "auto={auto}");
+
+        cast_card(&mut s, glory);
+        assert!(
+            has_action(&s, |a| matches!(a, Action::PayCost { .. }))
+                && has_action(&s, |a| matches!(a, Action::Decline { .. })),
+            "bargain is offered when delve pays the tax, auto={auto}"
+        );
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(teval)));
+        for _ in 0..4 {
+            let offered = offered_cards(&s);
+            if offered.contains(&bond) {
+                assert_eq!(offered, [bond], "auto={auto}");
+                select_card(&mut s, bond);
+            } else if offered.contains(&giant) {
+                assert_eq!(offered, [giant], "auto={auto}");
+                select_card(&mut s, giant);
+            } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                pay_rest(&mut s);
+            } else {
+                break;
+            }
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), 1, "auto={auto}");
+        assert_eq!(
+            spell
+                .spent
+                .contributed(How::Sacrificed, Toward::Bargain)
+                .collect::<Vec<_>>(),
+            [bond]
+        );
+        assert_eq!(
+            spell
+                .spent
+                .contributed(How::Exiled, Toward::Delve)
+                .collect::<Vec<_>>(),
+            [giant]
+        );
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Bond")
+            .is_empty());
+    }
+}
+
+/// A Treasure can't both pay the {W} and be sacrificed to bargain, so with no
+/// other white source the spell is cast without bargain.
+#[test]
+fn archons_glory_bargain_reserves_sacrifice_against_treasure_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, has_action},
+        play::cast_card,
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Teval, Arbiter of Virtue",
+        "Hill Giant",
+        "Thalia, the Survivor",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, glory));
+    cast_card(&mut s, glory);
+    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })
+        && s.action_space().kind
+            == managym::agent::action::ActionSpaceKind::PayOrNot));
+}
+
 /// Mocking Sprite makes its controller's instant and sorcery spells cost {1}
 /// less, and no creature spell.
 #[test]

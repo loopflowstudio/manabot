@@ -213,3 +213,60 @@ fn cr_111_4_minsc_names_the_hamster_boo() {
     assert!(changed.creature_types.contains("Giant"));
     assert_eq!(changed.pt(), (3, 3));
 }
+
+/// Deadly Dispute's sacrifice is checked under the cast's own permissions:
+/// Teval's delve pays its {1} while the sacrificed creature stays reserved.
+#[test]
+fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, offered_cards, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::payment::{How, Toward},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Deadly Dispute",
+        "Teval, Arbiter of Virtue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, dispute));
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = now(&s, giant);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, dispute));
+
+    cast_card(&mut s, dispute);
+    for _ in 0..4 {
+        let offered = offered_cards(&s);
+        if offered.contains(&ogre) {
+            select_card(&mut s, ogre);
+        } else if offered.contains(&giant) {
+            assert_eq!(offered, [giant]);
+            select_card(&mut s, giant);
+        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        } else {
+            break;
+        }
+    }
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [giant]
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}

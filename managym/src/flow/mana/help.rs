@@ -133,9 +133,14 @@ impl Game {
             cost,
             permissions,
             self.payment_life_owed(player),
+            None,
         )
     }
 
+    /// Whether `cost` and `life` are payable under `permissions` while
+    /// `sacrifice`, a proposed sacrifice of the same cost, stays reserved: it
+    /// may still tap for mana or help before leaving as the payment
+    /// completes (CR 601.2h), but can't be sacrificed to pay for mana.
     pub(in crate::flow) fn payable_with_help_and_life(
         &self,
         player: PlayerId,
@@ -143,9 +148,10 @@ impl Game {
         cost: &ManaCost,
         permissions: CostPermissionContext,
         life: u32,
+        sacrifice: Option<PermanentId>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
-        let mut model = self.payment_model_with_help(player, None, help);
+        let mut model = self.payment_model_with_help(player, sacrifice, help);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
