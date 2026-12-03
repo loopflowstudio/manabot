@@ -135,6 +135,24 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `read_record` before retrying. Its phase should be `ready`, with both
   pre-call prefixes intact. Correcting the batch should spend the same fresh
   seed as a first successful load.
+- Rules-program refactors that keep play but rewrite card definitions (MTG-622's
+  `EffectValue` collapse): the base is the stacked parent's tip, not `main`
+  (`git worktree add --detach .runs/qa/base-src <parent-tip>`, release build with
+  its own `CARGO_TARGET_DIR`). Fingerprint each decision as both seats' `toJSON()`
+  with every string removed, and keep the game's distinct strings in one set:
+  equal fingerprints with different strings isolate description changes, which
+  reach Academy offers, stack labels and LLM text. A copy exception's `program`
+  array is learning tokens, so a rewritten card shows up there without any play
+  change; read the diff path before calling it a divergence. Store strings per
+  game, never per step (per-step lists reached 7 GB). Fork one child per game
+  and kill it after 300 s: seed 5048 of the changed-card decks hangs a native
+  `env.step()` with unbounded memory on both engines (Teval declining to block
+  Theorix Metamage, filed as `805df0`), and Python cannot interrupt it. To
+  read every composed comparison's text at once, a throwaway engine unit test
+  can serialize each `default_content_pack()` definition to JSON, deserialize
+  every `{"Compare": ...}` object as a `Condition` and print `condition_text`;
+  delete it before committing. `permanent_details_json` carries no ability
+  text, and `text_box` is printed text, so neither shows generated descriptions.
 - Trigger-resolution fixes (what an ability does to its own source or a
   target): play seeded random games with decks built around the card, take
   `DeclineChoice` about half the time at target choices, and count zone
