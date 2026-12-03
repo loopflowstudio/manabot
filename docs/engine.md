@@ -1339,8 +1339,8 @@ graveyard restores Monica Rambeau.
           .non_negative(),
   )
 
-  // Diligent Zookeeper: +1/+1 for each of the affected creature's creature
-  // types, to a maximum of 10 (+10/+10 for a Changeling)
+  // Diligent Zookeeper: each non-Human creature you control gets +1/+1
+  // for each of its creature types, to a maximum of 10.
   let bonus = ObjectSelector::Affected
       .property(
           ObjectProperty::Subtypes(SubtypeCategory::Creature),

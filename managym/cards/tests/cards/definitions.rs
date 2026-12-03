@@ -134,10 +134,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         // These conditions are evaluated for the controller alone.
         ("AlternativeMana" | "GrantPlay", "condition")
         | ("Restriction", "unless")
-        | (
-            _,
-            "CostsLessByGreatestPower" | "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender",
-        ) => true,
+        | (_, "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender") => true,
         ("KeywordGrant", "condition") => parent
             .get("scope")
             .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),
