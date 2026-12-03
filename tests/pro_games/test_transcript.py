@@ -27,9 +27,10 @@ from manabot.pro_games.schema import (
     ZoneLook,
 )
 from manabot.pro_games.validate import (
+    PlayErasure,
     load_catalog,
     load_corpus,
-    unchecked_plays,
+    play_erasures,
     validate,
 )
 from managym.arena_log import format_line, write_log
@@ -309,6 +310,18 @@ def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
                 )
             )
 
+    identical = opening.model_copy(update={"cards": ()})
+    unnumbered = played.model_copy(
+        update={"cards": (CardState(card="ttrk/26", zone=address, tapped=True),)}
+    )
+    _, _, frame = positions(
+        game.model_copy(update={"timeline": (turn, identical, unnumbered)}), ids
+    )
+    assert frame.zones[0].cards == (
+        ObservedCard(card="Treasure", tapped=True),
+        ObservedCard(card="Treasure"),
+    )
+
 
 def test_turn_forgets_active_taps_and_every_attack() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
@@ -367,7 +380,62 @@ def test_unnamed_draw_only_changes_the_hand_count() -> None:
             corpus.games,
             corpus.cards,
         )
-    assert draw not in unchecked_plays(game_id, transcript, corpus.games, corpus.cards)
+    look = next(look for look in transcript.looks if look.at_s == 2436)
+    assert PlayErasure(draw, look) in play_erasures(transcript, corpus.cards)
+
+
+def test_play_erasure_reports_the_first_rejection() -> None:
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    start = game.looks[0].at_s
+    turn = Turn(entry="turn", at_s=start, turn=1, active_seat=game.starting_seat)
+    opening = Look(
+        entry="look",
+        at_s=start,
+        life={1: 20},
+        zones=(ZoneLook(seat=1, kind="Hand", count=0),),
+    )
+    draw = Play(
+        entry="play",
+        at_s=start + 1,
+        kind="draw",
+        text="Draws Island.",
+        evidence="frame",
+        moves=(CardMove(card="Island", from_zone=(1, "Library"), to_zone=(1, "Hand")),),
+    )
+    land = Play(
+        entry="play",
+        at_s=start + 2,
+        kind="land",
+        text="Plays Island.",
+        evidence="frame",
+        moves=(
+            CardMove(card="Island", from_zone=(1, "Hand"), to_zone=(1, "Battlefield")),
+        ),
+    )
+    damage = Play(
+        entry="play",
+        at_s=start + 3,
+        kind="damage",
+        text="Loses one life.",
+        evidence="frame",
+        life_change={1: -1},
+    )
+    look = Look(
+        entry="look",
+        at_s=start + 4,
+        life={1: 19},
+        zones=(ZoneLook(seat=1, kind="Hand", count=0, cards=()),),
+    )
+    transcript = game.model_copy(
+        update={"timeline": (turn, opening, draw, land, damage, look)}
+    )
+    validate(PILOT, transcript, corpus.games, corpus.cards)
+    assert play_erasures(transcript, corpus.cards) == (
+        PlayErasure(draw, land),
+        PlayErasure(land, look),
+        PlayErasure(damage, look),
+    )
 
 
 def test_terminal_play_is_compiled_at_its_timestamp_and_reported_if_unchecked() -> None:
@@ -397,7 +465,7 @@ def test_terminal_play_is_compiled_at_its_timestamp_and_reported_if_unchecked() 
     assert before[-1].timestamp is not None
     assert after[-1].timestamp == before[-1].timestamp + timedelta(seconds=1)
     assert after[-1].life == {1: 20, 2: 18}
-    assert damage in unchecked_plays(PILOT, ended_on_play, corpus.games, corpus.cards)
+    assert PlayErasure(damage, None) in play_erasures(ended_on_play, corpus.cards)
     with pytest.raises(ValueError, match="concession.*lethal_damage"):
         Ending.model_validate({**game.ending.model_dump(), "how": "unknown"})
 
@@ -425,10 +493,10 @@ def test_catalog_range_is_the_source_for_validation_and_reporting(
     main()
     report = capsys.readouterr().out
     assert "catalog 179–616s · first look 183s · ending 443s" in report
-    assert report.count("Unconfirmed moves or life:") == 9
+    assert report.count("Moves or life:") == 9
     assert (
-        "Unconfirmed moves or life: 7/28 plays · card state only (never checked): 1 plays"
-        in report
+        "14 seen by a look · 7 needed by a later play · 7 unconfirmed (of 28 plays)"
+        " · card state only (never checked): 1 plays" in report
     )
 
 

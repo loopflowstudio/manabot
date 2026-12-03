@@ -43,11 +43,12 @@ class Position:
     life: dict[SeatNumber, int]
 
 
-def copy_indices(
-    cards: tuple[ObservedCard, ...], reference: CardReference, card_ids: dict[str, int]
-) -> list[int]:
-    printing = card_ids[reference]
-    return [i for i, card in enumerate(cards) if card_ids[card.card] == printing]
+class TimelineError(ValueError):
+    """A timeline entry disagrees with the position derived so far."""
+
+    def __init__(self, entry: TimelineEntry, message: str) -> None:
+        self.entry = entry
+        super().__init__(f"{entry.entry} at {entry.at_s}s: {message}")
 
 
 def recorded_attributes(
@@ -59,25 +60,30 @@ def recorded_attributes(
     return attributes
 
 
-def departing_copy(
-    move: CardMove, cards: tuple[ObservedCard, ...], card_ids: dict[str, int]
+def select_copy(
+    zone: ZonePosition,
+    reference: CardReference,
+    nth: int | None,
+    card_ids: dict[str, int],
 ) -> int | None:
-    if move.card is None:
-        return None
-    matches = copy_indices(cards, move.card, card_ids)
-    if move.nth is not None:
-        if move.nth > len(matches):
-            raise ValueError(
-                f"copy {move.nth} of {move.card} absent from {move.from_zone}"
-            )
-        return matches[move.nth - 1]
+    """Select a visible copy, defaulting to the first if they are interchangeable."""
+    printing = card_ids[reference]
+    matches = [
+        i for i, card in enumerate(zone.cards) if card_ids[card.card] == printing
+    ]
+    if nth is not None:
+        if nth > len(matches):
+            raise ValueError(f"copy {nth} of {reference} absent from {zone.address}")
+        return matches[nth - 1]
     if not matches:
         return None
     if len(matches) > 1:
-        first = recorded_attributes(cards[matches[0]], card_ids)
-        if any(recorded_attributes(cards[i], card_ids) != first for i in matches[1:]):
+        first = recorded_attributes(zone.cards[matches[0]], card_ids)
+        if any(
+            recorded_attributes(zone.cards[i], card_ids) != first for i in matches[1:]
+        ):
             raise ValueError(
-                f"{move.card} in {move.from_zone} requires nth to select a copy"
+                f"{reference} in {zone.address} requires nth to select a copy"
             )
     return matches[0]
 
@@ -87,7 +93,11 @@ def apply_move(
 ) -> None:
     """Move one card in the tracked zones. An unnamed card occupies a count only."""
     origin = zones.get(move.from_zone) if move.from_zone is not None else None
-    departure = departing_copy(move, origin.cards if origin else (), card_ids)
+    departure = None
+    if move.from_zone is not None and move.card is not None:
+        departure = select_copy(
+            origin or ZonePosition(move.from_zone), move.card, move.nth, card_ids
+        )
     if origin is not None:
         cards = list(origin.cards)
         if departure is not None:
@@ -152,14 +162,10 @@ def apply_card_state(
     zones: dict[ZoneAddress, ZonePosition], state: CardState, card_ids: dict[str, int]
 ) -> None:
     """Update only the recorded attributes of the addressed card in place."""
-    zone = zones.get(state.zone)
-    matches = copy_indices(zone.cards if zone else (), state.card, card_ids)
-    if zone is None or len(matches) < (state.nth or 1):
-        copy = f"copy {state.nth} of " if state.nth is not None else ""
-        raise ValueError(f"{copy}{state.card} absent from {state.zone}")
-    if state.nth is None and len(matches) > 1:
-        raise ValueError(f"{state.card} in {state.zone} requires nth to select a copy")
-    index = matches[(state.nth or 1) - 1]
+    zone = zones.get(state.zone) or ZonePosition(state.zone)
+    index = select_copy(zone, state.card, state.nth, card_ids)
+    if index is None:
+        raise ValueError(f"{state.card} absent from {state.zone}")
     changes = state.model_dump(exclude_unset=True, exclude={"card", "zone", "nth"})
     cards = list(zone.cards)
     cards[index] = cards[index].model_copy(update=changes)
@@ -227,5 +233,5 @@ def positions(
                 for card in entry.cards:
                     apply_card_state(zones, card, card_ids)
         except ValueError as error:
-            raise ValueError(f"{entry.entry} at {entry.at_s}s: {error}") from error
+            raise TimelineError(entry, str(error)) from error
         yield Position(entry, turn, phase, step, tuple(zones.values()), life.copy())

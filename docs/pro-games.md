@@ -23,7 +23,7 @@ uv run python -m manabot.pro_games validate
 # Compile Arena GRE logs under .runs/pro-games/
 uv run python -m manabot.pro_games compile --out .runs/pro-games
 
-# Print coverage, gaps, reviewed VOD offsets, and unconfirmed changes
+# Print coverage, gaps, reviewed VOD offsets, and checks on plays
 uv run python -m manabot.pro_games report
 ```
 
@@ -100,7 +100,7 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
 | `admit <game_id> [reviewed.json]` | Supplied or already committed transcript | Checks the game, records newly resolved cards and lists, and refreshes the play-by-play and index. |
 | `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
 | `validate [game_id...]` | Offline | Checks catalog and card references, timeline order, turn changes, and agreement with the looks. |
-| `report` | Offline | Counts selections, transcribed games and gaps, compares the first look and ending with the catalog's VOD range, and reports unconfirmed moves or life changes and plays that only record card state. |
+| `report` | Offline | Counts selections, transcribed games and gaps, compares the first look and ending with the catalog's VOD range, and reports which moves or life changes the timeline checks. |
 
 ## Roster (2016–2026)
 
@@ -240,25 +240,27 @@ The game catalog supplies the range for the transcript's `video` ID.
 
 Address a card state by `zone` and card name or printing reference. For example,
 `{"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": true}`
-records a tap on seat 2's Breeding Pool. For multiple visible copies of the
-same resolved printing, set `nth` to the one-based copy number in the
-zone's visible order. A named move uses `nth` in the same way in its
-`from_zone`, counting copies at the time of that move. Set it when visible
-copies differ in recorded state. When they share the same recorded state,
-omitting `nth` moves the first copy. Omitted attributes carry forward. Use
+records a tap on seat 2's Breeding Pool. For a card state or a named move,
+`nth` selects a one-based copy of the resolved printing in visible order.
+A move counts copies in its `from_zone` when it happens. Set `nth` when
+visible copies differ in recorded state. When they share the same state,
+omitting `nth` selects the first copy. Omitted attributes carry forward. Use
 `"tapped": null` when the tap state is unknown. Record `"attacking": false`
 when combat ends and another play follows in the same turn.
 
 Validation applies the moves and checks the derived positions against
-the facts in each look. A discrepancy identifies the VOD second.
+the facts in each look. Use the frame or caption as the source for each
+check. A discrepancy identifies the VOD second.
 Compilation opens on the first look and writes a GRE position after each
 subsequent turn, play, and look. It links unique visible copies across positions.
-Use the frame or caption as the source for each check. The erasure report
-lists plays with moves or life changes that can be erased one at a time
-without a validation failure. Each trial also erases that play's card states.
-The report counts plays that only record card state separately because
-looks update those attributes directly. Use the unconfirmed plays to find
-places where another look could verify a change.
+The report erases each play with moves or life changes in turn, including
+its card states. A later look that rejects the resulting position is the
+only confirmation. The **seen by a look** count is a floor because a later
+play can fail first if it depends on the erased play. The report counts
+those as **needed by a later play** and lists plays whose erasure passes
+every check as **unconfirmed**, with their VOD seconds. Plays that only
+record card state get a separate count because looks update those attributes
+directly.
 
 ## Sources and boundaries
 

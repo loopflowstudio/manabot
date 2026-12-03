@@ -7,7 +7,7 @@ from pathlib import Path
 
 from manabot.pro_games.cards import CardTable, read_cards, resolve_cards
 from manabot.pro_games.decks import DeckLists, read_decks
-from manabot.pro_games.positions import positions
+from manabot.pro_games.positions import TimelineError, positions
 from manabot.pro_games.schema import (
     Catalog,
     GameSource,
@@ -121,14 +121,18 @@ def validate(
         raise ValueError(f"{game_id}: {error}") from error
 
 
-def unchecked_plays(
-    game_id: str,
-    transcript: GameTranscript,
-    catalog: dict[str, GameSource],
-    cards: CardTable,
-) -> tuple[Play, ...]:
-    """Find plays with moves or life changes that can be erased without rejection."""
-    unchecked = []
+@dataclass(frozen=True)
+class PlayErasure:
+    play: Play
+    rejected_by: Look | Play | None
+
+
+def play_erasures(
+    transcript: GameTranscript, cards: CardTable
+) -> tuple[PlayErasure, ...]:
+    """Find the first rejection for each erased play in a validated transcript."""
+    card_ids = resolve_cards(transcript.card_references(), cards)
+    erasures = []
     for index, entry in enumerate(transcript.timeline):
         if not isinstance(entry, Play) or not (entry.moves or entry.life_change):
             continue
@@ -138,14 +142,15 @@ def unchecked_plays(
             erased,
             *transcript.timeline[index + 1 :],
         )
+        rejected_by = None
         try:
-            validate(
-                game_id,
-                transcript.model_copy(update={"timeline": timeline}),
-                catalog,
-                cards,
-            )
-        except ValueError:
-            continue
-        unchecked.append(entry)
-    return tuple(unchecked)
+            for _ in positions(
+                transcript.model_copy(update={"timeline": timeline}), card_ids
+            ):
+                pass
+        except TimelineError as error:
+            if not isinstance(error.entry, (Look, Play)):
+                raise
+            rejected_by = error.entry
+        erasures.append(PlayErasure(entry, rejected_by))
+    return tuple(erasures)

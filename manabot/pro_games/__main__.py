@@ -9,13 +9,13 @@ from pathlib import Path
 from manabot.pro_games.admit import admit
 from manabot.pro_games.cards import read_cards
 from manabot.pro_games.compile import compile_game
-from manabot.pro_games.schema import ROSTER
+from manabot.pro_games.schema import ROSTER, Look, Play
 from manabot.pro_games.sources import look
 from manabot.pro_games.validate import (
     load_catalog,
     load_corpus,
     load_transcripts,
-    unchecked_plays,
+    play_erasures,
     validate,
 )
 
@@ -110,18 +110,22 @@ def main() -> None:
                     f"catalog {source.start_s}–{source.end_s}s · "
                     f"first look {transcript.looks[0].at_s}s · ending {transcript.ending.at_s}s"
                 )
-                unchecked = unchecked_plays(game_id, transcript, games, cards)
-                plays = transcript.plays
-                changes = sum(bool(play.moves or play.life_change) for play in plays)
+                erasures = play_erasures(transcript, cards)
+                seen = sum(isinstance(trial.rejected_by, Look) for trial in erasures)
+                needed = sum(isinstance(trial.rejected_by, Play) for trial in erasures)
+                unconfirmed = [
+                    trial.play for trial in erasures if trial.rejected_by is None
+                ]
                 state_only = sum(
                     bool(play.cards) and not (play.moves or play.life_change)
-                    for play in plays
+                    for play in transcript.plays
                 )
                 print(
-                    f"    Unconfirmed moves or life: {len(unchecked)}/{changes} plays"
+                    f"    Moves or life: {seen} seen by a look · {needed} needed by a later play"
+                    f" · {len(unconfirmed)} unconfirmed (of {len(erasures)} plays)"
                     f" · card state only (never checked): {state_only} plays"
                 )
-                for play in unchecked:
+                for play in unconfirmed:
                     print(f"      {play.at_s}s · {play.text}")
         else:
             corpus = load_corpus(args.corpus, args.game_ids)
