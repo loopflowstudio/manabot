@@ -1671,7 +1671,7 @@ impl Game {
             });
         }
         self.process_event_batch(&sources, &graveyard_sources);
-        self.settle_day_night();
+        self.settle_event_boundary();
         BatchProgress::Complete { results, followups }
     }
 

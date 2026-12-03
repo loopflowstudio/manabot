@@ -28,7 +28,8 @@ use crate::{
             effect_target_requirements, CastFrom, CastManaValue, CastWindow, Condition,
             CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
             Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
+            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerRule,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -947,6 +948,10 @@ impl Game {
             .effects_for_modes(Some(&triggered.chosen_modes))
             .into_owned();
         let intervening_if = rule.intervening_if.cloned();
+        let resolving_state_trigger = rule
+            .event
+            .is_some_and(TriggerCondition::is_state)
+            .then(|| Box::new(triggered.clone()));
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability = triggered
             .inline_effects
@@ -1007,6 +1012,9 @@ impl Game {
             0
         };
 
+        if let Some(trigger) = resolving_state_trigger {
+            *self.state.resolving_state_trigger_mut() = Some(trigger);
+        }
         self.run_frame(frame);
     }
 

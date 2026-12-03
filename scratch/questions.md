@@ -34,3 +34,6 @@
 - Concept review Q1 (resolved): the enters-tapped fold left the pinned pilot unchanged, so no break or Task was needed.
 - Card performance uses the synced merge base `1a9edbc7e` for the comparison. The original planning base predates the Blood and Vampire batch. On the Brine Comber board, vary Hallowed Haunting copies and hold the targeted creature, attached Auras and other listeners fixed so each size adds one cast trigger per additional Haunting.
 - Engine measurement assumes one read-only layer pass is the useful lifetime for sharing Hallowed Haunting's creature recipients. Slice 8 tests that choice against the cold board and keeps the full scan as the debug reference.
+- Sync with state-trigger capture replays both sides' identical Academy fixture
+  commands on the combined engine. The `vow-disturb` conformance receipts bind
+  the resulting catalog. Main's `state-triggers` receipts remain frozen.

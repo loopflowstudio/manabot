@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples-vow-combined.json`.
+  traces must match the per-case `trace_sha256` in `evidence-vow-disturb.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,9 +19,12 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `fra-rules-examples-vow-combined` receipts bind the FRA rules examples and
-both VOW batches. Match-state hash version 41 covers day or night and the
-completed turn's active seat, casts and player histories. The
+The `vow-disturb` receipts bind the combined catalog with the VOW Disturb,
+Spirit and Aura cards and the engine that captures state triggers at committed
+event boundaries. The `state-triggers` receipts retain the original Emperor
+Crocodile evidence.
+Match-state hash version 41 covers day or night and the completed turn's
+active seat, casts and player histories. The `fra-rules-examples-vow-combined`,
 `fra-rules-examples-vow`, `vow-day-night` and `fra-rules-examples` receipts
 retain their original evidence. The earlier `cr-effects-fra-history` receipts
 retain version 40. The `cr-effects-cast-counts` and `cr-effects-turn-history`

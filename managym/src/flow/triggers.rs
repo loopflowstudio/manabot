@@ -217,10 +217,6 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
                 kinds | condition_event_kinds(alternative)
             }),
         TriggerCondition::Sacrificed { .. } => EventKinds::of(EventKind::PermanentSacrificed),
-        // `check_state_triggers` asks these, never an event.
-        TriggerCondition::NoCounters { .. } | TriggerCondition::State(_) => {
-            EventKinds::STATE_TRIGGER
-        }
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
@@ -285,6 +281,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        condition if condition.is_state() => EventKinds::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
 }
@@ -395,11 +392,17 @@ impl TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
+    kinds: EventKinds,
 }
 
 impl TriggerIndex {
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
-        self.sources
+        let sources = if self.kinds.intersects(kinds) {
+            self.sources.as_slice()
+        } else {
+            &[]
+        };
+        sources
             .iter()
             .filter(move |entry| entry.kinds.intersects(kinds))
     }
@@ -1178,6 +1181,17 @@ impl Game {
     /// Collect occurrences in order without placing them on the stack.
     pub(crate) fn collect_waiting_triggers(&mut self) {
         self.process_game_events();
+        self.check_state_triggers();
+    }
+
+    /// Reconcile day and night and capture state triggers before the next
+    /// instruction or choice can change the board (CR 603.2, 603.8). Stack
+    /// placement and state-based actions stay at priority. Payment rollback
+    /// restores captures made during a payment frame.
+    pub(crate) fn settle_event_boundary(&mut self) {
+        if self.sync_day_night() {
+            self.process_game_events();
+        }
         self.check_state_triggers();
     }
 
@@ -2239,6 +2253,9 @@ impl Game {
             let object = Some(source.object);
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered { condition, .. } = ability;
+                if !condition.is_state() {
+                    continue;
+                }
                 let holds = match condition {
                     TriggerCondition::NoCounters { kind } => {
                         counters.is_none_or(|counters| counters.get(*kind) == 0)
@@ -2246,7 +2263,7 @@ impl Game {
                     TriggerCondition::State(condition) => {
                         self.condition_holds(condition, controller, None, object, None)
                     }
-                    _ => continue,
+                    _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
                     fired.push((source.snapshot(self), origin));
@@ -2284,7 +2301,7 @@ impl Game {
     }
 
     /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence waits to be put on the stack or is on it. A
+    /// source's occurrence is waiting, on the stack, or resolving. A
     /// printed occurrence is its definition index with no program of its
     /// own; an acquired one is its acquiring effect and slot in that grant
     /// (CR 607.5), compared by program only when no effect acquired it.
@@ -2313,6 +2330,14 @@ impl Game {
                     }
                 }
         };
+        let same_stacked = |trigger: &TriggeredAbilityOnStack| {
+            same(
+                trigger.source_ref(),
+                trigger.ability_index,
+                trigger.acquired,
+                &trigger.inline_effects,
+            )
+        };
         self.unplaced_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
@@ -2320,10 +2345,13 @@ impl Game {
                 trigger.acquired,
                 &trigger.inline_effects,
             )
-        }) || self.state.stack_objects.iter().any(|item| {
-            matches!(item, StackObject::TriggeredAbility(trigger)
-                if same(trigger.source_ref(), trigger.ability_index, trigger.acquired, &trigger.inline_effects))
-        })
+        }) || self.state.stack_objects.iter().any(
+            |item| matches!(item, StackObject::TriggeredAbility(trigger) if same_stacked(trigger)),
+        ) || self
+            .state
+            .resolving_state_trigger
+            .as_deref()
+            .is_some_and(same_stacked)
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell
@@ -2579,7 +2607,10 @@ impl Game {
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        TriggerIndex { sources }
+        let kinds = sources
+            .iter()
+            .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
+        TriggerIndex { sources, kinds }
     }
 
     fn trigger_source_entry<'a>(
@@ -2884,14 +2915,6 @@ impl Game {
             (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
                 *object == source_object && *player == source_controller
             }
-            // `check_state_triggers` and `cast_triggers` own these; a
-            // battlefield source never fires them from an event.
-            (
-                TriggerCondition::NoCounters { .. }
-                | TriggerCondition::State(_)
-                | TriggerCondition::YouCastThis,
-                _,
-            ) => false,
             (
                 TriggerCondition::SpellTargetsOnlyThis { predicate },
                 GameEvent::SpellCast {
