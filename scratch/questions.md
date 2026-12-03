@@ -352,3 +352,13 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   `mtg213-vast5090-097-87563c7a5c80` with a USD 4.95 job cap.
   The last observed state was machine setup. Fetch verified evidence when
   it finishes and record Etude's settled cost in the report.
+- The initial attempt verified its input and wrote 47 training journals before
+  a legal non-instant cast from opposing exile reached the reserve lookup.
+  `860c9ba6a` uses the visible cards of both seats. Its directed Azula
+  regression passes, and the frozen schedule's seeds 47 through 50 completed
+  on the laptop. The original scoped verifier passed 228 tests in 25.669 s.
+  The same run address has two allowed attempts and preserves the original
+  question, seed, update count, job duration, and USD 4.95 job cap.
+- Retry launch `05ebbcad76fb` admitted `860c9ba6a` on
+  `mtg213-vast5090-097-e96fb7f905d9`. The second attempt started from zero
+  because the first produced no fitted model.

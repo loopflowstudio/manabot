@@ -208,7 +208,7 @@ The next concept review passes when:
    choice changes on admitted redraws, with QK less sensitive on open-mana passes.
 7. **QK scores and recommendation.** `d9ec4b348` records the verified result. Keep keyframes as the PR 3 baseline pending a game-specific public-log gain.
 8. **Instant timing.** `b6ba1a241` verified all four frozen timing samples. None of the 927 casts occurred at end step.
-9. **Expanded planted control and direct readout.** `b35016956` passed all five timing cases and scored the paired smoke on identical deals.
+9. **Expanded planted control and direct readout.** `b35016956` scored the paired smoke on identical deals. `860c9ba6a` fixed casts from opposing exile.
 10. **Scored control and recommendation.** Verify Etude's
     `offline_hand_belief/planted@0` at 600/128 games, 2,000 updates per arm
     and within the USD 10 shared cap. Fetch `scores.json` and
