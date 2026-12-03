@@ -4585,6 +4585,11 @@ impl TriggerCondition {
         condition
     }
 
+    /// Whether this condition is checked against the game state (CR 603.8).
+    pub fn is_state(&self) -> bool {
+        matches!(self, Self::NoCounters { .. } | Self::State(_))
+    }
+
     pub fn once_each_turn(&self) -> bool {
         match self {
             Self::OnceEachTurn { .. } => true,

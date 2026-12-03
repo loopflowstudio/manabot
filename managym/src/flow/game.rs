@@ -38,7 +38,7 @@ use crate::{
         knowledge::{LibraryKnowledge, LibraryTopExposure},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -132,6 +132,10 @@ pub struct GameState {
     pub observation_events: Vec<GameEvent>,
     pub pending_triggers: Vec<PendingTrigger>,
     pub trigger_placement: Option<Box<TriggerPlacement>>,
+    /// The state trigger resolving after the engine popped it from the stack.
+    /// CR 608.2 keeps it on the stack until its last step, so it still blocks
+    /// another occurrence (CR 603.8) until pre-priority stabilization.
+    pub resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>,
     /// Delayed triggered abilities (CR 603.7) waiting for their events, in
     /// creation order; public, and observed as continuation frames.
     pub delayed_triggers: Vec<DelayedTrigger>,
@@ -864,6 +868,12 @@ impl TrackedState {
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
         &mut self.state.trigger_placement
+    }
+
+    pub(crate) fn resolving_state_trigger_mut(
+        &mut self,
+    ) -> &mut Option<Box<TriggeredAbilityOnStack>> {
+        &mut self.state.resolving_state_trigger
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
