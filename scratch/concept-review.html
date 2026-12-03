@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can every player make the same legal choice?</title>
+<title>Can one rules choice keep its meaning from play to replay?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,235 +848,373 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Can every player make the same legal choice?</h1>
-<p>I reviewed the rules decisions behind the 77 FRA Part 2 cards and the older cards migrated onto the same mechanisms. A single native offer has to work for a person in Academy, a policy reading v11, a text agent and a fork resuming halfway through resolution. The implementation reviewed is <code>450b455dd</code>, compared with merge base <code>cbb1bee01</code>. I also checked the parallel APIs on <code>origin/main</code> at <code>b47534d91</code>.</p>
+<h1>Can one rules choice keep its meaning from play to replay?</h1>
+<p>I reviewed the rules machinery behind the 77 FRA Part 2 cards through Academy, v11 observations, text agents, and saved decisions. I took the whole area because it shares the same casting, payment, and resolution paths with older cards. The branch is <code>900b7184c</code>, its merge base is <code>b47534d91</code>, and the latest local <code>origin/main</code> is <code>c3205c05c</code>.</p>
 
-<p><strong>One legal play disappears.</strong> Loot, the Anomaly has power −2. Craw Wurm has power 6. Destined Confrontation lets their controller keep both. The native engine sacrifices the Wurm even when the player chooses Loot first. I also found a public reveal missing from one viewer’s position, four live stages rejected by the text renderer, a reused v11 decision code, and two Academy checks that still expect the old payment sequence. MTG-542 has landed, so the planned turn-history integration now applies.</p>
+<p><strong>The payment migration hides a legal hand activation.</strong> The debug CR 602 witness fails before it can pay a filtered discard with its source. The branch uses one authoring vocabulary for the cost. Admission and payment still disagree about the same card.</p>
 
-<h2>Why the Wurm disappears</h2>
-<p>Normally, a player chooses which creatures to keep, sees the other player choose, then sees the rest sacrificed together. The existing test with three Gray Ogres verifies the positive-power case. Replacing two Ogres with this branch’s Loot and a Craw Wurm exposes a distinction the player should never have to learn: the engine permanently removes creatures that would exceed the budget on the <em>first</em> pick. The card constrains the total of the creatures kept. Wizards explicitly includes creatures with negative power in that total. <a href="https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes">Avatar release notes, Destined Confrontation</a>.</p>
+<p><strong>The next sync must also reconcile two v11 collisions.</strong> Code 40 means behold here and spell-copy ordering on main. Turn-state column 23 means proliferated here and last turn’s spell count on main. Countersculpt also drops its exact hand reveal while the spell is still on the stack. The reviewed branch changes the canonical encoding of suspended decisions while retaining the base’s hash version. One integration pass can reconcile the encoding and v11 assignments.</p>
+
+<h2>One legal discard from offer to payment</h2>
+<p>Activate the hand ability in the CR 602 fixture. It requires discarding a legendary card and Danitha is the only one in hand. The activation should be offered, then Danitha should be the only discard offer. After payment, her new graveyard appearance and the paid ability must survive a fork. The Plains stays in hand. On this branch the first step offers only Play Plains and Pass Priority.</p>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    <h3>Admission excludes the source</h3>
+    <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/action.rs:972-989</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="972"><td class="lf-ln lf-ln-single">972</td><td>                    let Some(ability) = self.card_ability_in_zone(player, card, ability_index)</td></tr>
+<tr class="lf-code-row" data-line="973"><td class="lf-ln lf-ln-single">973</td><td>                    else {</td></tr>
+<tr class="lf-code-row" data-line="974"><td class="lf-ln lf-ln-single">974</td><td>                        continue;</td></tr>
+<tr class="lf-code-row" data-line="975"><td class="lf-ln lf-ln-single">975</td><td>                    };</td></tr>
+<tr class="lf-code-row" data-line="976"><td class="lf-ln lf-ln-single">976</td><td>                    let source = ActivationSource::Card(card);</td></tr>
+<tr class="lf-code-row" data-line="977"><td class="lf-ln lf-ln-single">977</td><td>                    if self.check_activation_terms(player, ability).is_err()</td></tr>
+<tr class="lf-code-row" data-line="978"><td class="lf-ln lf-ln-single">978</td><td>                        || !self.activation_costs_payable(</td></tr>
+<tr class="lf-code-row" data-line="979"><td class="lf-ln lf-ln-single">979</td><td>                            player,</td></tr>
+<tr class="lf-code-row" data-line="980"><td class="lf-ln lf-ln-single">980</td><td>                            self.state.object_of(card),</td></tr>
+<tr class="lf-code-row" data-line="981"><td class="lf-ln lf-ln-single">981</td><td>                            ability,</td></tr>
+<tr class="lf-code-row" data-line="982"><td class="lf-ln lf-ln-single">982</td><td>                        )</td></tr>
+<tr class="lf-code-row" data-line="983"><td class="lf-ln lf-ln-single">983</td><td>                        || !self.activation_targets_available(</td></tr>
+<tr class="lf-code-row" data-line="984"><td class="lf-ln lf-ln-single">984</td><td>                            player,</td></tr>
+<tr class="lf-code-row" data-line="985"><td class="lf-ln lf-ln-single">985</td><td>                            source,</td></tr>
+<tr class="lf-code-row" data-line="986"><td class="lf-ln lf-ln-single">986</td><td>                            ability_index,</td></tr>
+<tr class="lf-code-row" data-line="987"><td class="lf-ln lf-ln-single">987</td><td>                            ability,</td></tr>
+<tr class="lf-code-row" data-line="988"><td class="lf-ln lf-ln-single">988</td><td>                            0,</td></tr>
+<tr class="lf-code-row" data-line="989"><td class="lf-ln lf-ln-single">989</td><td>                        )</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:724-732</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="724"><td class="lf-ln lf-ln-single">724</td><td>            CostComponent::Exile { what } =&gt; self.select(what, frame),</td></tr>
+<tr class="lf-code-row" data-line="725"><td class="lf-ln lf-ln-single">725</td><td>            CostComponent::Behold(predicate) =&gt; self.behold_candidates(player, source, predicate),</td></tr>
+<tr class="lf-code-row" data-line="726"><td class="lf-ln lf-ln-single">726</td><td>            CostComponent::Discard =&gt; self.discard_candidates(player, source).collect(),</td></tr>
+<tr class="lf-code-row" data-line="727"><td class="lf-ln lf-ln-single">727</td><td>            CostComponent::DiscardMatching(predicate) =&gt; self</td></tr>
+<tr class="lf-code-row" data-line="728"><td class="lf-ln lf-ln-single">728</td><td>                .discard_candidates(player, source)</td></tr>
+<tr class="lf-code-row" data-line="729"><td class="lf-ln lf-ln-single">729</td><td>                .filter(|candidate| {</td></tr>
+<tr class="lf-code-row" data-line="730"><td class="lf-ln lf-ln-single">730</td><td>                    self.object_matches_predicate(*candidate, predicate, Asker::if_present(source))</td></tr>
+<tr class="lf-code-row" data-line="731"><td class="lf-ln lf-ln-single">731</td><td>                })</td></tr>
+<tr class="lf-code-row" data-line="732"><td class="lf-ln lf-ln-single">732</td><td>                .collect(),</td></tr>
+</tbody></table></div></div>
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    <h3>Use the operation’s discard candidates in both places</h3>
+    <p>The announced activation already admits its hand source unless another cost reserves that exact card. Let priority admission reach that same rule. Keep the spell exclusion and the explicit discard-source reservation. This removes the disagreement without changing how spells or activations compile their costs.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1086-1129</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1086"><td class="lf-ln lf-ln-single">1086</td><td>    fn activation_discard_candidates&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-code-row" data-line="1087"><td class="lf-ln lf-ln-single">1087</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-code-row" data-line="1088"><td class="lf-ln lf-ln-single">1088</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="1089"><td class="lf-ln lf-ln-single">1089</td><td>        source: ActivationSource,</td></tr>
+<tr class="lf-code-row" data-line="1090"><td class="lf-ln lf-ln-single">1090</td><td>        discards_source: bool,</td></tr>
+<tr class="lf-code-row" data-line="1091"><td class="lf-ln lf-ln-single">1091</td><td>        filter: &amp;&#39;a CardPredicate,</td></tr>
+<tr class="lf-code-row" data-line="1092"><td class="lf-ln lf-ln-single">1092</td><td>    ) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;a {</td></tr>
+<tr class="lf-code-row" data-line="1093"><td class="lf-ln lf-ln-single">1093</td><td>        let (object, excluded) = match source {</td></tr>
+<tr class="lf-code-row" data-line="1094"><td class="lf-ln lf-ln-single">1094</td><td>            ActivationSource::Card(card) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1095"><td class="lf-ln lf-ln-single">1095</td><td>                let object = self.state.object_of(card);</td></tr>
+<tr class="lf-code-row" data-line="1096"><td class="lf-ln lf-ln-single">1096</td><td>                (Some(object), discards_source.then_some(object))</td></tr>
+<tr class="lf-code-row" data-line="1097"><td class="lf-ln lf-ln-single">1097</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1098"><td class="lf-ln lf-ln-single">1098</td><td>            ActivationSource::Permanent(id) =&gt; (self.permanent_object(id), None),</td></tr>
+<tr class="lf-code-row" data-line="1099"><td class="lf-ln lf-ln-single">1099</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="1100"><td class="lf-ln lf-ln-single">1100</td><td>        self.discard_candidates(player, excluded)</td></tr>
+<tr class="lf-code-row" data-line="1101"><td class="lf-ln lf-ln-single">1101</td><td>            .filter(move |candidate| {</td></tr>
+<tr class="lf-code-row" data-line="1102"><td class="lf-ln lf-ln-single">1102</td><td>                self.object_matches_predicate(*candidate, filter, Asker::if_present(object))</td></tr>
+<tr class="lf-code-row" data-line="1103"><td class="lf-ln lf-ln-single">1103</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="1104"><td class="lf-ln lf-ln-single">1104</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1105"><td class="lf-ln lf-ln-single">1105</td><td></td></tr>
+<tr class="lf-code-row" data-line="1106"><td class="lf-ln lf-ln-single">1106</td><td>    /// The current discard component&#39;s legal choices, in hand order.</td></tr>
+<tr class="lf-code-row" data-line="1107"><td class="lf-ln lf-ln-single">1107</td><td>    pub(super) fn announced_discard_candidates(</td></tr>
+<tr class="lf-code-row" data-line="1108"><td class="lf-ln lf-ln-single">1108</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="1109"><td class="lf-ln lf-ln-single">1109</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="1110"><td class="lf-ln lf-ln-single">1110</td><td>        payment: &amp;Payment,</td></tr>
+<tr class="lf-code-row" data-line="1111"><td class="lf-ln lf-ln-single">1111</td><td>    ) -&gt; Vec&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1112"><td class="lf-ln lf-ln-single">1112</td><td>        match &amp;payment.operation {</td></tr>
+<tr class="lf-code-row" data-line="1113"><td class="lf-ln lf-ln-single">1113</td><td>            Operation::Spell(spell) =&gt; self</td></tr>
+<tr class="lf-code-row" data-line="1114"><td class="lf-ln lf-ln-single">1114</td><td>                .discard_candidates(player, Some(spell.object))</td></tr>
+<tr class="lf-code-row" data-line="1115"><td class="lf-ln lf-ln-single">1115</td><td>                .collect(),</td></tr>
+<tr class="lf-code-row" data-line="1116"><td class="lf-ln lf-ln-single">1116</td><td>            Operation::Activation {</td></tr>
+<tr class="lf-code-row" data-line="1117"><td class="lf-ln lf-ln-single">1117</td><td>                source, ability, ..</td></tr>
+<tr class="lf-code-row" data-line="1118"><td class="lf-ln lf-ln-single">1118</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1119"><td class="lf-ln lf-ln-single">1119</td><td>                let any = CardPredicate::default();</td></tr>
+<tr class="lf-code-row" data-line="1120"><td class="lf-ln lf-ln-single">1120</td><td>                let filter = match &amp;payment.owed[0] {</td></tr>
+<tr class="lf-code-row" data-line="1121"><td class="lf-ln lf-ln-single">1121</td><td>                    CostComponent::DiscardMatching(predicate) =&gt; predicate.as_ref(),</td></tr>
+<tr class="lf-code-row" data-line="1122"><td class="lf-ln lf-ln-single">1122</td><td>                    _ =&gt; &amp;any,</td></tr>
+<tr class="lf-code-row" data-line="1123"><td class="lf-ln lf-ln-single">1123</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="1124"><td class="lf-ln lf-ln-single">1124</td><td>                self.activation_discard_candidates(</td></tr>
+<tr class="lf-code-row" data-line="1125"><td class="lf-ln lf-ln-single">1125</td><td>                    player,</td></tr>
+<tr class="lf-code-row" data-line="1126"><td class="lf-ln lf-ln-single">1126</td><td>                    *source,</td></tr>
+<tr class="lf-code-row" data-line="1127"><td class="lf-ln lf-ln-single">1127</td><td>                    ability.discards_source(),</td></tr>
+<tr class="lf-code-row" data-line="1128"><td class="lf-ln lf-ln-single">1128</td><td>                    filter,</td></tr>
+<tr class="lf-code-row" data-line="1129"><td class="lf-ln lf-ln-single">1129</td><td>                )</td></tr>
+</tbody></table></div></div>
+  </div>
+</div>
+
+
+<h2>A spell’s reveal lasts while it is on the stack</h2>
+<p>With exactly two Islands, cast Countersculpt in response to Opt and behold The Theorist, Jace Beleren from a hand that also holds Opt. The opponent’s observation at that stop has two spells on the stack, a known-hand count of one Jace, and no visible opponent hand card. The known count persists after Countersculpt leaves the stack, including on the fork. During its life on the stack, CR 701.20a keeps the exact chosen card revealed while it remains in hand. Theorist’s Sanctum needs no stack lifetime because its entry choice finishes when it enters. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules, 701.4 and 701.20a</a>.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:815-825</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="815"><td class="lf-ln lf-ln-single">815</td><td>                receipt.contribute(object, How::Exiled, Toward::Printed);</td></tr>
+<tr class="lf-code-row" data-line="816"><td class="lf-ln lf-ln-single">816</td><td>                true</td></tr>
+<tr class="lf-code-row" data-line="817"><td class="lf-ln lf-ln-single">817</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="818"><td class="lf-ln lf-ln-single">818</td><td>            CostComponent::Behold(_) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="819"><td class="lf-ln lf-ln-single">819</td><td>                if self.state.zones.contains(object, ZoneType::Hand, player) {</td></tr>
+<tr class="lf-code-row" data-line="820"><td class="lf-ln lf-ln-single">820</td><td>                    self.reveal_hand_cards(player, &amp;[object]);</td></tr>
+<tr class="lf-code-row" data-line="821"><td class="lf-ln lf-ln-single">821</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="822"><td class="lf-ln lf-ln-single">822</td><td>                receipt.contribute(object, How::Beheld, Toward::Printed);</td></tr>
+<tr class="lf-code-row" data-line="823"><td class="lf-ln lf-ln-single">823</td><td>                true</td></tr>
+<tr class="lf-code-row" data-line="824"><td class="lf-ln lf-ln-single">824</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="825"><td class="lf-ln lf-ln-single">825</td><td>            _ =&gt; unreachable!(&quot;not an object payment&quot;),</td></tr>
+</tbody></table></div></div>
+
+<h2>One record per pending choice</h2>
+<p>Play Theorist’s Sanctum with Jace and an unrelated card in hand. The native decision offers the exact Jace and the choice to let the land enter tapped. The opponent sees the pending land and learns only the chosen Jace if its controller reveals it. A fork retains the same offer and can make either choice. After the first Command commits, submitting it against the advanced revision must preserve the chosen outcome. Countersculpt uses the same one-card selection as a cost announced before its target, alongside the mana alternative.</p>
+<p>Now open a decision recorded on current main while ordering copies of a spell. The player expects to order copies at that stop, and a saved v11 row must keep that meaning when the branch lands. Both stops currently put 40 in the same decision column. A label count check would pass with either meaning assigned to 40.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
-    <h3>At HEAD</h3>
-    <p>A native debug scenario used the same cast, payment and resolution helpers as the card test. Seat 0 controlled just Loot and Craw Wurm. The engine advanced past the choice after the Loot pick.</p>
-    <pre>powers -2 and 6
-before pick: Loot true, Wurm false
-after Loot: Wurm offered false
-after resolution: Loot 1, Wurm 0</pre>
-    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1333-1343</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1213,146 +1298,79 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1333</td><td class="lf-sign">+</td><td>            let candidates: Vec&lt;ObjectId&gt; = pool</td></tr>
-<tr class="lf-add lf-code-row" data-line="1334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1334</td><td class="lf-sign">+</td><td>                .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1335</td><td class="lf-sign">+</td><td>                .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1336"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1336</td><td class="lf-sign">+</td><td>                .filter(|&amp;object| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1337</td><td class="lf-sign">+</td><td>                    walk.max_total_power</td></tr>
-<tr class="lf-add lf-code-row" data-line="1338"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1338</td><td class="lf-sign">+</td><td>                        .is_none_or(|limit| self.selection_power(object) &lt;= limit)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1339"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1339</td><td class="lf-sign">+</td><td>                })</td></tr>
-<tr class="lf-add lf-code-row" data-line="1340"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1340</td><td class="lf-sign">+</td><td>                .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1341"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1341</td><td class="lf-sign">+</td><td>            if candidates.len() &gt; walk.min &amp;&amp; walk.max != Some(0) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1342"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1342</td><td class="lf-sign">+</td><td>                let max = walk.max.unwrap_or(candidates.len());</td></tr>
-<tr class="lf-add lf-code-row" data-line="1343"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1343</td><td class="lf-sign">+</td><td>                return Some(Decision::SelectCards {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1333"><td class="lf-ln lf-ln-old">1333</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1334"><td class="lf-ln lf-ln-old">1334</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1335"><td class="lf-ln lf-ln-old">1335</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn finish_keeping(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1336"><td class="lf-ln lf-ln-old">1336</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1337"><td class="lf-ln lf-ln-old">1337</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1338"><td class="lf-ln lf-ln-old">1338</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        limit: KeepLimit,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1339"><td class="lf-ln lf-ln-old">1339</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        kept: Vec&lt;PermanentId&gt;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1340"><td class="lf-ln lf-ln-old">1340</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        frame: &amp;mut EffectFrame,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1341"><td class="lf-ln lf-ln-old">1341</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ) -&gt; Option&lt;Decision&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1342"><td class="lf-ln lf-ln-old">1342</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if player == self.active_player() {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1343"><td class="lf-ln lf-ln-old">1343</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return self.keep_permanents(PlayerId(1 - player.0), limit, kept, frame);</td></tr>
+    <h3>On this branch</h3>
+    <div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs:71-80</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -64,9 +64,20 @@ pub(crate) mod obligation {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="69" data-line="71"><td class="lf-ln lf-ln-old">69</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>    pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    pub const BEHOLD: u8 = 40;</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>    pub(crate) const ANNOUNCE_HYBRID: u8 = 41;</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    pub(crate) const PROLIFERATE: u8 = 42;</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    pub(crate) const EACH_PLAYER_MAY: u8 = 43;</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    pub(crate) const ATTACH_ON_ENTRY: u8 = 44;</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    /// A turn in an &quot;each player chooses&quot; walk (`SelectCards` with a walk):</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>    /// what the chosen objects suffer (exile, sacrifice, keep) is the</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>    /// resolving effect&#39;s, not the code&#39;s.</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="71" data-line="82"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="83"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign"> </td><td>pub(crate) mod opening {</td></tr>
 </tbody></table></div></div>
-  
+    <div class="lf-codeblock" data-path="managym/src/agent/observation_layout.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_layout.rs:288-292</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -288,6 +288,7 @@ columns! { turn_state {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="288" data-line="288"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign"> </td><td>    20: NONCOMBAT_DAMAGE_TAKEN =&gt; (&quot;noncombat_damage_taken&quot;, ValueLayout::COUNT),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="289" data-line="289"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign"> </td><td>    21: NONCOMBAT_DAMAGE_TAKEN_LAST_TURN =&gt; (&quot;noncombat_damage_taken_last_turn&quot;, ValueLayout::COUNT),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="290" data-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign"> </td><td>    22: SEARCHED_LIBRARY =&gt; (&quot;searched_library&quot;, ValueLayout::FLAG),</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>    23: PROLIFERATED =&gt; (&quot;proliferated&quot;, ValueLayout::FLAG),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="291" data-line="292"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign"> </td><td>} }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="292" data-line="293"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
-    <h3>Recommended</h3>
-    <p>Retain all eligible creatures for the chooser. Test the signed remaining budget when constructing each offer. After Loot, offer Craw Wurm and Finish. Choosing the Wurm keeps both. Finishing immediately keeps only Loot. Either path gives the next player their turn to choose before any sacrifice.</p>
-    <p>The existing per-pick calculation can do this once it receives the complete pool. Derive the selection maximum from that pool too. A one-time count of individually affordable creatures would still end this example after one pick.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:4057-4066</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4057"><td class="lf-ln lf-ln-single">4057</td><td>        let power_left = walk</td></tr>
-<tr class="lf-code-row" data-line="4058"><td class="lf-ln lf-ln-single">4058</td><td>            .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="4059"><td class="lf-ln lf-ln-single">4059</td><td>            .and_then(|walk| walk.max_total_power)</td></tr>
-<tr class="lf-code-row" data-line="4060"><td class="lf-ln lf-ln-single">4060</td><td>            .map(|limit| {</td></tr>
-<tr class="lf-code-row" data-line="4061"><td class="lf-ln lf-ln-single">4061</td><td>                limit</td></tr>
-<tr class="lf-code-row" data-line="4062"><td class="lf-ln lf-ln-single">4062</td><td>                    - selected</td></tr>
-<tr class="lf-code-row" data-line="4063"><td class="lf-ln lf-ln-single">4063</td><td>                        .iter()</td></tr>
-<tr class="lf-code-row" data-line="4064"><td class="lf-ln lf-ln-single">4064</td><td>                        .map(|&amp;object| self.selection_power(object))</td></tr>
-<tr class="lf-code-row" data-line="4065"><td class="lf-ln lf-ln-single">4065</td><td>                        .sum::&lt;i32&gt;()</td></tr>
-<tr class="lf-code-row" data-line="4066"><td class="lf-ln lf-ln-single">4066</td><td>            });</td></tr>
-</tbody></table></div></div>
-  
+    <h3>Preserve main’s assignments and append FRA</h3>
+    <p>Main already writes the assignments below. Keep its code 40, columns 23–25, and the meaning of retired code 26. Reassign branch-only behold to 46 and append proliferated at 26. The other FRA codes can keep their assignments.</p>
+    <pre>// origin/main at c3205c05c, agent/continuation.rs
+pub(crate) const ORDER_SPELL_COPIES: u8 = 40;
+
+// agent/observation_layout.rs
+23: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
+24: EXHAUST_ABILITIES_ACTIVATED => ("exhaust_abilities_activated", ValueLayout::COUNT),
+25: WAS_ACTIVE_LAST_TURN => ("was_active_last_turn", ValueLayout::FLAG),</pre>
+    <p>Drive the live Sanctum and spell-copy ordering stops and assert the decoded meaning independently. Exercise Tam alongside a position with a nonzero last-turn spell count. Verify the full named prefix and loading with saved readings. This keeps the existing native offer, Command, and fork flows. Publishing either collided assignment would leave retained numeric data ambiguous.</p>
   </div>
 </div>
 
-<p>At the boundary after Loot, a fork must retain the exact selected object, both remaining alternatives and the pending opponent turn. Replay the Wurm choice from that revision and compare the resulting battlefield. Reusing its old Command on the advanced position must leave that position intact. Keep the original positive-power case as a control. XMage’s card checks a candidate against the signed sum of creatures selected so far. That calculation fits the existing sequential offer API without enumerating subsets or adding a card-specific decision. <a href="https://github.com/magefree/mage/blob/3094d3759325641498c084f912e33b2149e65143/Mage.Sets/src/mage/cards/d/DestinedConfrontation.java">XMage, DestinedConfrontationTarget.canTarget</a>.</p>
 
-<h2>What players do and what the engine owns</h2>
+<h2>What people do and what owns the result</h2>
 <table>
-<thead><tr><th>Player interaction</th><th>Rules authority and examples</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Player interaction</th><th>Rules types and examples</th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>Choose a set, see later players choose, then apply the result together</td><td><code>EachPlayerChooses</code> retains the order and selections. <code>Selected</code> means what Deadly Brew sacrifices. <code>Unselected</code> means what Destined Confrontation sacrifices.</td><td><strong>No.</strong> The initial power filter loses a legal set. The live obligation also tells a text agent to exile a permanent in both cases.</td></tr>
-<tr><td>Behold one Jace from hand or battlefield</td><td>Countersculpt offers a payable alternative cost. Theorist’s Sanctum offers a reveal or a tapped entry. Both use <code>Behold(CardPredicate)</code>. Only choosing a hand card reveals it. The native Sanctum test applies a revision-bound Command separately to the game and its clone, compares hashes, and checks exactly which card the opponent learned.</td><td><strong>Yes</strong> for payment and privacy. <strong>No</strong> for the text agent at the land’s entry decision.</td></tr>
-<tr><td>Announce how to pay, then choose targets and spend</td><td>Karn and Twinned Vision announce hybrid pips before reductions. Deadly Precision and Countersculpt announce an <code>AnyOf</code> branch. The payment owns the outstanding cost and its receipt. The pool owns available mana. Automatic spending ranks applicable classes by <code>ManaClass::spend_order</code>. Manual spending exposes the alternatives. The Prism test checks that the Angel’s receipt excludes the Prism’s own fee.</td><td><strong>Yes</strong> for native payment. <strong>No</strong> for the two Precision demo checks.</td></tr>
-<tr><td>Search privately, reveal a subset, let the opponent choose from it</td><td>Three Dreams and Elemental Teachings use a distinct-name library selection. Teachings and Extrapolate the Impossible use <code>OpponentChoosesRevealed</code> and child-scoped results. Extrapolate exposes the two announced sideboard cards to the opponent only for the public choice. Ownership travels with each candidate.</td><td><strong>No</strong> for one viewer of Teachings. Both destinations use the correct scope, but the person who found the four lands loses sight of them while the opponent chooses. The native destination test drives only the chooser’s offers.</td></tr>
-<tr><td>Decide what to cast while another instruction resolves</td><td><code>MayCast(CastWindow)</code> describes eligible objects, price and limits. <code>CastOffer</code> retains the remaining opportunity. Uldaros debits the mana value of each chosen copy. Chandra’s paid offer and a cascade under Samut’s split-second grant still ask ordinary cast legality.</td><td><strong>Yes.</strong> A free cast, a paid cast and a cast prohibited at that moment all use the casting authority.</td></tr>
-<tr><td>Order competing replacements, or copy an object for a duration</td><td>Draconic Visitor with Doubling Season and Tomik with a damage doubler go through the proposed-event ordering decision. Hall of Echoes snapshots copiable characteristics. Subsequent copy readers use layer 1, and expiration removes the temporary copy and legend exception.</td><td><strong>Yes.</strong> The order tests exercise both outcomes. The Hall fork test checks which resolved copy each branch retained.</td></tr>
-<tr><td>Count characteristics or ask what happened this turn</td><td>Tarmogoyf and Fblthp use <code>EffectValue</code> over typed properties. For damage history, Whiplash Wordsmith has a branch-only boolean, while Grim Repriser on main already reads the same damage through a shared count.</td><td><strong>Yes</strong> for characteristic values. <strong>No</strong> for the two damage histories at integration.</td></tr>
-<tr><td>Act on the exact card or result named by an earlier instruction</td><td>Chandra and Confidant can recover a card that the surveil actually moved. Prophesied End reads the departed target’s controller and combat status. Fblthp can still finish the shuffle after the resolving spell’s original appearance is gone.</td><td><strong>Yes.</strong> The resolving frame carries the result through the next choice. Looking up a card by name at resumption could choose a different copy.</td></tr>
-<tr><td>Use a permission only while its conditions hold</td><td>Null Summoner checks its linked exile grant and threshold. Stingcaster’s flashback names the exact card and expires. Yuriko locks nonmana actions for both players in combat. Samut’s split second applies while the spell is on the stack. Spell and activation admission read those restrictions.</td><td><strong>Yes.</strong> Rechecking ordinary legality also covers a cast offered during resolution.</td></tr>
-<tr><td>Carry out each proliferation, attachment, optional effect or prepare instruction</td><td>Tam repeats the counter choice for each planeswalker type. Returning Auras choose legal attachments before the simultaneous entry. Arc of Fortune collects both answers before acting. Wordsmith and Bloodline Recollector prepare the linked spell. Chandra’s emblem keeps its own trigger after its source leaves.</td><td><strong>Yes</strong> for the native scenarios. <strong>No</strong> for rendering the three new suspended stages alongside behold.</td></tr>
-</tbody></table>
+<tr><td>Announce costs, select targets, then spend</td><td><code>CastChoices</code> fixes the branch and hybrid symbols before <code>Game::effective_spell_cost</code> prices it. Countersculpt and Deadly Precision announce a payment branch. Karn and Twinned Vision announce the pips. <code>PaymentReceipt</code> records contributions and the pool holds available mana.</td><td><strong>Yes</strong> for announcing and spending mana. <strong>No</strong> for admission of an activation whose own card qualifies for a discard cost.</td></tr>
+<tr><td>Behold a permanent or reveal a hand card</td><td><code>PaymentCost::Behold(CardPredicate)</code> and its one-pick component serve Countersculpt and Theorist’s Sanctum. The same exact appearance reaches the receipt. Only the hand option reveals a card.</td><td><strong>Yes</strong> for the choice itself. <strong>No</strong> for the spell’s continuing reveal and the code 40 collision on sync.</td></tr>
+<tr><td>Choose cards privately, then let the opponent pick from the revealed set</td><td>Elemental Teachings and Extrapolate use the same private selection and a child-scoped <code>OpponentSplitsRevealed</code>. The chosen and remaining objects go where the effects specify.</td><td><strong>Yes</strong> in the checked reveal interval. <strong>No</strong> in the visibility API, which repeats the same public classification for in-game and outside-game objects.</td></tr>
+<tr><td>Choose in turn order, then apply the result together</td><td>Destined Confrontation keeps what was chosen. The Legend of Yangchen exiles what was chosen. <code>SelectionWalk</code> retains the turn order and exact picks. Confrontation computes its signed budget against the current picks.</td><td><strong>Yes</strong> in native execution. <strong>No</strong> for the existing heuristic approximation, which scores both sets as objects to lose. That heuristic decision was already accepted.</td></tr>
+<tr><td>Proliferate, attach an entering Aura, or agree to an optional instruction</td><td>Tam repeats proliferation once per distinct planeswalker type and commits all chosen counter kinds together. The keyword currently has one catalog caller. Returned Auras in Return to the Light Realms use the same entry choice as an Aura entering without being cast. Arc of Fortune is the only catalog user of <code>EachPlayerMay</code> and exercises both players’ answers.</td><td><strong>Yes</strong> in native rules and stage admission. <strong>No</strong> for the proliferate column on sync.</td></tr>
+<tr><td>Cast an offered spell during resolution or let the offer expire</td><td><code>MayCast(CastWindow)</code> describes where to look and the cost. <code>CastOffer</code> owns the remaining opportunity. Uldaros debits the chosen face from the shared budget. Chandra, Torch of Defiance and Bilbo offer paid casts. Solstice Revelations and cascade keep their different leftovers.</td><td><strong>Yes.</strong> All cast routes reach ordinary cast admission. The offer stores the budget across choices.</td></tr>
+<tr><td>Order competing replacements, then apply the event</td><td>Draconic Visitor with Doubling Season and Tomik with a damage doubler use <code>ProposedEvent</code> and one replacement-order decision. The retained event knows which replacements have already applied.</td><td><strong>Yes.</strong> The order has real effects in both cases. The same event authority owns commit and follow-up work.</td></tr>
+<tr><td>Read exact values and appearances after an intermediate choice</td><td>Chandra and Confidant read the card moved by their own surveil. Prophesied End reads a departed target’s last controller and combat status. Tarmogoyf and Fblthp use <code>EffectValue</code> with typed properties. Hall of Echoes reads the chosen copy through layer 1.</td><td><strong>Yes</strong> for the shared values and current identity. <strong>No</strong> for the versioned identity of changed suspended frames.</td></tr>
+<tr><td>Use linked casting permissions and pay restricted mana</td><td>Null Summoner and Stingcaster bind grants to their exact objects. Yuriko and split second close the same nonmana admission path. Whiplash Wordsmith and Bloodline Recollector prepare through the existing permission. Chandra’s emblem owns its trigger after its source leaves.</td><td><strong>Yes.</strong> The card definitions compose through existing authorities.</td></tr>
+</tbody>
+</table>
 
-<h2>What the boundaries showed</h2>
-<p>In a live text-agent position, playing Theorist’s Sanctum with The Theorist, Jace Beleren in hand raised <code>TextEncodingError("unsupported continuation stage")</code>. The native frame was still awaiting a choice. The contrast within the same mechanic isolates the error: Countersculpt’s cast payment uses the recognized <code>additional_cost</code> stage, while the land’s entry payment uses <code>behold</code>. Admitting the native stage preserves both the reveal and decline offers. Rendering that same revision after admitting the stage should let the agent submit either offer.</p>
-<div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:571-578</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="571"><td class="lf-ln lf-ln-single">571</td><td>                Decision::EnterAttacking { .. } =&gt; (&quot;resolution_choice&quot;, &quot;Choose who or what the entering creature attacks.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="572"><td class="lf-ln lf-ln-single">572</td><td>                Decision::OrderEntryChoices { .. } =&gt; (&quot;order_entry_choices&quot;, &quot;Choose the entering permanent whose choice you want to make next.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="573"><td class="lf-ln lf-ln-single">573</td><td>                Decision::Behold(_) =&gt; (&quot;behold&quot;, &quot;Choose a permanent you control or reveal an eligible card from your hand. Decline when offered.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="574"><td class="lf-ln lf-ln-single">574</td><td>                Decision::Proliferate { .. } =&gt; (&quot;proliferate&quot;, &quot;Choose permanents or players with counters, then finish to add one of each kind they already have.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="575"><td class="lf-ln lf-ln-single">575</td><td>                Decision::ChooseEntryValue { question, .. } if question.object.is_none() =&gt; (&quot;resolution_choice&quot;, &quot;Choose a value for this effect.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="576"><td class="lf-ln lf-ln-single">576</td><td>                Decision::ChooseEntryValue { .. } =&gt; (&quot;entry_choice&quot;, &quot;Choose for the entering permanent.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="577"><td class="lf-ln lf-ln-single">577</td><td>                Decision::AttachOnEntry { .. } =&gt; (&quot;attach_on_entry&quot;, &quot;Choose what the Aura enters attached to.&quot;),</td></tr>
-<tr class="lf-code-row" data-line="578"><td class="lf-ln lf-ln-single">578</td><td>                Decision::EachPlayerMay { .. } =&gt; (&quot;each_player_may&quot;, &quot;Choose whether to take the optional effect.&quot;),</td></tr>
-</tbody></table></div></div>
+<h2>Reveal, choose, resume</h2>
+<p>Elemental Teachings searches privately. The other seat sees no library rows until four lands are revealed. At the split, both seats can follow the same four exact cards and only the opponent can act. The card test checks both observations after the first pick and on a fork. It checks the two graveyard destinations and the two tapped battlefield entrants after the next pick. Extrapolate gives the opponent exactly two public sideboard candidates. The card left outside the game disappears from the opponent’s current projection after the choice. The names revealed along the way remain events.</p>
+<p>Phase’s Gifts Given repair also keeps the selected cards in the original library until the opponent chooses. That preserves the useful distinction between revealing an object and moving it. Phase’s manual-mana repair similarly lets an activation consume a chosen pool unit. Managym already has the corresponding native affordances and receipts. <a href="https://github.com/phase-rs/phase/pull/10250">Phase, Gifts Given</a> · <a href="https://github.com/phase-rs/phase/pull/10801">Phase, manual mana payment</a>.</p>
+<p>On Destined Confrontation, Loot at −2 makes Craw Wurm at 6 reachable. Picking Loot and finishing sacrifices the Wurm. Picking the Wurm also keeps both. The opponent finishes their choice before any sacrifice. The fork test drives both outcomes. Requiring each prefix to fit still reaches every legal final set because the player can choose its negative-power creatures first. <a href="https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes">Avatar release notes, Destined Confrontation</a>.</p>
 
-<p>Deadly Brew reached <code>each_player_chooses</code> through the normal text API. Its rendered frame said both “choose a permanent to exile” and “each player sacrifices the selected cards they control.” The native frame writes decision 26 to the v11 relations table. The base assigned 26 to choosing a permanent to exile. A checkpoint or old capture that read that number has already learned or recorded the old meaning. The text label table still describes that meaning correctly for historical rows.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs:65-75</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -64,9 +64,15 @@ pub(crate) mod obligation {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="65" data-line="65"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>    pub(crate) const SURVEIL: u8 = 22;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="66" data-line="66"><td class="lf-ln lf-ln-old">66</td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign"> </td><td>    pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="67"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>    /// A turn in an &quot;each player chooses&quot; walk (`SelectCards` with a walk).</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 26;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="68" data-line="69"><td class="lf-ln lf-ln-old">68</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>    pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="69" data-line="70"><td class="lf-ln lf-ln-old">69</td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign"> </td><td>    pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;</td></tr>
-<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    pub const BEHOLD: u8 = 40;</td></tr>
-<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    pub(crate) const ANNOUNCE_HYBRID: u8 = 41;</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>    pub(crate) const PROLIFERATE: u8 = 42;</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    pub(crate) const EACH_PLAYER_MAY: u8 = 43;</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    pub(crate) const ATTACH_ON_ENTRY: u8 = 44;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="76"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="71" data-line="77"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="78"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign"> </td><td>pub(crate) mod opening {</td></tr>
-</tbody></table></div></div>
-
-<p>In Academy’s <code>precision-mana</code> demo, casting Deadly Precision offered <code>CHOOSE_MODE</code> for sacrifice or “Pay {4}”. Submitting the mana offer paid with five Swamps, resolved the spell and advanced the demo to attackers. The same session accepted Study return, duplicate submission and stale-revision checks. The Python and browser scenarios still search for <code>PAY_COST</code> after targeting. In this fixture, a forced target can be skipped after announcement.</p>
-<div class="lf-codeblock" data-path="tests/academy/test_decision_surface.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/academy/test_decision_surface.py:207-226</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        frame = _choose(session, frame, _label(frame, &quot;Cast Deadly Precision&quot;))</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        if frame.action_space == &quot;CHOOSE_TARGET&quot;:</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>            frame = _choose(</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>                session,</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>                frame,</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>                next(</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>                    offer</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>                    for offer in frame.offers</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>                    if offer.action_type == &quot;CHOOSE_TARGET&quot;</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>                ),</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>        before = len(frame.projection.agent.battlefield)</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>        revision = frame.revision</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>        alternative = next(</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>            offer for offer in frame.offers if offer.action_type == &quot;PAY_COST&quot;</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>        assert &quot;{4}&quot; in alternative.label</td></tr>
-<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>        frame = _choose(session, frame, alternative)</td></tr>
-<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>        assert len(frame.projection.agent.battlefield) == before</td></tr>
-</tbody></table></div></div>
-
-<p>Main records applied noncombat damage on the recipient, increments the history revision and lets the layer dependency read that revision. Its player-turn columns 16, 20 and 21 already mean cards discarded, noncombat damage taken this turn, and damage taken last turn. This branch puts a boolean at 16 and invalidates the life revision. Wordsmith needs exactly the same <code>Opponent / ThisTurn</code> query as Grim Repriser. The landed counter also covers damage when life totals cannot change. <a href="https://github.com/loopflowstudio/manabot/commit/b47534d91844120702603d10b7a5700e5ad8d489">MTG-542 on main</a>.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/observation_layout.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_layout.rs:281-284</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -281,6 +281,7 @@ columns! { turn_state {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="281" data-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign"> </td><td>    13: NONLAND_PERMANENTS_LEFT =&gt; (&quot;nonland_permanents_left&quot;, ValueLayout::COUNT),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="282" data-line="282"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign"> </td><td>    14: WARPED_THIS_TURN =&gt; (&quot;warped_this_turn&quot;, ValueLayout::FLAG),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="283" data-line="283"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign"> </td><td>    15: LOYALTY_ABILITIES_ACTIVATED =&gt; (&quot;loyalty_abilities_activated&quot;, ValueLayout::COUNT),</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>    16: WAS_DEALT_NONCOMBAT_DAMAGE =&gt; (&quot;was_dealt_noncombat_damage&quot;, ValueLayout::FLAG),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="284" data-line="285"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign"> </td><td>} }</td></tr>
-</tbody></table></div></div>
-
-<p>At Elemental Teachings’ opponent choice, I inspected both native observations in the same game. Seat 0 had just publicly revealed Forest, Plains, Swamp and Island from its library. Seat 1 saw four library rows with those names. Seat 0 saw zero. The observation builder restricts <code>Decision::revealed_objects()</code> to the deciding seat’s information, and <code>exposed_library</code> uses the same restriction. This is correct for a private look. The opponent choosing from an already revealed set is a public interval. Extrapolate’s public sideboard subset has the complementary privacy requirement: the other copies stay private.</p>
-
-<h2>Execution and evidence</h2>
-<p>The retained selection belongs to its suspended game or fork. An eligibility scan of the current player’s objects can recompute remaining signed power once per offer list. The proposal needs neither a process-global cache nor a search over all possible subsets. Existing membership checks when building the unchosen set can grow quadratically with board size. The signed-power fix can use the existing per-pick membership set. Hall’s copy-presence bit and the board’s static flags already scope expensive checks to relevant boards. The earlier 4/8/16-object measurements and curated search comparison predate the final rules edits. Timing at this HEAD remains unmeasured.</p>
-<p>Debug checks exercised the FRA suite, catalog, observability, conformance, scenarios, and directed payment, resolution and selection rules. The pinned pilot, input readings, LLM field checks, Academy schema and fixture checks, and public API snapshot passed on this checkout. The broader Python run failed at <code>test_precision_four_mana_branch</code>. The positive-power Rust test and the text label-count check both passed alongside the independent failures above. The browser scenario was source-reviewed only.</p>
-<p>The FRA rulings also settle the earlier Yuriko question. A creature can attack a player alone while another attacks that player’s planeswalker. The destination comparison can stand. <a href="https://magic.wizards.com/en/news/feature/reality-fracture-release-notes">Reality Fracture release notes, Jiang Yanggu, Alone</a>.</p>
-
-<h2>Findings for this Task</h2>
+<h2>Findings</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Keep all legal total-power selections reachable</span>
+    <span class="lf-decision-title">Offer hand activations when their source can pay a chosen discard</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Reproduce with Loot and Craw Wurm as above. Change <code>Game::walk_selection</code> and its interaction with <code>available_selections</code> in <code>managym/src/flow/decision.rs</code>. Keep the original eligibility pool and use its size for an unbounded maximum. Extend the Destined Confrontation test to verify both finish choices, exact surviving objects, and fork recovery. A card-specific exemption would leave the shared rule wrong.</p>
-</div>
-  <div data-choice="f1" data-label="Keep all legal total-power selections reachable">
+<p><strong>This work.</strong> Run <code>cargo test --manifest-path managym/Cargo.toml --test rules_tests hand_activation_can_discard_its_source_to_pay_a_matching_cost</code>. It fails with “missing action” before payment. <code>priority_card_ability_actions</code> calls <code>activation_costs_payable</code>, which runs <code>nonmana_parts_payable</code> and passes the activation source to <code>cost_objects</code> as a discard exclusion. <code>activate_card_ability_action</code> reuses that preflight before processing a Command. <code>announced_discard_candidates</code> uses a different exclusion rule and already allows Danitha. Reuse the operation-aware candidates for the preflight or pass the exclusion explicitly where the common predicate is evaluated. Use Solitary Cell as the printed filtered-discard control. Check a spell cannot discard the card it is casting and that an explicit discard-source cost reserves its card. Changing only the fixture or removing the source exclusion everywhere would hide one failure and introduce another.</p>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_602_activated_abilities.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_602_activated_abilities.rs:277-307</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;Danitha, Sword of Hope&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>    let source = force_new_card_in_hand(&amp;mut s, 0, &quot;Danitha, Sword of Hope&quot;);</td></tr>
+<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td>    force_new_card_in_hand(&amp;mut s, 0, &quot;Plains&quot;);</td></tr>
+<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {</td></tr>
+<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>        zone: ActivationZone::Hand,</td></tr>
+<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>        costs: vec![managym::state::ability::PaymentCost::DiscardMatching(</td></tr>
+<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>            Box::new(CardPredicate {</td></tr>
+<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>                supertype: Some(&quot;legendary&quot;.into()),</td></tr>
+<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>                ..Default::default()</td></tr>
+<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>            }),</td></tr>
+<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>        )],</td></tr>
+<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>        effects: vec![Effect::draw_cards(1.into())],</td></tr>
+<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td>        ..Default::default()</td></tr>
+<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>    }];</td></tr>
+<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td></td></tr>
+<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    activate_card(&amp;mut s, source, 0);</td></tr>
+<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);</td></tr>
+<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>    assert_eq!(</td></tr>
+<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>        s.action_space().actions,</td></tr>
+<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>        [Action::SelectCard {</td></tr>
+<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>            player: PlayerId(0),</td></tr>
+<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>            object: source,</td></tr>
+<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>        }]</td></tr>
+<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>    select_card(&amp;mut s, source);</td></tr>
+<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>    let [StackObject::ActivatedAbility(ability)] = s.game().state.stack_objects.as_slice() else {</td></tr>
+<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>        panic!(&quot;expected the paid activation&quot;);</td></tr>
+<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>    assert_eq!(ability.source_object, now(&amp;s, source));</td></tr>
+<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>    assert_eq!(zone_of(&amp;s, source), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>    settle(&amp;mut s);</td></tr>
+</tbody></table></div></div></div>
+  <div data-choice="f1" data-label="Offer hand activations when their source can pay a chosen discard">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Render every reachable suspended stage</span>
+    <span class="lf-decision-title">Keep the exact card beheld for a spell visible until the spell leaves</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Drive <code>priority_root(("Theorist's Sanctum", "The Theorist, Jace Beleren"), ())</code>, submit Play and call <code>capture_text_decision</code>. In <code>manabot/semantic/text_observation.py</code>, <code>_STAGES</code> rejects <code>behold</code>, <code>proliferate</code>, <code>attach_on_entry</code> and <code>each_player_may</code>. Keep <code>split_revealed</code> readable in retained captures alongside the new spelling. Include the resolution stages in <code>managym/academy/recording.py::RESOLVING_STAGES</code> where consecutive choices belong to one recorded move. Verify Tam choosing two recipients, an Aura choosing its attachment and Arc of Fortune answering for each seat. Render both Sanctum branches and submit their actual offer IDs on separate forks.</p>
-</div>
-  <div data-choice="f2" data-label="Render every reachable suspended stage">
+<p><strong>This work.</strong> Reproduce at the Countersculpt stop above, then compare the opponent’s native card rows, Academy position, text view and sampler pins before the reveal, with the spell on the stack, and after it resolves or is countered. Use the existing exact receipt contribution as the source for visibility during announced payment and for the original spell. Check that the object is still in hand. Only the original spell’s casting payment grants a continuing reveal of that exact hand appearance. A battlefield choice and a copy created on the stack leave hand visibility alone. Reuse the public projection for both viewers and both samplers, including residual known-hand minima once an exact row is visible. Put another copy of Jace in the hidden pool to catch subtracting the revealed copy twice. A separate expiry record would duplicate a lifetime already owned by the original spell.</p>
+<p>The two single-pick Behold definitions also cite CR 701.64a, which is Harness. Behold is CR 701.4a. Move the Surveil comment in <code>flow/event.rs</code> back onto <code>Surveilled</code> and correct the <code>Effect::Sacrifice</code> citation to CR 701.21a. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules, 701.4, 701.20 and 701.64</a>.</p>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1417-1422</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1417"><td class="lf-ln lf-ln-single">1417</td><td>    Exile {</td></tr>
+<tr class="lf-code-row" data-line="1418"><td class="lf-ln lf-ln-single">1418</td><td>        what: ObjectSelector,</td></tr>
+<tr class="lf-code-row" data-line="1419"><td class="lf-ln lf-ln-single">1419</td><td>    },</td></tr>
+<tr class="lf-code-row" data-line="1420"><td class="lf-ln lf-ln-single">1420</td><td>    /// Behold one matching card: choose a permanent you control or reveal</td></tr>
+<tr class="lf-code-row" data-line="1421"><td class="lf-ln lf-ln-single">1421</td><td>    /// a card from your hand (CR 701.64a).</td></tr>
+<tr class="lf-code-row" data-line="1422"><td class="lf-ln lf-ln-single">1422</td><td>    Behold(CardPredicate),</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:141-147</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>    Remove {</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        from: ObjectSelector,</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        kind: CounterKind,</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>        count: u16,</td></tr>
+<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>    },</td></tr>
+<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>    /// Behold one matching card (CR 701.64a).</td></tr>
+<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>    Behold(CardPredicate),</td></tr>
+</tbody></table></div></div></div>
+  <div data-choice="f2" data-label="Keep the exact card beheld for a spell visible until the spell leaves">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Give the generalized choice an append-only obligation code</span>
+    <span class="lf-decision-title">Preserve main’s v11 assignments during sync</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Reproduce with <code>test_retarget_and_each_player_chooses_surface_in_text_and_academy</code> and inspect its complete Deadly Brew continuation. Append the walk’s new code after 44 on this HEAD. Preserve historical code 26 and its exile label. Update <code>agent/continuation.rs</code>, <code>_OBLIGATIONS</code>, and the native decision-code and text witnesses. Verify the relations row and prompt for a sacrifice, a keep and an exile, plus a retained 26 row. The heuristic also maps every walk to <code>SelectForLoss</code>, including choosing what to keep. A separate playing-strength change would score the kept or sacrificed objects using the effect visible to the heuristic and compare its choices on Brew and Confrontation. Earlier review accepted this approximation. Shipping a second meaning for the numeric code would make old and new v11 records ambiguous.</p>
-</div>
-  <div data-choice="f3" data-label="Give the generalized choice an append-only obligation code">
+<p><strong>This work.</strong> Compare the declarations above with <code>git show origin/main:managym/src/agent/continuation.rs</code> and <code>git show origin/main:managym/src/agent/observation_layout.rs</code>. The merge preview found 54 content conflicts, including the native projections, text labels, schemas and fixtures. Sync once. Keep main’s copy exceptions and <code>CopySpell</code>, carry the branch’s duration through <code>BecomeCopy</code>, and retain main’s crew contributors and station amount through the branch’s payment vocabulary. Route the incoming reveal-or cost, static amounts and Tapestry Warden’s combat rule through the branch’s existing payment, value and combat types. Then check the append-only layout, the two live obligation meanings, the pinned pilot, the public API and the Academy projections together. A count-only test or separate aliases for the same copy operation would leave the collision unresolved.</p></div>
+  <div data-choice="f3" data-label="Preserve main’s v11 assignments during sync">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Exercise the announced mana branch through Academy and Study</span>
+    <span class="lf-decision-title">Version the changed suspended-decision hash encoding</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Run <code>uv run --no-sync pytest -q tests/academy/test_decision_surface.py::test_precision_four_mana_branch</code>. It raises <code>StopIteration</code> at the obsolete offer lookup. Update that scenario and <code>academy/ui/e2e/decision-surface.spec.ts</code> to choose the offered “Pay {4}” mode first, then any target choice the engine actually publishes. Assert mana spent, target disposition, recovery and Study return. Keep the sacrifice-only demo as the control. Matching any payable-looking offer would weaken the test.</p>
-</div>
-  <div data-choice="f4" data-label="Exercise the announced mana branch through Academy and Study">
+<p><strong>This work.</strong> At the merge base, Destined Confrontation suspends as serialized <code>KeepPermanents</code>. On this branch the same stop serializes as <code>SelectCards</code> with a <code>SelectionWalk</code>. <code>CanonicalMatchState</code> embeds that record directly, and both the merge base and this branch advertise version 37. This changes a retained state’s encoding under the same contract number. Main’s version 40 already covers its own encoding changes. Use a successor for the combined encoding and verify equivalent forks at the first and second chooser stops. Rebuild current conformance receipts with that version. Keep frozen receipts bound to the commits that recorded them. A version increment follows the existing hash policy and avoids adding a reader for superseded decision structs.</p>
+<div class="lf-codeblock" data-path="managym/src/state/hash.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/state/hash.rs:25-34</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>/// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].</td></tr>
+<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>///</td></tr>
+<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>/// Increment this before changing field inclusion, field order, ordering rules,</td></tr>
+<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>/// serialization, digest algorithm, or the meaning of an encoded identity.</td></tr>
+<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>pub const MATCH_STATE_HASH_VERSION: u32 = 37;</td></tr>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td></td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>/// A versioned BLAKE3 digest of canonical mutable match state.</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>pub struct MatchStateHash {</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    version: u32,</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/state/hash.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/state/hash.rs:260-267</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>    effects: &amp;&#39;a [crate::state::effect::ContinuousEffect],</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>    /// Omitted when empty, keeping hashes of states without grants unchanged.</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>    #[serde(skip_serializing_if = &quot;crate::flow::cast_permission::CastPermissions::is_empty&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    cast_permissions: &amp;&#39;a crate::flow::cast_permission::CastPermissions,</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    suspended_decision: &amp;&#39;a Option&lt;crate::flow::decision::SuspendedResolution&gt;,</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>    cast_caller: Option&lt;&amp;&#39;a crate::flow::decision::SuspendedResolution&gt;,</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>    trigger_enqueue_counter: u64,</td></tr>
+</tbody></table></div></div></div>
+  <div data-choice="f4" data-label="Version the changed suspended-decision hash encoding">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Sync the landed damage history before publishing the new input layout</span>
+    <span class="lf-decision-title">Use one native public-reveal classification</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Compare the <code>player_turn_state</code> declarations on the two refs at column 16. During sync use <code>Condition::DealtNoncombatDamage { who: Actor::Opponent, turn: HistoryTurn::ThisTurn }</code> for Wordsmith. Remove the redundant boolean, writer, token and branch-only projection from Rust, Python, text and the generated schemas. Preserve main’s complete named column prefix and its history revision invalidation. Warm Wordsmith’s characteristics, then compare combat damage, prevented damage, applied noncombat damage with life locked, and the next turn. Check v11 column names and readings, main’s card registrations, the pinned pilot and regenerated live fixture parity together. The published numeric layout is the hard-to-reverse decision here.</p>
-</div>
-  <div data-choice="f5" data-label="Sync the landed damage history before publishing the new input layout">
+<p><strong>This work.</strong> <code>Decision::publicly_revealed</code> and <code>Decision::revealed_objects</code> both match the same face-up pile and opponent split. <code>Game::revealed_outside_game</code> matches the split a third time for sideboard projection and continuation references. Read those public variants once. Let chooser inspection use that same public subset with its existing private cases, and let outside-game consumers filter it by the current sideboard domain. Keep the in-zone check for sampler pins. This removes repeated dispatch and gives a future revealed selection one place to define its visibility. Use the existing Teachings and Extrapolate checks as a pair, with Curator of Destinies’ face-down pile as a privacy control if needed. The current public reveal behavior is correct in the exercised scenarios. A separate visibility model or cache would add ownership to a rule the decision already knows.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1175-1201</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1094,10 +1174,26 @@ impl Decision {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1095" data-line="1175"><td class="lf-ln lf-ln-old">1095</td><td class="lf-ln lf-ln-new">1175</td><td class="lf-sign"> </td><td>    /// Cards shown to the chooser. A pile&#39;s owner inspected both piles,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1096" data-line="1176"><td class="lf-ln lf-ln-old">1096</td><td class="lf-ln lf-ln-new">1176</td><td class="lf-sign"> </td><td>    /// but the opponent choosing between them sees only the face-up cards.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1177</td><td class="lf-sign">+</td><td>    /// The subset of `revealed_objects` revealed to every player, not only</td></tr>
+<tr class="lf-add lf-code-row" data-line="1178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1178</td><td class="lf-sign">+</td><td>    /// to the chooser (CR 701.20a): a face-up pile, an opponent&#39;s choice among</td></tr>
+<tr class="lf-add lf-code-row" data-line="1179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1179</td><td class="lf-sign">+</td><td>    /// revealed cards. Chooser-only inspection and library order stay private.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1180</td><td class="lf-sign">+</td><td>    pub fn publicly_revealed(&amp;self) -&gt; &amp;[ObjectId] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1181</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1182</td><td class="lf-sign">+</td><td>            Self::ChoosePile { face_up, .. } =&gt; face_up,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1183</td><td class="lf-sign">+</td><td>            Self::OpponentSplitsRevealed { revealed, .. } =&gt; revealed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1184</td><td class="lf-sign">+</td><td>            _ =&gt; &amp;[],</td></tr>
+<tr class="lf-add lf-code-row" data-line="1185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1185</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1186</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1187</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1097" data-line="1188"><td class="lf-ln lf-ln-old">1097</td><td class="lf-ln lf-ln-new">1188</td><td class="lf-sign"> </td><td>    pub fn revealed_objects(&amp;self) -&gt; &amp;[ObjectId] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1098" data-line="1189"><td class="lf-ln lf-ln-old">1098</td><td class="lf-ln lf-ln-new">1189</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1099" data-line="1190"><td class="lf-ln lf-ln-old">1099</td><td class="lf-ln lf-ln-new">1190</td><td class="lf-sign"> </td><td>            Self::ChoosePile { face_up, .. } =&gt; face_up,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1191</td><td class="lf-sign">+</td><td>            Self::OrderLibrary {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1192</td><td class="lf-sign">+</td><td>                object_ids,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1193</td><td class="lf-sign">+</td><td>                next,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1194</td><td class="lf-sign">+</td><td>                end: LibraryEnd::Bottom,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1195</td><td class="lf-sign">+</td><td>                ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="1196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1196</td><td class="lf-sign">+</td><td>            } =&gt; &amp;object_ids[*next..],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1101" data-line="1197"><td class="lf-ln lf-ln-old">1101</td><td class="lf-ln lf-ln-new">1197</td><td class="lf-sign"> </td><td>            Self::OpponentSplitsRevealed { revealed, .. } =&gt; revealed,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1102" data-line="1198"><td class="lf-ln lf-ln-old">1102</td><td class="lf-ln lf-ln-new">1198</td><td class="lf-sign"> </td><td>            _ =&gt; self</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1103" data-line="1199"><td class="lf-ln lf-ln-old">1103</td><td class="lf-ln lf-ln-new">1199</td><td class="lf-sign"> </td><td>                .library_inspection()</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:4040-4049</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4040"><td class="lf-ln lf-ln-single">4040</td><td>    pub(crate) fn revealed_outside_game(&amp;self) -&gt; &amp;[ObjectId] {</td></tr>
+<tr class="lf-code-row" data-line="4041"><td class="lf-ln lf-ln-single">4041</td><td>        match self</td></tr>
+<tr class="lf-code-row" data-line="4042"><td class="lf-ln lf-ln-single">4042</td><td>            .state</td></tr>
+<tr class="lf-code-row" data-line="4043"><td class="lf-ln lf-ln-single">4043</td><td>            .suspended_decision</td></tr>
+<tr class="lf-code-row" data-line="4044"><td class="lf-ln lf-ln-single">4044</td><td>            .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="4045"><td class="lf-ln lf-ln-single">4045</td><td>            .map(|suspended| &amp;suspended.decision)</td></tr>
+<tr class="lf-code-row" data-line="4046"><td class="lf-ln lf-ln-single">4046</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="4047"><td class="lf-ln lf-ln-single">4047</td><td>            Some(Decision::OpponentSplitsRevealed { revealed, .. }) =&gt; revealed,</td></tr>
+<tr class="lf-code-row" data-line="4048"><td class="lf-ln lf-ln-single">4048</td><td>            _ =&gt; &amp;[],</td></tr>
+<tr class="lf-code-row" data-line="4049"><td class="lf-ln lf-ln-single">4049</td><td>        }</td></tr>
+</tbody></table></div></div></div>
+  <div data-choice="f5" data-label="Use one native public-reveal classification">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1084,30 +1222,21 @@ after resolution: Loot 1, Wurm 0</pre>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Keep publicly revealed library cards visible to both players during the split</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Start <code>priority_root(("Elemental Teachings",), ("Forest", "Plains", "Swamp", "Island", "Mountain"))</code>. Resolve the spell, select four different lands, then compare <code>env.observation_for_player(0)</code> and <code>(1)</code> at <code>choose_revealed</code>. Both should see exactly those four library objects while only seat 1 has offers. Give the public subset one visibility rule shared by <code>Game::exposed_library</code> in <code>flow/selection_sampling.rs</code> and <code>Observation::populate_cards</code> in <code>agent/observation.rs</code>. Preserve chooser-only inspection during the preceding search and keep library order private. Verify both projections across the opponent’s first pick, a fork, and final movement. Add that check beside the Elemental Teachings card test and the closed-decklist sampling witness.</p>
-</div>
-  <div data-choice="f6" data-label="Keep publicly revealed library cards visible to both players during the split">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
+<p>Automatic spending has an existing mixed-pool witness in <code>automatic_payment_spends_ally_only_mana_before_ordinary_mana</code>. The manual Prism witness selects an expiring unit, checks what remains, and proves the parent spell’s receipt excludes the nested fee. Reviewed searches and fork continuations own their state per game, with immutable selection provenance shared by clones. The public reveal reader stays local to the pending chain. In <code>walk_selection</code>, the forced branch can move the original pool into chosen or unchosen directly. The current branch clones the pool and then searches the clone for every member. Only the suspended choice needs both the source pool and its candidate list. The copy and static-presence indexes already avoid work on unrelated boards. Timing at this HEAD belongs to card-perf. General CR 608.2h locking and a new heuristic for keep choices remain separate outcomes under the recorded direction.</p>
 
+<h2>Verification</h2>
+<p>Debug conformance, semantic conformance, scenarios, Experience schema parity, the affected card suites, catalog and observability passed. The debug rules suite failed only at <code>hand_activation_can_discard_its_source_to_pay_a_matching_cost</code>. Running that witness alone failed at the same missing activation offer. The rebuilt extension reproduced the Countersculpt reveal and verified both live Sanctum outcomes, a matching fork and stale Command rejection.</p>
+<p>On the rebuilt extension, the pinned pilot, named v11 layout, text observations, Academy fixture and protocol parity, payment previews and the public API snapshot passed. Academy’s TypeScript check, protocol and board tests, and Chromium’s four-mana Precision scenario passed. The verification scoped out full-game and training checks.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>Should sequential selection permit an over-budget first pick that a later negative-power creature could offset? I recommend keeping each prefix within the signed budget. Picking negative power first makes every legal final set reachable and keeps Finish meaningful at each step.</li>
-<li>For historical decision data, can a saved exile row and a fresh each-player choice be decoded independently after the fix? I recommend making that pair the acceptance check for the new code.</li>
-<li>Does the public Python <code>Keywords.split_second</code> field stay alongside <code>changeling</code>? The current API snapshot includes it. Keeping that surface is the existing choice.</li>
+<li>Can the priority offer and payment reuse the same filtered discard rule for a hand activation, including when only the source is legal?</li>
+<li>Can the reveal use the original spell’s receipt and expose exactly one hand card through the response window? Preserve the remembered name once that window closes.</li>
+<li>Can one sync retain main’s code 40 and all three turn-state columns while appending FRA’s new meanings? The acceptance case is decoding the two live obligations and two live turn histories alongside a retained v11 input.</li>
+<li>Can the same sync use one successor hash contract and reproduce the exact pending choice on a fork before and after resolution? Keep the earlier receipts associated with their recorded contracts.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-543"},"directory":"/Users/jack/src/manabot.mtg-543-close-fra-part","base":"cbb1bee01","head":"450b455dd","path":"scratch/concept-review.html","build_id":"9e7bd60b38e7b558","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-543"},"directory":"/Users/jack/src/manabot.mtg-543-close-fra-part","base":"b47534d91","head":"900b7184c","path":"scratch/concept-review.html","build_id":"d2ae5cd0bef4a3ba","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
