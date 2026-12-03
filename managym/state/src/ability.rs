@@ -195,6 +195,12 @@ pub enum TriggerCondition {
     WasCast {
         condition: Box<TriggerCondition>,
     },
+    /// "Whenever you create [a token]": the entering object came into being
+    /// as a token (CR 111.1), rather than a card or a resolving spell copy
+    /// that becomes a token as it enters (CR 111.12, 608.3f).
+    WasCreated {
+        condition: Box<TriggerCondition>,
+    },
     /// "Whenever [subject] is sacrificed" (CR 701.21): once per sacrificed
     /// permanent, matched as it last existed on the battlefield.
     Sacrificed {
@@ -983,12 +989,14 @@ impl DamageKind {
 }
 
 /// What a `TriggerCondition::DealsDamage` event must damage: a player the
-/// actor names, or anything (a player, creature, planeswalker or battle).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+/// actor names, a permanent the subject names (CR 120.2; "deals damage to a
+/// Vampire"), or anything (a player, creature, planeswalker or battle).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum DamageRecipientFilter {
     Player(Actor),
     This,
     Any,
+    Permanent(Box<TriggerSubject>),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -1081,6 +1089,9 @@ pub enum AttackSize {
     AloneAtDefender,
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
+    /// Exactly this many declared creatures ("when you attack with exactly
+    /// two creatures").
+    Exact(u8),
 }
 
 /// Which game objects an event-based trigger condition watches.
@@ -1375,6 +1386,13 @@ pub enum EffectValue {
     /// The greatest number of creatures you control that share a creature
     /// type (CR 205.3m).
     GreatestSharedCreatureType,
+    /// How many of the `listed` keywords at least one selected battlefield
+    /// permanent has, each counted once (CR 702: "the number of abilities
+    /// from among flying, ... found among creatures you control").
+    DistinctKeywords {
+        of: Box<ObjectSelector>,
+        listed: crate::card::Keywords,
+    },
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -2207,6 +2225,11 @@ pub enum Effect {
         /// Enter with the back face up; a card without one stays where it is.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         transformed: bool,
+        /// Enter the battlefield attacking (CR 508.4): during its
+        /// controller's combat it attacks a defender chosen as it enters;
+        /// otherwise it simply enters. Independent of `tapped`.
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        attacking: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2231,9 +2254,12 @@ pub enum Effect {
     Untap {
         what: ObjectSelector,
     },
-    /// Remove every counter from each permanent `from` names.
+    /// Remove every counter, or every counter of `kind` ("remove those
+    /// bloodline counters"), from each permanent `from` names.
     RemoveAllCounters {
         from: ObjectSelector,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
     },
     /// Create a token that's a copy of each object `of` names (CR 707.2,
     /// 111.1): the source (`This`), the target, or every permanent of an
@@ -2253,6 +2279,9 @@ pub enum Effect {
         count: EffectValue,
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
+        /// "a tapped and attacking token that's a copy" (CR 508.4).
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        tapped_and_attacking: bool,
     },
     /// Permanents become copies without changing zones (CR 707.4).
     BecomeCopy {
@@ -2526,7 +2555,12 @@ pub enum Effect {
     },
     /// Reveal each object `what` names (CR 701.20): its definition becomes
     /// public, and a later library placement in this resolution keeps that
-    /// knowledge ("reveal it, then shuffle and put that card on top").
+    /// knowledge ("reveal it, then shuffle and put that card on top"). A
+    /// card revealed in its library makes its position public only where
+    /// the instruction names it: `LibraryTop`, or `Selected` from a
+    /// selection of exactly the top card. A card chosen from several
+    /// looked-at cards keeps its offset private. The revealed objects are
+    /// bound as `CardsThisWay` ("if a creature card is revealed this way").
     Reveal {
         what: ObjectSelector,
     },
@@ -3054,6 +3088,11 @@ pub struct TargetRequirement {
     /// "controlled by different players").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relation: Option<TargetRelation>,
+    /// "With mana value less than or equal to [value]", read whenever
+    /// legality is checked: at announcement and again on resolution
+    /// (CR 601.2c, 608.2b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_mana_value: Option<Box<EffectValue>>,
 }
 
 /// A rule joining a clause's targets to an earlier clause's (CR 115.3).
@@ -3160,6 +3199,10 @@ impl TargetRequirement {
                 .division
                 .as_ref()
                 .is_some_and(|value| value.reads(ContextRead::SourcePower))
+            || self
+                .max_mana_value
+                .as_ref()
+                .is_some_and(|value| value.reads(ContextRead::SourcePower))
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -3181,6 +3224,7 @@ impl TargetRequirement {
             opponent_chooses: false,
             division: None,
             relation: None,
+            max_mana_value: None,
         }
     }
 
@@ -3473,7 +3517,7 @@ impl Effect {
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RemoveCounters { from: selector, .. }
-            | Effect::RemoveAllCounters { from: selector } => f(selector),
+            | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             _ => None,
         }
     }
@@ -3542,6 +3586,24 @@ impl Effect {
             Self::until_end_of_turn(
                 affected,
                 Modification::AddKeywords(Keywords::of(&[keyword])),
+            ),
+        ]
+    }
+
+    /// Gain control of target creature until end of turn, untap it, and
+    /// grant it haste until end of turn (Act of Treason).
+    pub fn gain_control_untap_and_grant_haste() -> Vec<Self> {
+        let creature = ObjectSelector::Target(TargetSpec::Creature);
+        vec![
+            Self::GainControl {
+                player: PlayerSelector::You,
+                what: creature.clone(),
+                duration: EffectDuration::EndOfTurn,
+            },
+            Self::untap(creature.clone()),
+            Self::until_end_of_turn(
+                creature,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
             ),
         ]
     }
@@ -3974,6 +4036,7 @@ impl Effect {
             of,
             count: count.into(),
             exceptions: Vec::new(),
+            tapped_and_attacking: false,
         }
     }
 
@@ -4000,6 +4063,7 @@ impl Effect {
             to,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             add_type: None,
@@ -4018,6 +4082,7 @@ impl Effect {
             to: ZoneType::Library,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             add_type: None,
@@ -4050,6 +4115,7 @@ impl Effect {
                 to: ZoneType::Battlefield,
                 tapped: false,
                 transformed: true,
+                attacking: false,
                 under,
                 with_counter: with_counter.map(Into::into),
                 add_type: None,
@@ -4074,6 +4140,7 @@ impl Effect {
             add_type: None,
             under: Some(PlayerSelector::Owner),
             transformed: false,
+            attacking: false,
             linked: None,
             library_end: None,
         }
@@ -4121,6 +4188,7 @@ impl Effect {
             to: ZoneType::Battlefield,
             tapped,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             add_type: None,
@@ -4152,6 +4220,7 @@ impl Effect {
             to: ZoneType::Exile,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             add_type: None,
@@ -4222,6 +4291,7 @@ impl EffectValue {
             Self::Sum(values) | Self::Min(values) => values.iter().any(|value| value.reads(read)),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
+            | Self::DistinctKeywords { of, .. }
             | Self::SpellManaValue(of)
             | Self::SpellManaSpent(of) => of.reads(read),
             _ => false,
@@ -4233,7 +4303,7 @@ impl EffectValue {
             Self::SourcePower => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Sum(values) | Self::Min(values) => values.iter().any(Self::reads_source),
-            Self::Property { of, .. } | Self::Objects { of, .. } => of.reads_source(),
+            Self::Property { of, .. } | Self::Objects { of, .. } | Self::DistinctKeywords { of, .. } => of.reads_source(),
             _ => false,
         }
     }
@@ -4250,7 +4320,7 @@ impl EffectValue {
                     PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
                 )
             }
-            Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
+            Self::Property { of, .. } | Self::Objects { of, .. } | Self::DistinctKeywords { of, .. } => match of.as_ref() {
                 ObjectSelector::This
                 | ObjectSelector::Triggering
                 | ObjectSelector::Affected
@@ -4455,6 +4525,7 @@ impl TriggerCondition {
     pub fn inner(&self) -> Option<&Self> {
         match self {
             Self::WasCast { condition }
+            | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition }
             | Self::WhileSourceAttacking { condition }
             | Self::FromZone { condition, .. }

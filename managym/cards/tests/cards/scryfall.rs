@@ -167,6 +167,24 @@ fn fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
     }
 }
 
+/// Every Crimson Vow definition is a main-set booster card, so a refresh that
+/// drops its printing rows would reject it from VOW Limited decks.
+#[test]
+fn every_vow_definition_is_in_the_vow_booster_pool() {
+    let printed = cards_printed_in("vow").unwrap();
+    let pool = cards_in_booster("vow").unwrap();
+    let authored: Vec<_> = catalog()
+        .iter()
+        .filter(|card| card.key.starts_with("vow."))
+        .map(|card| card.key)
+        .collect();
+    assert!(!authored.is_empty());
+    for key in authored {
+        assert!(printed.contains(key), "{key} has no VOW printing row");
+        assert!(pool.contains(key), "{key} is missing from VOW boosters");
+    }
+}
+
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
     for set in [
