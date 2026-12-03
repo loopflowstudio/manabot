@@ -203,14 +203,13 @@ The next concept review passes when:
 4. **w160l8 diagnostics.** Reported in `b18b19469` from the verified
    `w160l8-journal-diagnostics@0` artifact. Readouts over the current frame
    and the low hand sensitivity of tactical choices leave the board gate closed.
-5. **QK retry and recommendation.** `w384l8-qk@0` wrote its journals but failed
-   in seed 54 when a temporary token copy of Ran and Shaw was counted as a
-   physical deck copy. `f4a7ba28f` fixes deck evidence and adds the regression.
-   `5eb0df23e` allows the QK job a second attempt within its original budget.
-   Retry only this QK job.
-   Fetch `scores.json`, compare with w160l8, and record the PR 3 recommendation
+5. **QK deck-evidence fix and retry.** `f4a7ba28f` fixes seed 54 and adds the regression; the QK-only resume at `5eb0df23e` extracted 9,436 train and 2,011 held-out roots with zero overflows.
+6. **QK scores and recommendation.** Fetch `scores.json` from
+   `offline_hand_belief/w384l8-qk@0` when Etude finishes the second attempt.
+   Compare its pass rate, hand sensitivity and paired contrasts with w160l8
    in `experiments/reports/offline_hand_belief.md`. Add boards only if the
-   diagnostics support a game-specific public-history gain.
+   diagnostics support a game-specific public-history gain, then record
+   the PR 3 recommendation.
    Keep the 96/32 heuristic controls deferred. The authorized local controls
    ran at fixture size and the QK retry is the only planned rental.
 

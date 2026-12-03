@@ -255,3 +255,11 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - Immediate rental admission hit a busy on-demand lock. Etude then accepted
   a QK-only resume of `offline_hand_belief/w384l8-qk@0` at `5eb0df23e`
   on `mtg213-vast5090-097` into the queue.
+- The resumed run started on `mtg213-vast5090-097-e768d83fe4f5` and passed
+  extraction with 9,436 training and 2,011 held-out roots and zero overflows.
+  Its latest log is measuring hand sensitivity. The rental template limit
+  was restored to one after allocation. Etude showed approximately USD 8.51
+  committed against the USD 10 cap while the run was active.
+- The restarted verifier passed in 511.314 s at `76b7cb7ae`, with 2,149
+  Rust tests and 218 Python tests. The four hand-history tests passed in
+  24.85 s. The public API snapshot is unchanged.
