@@ -349,6 +349,16 @@ def test_actor_filtered_penalty_matches_its_reported_value(
 ) -> None:
     weights, batch = captured
     backend = installed_backend(name)
+    # Fresh policy logits are near uniform. Increase their spread so the
+    # comparison exercises a KL penalty above float32 cancellation noise.
+    policy_readout = "policy_head.2.weight"
+    weights = replace(
+        weights,
+        parameters={
+            **weights.parameters,
+            policy_readout: 200 * weights.parameters[policy_readout],
+        },
+    )
     results: list[UpdateDiagnostics] = []
     for coefficient in (0.0, penalty_weight):
         learning = LEARNING.model_copy(

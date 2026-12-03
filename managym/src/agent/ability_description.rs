@@ -5,11 +5,11 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnStep,
+        Ability, Actor, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+        EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -137,6 +137,7 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
+        TriggerCondition::AnyOf(_) => "object",
         _ => "permanent",
     }
 }
@@ -159,6 +160,11 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
 /// creature" for an Aura, "equipped creature" for Equipment).
 fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
     match condition {
+        TriggerCondition::AnyOf(alternatives) => alternatives
+            .iter()
+            .map(|alternative| condition_description(alternative, attached))
+            .collect::<Vec<_>>()
+            .join(" or "),
         TriggerCondition::WasCast { condition } => {
             format!("{} (if this was cast)", condition_description(condition, attached))
         }
@@ -289,6 +295,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
                 SpellTargetFilter::TargetsThis => format!("{spell} that targets this"),
+                SpellTargetFilter::TargetsMatching { player, permanent } => {
+                    let player = player.map(|actor| match actor {
+                        Actor::You => "you".into(),
+                        Actor::Opponent => "an opponent".into(),
+                        Actor::AnyPlayer => "a player".into(),
+                    });
+                    let permanent = permanent.as_ref().map(|(actor, predicate)| {
+                        let kind = predicate_description(predicate, "permanent");
+                        match actor {
+                            Actor::AnyPlayer => format!("a {kind}"),
+                            _ => format!("a {kind} {}", actor_does(*actor, "control", "controls")),
+                        }
+                    });
+                    let targets = player.into_iter().chain(permanent).collect::<Vec<_>>().join(" or ");
+                    format!("{spell} that targets {targets}")
+                }
             };
             match nth {
                 None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
@@ -357,6 +379,23 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 actor_noun(*who),
                 alternatives(&actions)
             )
+        }
+        TriggerCondition::Discards { who, per, card } => {
+            let verb = if *who == Actor::You { "discard" } else { "discards" };
+            match card {
+                TriggerSubject::This => format!("When {} {verb} this card", actor_noun(*who)),
+                _ => {
+                    let (quantity, cards) = match per {
+                        Per::Batch => (["one or more", "one or more other"], "cards"),
+                        Per::Object => (["a", "another"], "card"),
+                    };
+                    format!(
+                        "Whenever {} {verb} {}",
+                        actor_noun(*who),
+                        subject_phrase(card, quantity, cards, attached)
+                    )
+                }
+            }
         }
         TriggerCondition::PutIntoGraveyard {
             whose,
@@ -564,6 +603,78 @@ fn ordinal(n: u32) -> String {
     }
 }
 
+/// A this-turn count threshold in printed form ("2 or more creatures died
+/// this turn"): one clause per `TurnCount`, with an integer `> k` read as
+/// `>= k + 1`. Thresholds that always hold, and readers without a plain
+/// subject (a chosen target), keep the symbolic comparison.
+fn this_turn_at_least_text(
+    left: &EffectValue,
+    op: CompareOp,
+    right: &EffectValue,
+) -> Option<String> {
+    let (EffectValue::TurnHistory { who, count }, EffectValue::Fixed(k)) = (left, right) else {
+        return None;
+    };
+    let n = match op {
+        CompareOp::Ge => *k,
+        CompareOp::Gt => k.checked_add(1)?,
+        _ => return None,
+    };
+    if n < 1 {
+        return None;
+    }
+    let subject = match who {
+        PlayerSelector::You => "you",
+        PlayerSelector::EachOpponent => "an opponent",
+        PlayerSelector::EachPlayer => "players",
+        PlayerSelector::TriggeringPlayer => "that player",
+        _ => return None,
+    };
+    // "a creature" at one, "2 or more creatures" above.
+    let amount = |one: &str, many: &str| {
+        if n == 1 {
+            one.to_string()
+        } else {
+            format!("{n} or more {many}")
+        }
+    };
+    let life = amount("life", "life");
+    let clause = match count {
+        TurnCount::LifeGained => format!("{subject} gained {life}"),
+        TurnCount::LifeLost => format!("{subject} lost {life}"),
+        TurnCount::LoyaltyActivations => format!(
+            "{subject} activated {}",
+            amount("a loyalty ability", "loyalty abilities")
+        ),
+        TurnCount::CardsDiscarded => {
+            format!("{subject} discarded {}", amount("a card", "cards"))
+        }
+        TurnCount::CardsDrawn => format!("{subject} drew {}", amount("a card", "cards")),
+        TurnCount::PermanentsSacrificed => format!(
+            "{subject} sacrificed {}",
+            amount("a permanent", "permanents")
+        ),
+        TurnCount::CreaturesDied => {
+            let creatures = amount("a creature", "creatures");
+            match who {
+                PlayerSelector::EachPlayer => format!("{creatures} died"),
+                _ => format!("{creatures} {subject} controlled died"),
+            }
+        }
+        TurnCount::CardsFromLibraryToGraveyard => {
+            let cards = amount("a card was", "cards were");
+            let route = match who {
+                PlayerSelector::You => "your graveyard from your library",
+                PlayerSelector::EachPlayer => "graveyards from libraries",
+                PlayerSelector::EachOpponent => "an opponent's graveyard from their library",
+                _ => "that player's graveyard from their library",
+            };
+            format!("{cards} put into {route}")
+        }
+    };
+    Some(format!("{clause} this turn"))
+}
+
 pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> String {
     condition_text_in(TriggerText::symbolic(noun), condition)
 }
@@ -572,9 +683,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
-        Condition::CardsDrawnAtLeast { count } => {
-            format!("you have drawn at least {count} cards this turn")
-        }
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
@@ -646,19 +754,48 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::LandEnteredThisTurn => {
             "a land entered the battlefield under your control this turn".into()
         }
-        Condition::SacrificedThisTurnAtLeast { count } => {
-            format!("you have sacrificed {count} or more permanents this turn")
-        }
-        Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-            format!("an opponent lost {amount} or more life this turn")
-        }
-        Condition::CreatureDiedThisTurn => "a creature died this turn".into(),
-        Condition::Compare { left, op, right } => format!(
-            "{} {} {}",
-            value_description(triggering, left),
-            op.symbol(),
-            value_description(triggering, right)
+        Condition::PerformedThisTurn { who, any_of } => format!(
+            "{} {} this turn",
+            actor_noun(*who),
+            alternatives(
+                &any_of
+                    .iter()
+                    .map(|action| {
+                        match action {
+                            KeywordAction::Search => {
+                                format!("searched {} library", actor_possessive(*who))
+                            }
+                            KeywordAction::Scry => "scried".into(),
+                            KeywordAction::Surveil => "surveilled".into(),
+                            KeywordAction::Waterbend => "waterbent".into(),
+                            KeywordAction::Earthbend => "earthbent".into(),
+                            KeywordAction::Firebend => "firebent".into(),
+                            KeywordAction::Airbend => "airbent".into(),
+                            KeywordAction::Discard => "discarded a card".into(),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            )
         ),
+        Condition::DealtNoncombatDamage { who, turn } => format!(
+            "{} {} dealt noncombat damage {}",
+            actor_noun(*who),
+            agree(*who, "were", "was"),
+            match turn {
+                HistoryTurn::ThisTurn => "this turn",
+                HistoryTurn::LastTurn => "last turn",
+            }
+        ),
+        Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
+        Condition::Compare { left, op, right } => this_turn_at_least_text(left, *op, right)
+            .unwrap_or_else(|| {
+                format!(
+                    "{} {} {}",
+                    value_description(triggering, left),
+                    op.symbol(),
+                    value_description(triggering, right)
+                )
+            }),
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))
@@ -790,6 +927,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         with_counter,
         attacking,
         tapped,
+        entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         subtypes_any,
@@ -801,6 +939,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         none_of,
         min_power,
         min_toughness,
+        max_toughness,
         card_type: kind,
         card_types_any,
         subtype,
@@ -824,7 +963,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(keyword) = keyword {
         terms.push(keyword.printed().into());
     }
-    terms.extend(supertype.iter().cloned());
+    terms.extend(supertype.iter().map(ToString::to_string));
     let mut suffixes = Vec::new();
     for excluded in none_of {
         if *excluded == CardPredicate::keyword(Keyword::Flying) {
@@ -891,6 +1030,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
     }
+    if let Some(n) = max_toughness {
+        terms.push(format!("with toughness {n} or less"));
+    }
     if *no_abilities {
         terms.push("with no abilities".into());
     }
@@ -909,6 +1051,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *with_counter {
         terms.push("with a +1/+1 counter on it".into());
+    }
+    if *entered_this_turn {
+        terms.push("that entered this turn".into());
     }
     if *from_battlefield_this_turn {
         terms.push("put into a graveyard from the battlefield this turn".into());
@@ -1161,6 +1306,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
                 match except {
                     Some(Except::Moved) => " except the cards just moved".to_string(),
                     Some(Except::This) => " except this card".to_string(),
+                    Some(Except::Triggering) => format!(" except that {}", triggering.noun),
                     Some(Except::Target) => " except the target".to_string(),
                     Some(Except::CreatedThisWay) => " except the tokens just created".to_string(),
                     Some(Except::Remembered) => " except the remembered cards".to_string(),
@@ -1390,17 +1536,38 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "how much more life {} has than their starting life total",
             player_description(who)
         ),
-        EffectValue::LifeGainedThisTurn(who) => {
-            format!("life gained this turn by {}", player_description(who))
-        }
-        EffectValue::LoyaltyActivationsThisTurn(who) => {
-            format!(
-                "loyalty abilities activated this turn by {}",
-                player_description(who)
-            )
-        }
-        EffectValue::LifeLostThisTurn(who) => {
-            format!("life lost this turn by {}", player_description(who))
+        EffectValue::TurnHistory {
+            who: PlayerSelector::EachPlayer,
+            count: TurnCount::CreaturesDied,
+        } => "the number of creatures that died this turn".into(),
+        EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::PermanentsSacrificed,
+        } => "the number of permanents you have sacrificed this turn".into(),
+        EffectValue::TurnHistory { who, count } => {
+            let who = player_description(who);
+            match count {
+                TurnCount::LifeGained => format!("life gained this turn by {who}"),
+                TurnCount::LifeLost => format!("life lost this turn by {who}"),
+                TurnCount::LoyaltyActivations => {
+                    format!("loyalty abilities activated this turn by {who}")
+                }
+                TurnCount::CardsDiscarded => {
+                    format!("the number of cards discarded this turn by {who}")
+                }
+                TurnCount::CardsFromLibraryToGraveyard => format!(
+                    "the number of cards put into the graveyard from the library of {who} this turn"
+                ),
+                TurnCount::CreaturesDied => {
+                    format!(
+                        "the number of creatures that died under the control of {who} this turn"
+                    )
+                }
+                TurnCount::CardsDrawn => format!("the number of cards drawn this turn by {who}"),
+                TurnCount::PermanentsSacrificed => {
+                    format!("the number of permanents sacrificed this turn by {who}")
+                }
+            }
         }
         EffectValue::SpellManaValue(of) => {
             format!("mana value of {}", selector_description(triggering, of))
@@ -1425,9 +1592,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of attacking {} you control",
             predicate_description(predicate, "creatures")
         ),
-        EffectValue::PermanentsSacrificedThisTurn => {
-            "the number of permanents you have sacrificed this turn".into()
-        }
         EffectValue::SpellsCastBeforeTriggering(predicate) => format!(
             "the number of {} you cast before the triggering spell this turn",
             predicate_description(predicate, "spells")
@@ -1679,7 +1843,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         GivePlayerCounters {player, kind, count} => format!("Give {} {count} {} counters", player_description(player), kind.name()),
-        DealDamageToPlayer { player, amount } => format!("Deal {} damage to {}",value_description(triggering, amount),player_description(player)),
+        DealDamageToPlayer { player, amount, by } => {
+            let subject = by.as_ref().map_or_else(
+                || "Deal".into(),
+                |by| format!("{} deals", selector_subject(triggering, by)),
+            );
+            format!("{subject} {} damage to {}", value_description(triggering, amount), player_description(player))
+        }
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
         MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(player), value_description(triggering, count)),
         MillCards { count, target: None, .. } => format!("Mill {} cards", value_description(triggering, count)),
@@ -2304,6 +2474,99 @@ mod tests {
     }
 
     #[test]
+    fn this_turn_thresholds_keep_their_printed_wording() {
+        let cases = [
+            (
+                PlayerSelector::You,
+                TurnCount::LifeGained,
+                3,
+                "you gained 3 or more life this turn",
+            ),
+            (
+                PlayerSelector::EachOpponent,
+                TurnCount::LifeLost,
+                2,
+                "an opponent lost 2 or more life this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::LoyaltyActivations,
+                1,
+                "you activated a loyalty ability this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsDiscarded,
+                1,
+                "you discarded a card this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsFromLibraryToGraveyard,
+                2,
+                "2 or more cards were put into your graveyard from your library this turn",
+            ),
+            (
+                PlayerSelector::EachPlayer,
+                TurnCount::CreaturesDied,
+                1,
+                "a creature died this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsDrawn,
+                2,
+                "you drew 2 or more cards this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::PermanentsSacrificed,
+                3,
+                "you sacrificed 3 or more permanents this turn",
+            ),
+            // Darklight Phoenix.
+            (
+                PlayerSelector::EachPlayer,
+                TurnCount::CreaturesDied,
+                2,
+                "2 or more creatures died this turn",
+            ),
+            (
+                PlayerSelector::TargetClause(0),
+                TurnCount::CardsDrawn,
+                2,
+                "the number of cards drawn this turn by target player ≥ 2",
+            ),
+        ];
+        for (who, count, at_least, text) in cases {
+            let condition = Condition::this_turn_at_least(who, count, at_least);
+            assert_eq!(condition_text("permanent", &condition), text);
+        }
+        let gained_any = Condition::Compare {
+            left: Box::new(EffectValue::TurnHistory {
+                who: PlayerSelector::You,
+                count: TurnCount::LifeGained,
+            }),
+            op: CompareOp::Gt,
+            right: Box::new(EffectValue::Fixed(0)),
+        };
+        assert_eq!(
+            condition_text("permanent", &gained_any),
+            "you gained life this turn"
+        );
+        assert_eq!(
+            value_description(
+                TriggerText::symbolic("permanent"),
+                &EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::PermanentsSacrificed,
+                },
+            ),
+            "the number of permanents you have sacrificed this turn"
+        );
+    }
+
+    #[test]
     fn trigger_descriptions_fill_one_template_per_event() {
         let cases = [
             (
@@ -2475,6 +2738,7 @@ mod tests {
                     count: EffectValue::Fixed(2),
                 }],
                 if_declined: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(1),
                 }],

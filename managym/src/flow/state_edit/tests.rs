@@ -1108,7 +1108,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(row.damage, 0);
     assert!(!row.tapped);
     assert!(!row.deathtouch_damage);
-    assert!(row.dealt_damage_this_turn);
+    assert!(row.damage_history.taken_this_turn());
     assert!(row
         .keyword_counter_timestamps
         .contains_key(&CounterKind::Trample));

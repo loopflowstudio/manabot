@@ -1,15 +1,17 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
 use managym_state::{
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{
         AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect,
     },
+    effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![doubling_season(), guardian_of_vitu_ghazi()]
+    vec![doubling_season(), guardian_of_vitu_ghazi(), last_gasp()]
 }
 
 fn doubling_season() -> CardDefinition {
@@ -53,6 +55,25 @@ fn guardian_of_vitu_ghazi() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             additional_costs: vec![AdditionalCost::Convoke],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn last_gasp() -> CardDefinition {
+    CardDefinition {
+        key: "rav.last_gasp",
+        scryfall_id: "34e035b3-bd83-43a4-8f31-d2393d29cd94",
+        printed: PrintedCharacteristics {
+            name: "Last Gasp".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::Creature),
+                Modification::pump(-3, -3),
+            )],
+            text_box: "Target creature gets -3/-3 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()
