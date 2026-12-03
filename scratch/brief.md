@@ -91,3 +91,11 @@ On ordering, Jack Heart said: "Lets make sure to do some optimization passes on 
 On the probe recipe (600 updates of 4 decisions), Jack Heart said: "6 updates of 4 decisions eac is kinda tiny"
 
 On how to judge encoder and depth choices, Jack Heart said: "should we be doing more "normal" trianing" … "rather htan trying to design the right probe"
+
+## Scene as a graph (2026-12-02)
+
+Jack Heart asked "what do you think about calling arrows edges and conceptualziign the whole thign as a graph", then asked for research on graph transformers fitted to Scene (scratch/graph-transformers.md), and said: "after the research comes back, ten go ahead and spin a worker to do the transition. try to let the other testing continue since i think mostly probably lessons should translate"
+
+Jack Heart, on vocabulary: "i agree with calling rows nodes too" (so Scene rows become nodes and arrows become edges).
+
+Jack Heart asked "would an aura have an edge to a creature" and "what about o ring to its exile taret". At 2026-12-02 neither exists on the board: `AttachedTo` is emitted only for a replacement's enters-attached choice (`managym/src/scene/replacements.rs:108`), and the only remembered-object edge comes from delayed triggers (`managym/src/scene/delayed.rs:56`). Transition worker scope: every relation Arena draws or highlights between two things is an edge, derived from engine state, with the Aura and the Oblivion Ring links as acceptance tests.
