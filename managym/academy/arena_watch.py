@@ -134,6 +134,15 @@ def visible_to(obj: dict[str, Any], viewer: int) -> bool:
     return visibility != "Visibility_Hidden"
 
 
+def hand_visible_to(obj: dict[str, Any], owner: int | None, viewer: int) -> bool:
+    """An opposing hand needs an explicit reveal even when the log shows both."""
+    if owner == viewer:
+        return visible_to(obj, viewer)
+    return obj.get("visibility") == "Visibility_Public" or viewer in obj.get(
+        "viewers", ()
+    )
+
+
 def zone_counts(zones: list[dict[str, Any]], seat: int) -> dict[str, int]:
     """Owned zones record their size. Shared zones are counted as visible objects are assigned."""
     counts: dict[str, int] = {}
@@ -230,16 +239,17 @@ def project_state(
     objects = {obj["instanceId"]: obj for obj in message.get("gameObjects", ())}
     opponent = players[3 - viewer]
     recorded_hand_size = opponent.zone_counts.get("HAND")
-    private_sources = {
-        instance
-        for zone in zones
-        if zone["type"] == "ZoneType_Library"
-        or (
-            zone["type"] == "ZoneType_Hand"
-            and (zone.get("ownerSeatId") != viewer or viewer not in hand_seats)
-        )
-        for instance in zone.get("objectInstanceIds", ())
-    }
+    private_sources: set[int] = set()
+    for zone in zones:
+        ids = zone.get("objectInstanceIds", ())
+        if zone["type"] == "ZoneType_Library":
+            private_sources.update(ids)
+        elif zone["type"] == "ZoneType_Hand":
+            for instance in ids:
+                obj = objects.get(instance, {})
+                owner = obj.get("ownerSeatId") or zone.get("ownerSeatId")
+                if viewer not in hand_seats or not hand_visible_to(obj, owner, viewer):
+                    private_sources.add(instance)
     counters, attached = counter_and_attachment_records(message)
     stack: list[StackEntryView] = []
     for zone in zones:
@@ -260,9 +270,12 @@ def project_state(
             seat = controller if name in ("Battlefield", "Stack") else owner
             if seat not in players:
                 continue
-            if name == "Hand" and (seat not in hand_seats or not visible_to(obj, seat)):
-                continue
-            if name != "Hand" and not visible_to(obj, viewer):
+            if name == "Hand":
+                if instance in private_sources and (
+                    len(hand_seats) != 2 or seat == viewer or not visible_to(obj, seat)
+                ):
+                    continue
+            elif not visible_to(obj, viewer):
                 continue
             player = players[seat]
             if zone_owner not in players:
@@ -347,14 +360,16 @@ def project_state(
     if len(hand_seats) != 2:
         return board, None
     # Spectator-only cards in a shared zone cannot supply the viewer's count.
+    hand = [card for card in opponent.hand if card.id not in private_sources]
     counts = opponent.zone_counts.copy()
-    if recorded_hand_size is not None:
-        counts["HAND"] = recorded_hand_size
+    if "HAND" in counts:
+        counts["HAND"] = len(hand) if recorded_hand_size is None else recorded_hand_size
+    hidden_count = counts.get("HAND", len(hand)) - len(hand)
     hidden = opponent.model_copy(
         update={
-            "hand": [],
+            "hand": hand,
             "zone_counts": counts,
-            "hand_hidden_count": recorded_hand_size or None,
+            "hand_hidden_count": hidden_count if hidden_count > 0 else None,
         }
     )
     return board.model_copy(update={"opponent": hidden}), board

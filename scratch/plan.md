@@ -236,6 +236,11 @@ E a personal log under a corpus `cards.json` is refused with the id named.
   cards.json-alone and missing-table errors. Arena tests (11) and the Watch
   Chromium spec (7) passed, and `npm run check` was clean.
 
+- Publication review found that the 17Lands log explicitly reveals five
+  opposing hand cards at state 137 and hides them again at state 138.
+  Watch now follows that visibility and the log has 232 positions.
+  All 26 focused Python checks and seven Watch Chromium tests passed.
+
 ## Done when
 
 - A `Player.log`-format log with cards outside the engine (a real client game,

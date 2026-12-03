@@ -80,10 +80,11 @@ Arena format, and logs written by `managym.export_arena.export_log`.
   Choice positions, Study and policy panels require decision records. The
   Arena viewer needs only `managym` installed.
 - **Orientation and hidden cards.** A client log keeps the viewer who recorded
-  it (`systemSeatIds`) at the bottom, with the opponent's hidden hand drawn as
-  card backs and no **Show both hands** toggle. A broadcast log with both hands
-  defaults to Seat 1 at the bottom and offers **Show both hands**. Cards the
-  broadcast did not record stay face-down when the hand count is known.
+  it (`systemSeatIds`) at the bottom. The opponent's hidden hand appears as
+  card backs, and cards revealed to the viewer appear face-up at the positions
+  where the log shows them. A broadcast log with both hands defaults to Seat 1
+  at the bottom and offers **Show both hands**. Cards missing from the broadcast
+  stay face-down when the hand count is known.
 - **Board detail.** Academy shows the details recorded by each source. A
   transcript with sampled board positions may omit characteristics such as
   token status or current power and toughness. A zone count stays blank

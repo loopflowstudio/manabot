@@ -163,14 +163,14 @@ test('opens a gzipped 17Lands log with the recorded viewer at the bottom', async
   await page.getByLabel('Arena card table (optional)').setInputFiles(arenaFile('17lands/cards.json'));
   await page.getByRole('button', {name: 'Open Arena log'}).click();
   const counter = page.getByTestId('position-counter');
-  await expect(counter).toHaveText('Position 1 / 231');
+  await expect(counter).toHaveText('Position 1 / 232');
   await expect(page.locator('[data-plate-side="you"]')).toHaveAttribute('data-player-index', '1');
   await page.getByRole('button', {name: 'Next', exact: true}).click();
-  await expect(counter).toHaveText('Position 2 / 231');
+  await expect(counter).toHaveText('Position 2 / 232');
   await expect(page.locator('[data-ribbon="top"]').getByTestId('card-back')).toHaveCount(7);
   await expect(page.getByRole('checkbox', {name: 'Show both hands'})).toHaveCount(0);
   await page.keyboard.press('End');
-  await expect(counter).toHaveText('Position 231 / 231');
+  await expect(counter).toHaveText('Position 232 / 232');
   await expect(page.locator('.rows [data-card-name="Mox Emerald"]')).toBeVisible();
   await expect(page.getByTestId('game-result')).toHaveText('Dafore wins');
 });

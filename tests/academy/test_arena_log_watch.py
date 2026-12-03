@@ -231,6 +231,16 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
     assert len(opening.agent.hand) == 7 and opening.agent.hand_hidden_count is None
     assert "Dauthi Voidwalker" in [card.name for card in opening.agent.hand]
     assert opening.opponent.hand == [] and opening.opponent.hand_hidden_count == 7
+    revealed = board_at(game, 137, cards)
+    assert [card.name for card in revealed.opponent.hand] == [
+        "Jet Collector",
+        "Malcolm, Alluring Scoundrel",
+        "Swamp",
+        "Brazen Borrower",
+        "Fallen Shinobi",
+    ]
+    hidden_again = board_at(game, 138, cards).opponent
+    assert hidden_again.hand == [] and hidden_again.hand_hidden_count == 5
     moonshadow = board_at(game, 76, cards).agent.battlefield
     assert next(card for card in moonshadow if card.name == "Moonshadow").counters == {
         "-1/-1": 6
@@ -257,7 +267,7 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
     with TestClient(server.app) as client:
         path = f"/api/traces/{attempt}"
         index = client.get(f"{path}/recording", params={"offset": 200}).json()
-        assert index["total"] == 231 and index["winner"] == 1
+        assert index["total"] == 232 and index["winner"] == 1
         last = index["positions"][-1]["key"]
         frame = client.get(f"{path}/positions/{last}").json()
         assert frame["viewer"] == 1 and not frame["can_reveal"]
