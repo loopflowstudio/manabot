@@ -11,10 +11,12 @@
   this cohort does that) is prevented and stays in its zone rather than
   choosing a player (CR 303.4f). Extending the decision to `Target::Player`
   candidates touches action encoding; left for a later Task.
-- Slice 2: `StaticAbility::EnchantedPlayerEntersTapped` sits beside
-  `EntersTapped` and `OpponentsEnterTapped`. Unifying the three into one
-  "enters tapped under [whose] control" variant needs `token_renames.rs`
-  entries; deferred to keep pinned-pilot drift at zero in this slice.
+- Slice 7 folded the three enters-tapped statics into
+  `StaticAbility::EntersTapped { under: EntersUnder, predicate }`
+  (`AnyPlayer`, `Opponent`, `EnchantedPlayer`; named after `Actor::AnyPlayer`
+  rather than the plan's `Entering::Anyone`). Only `OpponentsEnterTapped`
+  retires in `token_renames.rs`: `EnchantedPlayerEntersTapped` never reached
+  `main`.
 - Slice 2: `AttachmentTarget` lives in `state/src/game_object.rs` beside
   `Target`/`ExactIds` (plan said permanent.rs). It stores the seat as `u32` so
   `Permanent` stays within its 168-byte inline ceiling; a permanent
@@ -27,5 +29,6 @@
   already pays Fleeting Spirit's cost with reservation and batch exile.
 - Slice 4: "attacking alone" counts attackers still in combat
   (`still_in_combat`): a departed attacker's row stays in `attack_targets`.
-- Concept review Q2 (headless choice): an Aura attached to a player is drawn beside that player's life/avatar area (Arena's placement) rather than as a labelled entry in their support row. Reversible; flagged for ship-review.
-- Concept review Q1 (open): if folding the three enters-tapped statics moves the pinned pilot even with `token_renames.rs` entries, declare the break for one variant now, or keep three variants until the next declared-break window? Slice 7 keeps the variants and files a Task in that case.
+- Concept review Q2 (headless choice): an Aura attached to a player is drawn first in the enchanted player's support row, the slot beside their plate, with an "enchanting <player>" mark on the card. A separate slot inside the narrow plate column would need new layout; the first-row slot keeps the card's offers, preview and pile rules. Reversible; flagged for ship-review.
+- Slice 7 (F4): the CR 508.1d case (a creature that must attack and can't attack alone, whose only possible partner is the last undeclared creature) has no catalog card. Build it with the first card that grants "attacks each combat" to another creature, with a directed test.
+- Concept review Q1 (resolved): the enters-tapped fold left the pinned pilot unchanged, so no break or Task was needed.

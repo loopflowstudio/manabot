@@ -252,21 +252,15 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 - Findings: Brinebound Gift's Oracle exile line says "this Aura" (text override); `refresh_card_fixture.py` now credits a face only with keywords on keyword lines (Katilda's Rising Dawn's granted lifelink); the sync merged unformatted engine code (formatting commit).
 - Handoff checks done (see record below).
 
-### Slice 7 — Concept-review fixes (review at `99bdf21af`) — NEXT
-One 30–50 minute pass, then `refresh_academy_fixtures.py` only if offers change.
-1. **F1 Academy enchant-player display (fix here).** `academy/ui/src/lib/board/view.ts` (`permanentItems`, `side()`) looks up `attached_to` only among permanents, so Sinner's Judgment / Radiant Restraints draw on the caster's support row with no sign of the enchanted player. Match `attached_to` against `PlayerState.id` too; draw the Aura beside that player's life/avatar area labelled "enchanting <player>", keeping its own offers. Field doc becomes "The permanent or player this Aura or Equipment is attached to (CR 303.4)" in `managym/src/agent/observation.rs` (`PermanentData.attached_to`), `academy/ui/src/lib/types.ts:159` and `protocol/{experience,canonical-replay,advice,study,study-index}-v1.schema.json` (patched byte for byte; schema tests compare). Frontend unit test: a player-attached Aura sits under that player. Choice made headless: beside the enchanted player (Arena's placement), not a labelled support-row entry — reversible, flag for ship-review.
-2. **F3 heuristic protection-from-subtype reads printed subtypes (fix here).** `managym/src/agent/heuristic/combat.rs:101` uses the catalog row only. Build subtypes from the observation: printed row subtypes, replaced by `creature_types` when present, plus `temp_subtypes`; match with `SubtypeSet::new(names, all_creature_types)` (the engine's matcher). Delete the incorrect comment. Directed heuristic test: a creature made a Vampire by an effect is not counted as a blocker against Katilda.
-3. **F4 cut unreachable 508.1d branch (fix here).** Remove `completes_requirement` (`managym/src/flow/combat_actions.rs:250`) and its doc-comment sentence; keep the lone-creature `CantAttack` check. Record in `questions.md`: build the 508.1d must-attack + can't-attack-alone case with the first card that grants attacks-each-combat to another creature.
-4. **F2 fold enters-tapped statics (attempt; stop condition).** `EntersTapped`, `OpponentsEnterTapped`, `EnchantedPlayerEntersTapped` → `StaticAbility::EntersTapped { under: Entering, predicate }`, `Entering::{Anyone, Opponent, EnchantedPlayer}`; add `token_renames.rs` entries; run `tests/model/test_pinned_pilot.py` (needs extension rebuild). If the pilot still moves, revert the fold, do **not** declare a break, file a Task for the unification, and record open question 1 in `questions.md`.
-5. Checks: `cargo test -p managym-cards --test vow`; observability nextest; heuristic and combat engine lib tests; Rust schema tests; Academy frontend unit tests for `view.ts`; pinned pilot if F2 lands. `cargo fmt --all` check.
-- Teaches: whether the enters-tapped fold is pilot-neutral; leaves N1 perf to card-perf.
+### Slice 7 — Concept-review fixes — DONE (`107a227c7`, `EntersTapped` fold in the next commit)
+F1 player Auras lead the enchanted player's support row with an "enchanting <player>" mark (view.ts/BoardCard; docs in Rust, types.ts, 5 schemas); F3 heuristic reads observed subtypes via `SubtypeSet`; F4 cut the unreachable 508.1d branch; F2 folded into `StaticAbility::EntersTapped { under: EntersUnder, predicate }` with pinned pilot unchanged (only `OpponentsEnterTapped` retired). Finding: none changes later passes.
 
 ## Review targets
 
-- Casting Sinner's Judgment with disturb targeting the opponent, Academy draws the Curse beside the opponent with an "enchanting" label; a frontend test fails if the player lookup is removed. Field docs say "permanent or player" in observation.rs, types.ts and the five schemas, and schema tests pass.
+- Casting Sinner's Judgment with disturb targeting the opponent, Academy draws the Curse first in the opponent's support row (beside their plate) with an "enchanting" mark; a frontend test fails if the player lookup is removed. Field docs say "permanent or player" in observation.rs, types.ts and the five schemas, and schema tests pass.
 - The heuristic refuses a block by a creature that is a Vampire only through `temp_subtypes`/`creature_types` against Katilda (directed test), using `SubtypeSet` from the observation.
 - `completes_requirement` no longer exists; Militia Rallier lone-attack tests still pass.
-- Either one `EntersTapped { under, predicate }` variant with pinned pilot unchanged, or the three variants kept with a filed Task and the open question recorded.
+- One `EntersTapped { under: EntersUnder, predicate }` variant; pinned pilot unchanged.
 
 ## Deferred findings
 
@@ -293,3 +287,8 @@ Tested at `a6b3d6655` (cards) + fixture refresh commit; dev extension built by v
 - `scripts/verify_plan.py run --base 5af97a4a4`: EXIT 0 (~18 min): conformance 3/3, engine 291/291, card roots incl. observability + vow 2076/2076, engine lib 38/38, Python 218 passed. First run caught `definitions::resolution_only_conditions_appear_only_in_effect_if` on Faithbound Judge's `CombatRule` condition; the guard now reads `CombatRule` conditions as source statics (the engine evaluates them with the source), commit `a6b3d6655`.
 - `refresh_academy_fixtures.py`: 5 fixtures refreshed, every offer label rechecked (24 s).
 - `test_text_observation -k "label or every_observed_field"` 14/14 (1 s); `test_input_scales` + `test_pinned_pilot` + `test_game_state_edits` 45/45 (105 s); `test_effect_vocabulary` + `test_admission` + `test_named_observation_layout` 32/32 (53 s).
+
+Slice 7 tested at the `EntersTapped` fold commit (dev extension built by verify_plan):
+- `scripts/verify_plan.py run --base 26e0455b9`: every check passed (~24 min: conformance 3/3, engine 291/291, card roots 2076/2076, engine lib 57/57 + 38/38, Python 259 passed); the receipt was refused only because `scratch/questions.md` was edited mid-run.
+- `tests/model/test_pinned_pilot.py` 1/1 (3 s); vow/fin/h_l/tla/a_c directed 197/197; observability 119/119; token_renames tests 4/4; heuristic 42/42 + Katilda test; schema tests 4/4; `view.test.ts` 330/330; `svelte-check` 0 errors.
+- Not run: browser look at the enchanting mark (deferred to review); Academy fixtures need no refresh (offers unchanged).
