@@ -64,6 +64,22 @@ cards.
   - Test helpers read "cast finished" from `turn.casts.this_turn`, not stack
     growth (`support::play::pay_rest`, several card tests).
 
+- **Slice 2 (M3) — built** (commit below): `Decision::ManaUpfront.paid`
+  records the chosen taps; `pending_receipt` returns the innermost mana
+  ability's receipt (its taps plus mana spent through
+  `SpendCompletion::Upfront`) instead of falling through to the enclosing
+  spell's; `decision_context_from_frames` takes source/cost from the innermost
+  `MANA_UPFRONT` obligation frame before placing-trigger/announcement/
+  resolution frames, keeping the spell as the frame's parent. Witness:
+  `active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_across_snapshot`.
+  - *Scope change:* `ManaChoice` keeps the old projection (the enclosing
+    spell's source and receipt); its color choice has no pending cost.
+  - *F6 moved to Slice 3:* graveyard picks still reserve on the receipt
+    (`reserved_graveyard_exiles`). A `selected` vector on the component only
+    makes one representation once the final pick commits the batch at 601.2h,
+    which is Slice 3's `CostStep`; doing it here would leave picks in two
+    places after the component leaves `owed`.
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1

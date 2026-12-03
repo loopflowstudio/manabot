@@ -1706,6 +1706,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                paid: Default::default(),
                 resume: None,
             },
             Decision::ManaChoice {

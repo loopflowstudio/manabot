@@ -468,11 +468,20 @@ impl Game {
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
-        if let Some(frame) = frames
-            .iter()
-            .find(|frame| frame.kind == 8)
-            .or_else(|| frames.iter().find(|frame| frame.kind == 4))
-            .or_else(|| frames.iter().find(|frame| frame.kind == 5))
+        // A mana ability being paid for names itself and its own cost (CR
+        // 605.3a); the spell or ability it pays toward stays its parent frame.
+        use crate::agent::continuation::{kind, obligation};
+        let mana_activation = frames.iter().rev().find(|frame| {
+            frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
+        });
+        if let Some(frame) = mana_activation
+            .or_else(|| {
+                frames
+                    .iter()
+                    .find(|frame| frame.kind == kind::PLACING_TRIGGER)
+            })
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION))
         {
             let live = |reference: crate::agent::continuation::VisibleReference| {
                 let display_id = reference.object? as u32;
@@ -534,7 +543,7 @@ impl Game {
             view.reserved_sacrifice = RequiredNullable(frame.sacrifice.and_then(object));
             view.chosen_mode = RequiredNullable(frame.mode.map(|mode| mode as u32));
             // An announcement frame names the spell or ability being put on the stack.
-            if frame.kind == 4 && view.source.0.is_some() {
+            if frame.kind == kind::ANNOUNCEMENT && view.source.0.is_some() {
                 view.announcing = Some(
                     if frame.ability.is_some() {
                         "activated_ability"
@@ -587,7 +596,9 @@ impl Game {
                 },
             })
             .collect();
-        if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {
+        if let Some((_, _, CostComponent::TapPower { selected, .. })) =
+            self.paying().filter(|_| mana_activation.is_none())
+        {
             view.paid.extend(selected.iter().filter_map(|&selected| {
                 let object = self.paid_object(selected, viewer)?;
                 let duplicate = [PlayerId(0), PlayerId(1)]

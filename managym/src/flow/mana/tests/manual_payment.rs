@@ -1325,6 +1325,7 @@ fn pending_mana_activation_reserves_its_counter() {
             permanent,
             ability_index: 0,
             tap_remaining: 0,
+            paid: Default::default(),
             activation: Box::new(ManaUpfrontActivation::new(
                 activation.mana_cost.clone(),
                 &activation,
@@ -1372,4 +1373,151 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     assert!(offers_mana(&game));
     game.activate_mana_ability(player, treasure, 0).unwrap();
     assert!(!offers_mana(&game));
+}
+
+/// A mana ability activated while paying for a spell is its own pending cost
+/// (CR 605.3a): the acting player's decision context names the mana source,
+/// its fee and its chosen taps, with the spell kept as its caller. The
+/// opponent sees only the waiting view, and both survive snapshot/restore.
+#[test]
+fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_across_snapshot() {
+    use crate::agent::continuation::{kind, obligation};
+    use crate::state::card::TapCost;
+    use crate::state::payment::Toward;
+
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut env = Env::new(351, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [("Mountain".into(), 34), ("Gray Ogre".into(), 6)].into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    game.mana_floats[player.0] = ManaFloats::All;
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let helpers = [(); 2].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        costs: vec![PaymentCost::Tap(
+            TapCost {
+                predicate: CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    ..Default::default()
+                },
+                count: 2,
+            },
+            Toward::Printed,
+        )],
+        effects: vec![Effect::add_mana(Mana::parse("RRR"))],
+        ..Default::default()
+    }];
+    cast_only_card(game, player, "Gray Ogre");
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::Pay { .. })
+    ));
+    let spell = game.state.stack_objects[0].source_object();
+    step_action(
+        game,
+        Action::ActivateAbility {
+            player,
+            permanent: source,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    let tapped = game.permanent_object(helpers[0]).unwrap();
+    step_action(
+        game,
+        Action::SelectCard {
+            player,
+            object: tapped,
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ManaUpfront {
+            tap_remaining: 1,
+            ..
+        }
+    ));
+
+    let expect = |game: &Game| {
+        let acting = game.decision_context(player).unwrap();
+        assert_eq!(acting.stage, "tap_payment");
+        let shown = acting.source.0.as_ref().unwrap();
+        let shown_as = |object| game.object_reference(object, player).object;
+        assert_eq!(Some(shown.display_id as _), shown_as(source_object));
+        assert_eq!(acting.mana_cost.0.as_deref(), Some("{R}"));
+        assert_eq!(acting.announcing, None);
+        let paid: Vec<_> = acting
+            .paid
+            .iter()
+            .map(|paid| Some(paid.object.as_ref().unwrap().display_id as _))
+            .collect();
+        assert_eq!(paid, [shown_as(tapped)]);
+
+        let frames = game.build_continuation_frames(player, true);
+        let mana = frames
+            .iter()
+            .position(|frame| {
+                frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
+            })
+            .unwrap();
+        // The activation's own (empty) effect frame sits between the mana
+        // obligation and the spell announcement it pays toward.
+        let mut caller = &frames[mana];
+        while caller.kind != kind::ANNOUNCEMENT {
+            caller = &frames[caller.parent.expect("mana frame keeps its spell caller")];
+        }
+        assert_eq!(caller.source.object, shown_as(spell));
+
+        let waiting = game.decision_context(opponent).unwrap();
+        assert!(waiting.instruction.starts_with("Waiting for Seat 1."));
+        assert!(waiting.source.0.is_none());
+        assert!(waiting.paid.is_empty());
+        assert!(waiting.mana_cost.0.is_none());
+        (
+            serde_json::to_string(&acting).unwrap(),
+            serde_json::to_string(&waiting).unwrap(),
+            frames,
+        )
+    };
+    let live = expect(env.fixture_game_mut());
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    assert_eq!(expect(restored.fixture_game_mut()), live);
+
+    // Paying the fee keeps the mana frame and adds its spent mana.
+    for branch in [&mut env, &mut restored] {
+        let game = branch.fixture_game_mut();
+        let other = game.permanent_object(helpers[1]).unwrap();
+        step_action(
+            game,
+            Action::SelectCard {
+                player,
+                object: other,
+            },
+        )
+        .unwrap();
+        let context = game.decision_context(player).unwrap();
+        assert_eq!(
+            Some(context.source.0.unwrap().display_id as _),
+            game.object_reference(source_object, player).object
+        );
+        assert!(context.paid.len() >= 2, "{:?}", context.paid);
+    }
 }

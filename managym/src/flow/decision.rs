@@ -832,7 +832,8 @@ pub enum Decision {
         spent: PaymentReceipt,
         completion: Box<SpendCompletion>,
     },
-    /// A mana ability's announced cost, before its output exists.
+    /// A mana ability's announced cost, before its output exists. `paid`
+    /// holds what has committed to that cost so far (its chosen taps).
     ManaUpfront {
         player: PlayerId,
         permanent: PermanentId,
@@ -840,6 +841,8 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+        paid: PaymentReceipt,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's

@@ -49,7 +49,7 @@ use crate::{
             ManaRestriction, ManaSpendChoice, ManaTypeSet, SpellSnapshot, SpendOrder,
             SpendingContext,
         },
-        payment::{How, ManaOrigin, PaymentReceipt, SpentMana},
+        payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
         permanent::{CounterKind, EntryChoice},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -5270,6 +5270,7 @@ impl Game {
                 ability_index,
                 tap_remaining: activation.tap_cost.as_ref().map_or(0, |cost| cost.count),
                 activation,
+                paid: PaymentReceipt::default(),
                 resume,
             },
         });
@@ -5323,12 +5324,21 @@ impl Game {
 
     fn apply_mana_cost_tap(&mut self, permanent: PermanentId) {
         self.tap_permanent(permanent, false);
+        let object = self.permanent_object(permanent);
         if let Some(SuspendedResolution {
-            decision: Decision::ManaUpfront { tap_remaining, .. },
+            decision:
+                Decision::ManaUpfront {
+                    tap_remaining,
+                    paid,
+                    ..
+                },
             ..
         }) = self.state.suspended_decision_mut()
         {
             *tap_remaining -= 1;
+            if let Some(object) = object {
+                paid.contribute(object, How::Tapped, Toward::Printed);
+            }
         }
     }
 

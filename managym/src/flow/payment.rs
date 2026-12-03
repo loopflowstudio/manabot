@@ -1599,6 +1599,9 @@ impl Game {
     /// appended as completion appends them, and a mana ability's own cost or
     /// output choice returns to the payment that activated it. Otherwise it
     /// is the announced payment's.
+    /// What has committed to the innermost pending cost: a resolving
+    /// payment, a mana ability's own activation cost (CR 605.3a) or the
+    /// announced spell or ability that a mana ability is paying toward.
     pub(crate) fn pending_receipt(&self) -> Option<PaymentReceipt> {
         fn receipt_of(caller: ResolutionRef<'_>) -> Option<PaymentReceipt> {
             let ResolutionRef::Decision(decision) = caller else {
@@ -1606,18 +1609,25 @@ impl Game {
             };
             match decision {
                 Decision::Payment(PaymentProgress { receipt, .. })
-                | Decision::Behold(PaymentProgress { receipt, .. }) => Some(receipt.clone()),
+                | Decision::Behold(PaymentProgress { receipt, .. })
+                | Decision::ManaUpfront { paid: receipt, .. } => Some(receipt.clone()),
                 Decision::ManaSpend {
                     completion, spent, ..
-                } => match completion.as_ref() {
-                    SpendCompletion::Announced(Payment { receipt, .. })
-                    | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
-                        let mut receipt = receipt.clone();
-                        receipt.record_mana(spent.mana().iter().cloned());
-                        Some(receipt)
-                    }
-                    SpendCompletion::Upfront(_) | SpendCompletion::Foretell(_) => None,
-                },
+                } => {
+                    let mut receipt = match completion.as_ref() {
+                        SpendCompletion::Announced(Payment { receipt, .. })
+                        | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
+                            receipt.clone()
+                        }
+                        SpendCompletion::Upfront(upfront) => match upfront.as_ref() {
+                            Decision::ManaUpfront { paid, .. } => paid.clone(),
+                            _ => return None,
+                        },
+                        SpendCompletion::Foretell(_) => return None,
+                    };
+                    receipt.record_mana(spent.mana().iter().cloned());
+                    Some(receipt)
+                }
                 _ => None,
             }
         }
