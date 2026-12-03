@@ -138,7 +138,7 @@ impl Game {
     }
 
     /// Whether `cost` and `life` are payable under `permissions` while
-    /// `sacrifice`, a proposed sacrifice of the same cost, stays reserved: it
+    /// `sacrifice`, a permanent proposed for sacrifice by the same payment, stays reserved: it
     /// may still tap for mana or help before leaving as the payment
     /// completes (CR 601.2h), but can't be sacrificed to pay for mana.
     pub(in crate::flow) fn payable_with_help_and_life(

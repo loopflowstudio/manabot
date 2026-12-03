@@ -28,7 +28,10 @@ use crate::{
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, AnnouncedSpell, CostComponent, CostPermissionContext, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -1149,19 +1152,9 @@ impl Game {
         // improvise, delve and waterbend permissions as the cast's mana.
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
+        let permissions = CostPermissionContext::from_help(help);
         let payable = |sacrifice: Option<PermanentId>| {
-            if help == Help::default() {
-                self.can_pay_mana_and_life(player, cost, sacrifice, life)
-            } else {
-                self.payable_with_help_and_life(
-                    player,
-                    &pool,
-                    cost,
-                    crate::flow::payment::CostPermissionContext::from_help(help),
-                    life,
-                    sacrifice,
-                )
-            }
+            self.payable_with_help_and_life(player, &pool, cost, permissions, life, sacrifice)
         };
         let sacrifice = extra.iter().find_map(|part| match part {
             CostComponent::Sacrifice(cost, _) => Some(cost),
