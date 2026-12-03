@@ -168,7 +168,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
     for quality in SourceQuality::ALL {
-        out.variant(&quality.token_name());
+        out.variant(quality.token_leaf().name());
     }
     out.record(Token, WARD, None);
     out.record(Token, PLAY_GRANT, None);

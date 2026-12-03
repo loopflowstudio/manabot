@@ -1452,6 +1452,23 @@ pub struct StaticContinuous {
     pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
+/// A source quality's learning-token leaf. Subtypes serialize as strings in the
+/// catalog, like every printed subtype; the other qualities are enum variants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QualityLeaf {
+    Variant(String),
+    Text(&'static str),
+}
+
+impl QualityLeaf {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Variant(name) => name,
+            Self::Text(name) => name,
+        }
+    }
+}
+
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceQuality {
@@ -1528,14 +1545,14 @@ impl SourceQuality {
             })
     }
 
-    /// The leaf variant in this quality's learning-token representation.
-    pub fn token_name(self) -> String {
+    /// The leaf of this quality's learning-token representation, with its kind.
+    pub fn token_leaf(self) -> QualityLeaf {
         match self {
-            Self::Everything => "SourceQuality::Everything".into(),
-            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
-            Self::Color(color) => format!("Color::{color:?}"),
-            Self::CardType(kind) => format!("CardType::{kind:?}"),
-            Self::Subtype(subtype) => subtype.into(),
+            Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
+            Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
+            Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
+            Self::Subtype(subtype) => QualityLeaf::Text(subtype),
         }
     }
 

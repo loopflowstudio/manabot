@@ -7,7 +7,8 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
-use crate::state::card::Keyword;
+use crate::cards::tokens::TokenKind;
+use crate::state::card::{Keyword, QualityLeaf, SourceQuality};
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -1221,17 +1222,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             ("StaticAbility::Protection", &permanent.protection_from),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
-                let parsed = crate::state::card::SourceQuality::from_wire_name(quality);
-                let token = parsed.map(crate::state::card::SourceQuality::token_name);
-                let detail = token.as_deref().unwrap_or(quality.as_str());
-                // A subtype serializes as a string in the catalog (`Text`), like
-                // every printed subtype; the other qualities are enum variants.
-                let token_kind = match parsed {
-                    Some(crate::state::card::SourceQuality::Subtype(_)) => {
-                        crate::cards::tokens::TokenKind::Text
-                    }
-                    _ => crate::cards::tokens::TokenKind::Variant,
-                };
+                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
+                let detail = leaf.as_ref().map_or(quality.as_str(), QualityLeaf::name);
+                let token_kind = leaf.as_ref().map_or(TokenKind::Variant, TokenKind::from);
                 out.push(Fact {
                     object: permanent.id,
                     kind: FactKind::EffectProgram,

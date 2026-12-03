@@ -27,7 +27,7 @@ use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
     ability::{Effect, TargetRequirement},
-    card::{CardDefId, ObjectDefinition, PrintedCharacteristics},
+    card::{CardDefId, ObjectDefinition, PrintedCharacteristics, QualityLeaf},
 };
 
 /// What a token's value means. Numbering is part of the learning schema.
@@ -46,6 +46,15 @@ pub enum TokenKind {
     DefinitionRef = 7,
     Null = 8,
     ProgramKind = 9,
+}
+
+impl From<&QualityLeaf> for TokenKind {
+    fn from(leaf: &QualityLeaf) -> Self {
+        match leaf {
+            QualityLeaf::Variant(_) => Self::Variant,
+            QualityLeaf::Text(_) => Self::Text,
+        }
+    }
 }
 
 impl TokenKind {
