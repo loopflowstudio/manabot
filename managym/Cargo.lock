@@ -374,6 +374,7 @@ version = "0.3.1"
 dependencies = [
  "rand",
  "serde",
+ "serde_json",
  "smallvec",
 ]
 

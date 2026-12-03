@@ -232,6 +232,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
             target: managym::state::ability::TargetSpec::Opponent,
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
+            optional: false,
         }],
         ..Default::default()
     };

@@ -355,12 +355,19 @@ impl Game {
             StepKind::Untap => {
                 // CR 502.2 — Active player untaps permanents they control.
                 // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1).
+                // phased-out permanents phase in first (CR 502.1), before
+                // the day/night check (CR 502.2). A daybound or nightbound
+                // permanent phasing in is reconciled before that check, and
+                // its turning over is matched against the face it turned to
+                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
                 self.end_until_your_next_turn_effects(active);
                 self.refresh_control();
                 self.presentation_cut();
                 self.phase_in(active);
+                self.sync_day_night();
+                self.process_game_events();
+                self.check_day_night_at_untap();
                 self.expire_cast_restrictions(active);
                 self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);

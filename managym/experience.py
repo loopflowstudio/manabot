@@ -734,6 +734,9 @@ class LegacyTurnView(ProtocolModel):
     creature_died_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    day_night: Literal["day", "night"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     turn_number: UInt32
     phase: str
     step: str
@@ -1059,6 +1062,11 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class DayNightPresentation(ProtocolModel):
+    kind: Literal["day_night"]
+    to: Literal["day", "night"]
+
+
 class TokenCreatedPresentation(ProtocolModel):
     kind: Literal["token_created"]
     objects: list[ObjectRenderId]
@@ -1105,6 +1113,7 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation
     | ControlChangedPresentation,

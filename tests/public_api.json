@@ -2602,6 +2602,9 @@
           "changeling": {
             "kind": "attribute"
           },
+          "daybound": {
+            "kind": "attribute"
+          },
           "deathtouch": {
             "kind": "attribute"
           },
@@ -2633,6 +2636,9 @@
             "kind": "attribute"
           },
           "menace": {
+            "kind": "attribute"
+          },
+          "nightbound": {
             "kind": "attribute"
           },
           "reach": {
@@ -4091,6 +4097,9 @@
             "kind": "attribute"
           },
           "creature_died_this_turn": {
+            "kind": "attribute"
+          },
+          "day_night": {
             "kind": "attribute"
           },
           "last_turn_player_id": {
