@@ -142,7 +142,6 @@ pub(crate) struct Node {
     pub(crate) programs: Vec<Program>,
     pub(crate) definition: Option<u32>,
     pub(crate) count: f32,
-    pub(crate) certainty: f32,
 }
 
 #[cfg(feature = "python")]
@@ -168,10 +167,6 @@ impl Node {
     #[getter]
     fn count(&self) -> f32 {
         self.count
-    }
-    #[getter]
-    fn certainty(&self) -> f32 {
-        self.certainty
     }
 }
 

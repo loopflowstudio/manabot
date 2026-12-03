@@ -440,7 +440,7 @@ def self_play_collector(
     elif settings.snapshot is not None and snapshot_bank is None:
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
     collector = open_collector(
-        SceneSpace(settings.observation)
+        SceneSpace.from_config(settings.observation)
         if settings.scene is not None
         else ObservationSpace(settings.observation),
         Match(root_match(settings)),
@@ -639,7 +639,7 @@ def create(
             raise ValueError(f"{backend.name} does not train Scene policies")
         backend.seed(seed)
         agent = runtime.create_scene_policy(
-            SceneSpace(settings.observation), settings.scene
+            SceneSpace.from_config(settings.observation), settings.scene
         )
     else:
         space = ObservationSpace(settings.observation)

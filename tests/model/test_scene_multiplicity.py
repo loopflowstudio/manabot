@@ -30,7 +30,6 @@ def test_disclosed_pool_counts_uncertain_locations_once(disclosure: str) -> None
     pool: dict[bool, dict[str, float]] = {True: {}, False: {}}
     ours = dict.fromkeys(deck, 0.0)
     for index, node in enumerate(scene.nodes):
-        assert node.certainty == 1
         if object_in(node, "pool"):
             name = names[node.definition]
             counts = pool[bool(columns(scene, index)["viewer_owns"])]

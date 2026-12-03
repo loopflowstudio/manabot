@@ -438,8 +438,11 @@ change already touches it; do not rewrite a module only for style. Rust in
   `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
   last revision supporting v1-v8.
 - Private Scene self-play writes Torch checkpoint containers with
-  `policy_input: "scene"`, its own model settings and the writer's learned
-  word and card keys. Reopen those through the Torch backend. The public
+  `policy_input: "scene"`, its model and decision settings, and the writer's
+  learned word and card keys. Reopen those through the Torch backend.
+  Scene owns its native projection in `managym/src/scene/`. Its edge labels,
+  prompt terms and constructed text declare their words in `scene/words.rs`.
+  For an earlier Scene checkpoint, use its writing revision. The public
   library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are

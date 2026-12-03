@@ -345,13 +345,11 @@ def save_scene_policy(
         ),
         "hypers": {
             "agent_hypers": model,
-            "observation_hypers": space.config.model_dump(
-                exclude={"policy_input_version"}
-            ),
+            "observation_hypers": space.settings.model_dump(),
             "train_hypers": {},
             "training_setup": {
-                "mana_payment": [space.config.mana_payment] * 2,
-                "mana_floats": [space.config.mana_floats] * 2,
+                "mana_payment": [space.settings.mana_payment] * 2,
+                "mana_floats": [space.settings.mana_floats] * 2,
                 "skip_trivial": True,
             },
         },

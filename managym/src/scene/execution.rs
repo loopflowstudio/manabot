@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
     answer, instructions::effect_program, nodes::EffectNode, number, program, target_amount,
-    AgentError, EdgeKind, EventWord, NodeData, Program, Projection,
+    AgentError, AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -47,7 +47,7 @@ impl Projection<'_> {
         let node = self.resolving_node(frame, choice)?;
         if frame.batch.is_some() {
             self.event_prompt(frame)?;
-            self.context.push((answer("resolving"), node));
+            self.context.push((answer(AnswerLabel::Resolving), node));
         } else {
             self.ask_on(node);
         }
@@ -78,7 +78,7 @@ impl Projection<'_> {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, answer("target"), target, 0)
+                self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0)
                     .literal
                     .extend(
                         target_amount(slot.share, slot.division)
@@ -95,7 +95,7 @@ impl Projection<'_> {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, answer("remaining"), target, operand)
+                self.instruction_edge(node, span, answer(AnswerLabel::Remaining), target, operand)
                     .literal
                     .extend(
                         target_amount(slot.share, slot.division)
@@ -122,18 +122,30 @@ impl Projection<'_> {
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
                             let target = self.target(slot.target);
-                            self.instruction_edge(node, span, answer("target"), target, 0)
-                                .literal
-                                .extend(
-                                    target_amount(slot.share, slot.division)
-                                        .into_iter()
-                                        .flat_map(number),
-                                );
+                            self.instruction_edge(
+                                node,
+                                span,
+                                answer(AnswerLabel::Target),
+                                target,
+                                0,
+                            )
+                            .literal
+                            .extend(
+                                target_amount(slot.share, slot.division)
+                                    .into_iter()
+                                    .flat_map(number),
+                            );
                         }
                     }
                     if actor != frame.controller {
                         let player = self.target(Target::Player(actor));
-                        self.instruction_edge(node, span, answer("controller"), player, 0);
+                        self.instruction_edge(
+                            node,
+                            span,
+                            answer(AnswerLabel::Controller),
+                            player,
+                            0,
+                        );
                     }
                 }
             }
@@ -165,7 +177,7 @@ impl Projection<'_> {
                 }))
         {
             for &object in &frame.selected {
-                self.object_edge(node, object, answer("selected"));
+                self.object_edge(node, object, answer(AnswerLabel::Selected));
             }
         }
         match &frame.completion {
@@ -180,7 +192,7 @@ impl Projection<'_> {
                     .programs
                     .push(vec![(TokenKind::Variant as u16, name_value(event))]);
                 let player = self.target(Target::Player(*player));
-                self.edge(node, player, answer("player"));
+                self.edge(node, player, answer(AnswerLabel::Player));
             }
             FrameCompletion::TurnFaceUp(_) => {
                 self.nodes[node]

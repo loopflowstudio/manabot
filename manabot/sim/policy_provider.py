@@ -184,11 +184,14 @@ class BaselineFactory:
             return AnchorSession(str(self.spec.config["kind"]))
         summary = self._inspect()
         if summary is not None and summary.policy_input == "scene":
-            from manabot.backends.torch.checkpoint import TorchBackend
-            from manabot.backends.torch.scene_policy import ScenePolicy
+            from manabot.backends.torch.checkpoint import restore_scene_policy
+            from manabot.policy.checkpoint import read_metadata
+            from manabot.scene.checkpoint import read_scene_checkpoint
 
-            agent, _ = TorchBackend.load_policy(self.spec.artifact)
-            assert isinstance(agent, ScenePolicy)
+            path = Path(self.spec.artifact)
+            agent = restore_scene_policy(
+                read_scene_checkpoint(path, read_metadata(path))
+            )
             return SceneSession(self.spec, agent, seed=seed)
         return BaselineSession(self.spec, seed=seed)
 
@@ -250,14 +253,11 @@ class SceneSession:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        from manabot.scene.rows import SceneRows
-
         if self.agent is None or view._scene is None:
             raise ValueError("Scene policy requires a live decision.")
         count = len(view.choices)
-        capacity = max(count, self.agent.observation_space.config.max_actions)
         logits, values = self.agent.evaluate_rows(
-            SceneRows.from_scene(view._scene, capacity)
+            self.agent.observation_space.live_rows(view._scene, count)
         )
         probabilities = tuple(logits.softmax(-1)[0, :count].tolist())
         value = float(values.item())

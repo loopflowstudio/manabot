@@ -214,6 +214,28 @@ def _allies_lessons_matchup() -> DeckMatchup:
     )
 
 
+def test_scene_only_vector_opens_without_v11_layout() -> None:
+    space = SceneSpace.from_config(
+        ObservationConfig(max_actions=1, action_overflow="first-legal")
+    )
+    game = vector_runner.game_input(space, space, seat_mana=False)
+    assert game.v11 is None
+    vector, _ = vector_runner.open_vector(1, game)
+    try:
+        vector.reset_all_into_buffers(
+            managym.GameSetup(
+                [managym.PlayerConfig(seat, {"Island": 24}) for seat in ("p0", "p1")]
+            )
+        )
+        with pytest.raises(ValueError, match="no registered observation layout"):
+            vector.observation_rows()
+        rows = space.vector_rows(vector, np.asarray([0]))
+        assert rows.action_counts.tolist() == [1]
+        assert vector.current_action_summaries()[0][0] == 2
+    finally:
+        vector.close()
+
+
 def test_scene_and_v11_share_paired_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
@@ -221,7 +243,7 @@ def test_scene_and_v11_share_paired_tla_games(
     config = ObservationConfig(max_actions=64, action_overflow="first-legal")
     v11 = _fixture_checkpoint(tmp_path, 609, ObservationSpace(config))
     scene_path = tmp_path / "scene.safetensors"
-    scene_space = SceneSpace(config)
+    scene_space = SceneSpace.from_config(config)
     BACKEND.save_policy(
         ScenePolicy(16, 2, depth=1, space=scene_space),
         scene_space,
@@ -1193,10 +1215,10 @@ def test_vector_sizes_to_remaining_games(
     open_vector = vector_runner.open_vector
 
     def observe_open(
-        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
+        num_envs: int, space: vector_runner.GamePolicyInput
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
         slot_counts.append(num_envs)
-        return open_vector(num_envs, space, has_scene=has_scene)
+        return open_vector(num_envs, space)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
     matchup = _allies_lessons_matchup()
@@ -1328,9 +1350,9 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         return load_slots(vector, requests, isolated=isolated)
 
     def observe_open(
-        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
+        num_envs: int, space: vector_runner.GamePolicyInput
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-        vector, buffers = open_vector(num_envs, space, has_scene=has_scene)
+        vector, buffers = open_vector(num_envs, space)
         opened.append(vector)
         return vector, buffers
 
@@ -1410,10 +1432,11 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     opened: list[ObservationSpace] = []
 
     def observe_open(
-        num_envs: int, space: ObservationSpace, *, has_scene: bool = False
+        num_envs: int, space: vector_runner.GamePolicyInput
     ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-        opened.append(space)
-        return open_vector(num_envs, space, has_scene=has_scene)
+        assert space.v11 is not None
+        opened.append(space.v11)
+        return open_vector(num_envs, space)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
     matchup = _allies_lessons_matchup()

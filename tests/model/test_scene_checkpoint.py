@@ -30,10 +30,12 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     ]
     env = managym.Env(seed=609)
     env.reset(players)
-    space = SceneSpace(ObservationConfig(max_actions=64, action_overflow="first-legal"))
+    space = SceneSpace.from_config(
+        ObservationConfig(max_actions=64, action_overflow="first-legal")
+    )
     policy = ScenePolicy(16, 2, depth=1, space=space).eval()
     rows = SceneRows(
-        (PackedScenes.from_scenes([_scene(env)]).row(0),), space.config.max_actions
+        (PackedScenes.from_scenes([_scene(env)]).row(0),), space.settings.max_actions
     )
     assert (rows.scenes[0].nodes["count"] > 1).any()
 
@@ -83,6 +85,13 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     metadata["architecture"] = json.dumps(architecture)
     write_safetensors(path, arrays, metadata)
     with pytest.raises(UnsupportedPolicy, match="predates node multiplicity"):
+        BACKEND.load_policy(path)
+
+    architecture = dict(meta["architecture"])
+    del architecture["edge_labels"]
+    metadata["architecture"] = json.dumps(architecture)
+    write_safetensors(path, arrays, metadata)
+    with pytest.raises(UnsupportedPolicy, match="predates typed edge labels"):
         BACKEND.load_policy(path)
 
     metadata["architecture"] = json.dumps(meta["architecture"])

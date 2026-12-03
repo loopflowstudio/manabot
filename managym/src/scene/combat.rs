@@ -1,5 +1,5 @@
 //! Combatants, their defenders and the damage assigned so far this step.
-use super::{answer, choices::unsupported, number, variant, EdgeKind, Projection};
+use super::{answer, choices::unsupported, number, AnswerLabel, AskTerm, EdgeKind, Projection};
 use crate::{
     agent::action::{Action, AgentError},
     flow::{game::CombatDamagePass, proposed_event::ProposedDamageTarget},
@@ -44,17 +44,17 @@ impl Projection<'_> {
                     ProposedDamageTarget::Player(seat) => self.targets[&Target::Player(seat)],
                     ProposedDamageTarget::Object(object) => self.cards[&object],
                 };
-                self.edge(source, target, answer("damage"))
+                self.edge(source, target, answer(AnswerLabel::Damage))
                     .literal
                     .extend(number(amount));
             })
             .ok_or_else(|| AgentError("combat damage assignments already complete".into()))?;
-        self.ask_term = Some(variant("Rule::CombatDamage"));
+        self.ask_term = Some(AskTerm::CombatDamage);
         let holder = self.card(split.attacker)?;
         self.ask_on(holder);
         let blocker = self.card(split.blocker)?;
         self.remaining = Some(split.remaining);
-        self.context.push((answer("target"), blocker));
+        self.context.push((answer(AnswerLabel::Target), blocker));
         if split.last {
             // A discretionary split at the last blocker can only send the
             // balance to the trampler's actual defender.
@@ -65,7 +65,7 @@ impl Projection<'_> {
                 .and_then(|defender| game.attack_target_subject(defender))
                 .ok_or_else(|| AgentError("missing combat damage defender".into()))?;
             let target = self.target(defender);
-            self.context.push((answer("defender"), target));
+            self.context.push((answer(AnswerLabel::Defender), target));
         }
         self.offers(actions, |_, action| {
             let Action::ChooseMode { mode, .. } = action else {

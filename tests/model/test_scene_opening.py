@@ -41,7 +41,7 @@ def known_library(scene: _Scene, seat_row: int) -> dict[int, int]:
             and data["viewer_owns"] == (seat_row == 0)
             and data["rank"]
         ):
-            assert node.definition is not None and node.count == node.certainty == 1
+            assert node.definition is not None and node.count == 1
             assert data["rank"] - 1 not in facts
             facts[data["rank"] - 1] = node.definition
     return facts

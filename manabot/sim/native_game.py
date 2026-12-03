@@ -22,15 +22,20 @@ import traceback
 from typing import Any
 
 from manabot.backends import local_cpu_backend
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import ScalarCapture
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import (
     arena_source_sha256,
     runtime_fingerprints,
 )
-from manabot.policy.game_input import PolicySpace, game_space
+from manabot.policy.game_input import (
+    GamePolicyInput,
+    PolicySpace,
+    decision_input,
+    game_input,
+)
 from manabot.policy.protocol import BackendName, SimulationBackend
 from manabot.sim.agent import GamePlayer
 from manabot.sim.evaluation_records import (
@@ -121,9 +126,9 @@ def resolve_game_match(
     spaces: Mapping[str, PolicySpace | None],
 ) -> MatchConfig:
     """Record and return the leg's seat-specific native mana settings."""
-    defaults = ObservationConfig()
+    defaults = DecisionSettings()
     trained = {
-        registration.player_id: space.config
+        registration.player_id: decision_input(space).settings
         for registration in registrations
         if registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
         and (space := spaces[registration.player_id]) is not None
@@ -144,9 +149,9 @@ def resolve_game_match(
 
 
 def game_runtime_identities(
-    match: MatchConfig | None, space: ObservationSpace
+    match: MatchConfig | None, space: GamePolicyInput
 ) -> dict[str, Any]:
-    return runtime_fingerprints(match_config=match, observation_space=space) | {
+    return runtime_fingerprints(match_config=match, game=space) | {
         "arena_source_sha256": arena_source_sha256(),
     }
 
@@ -231,7 +236,7 @@ def execute_game(
         send(("phase", None))
         spaces = [space for _, space in built.values() if space is not None]
         # Seat mana travels in the resolved match below, not the shared encoder.
-        space = game_space(*spaces, seat_mana=False)
+        space = game_input(*spaces, seat_mana=False)
         if match is not None:
             previous = game["match_hypers"]
             match = resolve_game_match(
@@ -242,12 +247,11 @@ def execute_game(
             )
             if game["match_hypers"] != previous:
                 send(("match", game["match_hypers"]))
-        game["observation_hypers"] = space.config.model_dump()
+        game["observation_hypers"] = space.replay_config().model_dump()
         send(("observation", game["observation_hypers"]))
         game["runtime_identities"] = game_runtime_identities(match, space)
         send(("identities", game["runtime_identities"]))
         with perf.span("native_reset_and_encoding"):
-            memory = space.config
             if "scenario_root" not in game:
                 capture_path = Path(
                     game.get("capture_path", Path(temporary.name) / "journal.jsonl")
@@ -263,8 +267,8 @@ def execute_game(
                     context_provider=capture_context,
                     failure_directory=capture_path.parent,
                     # The journal must replay the log the players observe.
-                    decision_memory=memory.max_decision_records > 0,
-                    decision_memory_include_own=memory.decision_memory_include_own,
+                    decision_memory=space.decision_memory,
+                    decision_memory_include_own=space.decision_memory_include_own,
                 )
                 capture.frozen_context = capture_context()
             env, obs = replay_environment(game, space, capture=capture)
@@ -424,7 +428,7 @@ def execute_game(
         if capture is not None:
             # Capture the settled metadata in the cutoff report and close journal.
             capture.frozen_context = None
-        if env.obs_space.config.action_overflow == "first-legal":
+        if env.game_input.settings.action_overflow == "first-legal":
             game["policy_action_cutoff"] = env._capture.policy_action_report()
         env.close(reason=game["termination_reason"])
         if capture is not None:

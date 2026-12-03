@@ -4,8 +4,7 @@
 Replaces the per-decision Scene projection (`managym/src/scene/`, ~40 card-specific
 passes) with a closed "text with blanks" ontology (`Player` / `Object` / `Effect` /
 `Turn`, 6 edge kinds, a native decision view covering every `Decision` arm, `offered`
-edges in per-block messages, cached static `card_bank`, and `count` + `pool` nodes;
-R6 moves the view under `managym/src/scene/` and drops `certainty`). Direction is [scratch/brief.md](brief.md). Earlier kickoff (`95abcf478`) and
+edges in per-block messages, cached static `card_bank`, and `count` + `pool` nodes). Direction is [scratch/brief.md](brief.md). Earlier kickoff (`95abcf478`) and
 concept reviews (`03f3c1f9f`, `9f1109776`, `fb2cfa013`) are archived below; all
 directed fixtures, the GraphGPS trunk, recorded vector self-play (`2dd665e6c`),
 and Scene checkpointing (`4ced49b24`) carry forward.
@@ -126,8 +125,7 @@ Jack Heart, 2026-12-02: "Okay I think I've given enough direction. Keep it movin
 5. **Scene checkpoints declare what they support at admission**: self-play
    training, vector and scalar evaluation, Academy serving. Search rollout
    pools, `BeliefRows` and `recent_events` are refused with a typed error
-   (frontier recipes disable the last two in both arms; decision memory is
-   supported and configured identically across arms).
+   (frontier comparison arms disable history and belief).
 6. **First slice is a playable Torch decision, not the full native schema.**
    (Astra, taken; see Pass 1.) Alternative (kickoff): finalize all native
    tables, both archive paths and public config first; passed over because a
@@ -188,7 +186,7 @@ and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
     mana pool text. No `PlayerFact` badges.
   - **`Object`**: any card, permanent, token, spell, revealed card, read, or
     unseen deck `pool` entry in a zone (`zone`, `owner`, `controller`,
-    battlefield stats when in play, `rank`, `count: f32`; `certainty` dropped in R6).
+    battlefield stats when in play, `rank`, `count: f32`).
   - **`Effect`**: live non-card rules text — stacked abilities, waiting/delayed
     triggers, continuous effects, resolving effects, and lightweight pile nodes
     for multi-card offers (`ChoosePile` / `PartitionPiles`). Columns:
@@ -197,17 +195,15 @@ and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
     `step_after_passes`, `remaining`) + fixed Comprehensive Rules rulebook
     (`priority`, `attackers`, `blockers`, `combat_damage`, `triggers`,
     `replacements`, `legend_rule`, `mulligan`, `cleanup_discard`).
-- **6 edge kinds** (plus 32 answer labels and 39 ask words, enumerated in R6): `answers` (committed when `offered = None`, legal
-  offer when `offered = Some(action_index)`, carrying a `span` pointer into
-  `from`'s text + optional `literal` program), `source`, `affects`, `attached`,
-  `attacks`, `blocks`.
-- **Native decision view (Scene's own after R6; Academy migration deferred):** one compile-time
-  exhaustive projection keyed on `(decision, action)` emitting `(holder, span,
-  remaining)`, committed context `answers`, and 1-to-1 `offered` `answers`
-  edges (self-edges `to = holder` for unfocused offers; `Effect` pile nodes for
-  multi-card offers; short live runtime text on the holder for runtime-modified
-  costs/budgets). Optional Academy widget hints (`archetype`, `verb`) stay
-  metadata/ablatable rather than baked into 147 policy enums.
+- **Six edge kinds.** `answers` binds the holder to the target or choice.
+  Committed edges name their relationship with `AnswerLabel`. Offer edges
+  retain the original action slot and the offer text or amount. The other
+  kinds are `source`, `affects`, `attached`, `attacks`, and `blocks`.
+- **Native decision view.** The exhaustive `Decision` projection lives
+  in `managym/src/scene/`. The holder gets an `AskTerm` and live prompt text,
+  or a span of the consuming instruction for target choices. Unfocused offers
+  use a self-edge and multi-card offers point to an `Effect` pile. Academy's
+  widget and decision-surface migration remains deferred.
 - **Model & speed:**
   - **Cached static `card_bank[def_id]` + flat packed Rust CSR batch** lands
     first (before `pool` nodes add 40–50 extra nodes), eliminating per-forward
@@ -221,7 +217,7 @@ and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
     `[h_from, h_to, e_binding, h_from * e_binding]`; **value head** reads
     `(viewer_player, Turn)`.
 - **Stacking (`×N`), `count`, and `pool` nodes:**
-  - Every node carries `count: f32` (no `certainty` until the belief Task), with `+ log(count)`
+  - Every node carries `count: f32` with `+ log(count)`
     augmented-key attention bias (jagged-SDPA compatible) and count-weighted
     messages/pooling.
   - `known_hand`, `known_library`, and open-decklist `pool` cards are emitted
@@ -341,13 +337,38 @@ counterexample position constructors. Not carried: `explicit_joins`,
 `program_role`, `asks`, `retained_programs`, frame join fields, cross-record
 correspondence checks. They need no successor.
 
-## Docs to fix when Scene lands
+## Family deletion inventory
 
-`AGENTS.md` and `manabot/README.md` (updated in `4ced49b24`) describe the private Scene checkpoint family. R6 changes checkpoint columns (`certainty`) and the native module location; update both if they name either.
+- **Retire Scene.** Delete the native `managym/src/scene/` directory and its
+  private `Env` / `VectorEnv` registration and Scene row bindings in
+  `managym/src/python/`, `agent/env.rs` and `agent/vector_env.rs`. Remove
+  `manabot/scene/`, the Torch `scene_policy.py` and Scene checkpoint receipt
+  and loader branches, the Scene evaluation reader, and Academy's Scene session
+  and `managym/policy.py` live projection hook. Remove Scene recipe settings, probes and fixtures
+  and collapse the rollout and evaluation input interfaces to v11. Keep
+  installed catalog tokens, native action metadata, captured decision
+  evidence, and historical reports and checkpoints.
+- **Retire v11 after public deprecation.** Delete the Rust v11 policy encoder,
+  layout and CSR record machinery under `agent/` and `policy_input/`, the
+  fused Python buffer bindings, and the v11-only native record vocabulary and
+  memory columns. Remove Python v11 `ObservationSpace` / `ObservationSelection`,
+  readings and packed-field preparation, the v11 rollout and evaluation
+  readers, and v11-only Torch policy modules and MLX policy loader. Port or
+  retire dependent search, belief and memory readers and the published
+  library entry points first. Keep authoritative action spaces, viewer
+  `Observation` and its continuation, effects and event projection, Commands,
+  replay, shared catalog and lookup keys, the `Prepared` handle and shared
+  training/device interfaces. Frozen v11 artifacts keep their bytes and get a
+  typed last-supported-release admission error.
+
+Each removal includes the family registration branches at checkpoint,
+recipe, evaluation and scalar admission. Both routes already share the
+decision settings and recording, but deleting v11 also requires a public
+library migration and accounting for these v11 consumers.
 
 ## Deferred findings
 
-- **Scene history (concept review Q4a):** Arena shows a log and the last play; v11 can read decision memory and history events, Scene refuses both. Separate Task: decide whether recent events become nodes, edges on existing nodes, or stay out. Before reading R7, check whether the frontier v11 arm reads history; if it does, the head-to-head is uneven and the report says so.
+- **Scene history (concept review Q4a):** Arena shows a log and the last play; v11 can read decision memory and history events, Scene refuses both. Separate Task: decide whether recent events become nodes, edges on existing nodes, or stay out. The frontier sets neither decision-memory capacity nor an event-history model in either comparison arm.
 
 - **Card-belief & counterfactual steering experiment (MTG-659 follow-up):**
   attach learned hand/deck predictors as fractional `Hand`/`Pool` reads (`pool

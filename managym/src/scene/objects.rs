@@ -1,5 +1,7 @@
 //! Visible cards, remembered zone facts and the remaining disclosed deck pool.
-use super::{answer, nodes::POOL_ZONE, program, EdgeKind, NodeData, ObjectNode, Projection};
+use super::{
+    answer, nodes::POOL_ZONE, program, AnswerLabel, EdgeKind, NodeData, ObjectNode, Projection,
+};
 use crate::{
     agent::{action::AgentError, observation::visit_visible_cards},
     state::{card::CardDefId, game_object::PlayerId, zone::ZoneType},
@@ -40,7 +42,11 @@ impl Projection<'_> {
         for link in &game.state.exile_links {
             if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
                 if let Some(&holder) = self.cards.get(&link.source) {
-                    self.object_edge(holder, link.exiled_object, answer("exiled_object"));
+                    self.object_edge(
+                        holder,
+                        link.exiled_object,
+                        answer(AnswerLabel::ExiledObject),
+                    );
                 }
             }
         }

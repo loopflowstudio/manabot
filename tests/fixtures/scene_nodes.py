@@ -52,7 +52,7 @@ def relation(edge: Edge, kind: str) -> bool:
 
 
 def answer(edge: Edge, label: str) -> bool:
-    return relation(edge, "Answers") and edge.literal[:1] == [word("field", label)]
+    return relation(edge, "Answers") and edge.label == word("field", label)
 
 
 def about(scene: _Scene) -> int:

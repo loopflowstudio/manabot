@@ -9,7 +9,6 @@ mod day_night;
 pub mod decision;
 pub mod decision_group;
 #[cfg(any(feature = "python", test))]
-pub(crate) mod decision_view;
 pub mod effects;
 pub mod event;
 pub mod functioning_abilities;

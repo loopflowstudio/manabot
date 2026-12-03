@@ -207,6 +207,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             edge_target=scene.edge_target[committed].repeat(n),
             edge_kind=scene.edge_kind[committed].repeat(n),
             edge_span=scene.edge_span[committed].repeat(n),
+            edge_label=scene.edge_label[committed].repeat(n),
             edge_literal=scene.edge_literal[committed].repeat(n),
             edge_slot=scene.edge_slot[committed].repeat(n),
             edge_offered=scene.edge_offered[committed].repeat(n),

@@ -18,8 +18,9 @@ from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Play
 import numpy as np
 
 from manabot.env.env import Env
+from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import encode_policy_batch
+from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
@@ -33,13 +34,11 @@ from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec, native_rows
 from manabot.policy.checkpoint import read_container, read_metadata
-from manabot.policy.game_input import PolicySpace
+from manabot.policy.game_input import PolicySpace, V11Input, VectorDecisions
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.config import SceneConfig
-from manabot.scene.input import prepare_rows, program_vocabulary
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.scene.evaluation import SceneSpec
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
@@ -53,24 +52,42 @@ import managym
 
 
 @dataclass(frozen=True)
-class SceneSpec:
-    model: SceneConfig
-    space: SceneSpace
+class V11Evaluation:
+    spec: Spec
+    supports_memory_ablation = True
 
-    def prepare(self, rows: SceneRows) -> Prepared[np.ndarray]:
-        return prepare_rows(
-            rows,
-            program_vocabulary(),
-            separate_spans=self.model.encoder == "separate-gru",
-            prepare_cards=False,
+    @property
+    def space(self) -> ObservationSpace:
+        return self.spec.space
+
+    @property
+    def forward_spec(self) -> Spec:
+        return self.spec
+
+    def scalar(
+        self, env: Env, obs: managym.Observation, *, blank: bool
+    ) -> Prepared[np.ndarray]:
+        rows = V11Input(env.obs_space or self.space).decision_rows(
+            env._engine, obs, blank_decision_memory=blank
         )
+        return prepare_batch(rows, self.spec)
+
+    def vector(
+        self,
+        env: RecordedVectorEnv,
+        slots: np.ndarray,
+        decisions: VectorDecisions,
+        blank: list[bool],
+    ) -> tuple[Prepared[np.ndarray], ObservationSelection]:
+        rows = ObservationSelection(self.space, decisions.select(slots, blank))
+        return prepare_batch(rows, self.spec), rows
 
 
 @dataclass(frozen=True)
 class CheckpointInputs:
     """Admitted host metadata for a checkpoint, without its weights."""
 
-    spec: Spec | SceneSpec
+    input: V11Evaluation | SceneSpec
     world_binding: Mapping[str, Any]
     sha256: str
     size_bytes: int
@@ -80,7 +97,7 @@ class CheckpointInputs:
 
     @property
     def space(self) -> PolicySpace:
-        return self.spec.space
+        return self.input.space
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
         validate_setup_binding(
@@ -100,7 +117,7 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     if scene_family(record):
         scene = read_scene_checkpoint(path, record)
         return CheckpointInputs(
-            spec=SceneSpec(scene.model, scene.space),
+            input=SceneSpec(scene.model, scene.space),
             world_binding=scene.world_binding,
             sha256=digest,
             size_bytes=size_bytes,
@@ -116,13 +133,15 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
         fact_kinds=checkpoint.fact_kinds,
     )
     return CheckpointInputs(
-        spec=Spec(
-            checkpoint.model,
-            checkpoint.space,
-            tables,
-            checkpoint.parameters["card_definitions.weight"].shape[0]
-            if "card_definitions.weight" in checkpoint.parameters
-            else 0,
+        input=V11Evaluation(
+            Spec(
+                checkpoint.model,
+                checkpoint.space,
+                tables,
+                checkpoint.parameters["card_definitions.weight"].shape[0]
+                if "card_definitions.weight" in checkpoint.parameters
+                else 0,
+            )
         ),
         world_binding=json.loads(checkpoint.metadata["world_binding"]),
         sha256=digest,
@@ -341,16 +360,9 @@ class ScalarSampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
-        spec = self.inputs.spec
-        if isinstance(spec, SceneSpec):
-            batch = spec.prepare(SceneRows.from_decision(env._engine, obs, spec.space))
-        else:
-            encoded = encode_policy_batch(
-                env.obs_space,
-                [obs],
-                blank_decision_memory=self.sampler.blank_decision_memory,
-            )
-            batch = prepare_batch(encoded, spec)
+        batch = self.inputs.input.scalar(
+            env, obs, blank=self.sampler.blank_decision_memory
+        )
         logits = checked_logits(self.sampler.forward(batch), batch)
         return self.sampler.sample(logits[0], batch.legal[0], seed)
 
@@ -463,7 +475,7 @@ def scalar_players(
             forward = policies.forward(ref, precision, active=active)
             sampler = checkpoint_sampler(player, forward)
             if (
-                isinstance(inputs[ref.key].spec, SceneSpec)
+                not inputs[ref.key].input.supports_memory_ablation
                 and sampler.blank_decision_memory
             ):
                 raise ValueError("Scene does not support decision-memory ablation")
@@ -492,7 +504,7 @@ def registration(
     checkpoint.admit(match, allow_deck_repetition=True)
     space = checkpoint.space
     blank = blank_decision_memory(player)
-    if isinstance(space, SceneSpace) and blank:
+    if blank and not checkpoint.input.supports_memory_ablation:
         raise ValueError("Scene does not support decision-memory ablation")
     runtime = runtime_fingerprints(match_config=match, observation_space=space)
     return PlayerRegistration(

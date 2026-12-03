@@ -135,12 +135,12 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
 ) -> None:
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.backends.torch.scene_policy import ScenePolicy
-    from manabot.infra.config import ObservationConfig
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.scene.rows import SceneSpace
     from manabot.sim.policy_provider import BaselineFactory
 
     path = tmp_path / "scene.safetensors"
-    space = SceneSpace(ObservationConfig(max_actions=1, action_overflow="first-legal"))
+    space = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
     BACKEND.save_policy(
         ScenePolicy(16, 2, depth=1, space=space), space, path, player_configs=None
     )

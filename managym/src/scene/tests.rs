@@ -1,6 +1,5 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
-use crate::flow::decision_view::{field, program, variant, EventWord, NodeData};
 use crate::{
     agent::action::Action,
     cards::{
@@ -18,25 +17,21 @@ use crate::{
 };
 
 fn offers(scene: &Scene) -> impl Iterator<Item = &Edge> {
-    scene
-        .view
-        .edges
-        .iter()
-        .filter(|edge| edge.offered.is_some())
+    scene.edges.iter().filter(|edge| edge.offered.is_some())
 }
 
 fn answers<'a>(scene: &'a Scene, label: &str) -> impl Iterator<Item = &'a Edge> {
     let label = field(label);
-    scene.view.edges.iter().filter(move |edge| {
+    scene.edges.iter().filter(move |edge| {
         edge.offered.is_none()
             && edge.kind == variant("Edge::Answers")
-            && edge.literal.first() == Some(&label)
+            && edge.label.map(AnswerLabel::word) == Some(label)
     })
 }
 
 fn ask_text(scene: &Scene) -> &[(u16, i32)] {
-    let ask = &scene.view.ask;
-    &scene.view.nodes[ask.holder].programs[ask.span.text][ask.span.start..ask.span.end]
+    let ask = &scene.ask;
+    &scene.nodes[ask.holder].programs[ask.span.text][ask.span.start..ask.span.end]
 }
 
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
@@ -46,7 +41,6 @@ pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     } else {
         assert_eq!(ask_text(scene), [variant("Rule::Priority")]);
         scene
-            .view
             .nodes
             .iter()
             .enumerate()
@@ -58,7 +52,6 @@ pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     assert_eq!(occurrences.len(), event_depths.len());
     let spell = |depth| {
         scene
-            .view
             .nodes
             .iter()
             .position(|row| matches!(&row.data, NodeData::Object(s) if s.stack_depth == depth))
@@ -84,12 +77,11 @@ pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     );
     assert!(occurrences
         .windows(2)
-        .all(|pair| scene.view.nodes[pair[0]].programs == scene.view.nodes[pair[1]].programs));
+        .all(|pair| scene.nodes[pair[0]].programs == scene.nodes[pair[1]].programs));
 }
 
 fn links(scene: &Scene, kind: (u16, i32)) -> Vec<(usize, usize)> {
     let mut pairs: Vec<_> = scene
-        .view
         .edges
         .iter()
         .filter(|edge| edge.kind == kind)
@@ -106,12 +98,12 @@ pub(crate) fn check_bonus_mana_choice(
     subject: CardDefId,
 ) {
     let scene = project(game).unwrap();
-    let holder = scene.view.ask.holder;
+    let holder = scene.ask.holder;
     let mut expected = vec![variant("Effect::AddMana")];
     expected.extend(program(&Mana::parse("UR")).unwrap());
     assert_eq!(ask_text(&scene), expected);
     assert_eq!(
-        scene.view.nodes[holder].definition,
+        scene.nodes[holder].definition,
         Some(game.state[source].definition_id.0)
     );
     let context = |label| {
@@ -124,10 +116,10 @@ pub(crate) fn check_bonus_mana_choice(
         edge.target
     };
     assert_eq!(
-        scene.view.nodes[context("context")].definition,
+        scene.nodes[context("context")].definition,
         Some(game.state[tapped].definition_id.0)
     );
-    let payment = &scene.view.nodes[context("payment")];
+    let payment = &scene.nodes[context("payment")];
     assert_eq!(payment.definition, Some(subject.0));
     assert_eq!(
         payment.programs.last(),
@@ -151,8 +143,8 @@ pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
     };
     let (source, cause) = (edge.source, edge.target);
     assert_eq!(offers(scene).next().unwrap().target, source);
-    assert!(matches!(&scene.view.nodes[cause].data, NodeData::Object(card) if card.zone == 0));
-    assert_eq!(scene.view.nodes[cause].definition, Some(definition.0));
+    assert!(matches!(&scene.nodes[cause].data, NodeData::Object(card) if card.zone == 0));
+    assert_eq!(scene.nodes[cause].definition, Some(definition.0));
 }
 
 pub(crate) fn check_execution_choice(
@@ -163,11 +155,11 @@ pub(crate) fn check_execution_choice(
     second: PermanentId,
 ) {
     let scene = project(game).unwrap();
-    let holder = scene.view.ask.holder;
+    let holder = scene.ask.holder;
     let viewer = game.action_space().unwrap().player.unwrap();
-    let words = decision_view::words();
-    let columns: std::collections::HashMap<_, _> = decision_view::columns().into_iter().collect();
-    for node in &scene.view.nodes {
+    let words = vocabulary_words();
+    let columns: std::collections::HashMap<_, _> = nodes::columns().into_iter().collect();
+    for node in &scene.nodes {
         let kind = node.data.kind().word();
         assert!(words.contains(&kind));
         for text in &node.programs {
@@ -199,7 +191,7 @@ pub(crate) fn check_execution_choice(
     } else {
         (holder, None)
     };
-    let resolving = &scene.view.nodes[node];
+    let resolving = &scene.nodes[node];
     assert!(matches!(&resolving.data, NodeData::Effect(_)));
     let subject = if choice == 0 { first } else { second };
     // Join the exact battlefield occurrence. Both Gray Ogres have the same printing.
@@ -207,7 +199,7 @@ pub(crate) fn check_execution_choice(
         let ids = [viewer, game.next_player(viewer)]
             .into_iter()
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
-        let nodes = scene.view.nodes
+        let nodes = scene.nodes
             .iter()
             .enumerate()
             .filter(|(_, r)| matches!(&r.data, NodeData::Object(o) if o.zone == crate::state::zone::ZoneType::Battlefield as i32 + 1));
@@ -254,7 +246,7 @@ pub(crate) fn check_execution_choice(
                 .programs
                 .contains(&vec![(TokenKind::Variant as u16, name_value(word))]));
             assert!(
-                matches!(&scene.view.nodes[link(node, "player").target].data, NodeData::Player(p) if p.is_viewer == 1)
+                matches!(&scene.nodes[link(node, "player").target].data, NodeData::Player(p) if p.is_viewer == 1)
             );
             assert!(branch.drain_events().iter().any(|e| match e {
                 GameEvent::Scried { player } => choice == 0 && *player == viewer,
@@ -281,9 +273,7 @@ pub(crate) fn check_execution_choice(
             );
         }
         "token_count" => {
-            assert!(
-                matches!(&scene.view.nodes[holder].data, NodeData::Player(p) if p.is_viewer == 1)
-            );
+            assert!(matches!(&scene.nodes[holder].data, NodeData::Player(p) if p.is_viewer == 1));
             let food = default_content_pack().token_id("token.food").unwrap();
             assert_eq!(
                 proposed.unwrap(),

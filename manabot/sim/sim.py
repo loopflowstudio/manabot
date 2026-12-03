@@ -33,19 +33,17 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.artifacts import fetch_etude_checkpoint
-from manabot.infra.config import ObservationConfig, RuntimeConfig, SimulationConfig
+from manabot.infra.config import RuntimeConfig, SimulationConfig
 from manabot.infra.log import getLogger, setGlobalLogLevel
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import game_space
+from manabot.policy.game_input import GamePolicyInput, game_input
 from manabot.policy.protocol import PolicyLoader, SimulationBackend
 from manabot.sim.player import (
     DefaultPlayer,
     ModelPlayer,
     Player,
     RandomPlayer,
-    SceneDecisionPolicy,
 )
 
 # -----------------------------------------------------------------------------
@@ -210,7 +208,7 @@ def determine_outcome(terminated: bool, info: Mapping[str, object]) -> GameOutco
 # -----------------------------------------------------------------------------
 
 
-def _shared_observation_config(*players: Player) -> ObservationConfig | None:
+def _game_input(*players: Player) -> GamePolicyInput:
     """The environment's policy input for every model player; the default when none plays.
 
     Both seats share one environment and its mana settings, so models must agree
@@ -221,9 +219,7 @@ def _shared_observation_config(*players: Player) -> ObservationConfig | None:
         for player in players
         if isinstance(player, ModelPlayer)
     ]
-    if not spaces:
-        return None
-    return game_space(*spaces, seat_mana=True).config
+    return game_input(*spaces, seat_mana=True)
 
 
 def simulate_models(
@@ -240,14 +236,14 @@ def simulate_models(
 
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
-    agents = {
-        id(player.agent): player.agent
+    model_players = {
+        id(player.agent): player
         for player in (hero_player, villain_player)
         if isinstance(player, ModelPlayer)
     }
-    for agent in agents.values():
-        validate_agent_setup(agent, player_configs)
-    observation_config = _shared_observation_config(hero_player, villain_player)
+    for player in model_players.values():
+        validate_agent_setup(player.agent, player_configs)
+    game = _game_input(hero_player, villain_player)
 
     num_threads = min(sim_config.num_threads, sim_config.num_games)
     logger.info(f"Starting simulation: {hero_player.name} vs {villain_player.name}")
@@ -265,7 +261,7 @@ def simulate_models(
     def run_worker(thread_id: int) -> None:
         env = Env(
             Match(sim_config.match),
-            ObservationSpace(observation_config),
+            game,
             Reward(sim_config.reward),
             enable_profiler=True,
         )
@@ -291,9 +287,8 @@ def simulate_models(
 
     with ExitStack() as scopes:
         # Workers must finish using their catalogs before inference scopes close.
-        for agent in agents.values():
-            if not isinstance(agent, SceneDecisionPolicy):
-                scopes.enter_context(agent.inference_scope()).cache_programs()
+        for player in model_players.values():
+            scopes.enter_context(player.catalog_scope())
         pool = scopes.enter_context(ThreadPoolExecutor(max_workers=num_threads))
         scopes.callback(stopped.set)
         pending = {pool.submit(run_worker, i) for i in range(num_threads)}

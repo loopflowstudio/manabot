@@ -1346,6 +1346,13 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
+The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
+from `managym/src/scene/`. It shares action capacity, overflow and seat mana
+settings with v11. Scalar and vector evaluation can seat both families in one
+game. Scene checkpoints store `policy_input: "scene"`, their decision settings
+and their writer's learned keys. Open a Scene checkpoint from before typed
+edge labels using its writing revision.
+
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
 

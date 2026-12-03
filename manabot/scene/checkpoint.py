@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from manabot.infra.config import ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import canonical_sha256
 from manabot.policy.checkpoint import (
     ParameterArrays,
@@ -55,6 +55,7 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
         **asdict(model),
         "edge_messages": "committed_and_offered",
         "node_attention": "log_count",
+        "edge_labels": "separate",
     }
 
 
@@ -92,23 +93,20 @@ def scene_family(record: Mapping[str, Any]) -> bool:
 
 
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
+    if not scene_family(record):
+        raise UnsupportedPolicy("checkpoint does not name the Scene input")
     hypers = record["hypers"]
-    observation = ObservationConfig.model_validate(hypers["observation_hypers"])
-    if (
-        observation.max_decision_records
-        or observation.decision_memory_include_own
-        or observation.policy_history_version
-        or record.keys()
-        & {"belief_schema_identity", "belief_content_manifest_identity"}
-    ):
-        raise UnsupportedPolicy(
-            "this Scene checkpoint requires history or belief input"
-        )
+    if record.keys() & {"belief_schema_identity", "belief_content_manifest_identity"}:
+        raise UnsupportedPolicy("this Scene checkpoint requires belief input")
     model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
     architecture = record["architecture"]
     if isinstance(architecture, Mapping) and "node_attention" not in architecture:
         raise UnsupportedPolicy(
             "Scene checkpoint predates node multiplicity; use its writing revision"
+        )
+    if isinstance(architecture, Mapping) and "edge_labels" not in architecture:
+        raise UnsupportedPolicy(
+            "Scene checkpoint predates typed edge labels. Open it from its writing revision."
         )
     if architecture != scene_architecture(model):
         raise ValueError(
@@ -137,9 +135,8 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             raise TypeError(
                 f"parameter {name}: expected float32, got {parameter.dtype}"
             )
-    return SceneCheckpoint(
-        model, SceneSpace(observation), vocabulary, parameters, binding
-    )
+    settings = DecisionSettings.model_validate(hypers["observation_hypers"])
+    return SceneCheckpoint(model, SceneSpace(settings), vocabulary, parameters, binding)
 
 
 def rebind_embeddings[K](

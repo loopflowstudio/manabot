@@ -692,3 +692,18 @@ Q1a (move the decision view under `managym/src/scene/`), Q2a (drop
 comparison is read) and Q4a (Scene history as a separate Task) taken as
 recommended; all are reversible renames or private-column changes. Q5 (does
 the pairing table read wrong) needs a person. See the plan's dispositions.
+
+
+## R6 family boundaries
+
+- Scene edge labels use the shared program encoder as single-word programs.
+  The packed edge table stores labels separately from literal text and amounts.
+  Identical manual tap labels share one arm and retain the same word.
+- Scene-only play opens without a v11 layout. Kept games retain the existing
+  observation-hypers receipt shape so the Command replay reader needs no
+  migration. Private checkpoints written before typed edge labels require
+  their writing revision.
+- The injected Scene read failure aborts an update after one committed choice.
+  The ordinary native guard retains the active frame and the committed prefix.
+  The collector learns no partial batch. Capacity recovery and step-isolated
+  game errors remain separate code paths.

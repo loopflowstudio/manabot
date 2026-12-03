@@ -1,6 +1,7 @@
 """Score live Scene rows and replay the selected offers through native slots."""
 
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from random import Random
 
@@ -9,10 +10,11 @@ import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.observation import step_buffers
-from manabot.infra.config import ObservationConfig
 from manabot.scene.input import program_vocabulary
+from manabot.scene.rows import SceneSpace
 import managym
 from managym._managym import _scene
 from managym.format import Constructed
@@ -29,10 +31,10 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         ]
     )
     buffers = step_buffers(2)
-    config = ObservationConfig(max_actions=64, action_overflow="first-legal")
+    space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     policy = ScenePolicy(32, 4, depth=1).eval()
     with closing(RecordedVectorEnv(num_envs=2, seed=609, threads=2)) as env:
-        env.set_scene_outcomes(buffers, config)
+        space.configure(env, buffers)
         env.reset_all_into_buffers(setup)
         with pytest.raises(ValueError, match="no registered observation layout"):
             env.observation_rows()
@@ -40,7 +42,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         scalars = [managym.Env(seed=seed) for seed in env.current_game_seeds()]
         for scalar in scalars:
             scalar.reset(setup)
-        reversed_rows = env.scene_rows(np.array([1, 0, 1]), config)
+        reversed_rows = space.vector_rows(env, np.array([1, 0, 1])).scenes
         assert reversed_rows[0].batch is reversed_rows[1].batch
         assert reversed_rows[0].bounds == reversed_rows[2].bounds
         assert (
@@ -49,7 +51,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         )
         for mask in ([True, True], [False, True], [True, False]):
             slots = np.flatnonzero(mask)
-            scenes = env.scene_rows(slots, config)
+            scenes = space.vector_rows(env, slots).scenes
             actions = [-1, -1]
             for slot, scene, score in zip(
                 slots,
@@ -82,7 +84,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
 
         env.load_slots_into_buffers([managym.SlotLoad.fresh(1)], isolated=True)
         assert env.current_game_seeds() == [609, 612]
-        (reopened,) = env.scene_rows(np.array([1]), config)
+        (reopened,) = space.vector_rows(env, np.array([1])).scenes
         fresh = managym.Env(seed=612)
         fresh.reset(setup)
         assert reopened.holder == _scene(fresh).ask.holder
@@ -94,13 +96,13 @@ def test_scene_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> None
         [managym.PlayerConfig(seat, {"Island": 24}) for seat in ("p0", "p1")]
     )
     scope = CaptureScope(tmp_path)
-    strict = ObservationConfig(max_actions=1)
+    strict = SceneSpace(DecisionSettings(max_actions=1))
     with capture_scope(scope), closing(RecordedVectorEnv(num_envs=2, seed=609)) as env:
-        env.set_scene_outcomes(step_buffers(2), strict)
+        strict.configure(env, step_buffers(2))
         env.reset_all_into_buffers(setup)
         slots = np.array([1])
         with pytest.raises(managym.ObservationCapacity):
-            env.scene_rows(slots, strict)
+            strict.vector_rows(env, slots)
         (receipt,) = scope.paths
         record = GameRecord.model_validate_json(receipt.read_bytes())
         (game,) = record.games
@@ -108,8 +110,13 @@ def test_scene_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> None
         assert game.actions == []
         assert game.frame == env.semantic_decision_frames_json([False, True])[1]
 
-        prefix = strict.model_copy(update={"action_overflow": "first-legal"})
-        (scene,) = env.scene_rows(slots, prefix)
+        prefix = replace(
+            strict,
+            settings=strict.settings.model_copy(
+                update={"action_overflow": "first-legal"}
+            ),
+        )
+        (scene,) = prefix.vector_rows(env, slots).scenes
         assert scene.edges["offered"][scene.edges["offered"] >= 0].tolist() == [0]
         assert env.current_action_summaries()[1][0] == 2
 

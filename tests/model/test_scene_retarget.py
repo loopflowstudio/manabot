@@ -194,7 +194,7 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     [selected] = links(second, pending, "Selected")
     assert columns(second, selected)["is_viewer"] == 0
     assert {
-        (edge.literal[0], edge.slot): edge.target
+        (edge.label, edge.slot): edge.target
         for edge in second.edges
         if edge.source == pending
         and (answer(edge, "selected") or answer(edge, "inherited"))

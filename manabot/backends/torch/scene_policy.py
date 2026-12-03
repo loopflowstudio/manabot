@@ -19,7 +19,6 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import layer_init
-from manabot.infra.config import ObservationConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
@@ -179,7 +178,7 @@ class ScenePolicy(nn.Module):
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
         self.config = SceneConfig(width, heads, depth, encoder, identity_dropout)
-        self.observation_space = space or SceneSpace(ObservationConfig())
+        self.observation_space = space or SceneSpace()
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
         self.vocabulary = program_vocabulary()
@@ -188,7 +187,6 @@ class ScenePolicy(nn.Module):
             len(self.vocabulary.card_keys) + 1, width, padding_idx=0
         )
         self.number = nn.Linear(1, width, bias=False)
-        self.certainty = nn.Linear(1, width, bias=False)
         self.identity_dropout = nn.Dropout(identity_dropout)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
@@ -421,7 +419,6 @@ class ScenePolicy(nn.Module):
 
     def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)
-        nodes = nodes + self.certainty(scene.node_certainty[:, None]).to(nodes.dtype)
         nodes = nodes.index_add(0, scene.text_node, programs[scene.node_text])
         # Each kind projects only its own columns; attention sees all nodes together.
         projected = torch.cat(
@@ -481,11 +478,12 @@ class ScenePolicy(nn.Module):
         )
         roles = self.words(torch.cat([s.edge_kind for s in scenes]))
         texts = programs[torch.cat([s.edge_span for s in scenes])]
+        labels = programs[torch.cat([s.edge_label for s in scenes])]
         literals = programs[torch.cat([s.edge_literal for s in scenes])]
         operands = self.operand(torch.cat([s.edge_slot for s in scenes])[:, None])
         offered = torch.cat([s.edge_offered for s in scenes]).long()
         bindings = self.edge_norm(
-            roles + texts + literals + operands + self.offered(offered)
+            roles + texts + labels + literals + operands + self.offered(offered)
         )
         counts = torch.cat([s.node_count for s in scenes])
         edges = Edges(

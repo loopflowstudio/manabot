@@ -33,11 +33,7 @@ import numpy as np
 
 from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import (
-    ObservationSpace,
-    encode_policy_batch,
-    step_buffers,
-)
+from manabot.env.observation import step_buffers
 from manabot.eval.agents import (
     CheckpointInputs,
     CodeSeat,
@@ -52,7 +48,6 @@ from manabot.eval.agents import (
     checkpoint_player_spec,
     checkpoint_sampler,
     code_seat,
-    prepare_batch,
 )
 from manabot.eval.behaviour import Play
 from manabot.eval.evaluation import CellResult, retain_attempt
@@ -71,10 +66,10 @@ from manabot.eval.pairing import (
 )
 from manabot.infra.config import MatchConfig
 from manabot.policy.admission import Spec
-from manabot.policy.game_input import game_space
+from manabot.policy.game_input import GamePolicyInput, VectorDecisions, game_input
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.sim.agent import GameChoice
 from manabot.sim.evaluation_records import (
     DecisionIdentity,
@@ -124,8 +119,7 @@ class ActiveMatch[M: Match]:
     admitted: AdmittedPairing
     keys: frozenset[PolicyKey]
     plan: CellPlan
-    space: ObservationSpace
-    has_scene: bool
+    space: GamePolicyInput
     inputs: dict[str, CheckpointInputs]
     precision: EvalPrecision
     started: float
@@ -173,7 +167,7 @@ def admit_active_match[M: Match](
     player_spaces = {
         name: inputs[name].space if name in inputs else None for name in players
     }
-    space = game_space(*(entry.space for entry in inputs.values()), seat_mana=False)
+    space = game_input(*(entry.space for entry in inputs.values()), seat_mana=False)
 
     plan = build_cell_plan(
         key=admitted.request.key,
@@ -192,7 +186,6 @@ def admit_active_match[M: Match](
         keys=keys,
         plan=plan,
         space=space,
-        has_scene=any(isinstance(entry.space, SceneSpace) for entry in inputs.values()),
         inputs=inputs,
         precision=spec.precision,
         started=time.perf_counter(),
@@ -230,7 +223,7 @@ def admit_active_match[M: Match](
         resolved_match = resolve_game_match(
             game, match_config, registrations, player_spaces
         )
-        game["observation_hypers"] = space.config.model_dump()
+        game["observation_hypers"] = space.replay_config().model_dump()
         set_execution_limits(game, registrations, spec.max_commands, spec.game_seconds)
         game["runtime_identities"] = game_runtime_identities(resolved_match, space)
         first, second = game["seat_players"]
@@ -259,7 +252,6 @@ def choose_code_action(
     env: CodeDecisionEnv,
     *,
     seed: int,
-    space: ObservationSpace,
 ) -> tuple[int, float]:
     started = time.perf_counter()
     action = int(choose(env, env.last_raw_obs, seed))  # type: ignore[arg-type]
@@ -276,7 +268,7 @@ def settle_leg[M: Match](
     leg = slot_state.leg
     game = leg.game
     game["execution_seconds"] = seconds
-    if leg.active_match.space.config.action_overflow == "first-legal":
+    if leg.active_match.space.settings.action_overflow == "first-legal":
         game["policy_action_cutoff"] = {
             **slot_state.cutoffs.report(),
             "identities": vector.identities,
@@ -326,29 +318,30 @@ def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
 
 
 def open_vector(
-    num_envs: int, space: ObservationSpace, *, has_scene: bool = False
+    num_envs: int, space: GamePolicyInput
 ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-    config = space.config
+    config = space.settings
     vector = RecordedVectorEnv(
         num_envs=num_envs,
         seed=0,
         skip_trivial=True,
         player_policies=("agent", "agent"),
-        decision_memory=config.max_decision_records > 0,
-        decision_memory_include_own=config.decision_memory_include_own,
+        decision_memory=space.decision_memory,
+        decision_memory_include_own=space.decision_memory_include_own,
         record_fraction=1.0,
         record_in_memory=True,
         decision_events=True,
         context={"source_kind": "evaluation"},
     )
     state_buffers = step_buffers(num_envs)
-    if has_scene:
-        vector.set_scene_outcomes(state_buffers, config)
+    if space.on_demand:
+        vector.set_step_outcomes(state_buffers, config)
     else:
+        assert space.v11 is not None
         vector.set_observation_layout(
             state_buffers,
             config.action_overflow,
-            layout=space.layout,
+            layout=space.v11.layout,
         )
     return vector, state_buffers
 
@@ -392,11 +385,9 @@ def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
 def step_round[M: Match](
     vector: RecordedVectorEnv,
     states: list[SlotState[M] | None],
-    space: ObservationSpace,
+    space: GamePolicyInput,
     observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
-    *,
-    has_scene: bool = False,
 ) -> PlayedRound:
     """Choose once per live slot, omitting matches whose checkpoint failed."""
     started = monotonic()
@@ -427,53 +418,22 @@ def step_round[M: Match](
     chosen: dict[int, tuple[int, float]] = {}
     errors: dict[PolicyKey, Exception] = {}
     if groups:
-        rows = vector.observation_rows() if not has_scene else None
-        blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
-
-        def selection_for(
-            members: list[tuple[SlotState[M], Sampler]], spec: Spec
-        ) -> ObservationSelection:
-            if rows is None:
-                slots = {state.slot for state, _ in members}
-                raw = vector.decision_observations(
-                    [i in slots for i in range(len(states))]
-                )
-                encoded = encode_policy_batch(
-                    space, [obs for obs in raw if obs is not None]
-                )
-                indexes = dict(zip(sorted(slots), range(len(slots)), strict=True))
-            coords: list[BatchRow] = []
-            for state, seat in members:
-                if rows is None:
-                    batch, index = encoded, indexes[state.slot]
-                else:
-                    batch, index = rows[state.slot]
-                if seat.blank_decision_memory:
-                    if batch not in blank:
-                        blank[batch] = batch.blank_decision_memory()
-                    batch = blank[batch]
-                coords.append((batch, index))
-            return ObservationSelection(spec.space, tuple(coords))
-
+        decisions = VectorDecisions(vector, len(states), space)
         for key, members in groups.items():
             first, sampler = members[0]
-            spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
+            input = first.leg.active_match.inputs[turns[first.slot].player_id].input
             try:
-                if isinstance(spec, SceneSpec):
-                    slots = np.asarray([state.slot for state, _ in members])
-                    selection = SceneRows(
-                        vector.scene_rows(slots, spec.space.config),
-                        spec.space.config.max_actions,
-                    )
-                    prepared = spec.prepare(selection)
-                else:
-                    selection = selection_for(members, spec)
-                    prepared = prepare_batch(selection, spec)
+                prepared, selection = input.vector(
+                    vector,
+                    np.asarray([state.slot for state, _ in members]),
+                    decisions,
+                    [seat.blank_decision_memory for _, seat in members],
+                )
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
                 if observe_forward is not None:
-                    observe_forward(prepared, selection, spec, logits)
+                    observe_forward(prepared, selection, input.forward_spec, logits)
             except Exception as error:
                 errors[key] = error
                 continue
@@ -504,7 +464,6 @@ def step_round[M: Match](
                     code[slot],
                     CodeDecisionEnv(raw, vector, slot),
                     seed=turns[slot].policy_seed,
-                    space=space,
                 )
             except BaseException as error:
                 if not is_game_error(error):
@@ -521,7 +480,7 @@ def step_round[M: Match](
 
     summaries = (
         vector.current_action_summaries()
-        if space.config.action_overflow == "first-legal"
+        if space.settings.action_overflow == "first-legal"
         else None
     )
     actions = [0] * len(states)
@@ -534,7 +493,10 @@ def step_round[M: Match](
         if summaries is not None:
             count, kind = summaries[slot]
             state.cutoffs.record(
-                count, kind, space.config.max_actions, lambda: vector.game_inputs(slot)
+                count,
+                kind,
+                space.settings.max_actions,
+                lambda: vector.game_inputs(slot),
             )
 
     vector.step_isolated_into_buffers(
@@ -595,36 +557,25 @@ def play_pairings[M: Match](
         max_workers=replay_workers, thread_name_prefix="eval-replay"
     )
     replays: dict[Future[Result], tuple[M, int]] = {}
-    current_space: ObservationSpace | None = None
-    current_has_scene = False
+    current_space: GamePolicyInput | None = None
     # Replay, result delivery and admission do not count against a live game.
     gameplay_seconds = 0.0
     vector: RecordedVectorEnv | None = None
     state_buffers: dict[str, np.ndarray] | None = None
     slot_states: list[SlotState[M] | None] = []
 
-    def take_legs(
-        limit: int, space: ObservationSpace | None, has_scene: bool = False
-    ) -> list[PendingLeg[M]]:
+    def take_legs(limit: int, space: GamePolicyInput | None) -> list[PendingLeg[M]]:
         """Fill a new vector from the oldest held layout or backfill its slots."""
         selected: list[PendingLeg[M]] = []
 
         def select(match: ActiveMatch[M], queue: deque[PendingLeg[M]]) -> bool:
-            nonlocal space, has_scene
+            nonlocal space
             if not queue:
                 return True
             if space is None:
                 space = match.space
-                has_scene = match.has_scene
             # Keep each deal's recorded encoder layout when sharing a vector.
-            config = match.space.config
-            if (
-                match.has_scene != has_scene
-                or match.space.layout != space.layout
-                or config.action_overflow != space.config.action_overflow
-                or config.decision_memory_include_own
-                != space.config.decision_memory_include_own
-            ):
+            if not space.shares_vector(match.space):
                 return False
             while queue and len(selected) < limit:
                 selected.append(queue.popleft())
@@ -760,9 +711,7 @@ def play_pairings[M: Match](
         while not replay_at_capacity() and (
             free := [i for i, state in enumerate(slot_states) if state is None]
         ):
-            seated = seat_legs(
-                free, take_legs(len(free), current_space, current_has_scene)
-            )
+            seated = seat_legs(free, take_legs(len(free), current_space))
             if not seated:
                 break
             vector.load_slots_into_buffers(
@@ -804,15 +753,12 @@ def play_pairings[M: Match](
                     continue
 
                 current_space = legs[0].active_match.space
-                current_has_scene = legs[0].active_match.has_scene
                 remaining = len(legs) + sum(len(queue) for queue in held.values())
                 remaining += sum(
                     spec.legs for queue in pending.values() for _, spec in queue
                 )
                 capacity = min(slots, remaining)
-                vector, state_buffers = open_vector(
-                    capacity, current_space, has_scene=current_has_scene
-                )
+                vector, state_buffers = open_vector(capacity, current_space)
                 slot_states = [None] * capacity
                 seated = seat_legs(range(capacity), legs)
                 # Native reset needs a setup for each slot, including idle ones.
@@ -883,7 +829,6 @@ def play_pairings[M: Match](
                 current_space,
                 observe_forward,
                 timing,
-                has_scene=current_has_scene,
             )
             gameplay_seconds += round_result.seconds_per_slot
             if round_result.errors:

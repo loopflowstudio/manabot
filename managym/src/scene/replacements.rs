@@ -1,7 +1,7 @@
 //! Public event proposals and the choices that must finish before they commit.
 use super::{
-    answer, choices::unsupported, field, instructions::effect_program, literal, number, program,
-    variant, EdgeKind, EventWord, Program, Projection, Word,
+    answer, choices::unsupported, instructions::effect_program, literal, number, program,
+    AnswerLabel, AskTerm, EdgeKind, EventWord, Program, Projection, TextTerm, Word,
 };
 use crate::{
     agent::action::{Action, AgentError},
@@ -103,7 +103,7 @@ impl Projection<'_> {
             ),
             EntryChoice::Opponent(seat) => {
                 let opponent = self.target(Target::Player(*seat));
-                self.edge(node, opponent, answer("opponent"));
+                self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
         };
@@ -129,7 +129,7 @@ impl Projection<'_> {
                         self.move_subject(*object_id, *from, ZoneType::Battlefield, entry)
                     {
                         self.entry_answer(node, choice)?;
-                        self.context.push((answer("selected"), node));
+                        self.context.push((answer(AnswerLabel::Selected), node));
                     }
                 }
             }
@@ -198,7 +198,7 @@ impl Projection<'_> {
         }
         if let Some(player) = entry.controller {
             let node = self.target(Target::Player(player));
-            self.context.push((answer("controller"), node));
+            self.context.push((answer(AnswerLabel::Controller), node));
         }
         if let Some(defender) = entry
             .attack_target
@@ -255,7 +255,7 @@ impl Projection<'_> {
             } => {
                 if let Some(seat) = by {
                     let player = self.target(Target::Player(*seat));
-                    self.context.push((answer("by"), player));
+                    self.context.push((answer(AnswerLabel::By), player));
                 }
                 (
                     EventWord::CounterChange,
@@ -311,7 +311,8 @@ impl Projection<'_> {
                     terms.extend(program(&cause)?);
                     if let Some(seat) = player {
                         let node = self.target(Target::Player(seat));
-                        self.context.push((answer("discard_controller"), node));
+                        self.context
+                            .push((answer(AnswerLabel::DiscardController), node));
                     }
                 } else if pending.sacrifice.is_some() {
                     terms.push(EventWord::Sacrifice.word());
@@ -372,7 +373,7 @@ impl Projection<'_> {
         let ProposedEvent::ZoneMove { entry, .. } = event else {
             return Err(AgentError("entry copy needs a zone move".into()));
         };
-        self.ask_term = Some(variant("ReplacementEffect::EntersAsCopy"));
+        self.ask_term = Some(AskTerm::EntersAsCopy);
         let replacement = self
             .game
             .entry_copy_replacement(event, replacement_index)
@@ -386,7 +387,7 @@ impl Projection<'_> {
                 target: target @ Target::Permanent(_),
                 ..
             } => Ok((copy.clone(), vec![view.target(*target)])),
-            Action::Decline { .. } => Ok((vec![vec![variant("Action::Decline")]], vec![])),
+            Action::Decline { .. } => Ok((vec![vec![TextTerm::Decline.word()]], vec![])),
             _ => Err(unsupported(action)),
         })
     }
@@ -397,7 +398,7 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.ask_term = Some(variant("Rule::Attackers"));
+        self.ask_term = Some(AskTerm::Attackers);
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
                 target: target @ (Target::Player(_) | Target::Permanent(_)),
@@ -418,7 +419,7 @@ impl Projection<'_> {
             .as_ref()
             .ok_or_else(|| AgentError("missing entry batch".into()))?;
         self.answered_entries(batch)?;
-        self.ask_term = Some(field("order"));
+        self.ask_term = Some(AskTerm::Order);
         if let Some(source) = frame.source().and_then(|id| self.replacement_object(id)) {
             self.context.push(((EdgeKind::Source, None), source));
         }
@@ -459,7 +460,7 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.ask_term = Some(field("chosen"));
+        self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, player } = action else {
@@ -475,7 +476,7 @@ impl Projection<'_> {
                 (EntryChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
                     let types = creature_type_names();
                     let bounds = (types[group.start], types[group.end - 1]);
-                    literal(Some(field("group")), program(&bounds)?)
+                    literal(Some(TextTerm::Group.word()), program(&bounds)?)
                 }
                 (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
@@ -502,7 +503,7 @@ impl Projection<'_> {
         else {
             unreachable!("expected a naming decision");
         };
-        self.ask_term = Some(field("name"));
+        self.ask_term = Some(AskTerm::Name);
         match after {
             AfterNaming::Entry { question } => {
                 self.event_prompt(frame)?;
@@ -517,7 +518,7 @@ impl Projection<'_> {
                 let span = self.instruction_span(node, text);
                 if let Some(target) = self.game.present_primary_target(frame) {
                     let target = self.target(target);
-                    self.instruction_edge(node, span, answer("target"), target, 0);
+                    self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
             }
         }
@@ -534,7 +535,7 @@ impl Projection<'_> {
                             &installed,
                         )
                     });
-                    literal(Some(field("group")), bounds.to_vec())
+                    literal(Some(TextTerm::Group.word()), bounds.to_vec())
                 }
                 Some(NameOption::Name(row)) => {
                     let name = &names.get(row).expect("offered card name").name;
@@ -555,7 +556,7 @@ impl Projection<'_> {
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.event_prompt(frame)?;
-        self.ask_term = Some(variant("Rule::Replacements"));
+        self.ask_term = Some(AskTerm::Replacements);
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, .. } = action else {
                 return Err(unsupported(action));
@@ -565,7 +566,7 @@ impl Projection<'_> {
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
                 operands.push(literal(
-                    Some(field("source")),
+                    Some(TextTerm::Source.word()),
                     vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)],
                 ));
             }

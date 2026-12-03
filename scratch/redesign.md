@@ -46,7 +46,7 @@ Edge   { kind: answers | source | affects | attached | attacks | blocks,
   floating mana pool text. No `PlayerFact` badges.
 - **`Object`**: any physical card, permanent, token, spell, revealed card, read,
   or unseen deck `pool` entry in a zone (`zone`, `owner`, `controller`,
-  battlefield stats when in play, `rank`, `count: f32`, `certainty: f32`).
+  battlefield stats when in play, `rank`, `count: f32`).
   *(May use separate internal column matrices for battlefield vs.
   off-battlefield objects so pool/hand cards do not carry zeroed P/T and combat
   columns.)*
@@ -65,46 +65,37 @@ Edge   { kind: answers | source | affects | attached | attacks | blocks,
 **Edge kinds (6 — closed):**
 | Kind | Meaning | Replaces |
 | --- | --- | --- |
-| `answers` | `to` / `literal` fills `span` of `from`'s text (committed when `offered = None`, legal offer when `offered = Some(action_index)`) | `Target`, `Selected`, `Paid`, `Candidate`, `Ordered`, `Inspected`, `Watches`, `Remembers`, `Holds`, `AssignedDamage`, `MayCast`, `TriggeredBy`, `RemainingTarget`, `InheritedTarget`, `TappedFor*`, `DiscardedForCost`, `BeheldForCost`, `ReservedSacrifice`, … (~30 roles) |
+| `answers` | `to` answers the prompt or instruction span. `label` names committed context. `literal` supplies an amount or offer text. | `Target`, `Selected`, `Paid`, `Candidate`, `Ordered`, `Inspected`, `Watches`, `Remembers`, `Holds`, `AssignedDamage`, `MayCast`, `TriggeredBy`, `RemainingTarget`, `InheritedTarget`, `TappedFor*`, `DiscardedForCost`, `BeheldForCost`, `ReservedSacrifice`, … (~30 roles) |
 | `source` | an `Effect` (or copy/grant) came from this `Object` / `Effect` | `Source`, `GrantedBy`, `CopiedFrom`, `PreparedBy` |
 | `affects` | a continuous/sustained effect applies to this target | `Affects`, `Sustains` |
 | `attached` | Aura, Equipment, Fortification | `AttachedTo` |
 | `attacks` | combat attacker → defender | `Attacks` |
 | `blocks` | combat blocker → attacker | `Blocks` |
 
-There is no `Prompt` node, no `PromptKind` enum, and no `OfferRole` enum in
-Scene.
+Scene puts the prompt on an existing node. `AnswerLabel` names committed
+relationships and `AskTerm` names prompt terms. The Scene word table derives
+from those enums and the enumerated terms used to construct offer text and
+the rulebook, alongside the installed rules vocabulary.
 
-### 2. Exhaustive `DecisionView` shared with Academy
+### 2. Scene projects the current decision
 
-`Action::ChooseMode` serves 15 different decisions and `Action::SelectCard`
-serves a dozen more, so an offer's meaning cannot be recovered from `Action`
-alone. Instead, one compile-time exhaustive engine projection
-(`managym/src/flow/decision_view.rs` or similar), keyed on `(decision, action)`,
-emits:
+`Action::ChooseMode` and `Action::SelectCard` serve many decisions.
+The exhaustive `Decision` match under `managym/src/scene/` reads the pending
+decision and its published actions together.
 
-- **The ask:** `(holder, span, remaining)` — pointing to the active blank inside
-  the holder's text (printed/selected text on the `Object`/`Effect`, a rulebook
-  entry on `Turn`, or a short live runtime text attached to the holder for
-  runtime-modified costs/budgets like `ManaSpend`, `ResolutionPayment`,
-  `TapCost`, `AssignCombatDamage`, `DivideAmount`).
-- **Committed context answers:** `answers` edges for already-chosen targets,
-  paid costs, drafts, inspected cards, and pile members.
-- **Legal offers (1-to-1 with `ActionSpace.actions`):** each native action
-  becomes an `offered` `answers` edge `(from = holder, span, to, literal,
-  offered = Some(action_index))`.
-  - Unfocused offers (`Pass`, `Decline`, `X = k`, `NameCard`, `ManaSpend` unit)
-    use `to = holder` (self-edge) so they pass through the exact same message
-    kernel and reach the holder and value head.
-  - Multi-card offers (`ChoosePile`) point to a lightweight `Effect` pile node
-    whose cards connect to it via `answers` edges.
-- **Academy widget hints (optional metadata):** `DecisionView` can carry coarse
-  widget hints (`archetype`, `verb`, English rendering) for Academy; whether the
-  model reads them is an ablation, not baked into the schema.
-
-This moves the ~49 decision sites into **one** compile-time exhaustive place
-shared with Academy, deleting the duplicate per-decision reverse-engineering in
-`scene/offers.rs` and `scene/replacements.rs`.
+- **The ask.** The holder shows a short prompt program, which can include
+  live text and the remaining cost or amount. A target choice can point into
+  the holder's consuming instruction instead.
+- **Committed context.** `answers` edges carry labels such as target, paid
+  cost, inspected card, or pile member. The edge can also bind an instruction
+  span and carry a numeric amount.
+- **Legal offers.** Each encoded native action has one `answers` edge with
+  its action index in `offered` and its choice text or amount in `literal`.
+  Unfocused offers point back to the holder. Multi-card offers point to a
+  pile node connected to its cards by `answers` edges.
+- **Academy.** Live Scene checkpoints consume the same projection with the
+  complete legal offer list. Academy's human decision surface continues to
+  read its existing viewer projection.
 
 ### 3. Model: contextual spans and `offered` edges in per-block messages
 
@@ -144,37 +135,21 @@ Four model changes:
      additive-before-tanh cancellation on unfocused offers).
    - Value head reads the viewer's `Player` node and the `Turn` node.
 
-### 4. Stacking, `count` + `certainty`, and `pool` nodes (belief experiment deferred)
+### 4. Stacking and the unseen card pool
 
-Every node carries `count: f32` (expected multiplicity) and `certainty: f32`
-($P(\ge 1 \text{ copy})$):
+Every node carries a multiplicity `count`. Identical, unbound appearances
+can share a node with `count = N`. Attention adds `log(count)` to the key
+logits, and edge messages and pooled readouts weight by multiplicity.
+Stacked scenes must match unstacked expansions in logits and value.
 
-- **Stacking (`×N`):** identical viewer-indistinguishable objects collapse to
-  one node with `count = N, certainty = 1.0`. Attention adds `+ log(count)` to
-  key logits via the mask-free augmented-key trick (compatible with jagged CUDA
-  SDPA); edge messages and pooled readouts weight by `count`. Stacked scenes
-  must match unstacked expansions in logits and value.
-- **Unified zone knowledge (in MTG-609):**
-  - `known_hand` and `known_library` become normal `Object` nodes (`certainty =
-    1.0`, `count = k`, optional `rank`), deleting `PlayerFact`.
-  - Unseen cards in open-decklist games become `pool` `Object` nodes (one per
-    definition, `count = remaining unseen copies`, `certainty = 1.0`), replacing
-    v11's `decklists` stream for a fair head-to-head comparison.
-  - **No default hypergeometric prior hand nodes:** the flat prior is a
-    deterministic function of `pool` + hand/library counts and would double
-    unseen-card nodes without teaching steering. When reads exist, subtract read
-    mass from `pool` (`pool -= read`).
-- **Why both `count` and `certainty`:** for multi-copy reads (e.g., 8 unseen
-  Islands in 32 cards with 4 in hand), $\mathbb{E}[\text{Islands}] = 1.0$ while
-  $P(\text{0 Islands}) = 29.5\%$. Separating `count` from `certainty` keeps a
-  certain reveal `(1.0, 1.0)` distinct from an uncertain expected-1.0 read
-  `(1.0, 0.705)`.
-- **Deferred to a later Task/experiment (after Scene vs. v11 on CUDA):**
-  attaching MTG-659 hand/deck predictors as fractional `Hand`/`Pool` reads,
-  running a **read-sensitivity check** (reveal true hand to a frozen policy and
-  measure choice shifts / oracle-hand Elo) and **sampled worlds** (exact for
-  joint hand correlations with zero training) **before** investing in any
-  $\alpha$-curriculum / truthful-hint training for soft counterfactual steering.
+Known hand and library cards are ordinary `Object` nodes with a count and an
+optional rank. In open-decklist games, the unseen copies of a definition appear
+as one pool object. The pool subtracts disclosed copies once.
+
+The belief experiment is deferred. It can introduce a probability of at least
+one copy when hand predictors first supply uncertain counts. The proposed
+sequence is a read-sensitivity check, sampled worlds with joint hand
+correlations, and then training for soft counterfactual steering.
 
 ## What is traded away (inside the 1%)
 
@@ -195,7 +170,7 @@ Every node carries `count: f32` (expected multiplicity) and `certainty: f32`
    Sublime Epiphany / Azula mode-to-target swap, Katara `ActivationX`, delayed
    triggers, replacements, retargeting, divided targets, combat, opening hands,
    learning, mana spends, foretell, manifest dread, paid costs) passes on
-   `DecisionView` + `Player`/`Object`/`Effect`/`Turn` + 6 edge kinds with
+   `Player`/`Object`/`Effect`/`Turn` and six edge kinds with
    `PromptKind`, `OfferRole`, and per-decision `offers.rs` arms deleted. Twenty
    fresh Foundations seeds reach game over with zero card-specific code.
 3. **Swap, pending, and viewer-safety gates hold:** done-when 2, 3, and 4 in

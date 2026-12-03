@@ -11,21 +11,18 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import uuid4
 
 import numpy as np
 from pydantic import BaseModel
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.log import getLogger
 from manabot.infra.run_settings import RunSettings
-from manabot.scene.rows import PackedScenes, SceneRow
 import managym
 from managym import recording
 from managym.diagnostics import Diagnostics, Operation
-
-if TYPE_CHECKING:
-    from manabot.infra.config import ObservationConfig
 
 
 class ActionCutoffCounts(BaseModel):
@@ -257,20 +254,18 @@ class ScalarCapture(_TrainingCapture, recording.ScalarCapture):
 class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
     """Engine recording with run scope and policy accounting."""
 
-    def set_scene_outcomes(
-        self, buffers: dict[str, np.ndarray], config: "ObservationConfig"
+    def set_step_outcomes(
+        self, buffers: dict[str, np.ndarray], settings: DecisionSettings
     ) -> None:
+        """Register vector outcomes without a fused policy encoder."""
         self.native._set_step_outcomes(buffers)
-        self._register_outcomes(buffers, config.action_overflow, config.max_actions)
-        self.identities["policy_input"] = "scene"
+        self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
 
-    def scene_rows(
-        self, slots: np.ndarray, config: "ObservationConfig"
-    ) -> tuple[SceneRow, ...]:
-        """Read only the chosen slots and retain their current replay on failure."""
-        active = np.zeros(len(self.games), dtype=bool)
-        active[slots] = True
-        mask = active.tolist()
+    @contextmanager
+    def guard_decision_rows(
+        self, slots: np.ndarray, mask: list[bool]
+    ) -> Iterator[None]:
+        """Keep the published decision frames if a read yields a native failure."""
 
         def evidence() -> recording.GameRecord:
             frames = self.native.semantic_decision_frames_json(mask)
@@ -281,14 +276,7 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
             return self._evidence_for(games, "step")
 
         with self._guard(evidence):
-            batch = PackedScenes.from_tables(
-                self.native._scene_rows(
-                    mask, config.max_actions, config.action_overflow
-                )
-            )
-            return tuple(
-                batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
-            )
+            yield
 
 
 class CapturedSearch(_TrainingCapture, recording.CapturedSearch):

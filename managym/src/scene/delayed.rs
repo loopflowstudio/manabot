@@ -1,6 +1,8 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
 //! Its object operands join exact nodes already projected for the acting viewer.
-use super::{answer, nodes::EffectNode, program, EventWord, NodeData, Program, Projection};
+use super::{
+    answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, Program, Projection,
+};
 use crate::{
     agent::action::AgentError, flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent,
 };
@@ -52,10 +54,10 @@ impl Projection<'_> {
             programs.push(program(&trigger.frequency)?);
             programs.push(program(&trigger.expiry)?);
             if let DelayedTriggerEvent::Leaves { watched, .. } = trigger.event {
-                self.object_edge(node, watched, answer("watched"));
+                self.object_edge(node, watched, answer(AnswerLabel::Watched));
             }
             for binding in &trigger.remembered {
-                self.object_edge(node, binding.object, answer("remembered"));
+                self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
             }
         }
         Ok(())
