@@ -1,6 +1,23 @@
-at: 60d69f4e247bcae7022a91316b20c37884b27bfe
+at: 37efa012da39cbd49ad4a3ab61f85e293580ac97
 first:
-  - path: scratch/plan.md
-    why: Reproduced duplicate triggers and the resolution lifetime to revisit
   - path: docs/engine.md
-    why: Intended timing of state trigger capture and placement
+    why: State trigger capture and priority timing
+  - path: managym/src/flow/game.rs
+    why: Holds the resolving occurrence across choices and restores
+  - path: managym/src/state/hash.rs
+    why: Hashes the resolving occurrence only when present
+  - path: managym/src/flow/resolution.rs
+    why: Registers the popped occurrence before executing its effects
+  - path: managym/src/flow/stabilization.rs
+    why: Clears the occurrence before pre-priority collection
+  - path: managym/src/flow/triggers.rs
+    why: Captures board state and suppresses duplicate occurrences
+  - path: managym/src/flow/proposed_event.rs
+    why: Checks state after an entire event batch commits
+  - path: managym/src/flow/decision.rs
+    why: Checks state before another instruction or frame completion
+  - path: managym/tests/rules/cr_603_trigger_examples.rs
+    why: Transient empty hand triggers once
+  - path: managym/tests/rules/cr_704_sba.rs
+    why: Maro survives while the empty-hand trigger fires
+hide: []

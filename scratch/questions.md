@@ -4,3 +4,4 @@
 2. **If the `TriggerIndex.kinds` guard measures over the Engine Budget:** taken: conservative permanent-only board hint that falls through to the index, no parity assertion. Passed over: making the index build cheaper first.
 3. **Abilities stay on the stack through resolution (review 2 Q1)?** Taken: 1a, file it separately and measure first; this Task builds the `resolving_state_trigger` field written to be deleted whole by that change. Passed over: doing it here (moves every digest and mid-resolution policy input, person decisions).
 4. **`docs/engine.md` hunk ahead of the code (review 2 Q2)?** Taken: 2a, keep and correct in Pass 1; revert if the Task stops before the code exists.
+5. **Where does `settle_event_boundary` live?** Keep it in `triggers.rs` beside the private capture function. Day and night still use the shared sync method.

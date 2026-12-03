@@ -1,17 +1,8 @@
 # MTG-678: Fire state triggers whose source leaves and returns within one resolution (CR 603.8)
 
-## Pass 1 result (no engine code landed)
-
-Pass 1 (sync at `60d69f4e2`, baseline numbers below) tried the two-site
-boundary and found it double-triggers: `resolve_top_of_stack`
-(`flow/resolution.rs:659-667`) pops an ability before its first instruction,
-so at the first frame boundary `state_trigger_waiting` (`flow/triggers.rs:2291`)
-finds the occurrence neither unplaced nor stacked. Witnesses:
-`m21::mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid`
-(two stack entries after exile) and the unignored CR 603.8 empty-hand test
-(extra trigger after the draw). The trial patch was removed. Concept review 2
-(`scratch/concept-review.html`, commit `dd6055782`) keeps the boundary design
-and adds one field, below.
+The initial trial (`539845033`) reproduced duplicate Mazemind Tome and
+empty-hand triggers because the engine pops an ability before running its
+first instruction. Pass 1 now retains the resolving trigger in `GameState`.
 
 ## User-visible outcome
 
@@ -35,20 +26,20 @@ The untap step is no longer a promised capture site (concept review finding 1): 
 ## Demo & acceptance check
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml --test rules \
-  cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness \
-  cr_704_4_maro_survives_but_transient_empty_hand_triggers
+cd managym
+CARGO_BUILD_JOBS=2 cargo nextest run -p managym --test rules_tests \
+  -E 'test(cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness) | test(cr_704_4_maro_survives_but_transient_empty_hand_triggers)'
 ```
 Both run (not ignored) and pass; Maro survives at 7/7 while the empty-hand trigger resolves at priority.
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml --test s_z emperor_crocodile
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test s_z emperor_crocodile
 ```
-(Use the card test root Cargo names for `uds.rs`.) Airbender Ascension blinking Gray Ogre sacrifices Crocodile after Gray Ogre returns; blinking Clone keeps the capture across `EnterAsCopy` and exact restore.
+Airbender Ascension blinking Gray Ogre sacrifices Crocodile after Gray Ogre returns; blinking Clone keeps the capture across `EnterAsCopy` and exact restore.
 
 ```bash
-cargo run --release --example bench_steps --manifest-path managym/Cargo.toml
-cargo run --release --example bench_search --manifest-path managym/Cargo.toml
+CARGO_BUILD_JOBS=2 cargo run --locked --release --features benchmark --example bench_steps
+CARGO_BUILD_JOBS=2 cargo run --locked --release --features benchmark --example bench_search
 ```
 Baseline at `d351e71a3`: `bench_steps` 512 games / `117146` steps, digest `14376018159429316568`; `bench_search` seeds 1–3 digests `10922039126271956452`, `8584956419611041454`, `2451713630975542384`. Re-read `managym/perf/baseline.json` after syncing MTG-578, which may move these.
 
@@ -140,22 +131,9 @@ The next concept review checks these first:
 
 ## Passes
 
-### Pass 1 (redo): Resolving field + boundary + index guard
+### Pass 1 complete
 
-Baseline (instrumented release at `60d69f4e2`): `bench_steps` 512 games /
-117,146 steps, digest `14376018159429316568`, 188,684 trigger index builds,
-2,775.5 steps/s over 42.21 s. `bench_search` seed 1 digest
-`10922039126271956452`, 2,602,048 index builds, 189.15 s; seeds 2–3 left to the
-Engine Budget job (local run stopped at 334 s on the shared host).
-
-- Sync: #718 still open on 2026-12-03; stay on MTG-578 (`lf sync MTG-578` if it moved).
-- Add `GameState::resolving_state_trigger` (writer, clearer + assert, reader arm, hash/serde skip, `interchangeable.rs`).
-- `settle_event_boundary` replacing `settle_day_night`; two callers; delete the `decision.rs` `FrameCompletion::Decision` duplicate.
-- `TriggerIndex.kinds` and the guard in `check_state_triggers`.
-- Un-ignore the two CR tests; run them with the Tome, loop and Maro tests in debug.
-- Correct `docs/engine.md` (review 2 finding 2).
-- Release `bench_steps` after numbers and `trigger_indexes` count; record here. Rebuild the extension.
-- **Teaches:** whether the index guard fits the Engine Budget (decides the hint choice above), and whether the parked-resolution assert ever fires.
+`37efa012d` captures state triggers at both event boundaries, suppresses duplicates during resolution, enables the two CR tests, and updates the engine guide.
 
 ### Pass 2: Witness coverage
 
@@ -167,6 +145,26 @@ Engine Budget job (local run stopped at 334 s on the shared host).
 
 - Refresh conformance records and Academy fixtures shifted by the new card (`semantic_conformance -- record`, authored-match receipt/parity, `scripts/refresh_academy_fixtures.py`).
 - Run `conformance_tests`, `semantic_conformance_tests`, `rules`, the uds card root, `observability`, `public_api.py check`, `test_current_content.py`, `test_experience_protocol.py`; Engine Budget.
+
+## Pass 1 verification
+
+The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
+
+- The 10 directed debug tests passed in 104.68 s including build. Both CR
+  tests ran, as did Maro, both Tome cases, the mandatory loop, Olivia, day/night,
+  and cast during resolution. The parked-resolution assertion held.
+- `verify_plan.py run --base 8dd6f6853` passed in 829.771 s. It covered the
+  allocation check, catalog conformance, 293 rules tests, 2,026 card tests,
+  38 vector tests, a rebuilt dev extension, and 218 Python tests.
+  `public_api.py check` matched the snapshot in 4.32 s.
+- Paired instrumented release `bench_steps` runs had 512 games and 117,146
+  steps each, with digest `14376018159429316568` throughout. Trigger index
+  builds went from 188,684 to 191,146 (+1.3%). The two before runs averaged
+  6.30 s wall and 5.36 s user CPU. The two after runs averaged 6.14 s wall and
+  5.35 s user CPU. Keep the index guard.
+- Instrumented release `bench_search` seed 1 retained digest
+  `10922039126271956452` over 40 decisions in 66.29 s. It rebuilt 2,641,672
+  trigger indexes, up from 2,602,048 at `60d69f4e2`. Seeds 2–3 remain for CI.
 
 ## Deferred findings
 
