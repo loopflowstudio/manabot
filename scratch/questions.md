@@ -205,3 +205,9 @@
 ## Publication
 
 - Reverted the final compression as one change to restore the measured search path. The repeat used the existing `c3205c05c` gate binaries. The changes from that baseline to current `main` affect training and vector environments outside the two scalar workloads.
+
+## Ship review decision pass 1 (2026-12-02, headless)
+
+- Advance PR #670 to delivery. The prior review's f1–f4 fixes are in the published diff. The coverage ledger closes all 77 entries in scope, and the Chromium rerun verified Academy's `Pay {4}` offer and the remaining Callous Inspector.
+- Keep the deferred CR 608.2h work with the first concrete card witness. Keep Destined Confrontation's heuristic limitation for a bot evaluation where it affects the result. The two choices are recorded in the review page. Neither finding clears the Task bar on current evidence.
+- The last available Linux artifact at initial review was for `55af86bcb`, before the final revert. Its per-seed simulation counts, action counts and score digests agree with the CI reference, so its timing regressions come from more time for the same work. The local restored pair is +1.02% steps and +1.64% search in retired instructions. See `scratch/ship-review.html` for the CI run and comparison.

@@ -1,5 +1,7 @@
-at: 4aeef48782ec1f96b6659b2b99ea624c56281428
+at: bade2e8e538b9f417920017705de8150eb342792
 first:
+  - path: scratch/ship-review.page.html
+    why: Play walkthrough, rules hunks, and delivery trade-offs
   - path: scratch/plan.md
     why: Card scope, rules decisions, and measured performance
   - path: docs/engine.md
@@ -40,6 +42,8 @@ first:
     why: Visible cards and deck counts for each viewer
   - path: managym/src/agent/continuation.rs
     why: Stable obligation codes for pending decisions
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Recognizes and widens three historical v11 layouts
   - path: managym/src/cards/token_renames.rs
     why: Checkpoint vocabulary for replaced rules names
   - path: managym/cards/tests/cards/fra.rs
@@ -60,6 +64,10 @@ first:
     why: Defender override and historical observations after reconnect
   - path: tests/academy/test_payment_preview.py
     why: Target selection before payment
+  - path: academy/ui/e2e/decision-surface.spec.ts
+    why: Deadly Precision's announced payment and visible result
+  - path: tests/env/test_observation_batch_archive.py
+    why: Older rows keep their values when widened
 hide:
   - path: managym/academy/fixtures/choice-navigation-opening-v1.json
     why: Regenerated frames verified by navigation tests

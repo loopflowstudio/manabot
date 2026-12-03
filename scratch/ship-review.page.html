@@ -1,169 +1,138 @@
-<h1>MTG-543 ship review: Close FRA Part 2 (77 cards)</h1>
+<h1>Reality Fracture in Academy and managym</h1>
+<p>MTG-543 closes the final 77 entries in the Reality Fracture coverage ledger. Together with MTG-542, all 285 entries have registered definitions and rules evidence. The final code keeps the shared costing, casting and resolution behavior. A late internal simplification was reverted after it put search 2.88% over the local reference’s retired-instruction count, above the 2% card budget. <a href="https://github.com/loopflowstudio/manabot/pull/670">Published PR #670</a>.</p>
 
 <h2>1. What was built</h2>
 
-<p>All 77 remaining Reality Fracture cards across MTG-543's six mechanism-heavy batches are implemented and registered, bringing FRA on this branch from 99/285 to 176/285 (the remaining 109 belong to sibling <code>MTG-542</code>'s two batches). Alongside the cards, the engine now owns shared rules authorities for <strong>behold</strong> (CR 701.64), <strong>cast-time hybrid announcement</strong> (CR 601.2b for both <code>{U/R}</code> and <code>{2/W}</code>), <strong>proliferate</strong>, <strong>non-spell Aura entry attachment</strong> (CR 303.4f–g), <strong>APNAP each-player-may</strong> (CR 101.4), <strong>layer-1 temporary copies</strong> (CR 707.2), and <strong>casting/activation prohibitions</strong> (split second, Yuriko, Proft).</p>
+<p>In Academy, choose a hybrid color or an alternate additional cost before choosing targets. Countersculpt can counter a spell after you behold a Jace or pay {1}. Theorist’s Sanctum can enter untapped after you behold a Jace. In either case you can choose a Jace permanent you control or show one from your hand. When you show Jace to cast Countersculpt, both seats can see that exact card until Countersculpt leaves the stack or Jace leaves your hand.</p>
 
-<p><strong>What changes in play:</strong> casting a hybrid spell (two-color or monocolored) now prompts you to announce each non-forced hybrid pip <em>before</em> choosing targets and applying cost reductions, fixing reducers like <code>Twinned Vision</code> flashback under a <code>{U}</code> reducer. Casting a behold cost (<code>Countersculpt</code>) or conditional land (<code>Theorist's Sanctum</code>) offers matching permanents on board without reveal or matching hand cards revealing only that card to both players.</p>
+<p><strong>How to try it</strong> · <code>./scripts/play --demo precision-mana</code></p>
+<p>Start the demo, cast Deadly Precision, choose <strong>Pay {4}</strong>, then pick a target if Academy asks. The five Swamps pay the total cost. The Chromium walkthrough observed the <strong>Cast Deadly Precision</strong> log entry and one Callous Inspector still on the board.</p>
+<pre>Academy precision-mana walkthrough
+Additional-cost offer  Pay {4}
+Game log               Cast Deadly Precision
+Callous Inspectors     1 remaining</pre>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test cards countersculpt</code> (or launch Academy with <code>uv run managym-academy</code> and cast <code>Countersculpt</code> or <code>Karn, Gilded Guardian</code>).</p>
+<p>The ledger’s six batches move from 75/152 to 152/152. The two MTG-542 batches already account for the other 133 entries in the PR’s base.</p>
 
-<pre>$ python3 ledger summary (.lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl)
-Batch                             Main   Branch   Added
-02_resumable_results_choices     12/34    34/34     +22
-04_cast_payment_permissions       3/29    29/29     +26
-05_loyalty_tokens_emblems        39/40    40/40      +1  (Chandra, Chill of Compliance + emblem)
-06_preparation                   19/24    24/24      +5
-07_characteristics_identity       2/13    13/13     +11  (Tarmogoyf, Hall of Echoes, Tetsuko, ...)
-08_replacements_rules_procedure   0/12    12/12     +12  (5 slow lands, Draconic Visitor, Karn, Yuriko, ...)
-MTG-543 scope total              75/152  152/152    +77  (100% closed)
-
-$ curated engine perf vs merge base b68b2d886 (Apple M4 Max, release, retired instructions)
-bench_steps   36,956,112,907 -&gt; 37,190,621,258  (+0.63%, inside 2% gate; identical step digest)
-bench_search 632,973,694,026 -&gt; 645,461,645,783 (+1.97%, inside 2% gate; identical 3-seed score digests)</pre>
+<table>
+  <thead><tr><th>Ledger batch</th><th>Base</th><th>PR</th><th>Added</th></tr></thead>
+  <tbody>
+    <tr><td>Resumable results and choices</td><td>12/34</td><td>34/34</td><td>22</td></tr>
+    <tr><td>Casting, payments and permissions</td><td>3/29</td><td>29/29</td><td>26</td></tr>
+    <tr><td>Loyalty, tokens and emblems</td><td>39/40</td><td>40/40</td><td>1</td></tr>
+    <tr><td>Preparation</td><td>19/24</td><td>24/24</td><td>5</td></tr>
+    <tr><td>Characteristics and identity</td><td>2/13</td><td>13/13</td><td>11</td></tr>
+    <tr><td>Replacements and rules procedure</td><td>0/12</td><td>12/12</td><td>12</td></tr>
+  </tbody>
+</table>
 
 <h2>2. How it works</h2>
 
-<h3>Unified cost vocabulary &amp; Behold</h3>
-<p>Every new cost part in this PR is authored as a <code>PaymentCost</code> variant and compiled once to <code>CostComponent</code>, so spell additional costs (<code>AdditionalCost::Pay</code>), activated abilities (<code>ActivatedAbilityDefinition.costs</code>), entry payments (<code>EntryUnless::Pay</code>), and ward share one legality check and payment flow. Hand behold records an exact <code>How::Beheld</code> receipt for later "if you beheld" / linked-exile reads and reveals only the chosen card.</p>
-
-<lf-diff path="managym/state/src/ability.rs" lines="1232-1268">
-  <lf-note line="1243"><code>AnyOf</code> replaces fused "or pay mana" variants on new cards (e.g. Countersculpt's behold-or-{1}).</lf-note>
-  <lf-note line="1258"><code>BeholdCost</code> carries <code>distinct</code> and <code>exile</code> up front so upcoming ECL/TDM behold cards are card-file edits.</lf-note>
+<h3>One authored cost for the spell and the land</h3>
+<p>Countersculpt declares an additional-cost alternative at casting. Theorist’s Sanctum feeds the same one-card Behold cost into its entry replacement, the rule that modifies how it enters. The engine records the paid appearance in the spell’s receipt. Viewer projections and both search samplers use native visibility so the revealed card stays public and the rest of the hand stays private.</p>
+<lf-diff path="managym/cards/src/fra.rs" lines="3495-3537">
+  <lf-note line="3508">The spell announces one payable branch before selecting its target.</lf-note>
+  <lf-note line="3535">The land can enter tapped when its player declines or cannot behold.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/selection_sampling.rs" lines="814-849">
+  <lf-note line="828">The public list joins pending entries, public choices and receipts from spells still on the stack.</lf-note>
+  <lf-note line="848">Visibility ends if the chosen appearance leaves the hand. Spell copies on the stack carry no casting payment.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/cards/src/fra.rs" lines="3407-3446">
-  <lf-note line="3416">Spell additional cost and as-enters land condition both point at the same <code>behold_jace()</code> helper.</lf-note>
+<h3>Announce the cost, then finish casting</h3>
+<p>Both two-color hybrid and monocolored hybrid such as {2/W} pass through cast announcement. The chosen symbol is available when reducers price the spell. Twinned Vision’s flashback, for example, owes {1}{U} under a {U} reducer after announcing blue for both hybrid symbols.</p>
+<lf-diff path="managym/src/flow/play.rs" lines="1530-1566">
+  <lf-note line="1566">Target selection starts after the announcement path completes.</lf-note>
+</lf-diff>
+<lf-diff path="academy/ui/e2e/decision-surface.spec.ts" lines="124-141">
+  <lf-note line="129">The browser test selects the native payment offer before any target selection.</lf-note>
 </lf-diff>
 
-<h3>Cast-time hybrid announcement &amp; spell cost branches</h3>
-<p><code>ManaCost</code> keeps <code>hybrid: Vec&lt;[Color; 2]&gt;</code> intact and adds an omitted-when-empty <code>monocolored_hybrid: Option&lt;Arc&lt;Vec&lt;Color&gt;&gt;&gt;</code>. Both kinds are announced sequentially at CR 601.2b before targeting and <code>effective_spell_cost</code>, locking concrete obligations with <code>with_announced_hybrid</code> so reductions apply accurately. Affordability queries compile spell cost alternatives once per check.</p>
-
-<lf-diff path="managym/state/src/mana.rs" lines="854-893">
-  <lf-note line="861"><code>hybrid_options</code> enumerates two-color and <code>{2/color}</code> pips in one announcement order, skipping forced choices in <code>play.rs</code>.</lf-note>
+<h3>Keep the active choice through resolution and replay</h3>
+<p>Destined Confrontation gives each player a turn to select creatures to keep before the sacrifice instruction runs. The suspended <code>SelectionWalk</code> carries both players’ choices and the remaining constraints through Commands and forks. Replacements retain the existing affected-player ordering. When an Aura enters without being cast, its attachment choice can suspend that same event batch. Hall of Echoes records its copy in layer 1, where the engine determines copiable values, and expires it at cleanup.</p>
+<lf-diff path="managym/src/flow/resolution.rs" lines="3020-3047">
+  <lf-note line="3041">The continuation retains the chooser order and both selected and unselected objects for the child instructions.</lf-note>
 </lf-diff>
-
-<lf-diff path="managym/src/flow/play.rs" lines="589-638">
-  <lf-note line="591"><code>spell_cost_branches</code> folds printed flashback extras and <code>AnyOf</code> branches once before targeting and pricing.</lf-note>
-</lf-diff>
-
-<h3>Typed distinct-property aggregation &amp; hot-path guards</h3>
-<p>Resolution and layer evaluation share <code>Aggregate::Distinct</code> over typed <code>PropertyValue::{Number, Set}</code> (stack-allocated bitset words, no <code>BTreeSet&lt;String&gt;</code> allocations), covering signed distinct powers (<code>Loot</code>), distinct colors (<code>Karn</code>), planeswalker types (<code>Tam</code>), and Domain (<code>Fblthp</code>). To hold the 2% engine perf gate, <code>EffectRecords::copy_on</code> short-circuits when no temporary copy exists and <code>StaticKinds</code> skips rare static scans when absent from the board.</p>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="2108-2160">
-  <lf-note line="2149"><code>LayerCount::Distinct</code> replaces <code>ColorsAmong</code> and shares <code>Aggregate::Distinct.properties</code> with resolution.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/state/src/effect.rs" lines="473-495">
-  <lf-note line="485"><code>has_copy</code> avoids walking effect records on boards with no temporary copy effects (−1.64% search instructions).</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/statics.rs" lines="343-380">
-  <lf-note line="347">One board-level presence summary lets <code>price_spell_cost</code>, <code>spell_keywords</code>, and priority locks skip full static scans when none function.</lf-note>
-</lf-diff>
+<lf-file path="managym/src/flow/decision.rs" lines="527-556"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
 
 <ul>
-  <li><strong>Native continuation &amp; delayed-trigger codes:</strong> <code>MAX_DECISION_CODE</code> advances from 39 to <strong>44</strong> (append-only, frozen v11 observation schema unchanged); delayed event code <code>9</code> is assigned to <code>DelayedTriggerEvent::TappedForMana</code> (<code>Molten Tide</code>).</li>
-  <li><strong>Public Python &amp; protocol surfaces</strong> (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, six <code>protocol/*-v1.schema.json</code> files): additive fields <code>ManaCost.monocolored_hybrid: list[int]</code>, <code>Keywords.split_second: bool</code>, and <code>PlayerTurnHistory.was_dealt_noncombat_damage: bool</code>.</li>
-  <li><strong>New tokens &amp; emblems:</strong> <code>token.forest_tentacle</code> (3/3 Land Creature — Forest Tentacle, <code>{T}: Add {G}</code>) and <code>emblem.chandra_chill_of_compliance</code> ("Whenever you cast a spell, draw a card.").</li>
-  <li><strong>Reprints placed in first-printing modules</strong> (+ <code>reprints.tsv</code>): five slow lands in <code>mid.rs</code>, <code>Tarmogoyf</code> in <code>fut.rs</code>, and <code>Tetsuko Umezawa, Fugitive</code> in <code>dom.rs</code>. Five Academy demo fixtures were regenerated for the shifted name-ordered definition IDs; historical recovery tests rebind by name.</li>
+  <li><code>PaymentCost</code> authors costs such as <code>AnyOf</code>, <code>Behold(CardPredicate)</code> and <code>TapPower</code>. Spells carry mandatory additions through <code>AdditionalCost::Pay</code>. Abilities keep their components in <code>ActivatedAbilityDefinition.costs</code> and timing or use limits in <code>ActivationRestrictions</code>. Native payment compiles the parts it can offer and records what was paid.</li>
+  <li><code>EffectValue</code> is the authored expression for resolution amounts and continuous effects. <code>Effect::MayCast(CastWindow)</code> opens a <code>CastOffer</code> with the current limits, remaining budget and destination rules. <code>SelectCards</code> supplies distinct-name search and outside-game selection. Elemental Teachings passes the revealed results to the opponent, who chooses two for the graveyard. The remaining cards enter the battlefield tapped.</li>
+  <li>Policy observations remain v11. Decision code 40 still orders spell copies. Code 45 walks each player’s selection and 46 is Behold. Code 26 is reserved for historical exile-choice rows. <code>player_turn_state</code> appends <code>proliferated</code> at column 26. Older v11 archives validate at their saved widths, then read the appended flag as zero. These column and decision indices belong to distinct tables.</li>
+  <li>Match-state hash contract 41 versions the changed suspended choices. Authored live, headless and replay receipts bind the current semantics. Public Python exposes <code>ManaCost.monocolored_hybrid</code> and <code>Keywords.split_second</code>. Policy input reads split second as a keyword fact.</li>
+  <li>New printings live in <code>fra.rs</code>. Reprints link back to their original definitions, including Tarmogoyf, Tetsuko Umezawa, Fugitive, and the five slow lands. The catalog also registers the Forest Tentacle land creature token and Chandra, Chill of Compliance’s spellcast draw emblem.</li>
 </ul>
 
-<lf-diff path="managym/src/agent/continuation.rs" lines="67-76">
-  <lf-note line="70">Appended obligation codes 40–44 keep all historical capture codes 1–39 stable.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="1444-1499">
+  <lf-note line="1468">The authored predicate tells the same single-card operation which permanent or hand card qualifies.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/agent/continuation.rs" lines="67-79"></lf-diff>
+<lf-diff path="managym/src/agent/observation_layout.rs" lines="289-295"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="309-342">
+  <lf-note line="312">Identify the saved layout before reading its packed rows.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/cards/token_renames.rs" lines="9-35">
-  <lf-note line="10"><code>LayerCount::ColorsAmong</code> aliases to <code>LayerCount::Distinct</code>; four retired single-purpose variants are classified so pinned-pilot compatibility holds without keeping duplicate AST nodes.</lf-note>
-</lf-diff>
-
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>4. Trade-offs and invariants</h2>
 
 <ul>
-  <li><strong>Intentional prompt-order change (hybrid):</strong> players and agents casting a hybrid spell now answer a color-announcement prompt before targeting. Existing decks are unchanged; seven existing HOB/KTK/TLA card fixtures were updated to announce colors explicitly.</li>
-  <li><strong>Headless defaults adopted from concept review:</strong>
-    <ul>
-      <li><strong>F1/F15 cost boundary:</strong> new cards put a cost part in <code>ActivatedAbilityDefinition.costs</code> only when the existing flag bag cannot express it, avoiding a second spelling on new cards until the ~200-card migration runs.</li>
-      <li><strong>F3 hybrid storage:</strong> kept <code>ManaCost.hybrid</code> separate from <code>monocolored_hybrid</code> so existing hybrid card digests stay stable (passed over: unified <code>HybridPip</code> list).</li>
-      <li><strong>F6 legacy variants deleted:</strong> folded <code>Flashback</code>, <code>EntersTappedUnlessControls</code>, <code>Half</code>, <code>DistinctManaValues</code>, <code>CastFromHandWithoutManaCost</code>, and <code>AttacksDespiteDefender</code> via <code>token_renames.rs</code> instead of leaving parallel variants.</li>
-      <li><strong>F8 outside-the-game domain &amp; F14 Molten Tide:</strong> unified <code>Learn</code> and <code>Extrapolate</code> on <code>SelectCards</code> (saving 2 decision codes) and modeled <code>Molten Tide</code> as a delayed triggered mana ability read by <code>Game::mana_triggers</code>.</li>
-      <li><strong>Pass 6/7 cleanups included here:</strong> fixed <code>Ancestral Recall</code>'s missing player target and converted all seven <code>ForPlayer{[DrawCards{You}]}</code> wrappers (1 new + 6 existing) to <code>DrawCards{who}</code> so the draw verb has one spelling.</li>
-    </ul>
-  </li>
-  <li><strong>Two open semantics/API calls left for you below:</strong>
-    <ul>
-      <li><strong>Yuriko's "attacks a player alone"</strong> (<code>AttackSize::AloneAtDefender</code> below) currently checks only other attackers declared at the <em>same</em> destination, so a second creature attacking that player's planeswalker does not stop the trigger.</li>
-      <li><strong><code>managym.Keywords.split_second</code></strong> is published on the Python stub like <code>changeling</code>, rather than kept native-only.</li>
-    </ul>
-  </li>
-  <li><strong>Invariants preserved:</strong> frozen v11 observation layout (appended player column / decision codes only, no version bump), <code>Game</code> inline size ceiling (5,248 bytes in unit-test builds), privacy on hand behold and sideboard reveal, and &lt;2% curated perf delta (+0.63% steps / +1.97% search).</li>
-  <li><strong>Security surface:</strong> no changes to auth, credentials, telemetry, untrusted network inputs, or deployment; <code>lf security-review</code> is not needed.</li>
+  <li>The two hybrid encodings stay separate so adding {2/color} keeps existing two-color definition identities stable. A single enum of hybrid symbols would change those digests. Renamed or retired learning tokens are classified for stored checkpoints.</li>
+  <li>Behold is a single choice because Countersculpt and Theorist’s Sanctum each need one Jace. The review removed speculative multi-pick, distinct-name and exile options. Activation mana and its waterbend rule stay together so X, spending purpose and static price changes remain available during planning. The named cost steps preserve activation payment order.</li>
+  <li>Yuriko’s attack trigger compares combat destinations. One creature attacking a player can count as attacking alone when another attacks that player’s planeswalker. The split-second attribute stays published on <code>managym.Keywords</code>, like changeling. These are settled defaults for this delivery.</li>
+  <li>The previous review’s f1–f4 work is in the published diff. It fixes the quiet Aura fixture and missing text/printing evidence, migrates activation and either-or costs, shares value/cast/selection types, and derives open keyword facts from one list. The later concept review fixed hand activations that pay with their own card, Behold’s reveal lifetime, native reveal classification, and versioned observation and replay identity. Directed fork checks cover both Destined Confrontation stops.</li>
+  <li>The diff changes which hidden cards are visible and how packed observation archives are admitted. Run <code>lf security-review</code> before delivery to inspect the reveal lifetime and historical input validation.</li>
 </ul>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="2707-2732">
-  <lf-note line="2719"><code>AloneAtDefender</code> compares each attacker's <code>AttackTarget</code>, so an attacker aimed at a planeswalker is a different destination from the defending player.</lf-note>
+<h3>Engine Budget</h3>
+<p>The last available Linux artifact at review started with candidate <code>55af86bcb</code>, before the final revert. Both builds ran on the same runner, with a 10% CI tolerance. The published head’s own Engine Budget run is linked below.</p>
+<table>
+  <thead><tr><th>Curated workload</th><th>CI reference</th><th>CI candidate before revert</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Steps throughput</td><td>24,038.1 steps/s</td><td>22,919.6 steps/s</td><td>−4.65%</td></tr>
+    <tr><td>Total search</td><td>86.445 s</td><td>90.195 s</td><td>+4.34%</td></tr>
+    <tr><td>Worst reply</td><td>2.103 s</td><td>2.211 s</td><td>+5.13%</td></tr>
+  </tbody>
+</table>
+<p>The step digest was <code>14376018159429316568</code> on each build. Both samples per revision preserved the search action counts, full score digests, simulation counts and zero cap hits. Per-simulation time rose across all three seeds, from 4.65 to 4.86 ms at 8,640 simulations, 3.29 to 3.43 ms at 7,360, and 3.25 to 3.39 ms at 6,784. The same work cost more per simulation. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47057875495/artifacts/15696956319">Linux benchmark artifact</a>.</p>
+
+<p>The local release pair met the stricter card budget after restoring the measured path. Steps used 36.170B retired instructions against 35.805B (+1.02%). Search used 625.814B against 615.740B (+1.64%). Step and search digests matched the Linux values. Local wall times varied with host contention, so the card comparison uses retired instructions. All 12 FRA stress shapes retained their witnesses at sizes 4, 8 and 16. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47060567177/job/144094852731">Published-head Engine Budget</a>.</p>
+
+<p>The retained hot-path changes check mana classification before activation costs, borrow object selectors, reuse viewer visibility, count matching cards directly, and skip a copy-face lookup unless a predicate needs a nonlegendary supertype. The skipped compression combined changes to candidate collection, cast-offer resumption and reveal traversal. The paired revert isolates their combined cost. The profile did not isolate an individual compression hunk.</p>
+<lf-diff path="managym/src/flow/layers.rs" lines="3360-3372">
+  <lf-note line="3367">Read copiable supertypes only for a predicate that asks for one.</lf-note>
 </lf-diff>
 
-<h2>5. Findings (outside this PR or unfinished)</h2>
+<h2>5. Findings outside the PR</h2>
 
-<lf-component name="decision" id="f1" title="f1: Pre-delivery gaps on PR #670 (quiet-move Aura panic, 3 missing LLM decision labels, 28 missing Scryfall snapshots)" recommendation="Fix here">
-  <p>Beyond routine fixture/digest refreshes that <code>deliver</code> handles, PR #670 currently has three concrete omissions failing checks:</p>
-  <ul>
-    <li><code>flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura</code> panics at <code>proposed_event.rs:1769</code> ("event requiring a choice needs a retained caller") because non-spell Aura entry attachment requires a caller during a quiet state edit.</li>
-    <li><code>manabot/semantic/text_observation.py</code> is missing LLM-text labels for 3 of the 5 new decision codes (42 labels vs. 45 expected for <code>0..=44</code>) and for <code>PlayerTurnHistory.was_dealt_noncombat_damage</code>; <code>tests/model/test_input_scales.py</code> still asserts 24 player columns instead of 25.</li>
-    <li>28 newly registered FRA cards have no entry yet in <code>managym/tests/fixtures/scryfall_cards.json</code> (<code>uv run scripts/refresh_card_fixture.py</code>).</li>
-  </ul>
-  <p><code>deliver</code>'s <code>ci-fix</code> loop can fix these on the way to landing, or we can run one build pass first so the branch is clean before <code>deliver</code>.</p>
+<lf-component name="decision" id="f1" title="General CR 608.2h value snapshots" recommendation="Drop">
+  <p>The shipped cast windows freeze their limits when the instruction begins. A broader change would need to specify which quantities and costs are held over an intermediate choice or replacement, and demonstrate a card whose result changes. Keep the existing deferral and reopen with a concrete rules witness.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="f2: Migrate activation-cost flag bag and fused or-pay costs onto PaymentCost (F15)" recommendation="File Task">
-  <p>Move <code>discard_source</code>, <code>discard_card</code>, <code>tap_cost</code>, <code>remove_counters</code>, <code>add_counters</code>, <code>sacrifice</code>, <code>exile_source</code>, <code>life_cost</code>, <code>exile_grantor</code>, and <code>tap_grantor</code> onto <code>ActivatedAbilityDefinition.costs: Vec&lt;PaymentCost&gt;</code>, and fold <code>PayLifeOrMana</code>, <code>ForageOr</code>, and <code>SacrificeCost.or_mana</code> into <code>PaymentCost::AnyOf</code>. Touches ~200 card definitions plus renames and its own pinned-pilot proof—clearly too large for this PR.</p>
-  <button data-lf='{"kind":"task.create","title":"Migrate activated-ability cost flags and fused or-pay costs onto PaymentCost"}'>File Task</button>
+<lf-component name="decision" id="f2" title="Heuristic choices about what a player keeps" recommendation="Drop">
+  <p>The heuristic may keep its least valuable creatures in Destined Confrontation because it scores the shared selection as a loss. The rules, legal offers and player choices work. Keep this as a known limitation of heuristic play. Revisit if a bot evaluation makes it material.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="f3: Unify remaining duplicate rules vocabularies (value/layer algebras, cast-free verbs, EachPlayer* &amp; distinct-search)" recommendation="File Task">
-  <p>Grouped remaining concept-review unifications that span existing sets and need their own rename + replay verification:</p>
-  <ul>
-    <li>Merge <code>EffectValue</code> and <code>LayerValue</code>/<code>LayerCount</code> algebras (retiring <code>CreatureTypes{max}</code>, <code>GraveyardCardTypes</code>, and <code>LayerValue::Scaled</code>).</li>
-    <li>Collapse the 7 cast-free verbs (<code>CopyAndCast</code>, <code>Cascade</code>, <code>CastFromHandFree</code>, etc.) onto one <code>CastWithoutPaying{what, budget, copy}</code> (~15 cards).</li>
-    <li>Migrate <code>EachPlayerChoosesToExile</code> / <code>EachPlayerKeepsCreatures</code> / <code>EachPlayerSacrifices</code> onto <code>EachPlayerMay</code>, and <code>SearchDistinctNames{end: OpponentSplits}</code> onto <code>SelectCards{distinct_names}</code> + <code>OpponentChoosesRevealed</code>.</li>
-  </ul>
-  <button data-lf='{"kind":"task.create","title":"Unify remaining duplicate rules vocabularies (algebras, cast-free verbs, EachPlayer*, distinct-search)"}'>File Task</button>
+<lf-component name="decision" id="f3" title="Shared trigger indexing and payment-model construction" recommendation="Drop">
+  <p>These were existing costs in both search profiles and belong with broader engine performance work. The FRA changes fit the local instruction budget. Avoid a second Task for the same profiling direction.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="f4: Open keywords as one list (Keyword::FACT_KEYWORDS) &amp; pre-existing bench_states self-test drift" recommendation="Drop">
-  <p><code>changeling</code> and <code>split_second</code> still use hand-paired <code>KeywordData</code> bools / <code>keyword_names</code> arrays instead of one iterated list, and two pre-existing <code>bench_states</code> debug self-tests (<code>Lathril</code> and <code>Convoke</code>) fail identically on <code>main</code>. Small cleanup / pre-existing <code>engine-performance</code> work; recommend dropping here rather than spawning a separate small Task.</p>
+<lf-component name="decision" id="f4" title="Optional refactors and prior-art follow-up" recommendation="Drop">
+  <p>Keep the earlier disposition on Forge/XMage comparison and the cosmetic <code>ChooseEntryValue</code> rename. The named activation steps, an optional forced-selection refactor and the measured compression rollback each have a record in the plan. Revisit with a concrete card-authoring need or a measured improvement.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="f5: Forge/XMage prior-art check &amp; cosmetic ChooseEntryValue rename" recommendation="Drop">
-  <p>Forge/XMage handling of behold receipts, hybrid announcement, and temporary copies was not re-checked, and <code>Decision::ChooseEntryValue</code> keeps "Entry" in its name even when reused at resolution (<code>Kindred Judgment</code>). Both work as tested; recommend dropping.</p>
-</lf-component>
+<h2>6. Questions for later</h2>
 
-<h2>6. Questions</h2>
+<p>The headless decision advances to delivery. These questions concern future work and can be answered independently.</p>
 
-<div data-choice="q1" data-label="1. Yuriko's 'attacks a player alone' vs. planeswalker attackers">
-  <h4>1. How should Yuriko's <code>AloneAtDefender</code> treat a second creature attacking that player's planeswalker?</h4>
-  <button data-value="1a">1a — Keep current: compare AttackTarget destinations (ignore planeswalker attackers)</button>
-  <button data-value="1b">1b — Count attackers aimed at that player's planeswalkers as attacking the same player</button>
+<div data-choice="q1" data-label="1. When to reopen dynamic values">
+  <h3>1. What should trigger the general CR 608.2h work?</h3>
+  <button data-value="1a">1a — Reopen when a card provides a reproducible timing difference</button>
+  <button data-value="1b">1b — Commission a separate rules audit for affected cards</button>
 </div>
 
-<div data-choice="q2" data-label="2. managym.Keywords.split_second on the published Python surface">
-  <h4>2. Should <code>managym.Keywords.split_second</code> stay published on the Python stub?</h4>
-  <button data-value="2a">2a — Keep published on managym.Keywords (matches changeling)</button>
-  <button data-value="2b">2b — Keep native-only and remove from __init__.pyi / public_api.json</button>
-</div>
-
-<div data-choice="q3" data-label="3. Which deferred follow-up Tasks to file (f2–f5)">
-  <h4>3. Which deferred findings should become follow-up Tasks?</h4>
-  <button data-value="3a">3a — File f2 (PaymentCost migration) and f3 (rules vocabulary unifications); drop f4, f5</button>
-  <button data-value="3b">3b — File f2 only; drop f3, f4, f5</button>
-  <button data-value="3c">3c — File none now</button>
-</div>
-
-<div data-choice="q4" data-label="4. Next step for PR #670 and f1">
-  <h4>4. How should we proceed with PR #670 (given the f1 gaps)?</h4>
-  <button data-value="4a">4a — Go on to deliver (let deliver's ci-fix repair f1 + routine fixtures and land)</button>
-  <button data-value="4b">4b — Send back to build first to fix f1 (and any Q1/Q2 changes) before deliver</button>
+<div data-choice="q2" data-label="2. When to improve keep-choice heuristics">
+  <h3>2. When should heuristic bots learn to distinguish keep and loss selections?</h3>
+  <button data-value="2a">2a — Wait for a bot evaluation where it matters</button>
+  <button data-value="2b">2b — Make it a separate bot-quality improvement</button>
 </div>
