@@ -748,17 +748,7 @@ impl Condition {
         else {
             return None;
         };
-        let ObjectSelector::Each {
-            of: Scope::YouControl,
-            predicate,
-            except: None,
-            exact_mana_value: None,
-            max_mana_value: None,
-        } = of.as_ref()
-        else {
-            return None;
-        };
-        Some((predicate, *count))
+        Some((of.as_each_you_control()?, *count))
     }
 
     /// "if [who] [did `count`] `at_least` or more times this turn", summed
@@ -1907,6 +1897,20 @@ impl ObjectSelector {
     /// "Each [predicate] you control".
     pub fn each_you_control(predicate: CardPredicate) -> Self {
         Self::each(Scope::YouControl, predicate)
+    }
+
+    /// Recognize the same unrestricted selection used by counts and thresholds.
+    pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
+        match self {
+            Self::Each {
+                of: Scope::YouControl,
+                predicate,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+            } => Some(predicate),
+            _ => None,
+        }
     }
 
     /// "Each [predicate]" on the battlefield.

@@ -1,11 +1,11 @@
 //! Evaluation of numeric card expressions. Each environment supplies the
 //! reads it can answer, while arithmetic and composition have one meaning.
 
-use super::{decision::EffectFrame, game::Game};
+use super::game::Game;
 use crate::state::{
     ability::{
-        Aggregate, ArithmeticOp, EffectValue, HistoryTurn, ObjectProperty, ObjectSelector,
-        PlayerQuantity, PlayerSelector, Scope, TurnCount, ValueNeeds,
+        Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
+        PlayerSelector, ValueNeeds,
     },
     game_object::{PlayerId, Target},
     predicate::CardPredicate,
@@ -15,20 +15,6 @@ use crate::state::{
 /// An event can bind a triggering context without naming a target.
 #[derive(Clone, Copy)]
 pub(crate) struct TriggeringContext(pub Option<Target>);
-
-/// The predicate of "each [predicate] you control" without further restrictions.
-pub(super) fn each_you_control(of: &ObjectSelector) -> Option<&CardPredicate> {
-    match of {
-        ObjectSelector::Each {
-            of: Scope::YouControl,
-            predicate,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-        } => Some(predicate),
-        _ => None,
-    }
-}
 
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.
@@ -41,14 +27,10 @@ pub(super) trait ValueEnv {
         aggregate: Aggregate,
     ) -> Option<i32>;
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32>;
-    fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32>;
-    fn turn_history(
-        &self,
-        who: &PlayerSelector,
-        count: TurnCount,
-        turn: HistoryTurn,
-        aggregate: Aggregate,
-    ) -> Option<i32>;
+    // Player quantities and turn records come from the game in every context.
+    // The environment supplies the players its bindings select.
+    fn game(&self) -> &Game;
+    fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>>;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -79,13 +61,25 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
             aggregate,
         } => env.property(of, *property, *aggregate),
         EffectValue::Objects { of, in_zone } => env.objects(of, *in_zone),
-        EffectValue::Player { who, quantity } => env.player(who, *quantity),
+        EffectValue::Player { who, quantity } => Some(
+            env.players(who)?
+                .map(|player| env.game().player_quantity(player, *quantity))
+                .sum(),
+        ),
         EffectValue::TurnHistory {
             who,
             count,
             turn,
             aggregate,
-        } => env.turn_history(who, *count, *turn, *aggregate),
+        } => {
+            let turn_state = &env.game().state.turn;
+            Some(
+                aggregate.evaluate(
+                    env.players(who)?
+                        .map(|player| turn_state.count(player, *turn, *count) as i32),
+                ),
+            )
+        }
         _ => env.atom(value),
     }
 }
@@ -106,36 +100,6 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
 }
 
 impl Game {
-    pub(super) fn player_value(
-        &self,
-        who: &PlayerSelector,
-        quantity: PlayerQuantity,
-        controller: PlayerId,
-        frame: Option<&EffectFrame>,
-    ) -> Option<i32> {
-        Some(
-            self.players_for_selector(who, controller, frame)?
-                .map(|player| self.player_quantity(player, quantity))
-                .sum(),
-        )
-    }
-
-    pub(super) fn turn_history_value(
-        &self,
-        who: &PlayerSelector,
-        count: TurnCount,
-        turn: HistoryTurn,
-        aggregate: Aggregate,
-        controller: PlayerId,
-        frame: Option<&EffectFrame>,
-    ) -> Option<i32> {
-        let players = self.players_for_selector(who, controller, frame)?;
-        Some(
-            aggregate
-                .evaluate(players.map(|player| self.state.turn.count(player, turn, count) as i32)),
-        )
-    }
-
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,

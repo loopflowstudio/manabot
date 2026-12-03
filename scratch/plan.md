@@ -18,8 +18,9 @@ property variants for each new set:
 - **Single-object reads**: `This`, `Target`, `Triggering`, `Attached`, and
   `Paid` properties go through `EffectValue::Property` rather than bespoke
   shortcut variants.
-- **Player quantities**: `EffectValue::Player { who, quantity }` handles all
-  player life and turn-history counts uniformly over any `PlayerSelector`.
+- **Player quantities and turn history**: `Player` sums life totals, hand
+  sizes or declared attackers. `TurnHistory` aggregates recorded events on
+  the current or previous turn. Both use the same player selection.
 - **Comparisons and cost reductions compose too**: number-comparison
   `Condition` variants become `Condition::Compare` over composed values
   (`Condition::at_least(value, n)` constructor), the four per-count
@@ -149,15 +150,14 @@ hot paths.
      that an opponent controls).
 5. `Player { who: PlayerSelector, quantity: PlayerQuantity }`
    - Constructor: `EffectValue::player(who, quantity)`.
-   - `PlayerQuantity`: `LifeTotal`, `StartingLife`, `LifeGainedThisTurn`,
-     `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
-     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`,
-     `CreaturesAttackedThisTurn`, `CreaturesDiedThisTurn`.
-6. Flat resolution-frame & turn-event reads (10 variants, unchanged token names):
-   - `X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
-     `LifeLostThisWay`, `CardsDrawnThisWay`, `ManaSpentToCast`,
-     `ColorsSpentToCast`,
-     `SpellsCastBeforeTriggering(CardPredicate)`.
+   - `PlayerQuantity`: `LifeTotal`, `StartingLife`, `CardsInHand`, and
+     `CreaturesAttackedThisTurn`.
+6. `TurnHistory { who, count, turn, aggregate }` reads the selected players'
+   event records.
+7. Flat resolution-frame and event reads (11 variants): `X`, `TargetShare`,
+   `TargetDivision`, `TriggeringAmount`, `ExcessDamage`, `LifeLostThisWay`,
+   `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`, `ColorsSpentToCast`,
+   and `SpellsCastBeforeTriggering(CardPredicate)`.
 
 ### Design choices made for review
 
@@ -206,7 +206,7 @@ hot paths.
    comment to "a number read from the game, in whichever context evaluates it".
    Document how `TargetShare` and `TargetDivision` differ on the variants.
 
-## Complete variant collapse map (de-risked against current code)
+## Migration map before the publication sync
 
 | Removed variant | Replacement expression | Cards / sites | De-risked nuance |
 | --- | --- | --- | --- |
@@ -260,7 +260,7 @@ the same read set through `Deps::value`, or continuous-effect ordering moves.
 First counterexample test: a static whose condition is `ControlsAtLeast` over a
 predicate a type-changing effect alters orders the same after conversion.
 
-## Affected surfaces and consumers
+## Planned surfaces and consumers before implementation
 
 - `managym/state/src/ability.rs`: `EffectValue`, `ArithmeticOp`, `ObjectProperty`,
   `Aggregate`, `PropertyValue`, `PlayerQuantity`, `Scope`, plus `reads`,
@@ -468,8 +468,6 @@ head run in CI.
 - `TargetShare` vs `TargetDivision` may be one idea (one card each;
   `resolution.rs:2249` special-cases `TargetDivision` with `Targets`). Merging
   needs a trace of the division path; out of scope here.
-- A player aggregate (`Player { who, quantity, aggregate }`) for "a graveyard
-  has N" — only when a second card needs it.
 - `ContextRead` (`SourcePower`, `TriggeringObject`, `PaidCost`, `SourceLki`,
   `Remembered`) walks programs with wildcard arms. It answers what a stack
   object must keep and show, not `ValueNeeds`. Making its matches exhaustive

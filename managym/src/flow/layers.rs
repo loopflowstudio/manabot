@@ -7,13 +7,13 @@ use crate::{
         game::Game,
         mana::BoardArithmeticProfile,
         statics::{Asker, CharacteristicDetails, Characteristics, LayerBoard},
-        value::{each_you_control, evaluate_value, ValueEnv},
+        value::{evaluate_value, ValueEnv},
     },
     state::{
         ability::{
             Ability, AbilityOrigin, Aggregate, Condition, Effect, EffectValue, EffectiveTrigger,
-            Except, GrantKey, HistoryTurn, ObjectProperty, ObjectSelector, PlayerQuantity,
-            PlayerSelector, PropertyValue, Scope, ValueNeeds,
+            Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity, PlayerSelector,
+            PropertyValue, Scope, ValueNeeds,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -1832,7 +1832,7 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
     }
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
-        if let (None, Some(predicate)) = (zone, each_you_control(of)) {
+        if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
             let eval = self.eval;
             let source = eval.predicate_source(predicate, self.source);
             let reads_abilities = predicate.reads_abilities();
@@ -1856,22 +1856,14 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
         Some(count)
     }
 
-    fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32> {
-        self.eval
-            .game
-            .player_value(who, quantity, self.controller, None)
+    fn game(&self) -> &Game {
+        self.eval.game
     }
 
-    fn turn_history(
-        &self,
-        who: &PlayerSelector,
-        count: crate::state::ability::TurnCount,
-        turn: HistoryTurn,
-        aggregate: Aggregate,
-    ) -> Option<i32> {
+    fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>> {
         self.eval
             .game
-            .turn_history_value(who, count, turn, aggregate, self.controller, None)
+            .players_for_selector(who, self.controller, None)
     }
 
     fn atom(&self, _: &EffectValue) -> Option<i32> {

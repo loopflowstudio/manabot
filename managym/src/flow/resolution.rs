@@ -22,17 +22,15 @@ use crate::{
         },
         statics::Asker,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        value::{
-            bind_departed_source, each_you_control, evaluate_value, TriggeringContext, ValueEnv,
-        },
+        value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
     state::{
         ability::{
             effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, Condition,
             CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            Except, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PlayerQuantity, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec, TriggerRule, TurnCount, ValueNeeds,
+            Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
+            PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
+            ValueNeeds,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -594,11 +592,11 @@ impl ValueEnv for GameValueEnv<'_> {
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         if let (Some(_), None, Some(predicate)) =
-            (self.affected_printing, zone, each_you_control(of))
+            (self.affected_printing, zone, of.as_each_you_control())
         {
-            let count = self
-                .game
-                .count_battlefield_matching(self.controller, predicate, self.asker);
+            let count =
+                self.game
+                    .count_battlefield_matching(self.controller, predicate, self.asker);
             return Some(count as i32);
         }
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
@@ -624,20 +622,13 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(count)
     }
 
-    fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32> {
+    fn game(&self) -> &Game {
         self.game
-            .player_value(who, quantity, self.controller, self.frame)
     }
 
-    fn turn_history(
-        &self,
-        who: &PlayerSelector,
-        count: TurnCount,
-        turn: HistoryTurn,
-        aggregate: Aggregate,
-    ) -> Option<i32> {
+    fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>> {
         self.game
-            .turn_history_value(who, count, turn, aggregate, self.controller, self.frame)
+            .players_for_selector(who, self.controller, self.frame)
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {

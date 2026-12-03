@@ -8,9 +8,10 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
         CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent,
         DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except, HistoryTurn,
-        KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per,
-        PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
+        KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
+        TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -668,11 +669,10 @@ fn this_turn_at_least_text(
             format!("{n} or more {many}")
         }
     };
-    let life = amount("life", "life");
     let clause = match count {
         TurnCount::SpellsCast => return None,
-        TurnCount::LifeGained => format!("{subject} gained {life}"),
-        TurnCount::LifeLost => format!("{subject} lost {life}"),
+        TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
+        TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
@@ -711,24 +711,6 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 }
 
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
-    match condition.control_count_threshold() {
-        Some((predicate, 1)) => {
-            return format!(
-                "you control a {}",
-                predicate_description(predicate, "permanent")
-            );
-        }
-        Some((predicate, count)) if count > 1 => {
-            return format!(
-                "you control {count} or more {}",
-                predicate_description(predicate, "permanents")
-            );
-        }
-        _ => {}
-    }
-    if let Some(text) = counter_threshold_text(triggering, condition) {
-        return text;
-    }
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
@@ -790,6 +772,42 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     .collect::<Vec<_>>()
             )
         ),
+        Condition::Compare { .. }
+            if let Some((predicate, count)) = condition.control_count_threshold()
+                && count > 0 =>
+        {
+            if count == 1 {
+                format!(
+                    "you control a {}",
+                    predicate_description(predicate, "permanent")
+                )
+            } else {
+                format!(
+                    "you control {count} or more {}",
+                    predicate_description(predicate, "permanents")
+                )
+            }
+        }
+        Condition::Compare {
+            left,
+            op: CompareOp::Ge,
+            right,
+        } if let (
+            EffectValue::Property {
+                of,
+                property: ObjectProperty::Counters(kind),
+                aggregate: Aggregate::Sum,
+            },
+            EffectValue::Fixed(count),
+        ) = (left.as_ref(), right.as_ref())
+            && matches!(of.as_ref(), ObjectSelector::This | ObjectSelector::Attached) =>
+        {
+            format!(
+                "{} has {count} or more {} counters",
+                selector_description(triggering, of),
+                counter_description(*kind)
+            )
+        }
         Condition::Compare { left, op, right }
             if let Some(text) = this_turn_at_least_text(left, *op, right) =>
         {
@@ -811,10 +829,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "{} {} dealt noncombat damage {}",
             actor_noun(*who),
             agree(*who, "were", "was"),
-            match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            }
+            history_turn_text(*turn)
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::AllOf(conditions) => conditions
@@ -1507,7 +1522,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             property,
             aggregate,
         } => {
-            use crate::state::ability::ObjectProperty;
             let noun = match property {
                 ObjectProperty::Power => "power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
@@ -1630,161 +1644,99 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         ),
         EffectValue::TurnHistory {
             who,
-            count: TurnCount::SpellsCast,
-            turn,
-            aggregate,
-        } => {
-            let turn = match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            };
-            match (who, aggregate) {
-                (PlayerSelector::You, Aggregate::Sum) => {
-                    format!("the number of spells you've cast {turn}")
-                }
-                (PlayerSelector::EachPlayer, Aggregate::Sum) => {
-                    format!("the number of spells cast {turn}")
-                }
-                (PlayerSelector::EachPlayer, Aggregate::Max) => {
-                    format!("the most spells one player cast {turn}")
-                }
-                (who, Aggregate::Sum) => format!(
-                    "the number of spells cast by {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::Max) => format!(
-                    "the most spells cast by any of {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::Min) => format!(
-                    "the fewest spells cast by any of {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::MostCommon) => format!(
-                    "the number of players with the most common spell count among {} {turn}",
-                    player_description(who)
-                ),
-                (who, Aggregate::Distinct) => format!(
-                    "the number of distinct spell counts for {} {turn}",
-                    player_description(who)
-                ),
-            }
-        }
-        EffectValue::TurnHistory {
-            who: PlayerSelector::EachPlayer,
-            count: TurnCount::CreaturesDied,
-            turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
-        } => "the number of creatures that died this turn".into(),
-        EffectValue::TurnHistory {
-            who: PlayerSelector::You,
-            count: TurnCount::PermanentsSacrificed,
-            turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
-        } => "the number of permanents you have sacrificed this turn".into(),
-        EffectValue::TurnHistory {
-            who,
             count,
             turn,
             aggregate,
-        } => {
-            let turn = match turn {
-                HistoryTurn::ThisTurn => "this turn",
-                HistoryTurn::LastTurn => "last turn",
-            };
-            let who = player_description(who);
-            let prefix = match aggregate {
-                Aggregate::Sum => String::new(),
-                Aggregate::Max => "the greatest count for one of ".into(),
-                Aggregate::Min => "the least count for one of ".into(),
-                Aggregate::MostCommon => "the most common count for ".into(),
-                Aggregate::Distinct => "the distinct counts for ".into(),
-            };
-            let who = format!("{prefix}{who}");
-            if *aggregate == Aggregate::Sum && who == "you" && *count == TurnCount::CardsDrawn {
-                return format!("the number of cards you drew {turn}");
-            }
-            match count {
-                TurnCount::SpellsCast => format!("the number of spells cast {turn} by {who}"),
-                TurnCount::LifeGained => format!("life gained {turn} by {who}"),
-                TurnCount::LifeLost => format!("life lost {turn} by {who}"),
-                TurnCount::LoyaltyActivations => {
-                    format!("loyalty abilities activated {turn} by {who}")
-                }
-                TurnCount::CardsDiscarded => {
-                    format!("the number of cards discarded {turn} by {who}")
-                }
-                TurnCount::CardsFromLibraryToGraveyard => format!(
-                    "the number of cards put into the graveyard from the library of {who} {turn}"
-                ),
-                TurnCount::CreaturesDied => {
-                    format!("the number of creatures that died under the control of {who} {turn}")
-                }
-                TurnCount::CardsDrawn => format!("the number of cards drawn {turn} by {who}"),
-                TurnCount::PermanentsSacrificed => {
-                    format!("the number of permanents sacrificed {turn} by {who}")
-                }
-            }
-        }
+        } => turn_history_description(who, *count, *turn, *aggregate),
         EffectValue::TargetDivision => "the divided amount".into(),
     }
 }
 
-/// "this has N or more quest counters" for a counter threshold on one permanent.
-fn counter_threshold_text(triggering: TriggerText, condition: &Condition) -> Option<String> {
-    use crate::state::ability::ObjectProperty;
-    let Condition::Compare {
-        left,
-        op: CompareOp::Ge,
-        right,
-    } = condition
-    else {
-        return None;
-    };
-    let (
-        EffectValue::Property {
-            of,
-            property: ObjectProperty::Counters(kind),
-            aggregate: Aggregate::Sum,
-        },
-        EffectValue::Fixed(count),
-    ) = (left.as_ref(), right.as_ref())
-    else {
-        return None;
-    };
-    matches!(of.as_ref(), ObjectSelector::This | ObjectSelector::Attached).then(|| {
-        format!(
-            "{} has {count} or more {} counters",
-            describe_selector(triggering, of, false),
-            counter_description(*kind)
-        )
-    })
+fn history_turn_text(turn: HistoryTurn) -> &'static str {
+    match turn {
+        HistoryTurn::ThisTurn => "this turn",
+        HistoryTurn::LastTurn => "last turn",
+    }
 }
 
-/// A player quantity in second person for `You`, otherwise naming the player.
-fn player_value_description(who: &PlayerSelector, quantity: PlayerQuantity) -> String {
-    let you = *who == PlayerSelector::You;
+fn turn_history_description(
+    who: &PlayerSelector,
+    count: TurnCount,
+    turn: HistoryTurn,
+    aggregate: Aggregate,
+) -> String {
+    let when = history_turn_text(turn);
     let player = player_description(who);
-    let possessive = if you {
-        "your".to_string()
-    } else if player.ends_with('s') {
-        format!("{player}'")
-    } else {
-        format!("{player}'s")
+    let prefix = match aggregate {
+        Aggregate::Sum => "",
+        Aggregate::Max => "the greatest count for one of ",
+        Aggregate::Min => "the least count for one of ",
+        Aggregate::MostCommon => "the most common count for ",
+        Aggregate::Distinct => "the distinct counts for ",
     };
-    let this_turn = |noun: &str, you_did: &str, done: &str| {
-        if you {
-            format!("{noun} you {you_did} this turn")
-        } else {
-            format!("{noun} {done} this turn by {player}")
+    let by_player = |quantity| format!("{quantity} {when} by {prefix}{player}");
+    let this_turn_sum = turn == HistoryTurn::ThisTurn && aggregate == Aggregate::Sum;
+    match count {
+        TurnCount::SpellsCast => match (who, aggregate) {
+            (PlayerSelector::You, Aggregate::Sum) => {
+                format!("the number of spells you've cast {when}")
+            }
+            (PlayerSelector::EachPlayer, Aggregate::Sum) => {
+                format!("the number of spells cast {when}")
+            }
+            (PlayerSelector::EachPlayer, Aggregate::Max) => {
+                format!("the most spells one player cast {when}")
+            }
+            (_, Aggregate::Sum) => format!("the number of spells cast by {player} {when}"),
+            (_, Aggregate::Max) => format!("the most spells cast by any of {player} {when}"),
+            (_, Aggregate::Min) => format!("the fewest spells cast by any of {player} {when}"),
+            (_, Aggregate::MostCommon) => format!(
+                "the number of players with the most common spell count among {player} {when}"
+            ),
+            (_, Aggregate::Distinct) => {
+                format!("the number of distinct spell counts for {player} {when}")
+            }
+        },
+        TurnCount::CreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
+            "the number of creatures that died this turn".into()
         }
+        TurnCount::CreaturesDied => format!(
+            "the number of creatures that died under the control of {prefix}{player} {when}"
+        ),
+        TurnCount::CardsFromLibraryToGraveyard => format!(
+            "the number of cards put into the graveyard from the library of {prefix}{player} {when}"
+        ),
+        TurnCount::CardsDrawn if *who == PlayerSelector::You && aggregate == Aggregate::Sum => {
+            format!("the number of cards you drew {when}")
+        }
+        TurnCount::PermanentsSacrificed if this_turn_sum && *who == PlayerSelector::You => {
+            "the number of permanents you have sacrificed this turn".into()
+        }
+        TurnCount::LifeGained => by_player("life gained"),
+        TurnCount::LifeLost => by_player("life lost"),
+        TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
+        TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
+        TurnCount::CardsDrawn => by_player("the number of cards drawn"),
+        TurnCount::PermanentsSacrificed => by_player("the number of permanents sacrificed"),
+    }
+}
+
+fn player_value_description(who: &PlayerSelector, quantity: PlayerQuantity) -> String {
+    let player = player_description(who);
+    let possessive = || match who {
+        PlayerSelector::You => "your".into(),
+        _ if player.ends_with('s') => format!("{player}'"),
+        _ => format!("{player}'s"),
     };
     match quantity {
-        PlayerQuantity::LifeTotal => format!("{possessive} life total"),
-        PlayerQuantity::StartingLife => format!("{possessive} starting life total"),
-        PlayerQuantity::CardsInHand => format!("the number of cards in {possessive} hand"),
+        PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
+        PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
+        PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
+        PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
+            "the number of creatures you attacked with this turn".into()
+        }
         PlayerQuantity::CreaturesAttackedThisTurn => {
-            this_turn("the number of creatures", "attacked with", "attacked with")
+            format!("the number of creatures attacked with this turn by {player}")
         }
     }
 }

@@ -170,3 +170,10 @@
 - **Q1 (taken: a)** keep `Player` and `TurnHistory` as two variants; revisit
   when a card needs a player aggregate. Alternatives: fold here (token
   retirements now) or file the fold as its own Task.
+
+## Compression after the publication sync
+
+- Treated changes inherited from MTG-543 as the baseline. Kept the measured
+  battlefield count paths and shared their selector check with condition
+  thresholds. Player and turn-history reads share the selected seats while
+  retaining their distinct program tokens.
