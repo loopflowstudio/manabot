@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review 7 — pro-game corpus with card state on plays (MTG-539)</title>
+<title>Concept review 8 — pro-game corpus after listings name cards (MTG-539)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,23 +848,22 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review 7 — pro-game corpus with card state on plays (MTG-539)</h1>
+<h1>Concept review 8 — pro-game corpus after listings name cards (MTG-539)</h1>
 
-<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>0b52d423d</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 12 changed what a play and a look can say about a card, so I reviewed how a card's state is written, checked, reported and read, not Pass 12's diff.</p>
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>f75250107</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 13 changed what a zone listing means and made each copy of a card carry its own recorded state, so I reviewed every place the record chooses <em>which copy</em>, not Pass 13's diff.</p>
 
-<p><strong>Verdict:</strong> review 6's three fixes were built and hold. A play carries card state, a turn entry forgets the old turn, the moves were audited and print under each play; the stale-tap count went from 148 states to zero and the Goblin Army shows all thirteen sizes. The Task's stated success (Arena logs for games covering all ten players, watched in Academy) is met. Nothing left is a wrong model. Four small things remain where the record has one idea in two spellings or the reader's surface lags the record; each is tens of lines, and none changes the log format the sibling Tasks read. Whether they are built here or handed to the 30-game Task is question 1.</p>
+<p><strong>Verdict:</strong> review 7's four fixes were built as recommended and hold. A listing names cards and keeps their state, card state has one spelling, the Markdown prints it, the report separates what a look can check (172/525) from what it cannot (62). The Task's stated success is met. One mismatch remains, and Pass 13 is what exposed it: a card state can say which copy it means, a move cannot. It is wrong in one of nine games today and was patched by hand there. About 25 lines and four data edits; it does not change the log format the sibling Tasks read.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>A reviewer transcribes a combat turn of Worlds 2026 semifinal G4 (Drake–Schütz), admits it, reads the Markdown and steps it in Academy.</p>
+<p>A reviewer transcribes the trade at 314 s of Kaldheim upper final G1 (Domínguez–Huschenbeth). Huschenbeth has two Thieves' Guild Enforcers: the old one is 3/2 and tapped from its attack at 232 s; the new one was flashed in at 286 s and blocks Kazandu Mammoth at 311 s.</p>
 
 <ol>
-  <li><strong>Normal path.</strong> The attack play at 2610 s sets <code>attacking</code> and <code>tapped</code> on three creatures by name; the damage play at 2616 s takes Schütz from 19 to 12. Each is its own step and the board matches the narration. This is what review 6 asked for.</li>
-  <li><strong>After combat.</strong> At 2619 s "Drake casts a third Llanowar Elves after combat." Nothing has told the record combat ended, so the three creatures are still marked attacking on that step and on the counterspell at 2624 s. Only a turn entry or an explicit <code>"attacking": false</code> ends an attack. Nine plays in three games (Neon Dynasty 5, Worlds SF 3, Kaldheim 1) are steps of this kind.</li>
-  <li><strong>The look at 2638 s.</strong> It lists Drake's battlefield by name to confirm the cards, and sets the Army's size through <code>cards</code>. Listing the zone also replaces every card object in it, so every recorded attribute of Drake's permanents goes back to its default without the look saying so. Here that happens to end the stale attack; it also drops four recorded taps across this look and the one at 2891 s.</li>
-  <li><strong>Reading it back.</strong> The Markdown prints the move under 2619 s. It prints nothing under the attack play, because card states are not printed: the one place a reviewer could see "still attacking" or "tapped" beside the narration does not show it.</li>
-  <li><strong>Checking it.</strong> <code>report</code> says 72 of 101 plays in this game could be erased unnoticed. Fifteen of those set card state only, and nothing can ever notice those: a look that disagrees with a play's card state overwrites it by design.</li>
-  <li><strong>Recovery.</strong> A wrong move still fails at the next look with the VOD second. A wrong card state never fails; the next look that mentions the card corrects it silently. That is the intended trade (the look is what was seen), but then the report should not count it as a failed check.</li>
+  <li><strong>Normal path.</strong> The reviewer writes the move "Thieves' Guild Enforcer, battlefield to graveyard". With one copy on the battlefield this is exact, and it is how 313 of 317 named departures in the corpus work.</li>
+  <li><strong>The failure.</strong> With two copies the move takes the first one in the zone. That is the old 3/2, not the blocker. The record now has a blank new Enforcer on the battlefield and nothing fails: both copies are the same printing, so no look can tell.</li>
+  <li><strong>The recovery a reviewer found.</strong> The same play carries a card state that repaints the survivor: <code>power 3, toughness 2, tapped false, attacking false</code>. The Markdown prints "Thieves' Guild Enforcer · untapped, stops attacking, 3/2" under a play whose text is "The Enforcer and the Mammoth trade". The repaint also untaps a creature that attacked on its controller's last turn and has had no untap step. The record cannot say what happened, so it says something else that looks close.</li>
+  <li><strong>The three that came out right.</strong> Neon Dynasty 385 s (the transformed Fable dies, the other stays), Neon Dynasty 857 s ("Power Word Kill the 3/4 Archon") and Karlov QF 3331 s (the animated, attacking Hive dies, the other Hive stays). In each the copy that left happened to be first in the zone. Nothing in the record says so, and a listing that reorders the zone would silently change which one leaves.</li>
+  <li><strong>What must survive.</strong> Four Islands, one is sacrificed: the copies carry the same recorded state, and the reviewer must not be asked which. Thirteen Goblin tokens of different sizes, one dies: they must be asked.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -875,104 +874,61 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <tr><td>A game someone played on camera, where to watch it, what they registered</td><td><code>Catalog</code>, <code>GameSource</code>, <code>decks.json</code>, game id from event/round/players</td><td>yes</td><td></td></tr>
     <tr><td>A card, by the name on it</td><td><code>cards.json</code> keyed by the id in the log; <code>CardReference</code></td><td>yes</td><td></td></tr>
     <tr><td>A turn begins</td><td><code>Turn</code> entry; <code>start_turn</code> forgets taps and attacks</td><td>yes</td><td></td></tr>
-    <tr><td>A player does something: a card moves, life changes</td><td><code>Play.moves</code>, <code>Play.life_change</code>; checked by the next look</td><td>yes</td><td></td></tr>
-    <tr><td>"This card looks like this now" (tapped, attacking, 3/3, back face)</td><td><code>CardState</code> on <code>Play.cards</code> and <code>Look.cards</code>, <em>and</em> attributes inline on <code>ZoneLook.cards</code></td><td><strong>no</strong></td><td>One idea, two spellings in a look. 148 attribute values use <code>Look.cards</code>; one look (Worlds 2017, 109 s) uses the inline form.</td></tr>
-    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards</code> replaces the zone's objects</td><td><strong>no</strong></td><td>One name for two ideas: confirming which cards are there, and forgetting everything recorded about them.</td></tr>
-    <tr><td>Combat is over</td><td>nothing; <code>attacking</code> lasts until the turn entry or an explicit clear</td><td><strong>no</strong></td><td>An action with no owner. Nine post-combat steps show attackers.</td></tr>
-    <tr><td>"Did a look confirm this play?"</td><td><code>unchecked_plays</code>: erase moves, card states and life together</td><td><strong>no</strong></td><td>Counts 62 state-only plays that no look can confirm or reject. 234/587 reads as 40% unverified; the checkable part is 172/525.</td></tr>
-    <tr><td>The play-by-play I read beside the video</td><td><code>readable.py</code>: text, then moves</td><td>partly</td><td>Card states are not printed; 62 plays change the board and show nothing under their text.</td></tr>
-    <tr><td>What kind of action it was, and whose</td><td><code>Play.kind</code> (12 names), <code>Play.seat</code></td><td>no reader</td><td>Carried from review 6; see finding 5.</td></tr>
-    <tr><td>Watching the game</td><td><code>compile</code> → <code>managym.arena_log</code> → Academy (MTG-666)</td><td>yes</td><td>Narration and one-choice opening stay deferred to MTG-666.</td></tr>
+    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards: tuple[CardReference, …]</code>; matched copies keep their state</td><td>yes</td><td>Fixed in Pass 13.</td></tr>
+    <tr><td>"This card looks like this now"</td><td><code>CardState</code> on <code>Play.cards</code> and <code>Look.cards</code>, the only spelling; <code>ObservedCard</code> is the derived object</td><td>yes</td><td>Fixed in Pass 13.</td></tr>
+    <tr><td>"<em>That</em> one" among copies of a card</td><td><code>CardState.nth</code> (required when there are duplicates); <code>CardMove</code> has no way to say it and takes the first</td><td><strong>no</strong></td><td>One idea, an owner on one record and none on the other. Review 5 deleted <code>CardMove.index</code> when copies were interchangeable; since Pass 12 they are not.</td></tr>
+    <tr><td>A player does something: a card moves, life changes</td><td><code>Play.moves</code>, <code>Play.life_change</code>; checked by the next look</td><td>yes</td><td>Except which copy moved, above.</td></tr>
+    <tr><td>Combat is over</td><td>A turn entry, or <code>"attacking": false</code> written on the next play</td><td>yes, by hand</td><td>No rule, by choice (review 7 finding 4). Visible in the Markdown now, so a miss can be seen.</td></tr>
+    <tr><td>How much of this was confirmed by the picture</td><td><code>report</code>: unconfirmed moves or life, and card-state-only plays apart</td><td>yes</td><td>Fixed in Pass 13.</td></tr>
+    <tr><td>What kind of play this was, and whose</td><td><code>Play.kind</code>, <code>Play.seat</code>; no reader</td><td>no</td><td>A concept the code has and nobody sees. Left on purpose (review 7 Q3 (a)).</td></tr>
+    <tr><td>Watch it</td><td><code>compile</code> → <code>managym.arena_log</code> → Academy (MTG-666)</td><td>yes</td><td></td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: a look has three ways to change what is known about a card</h2>
+<h2>The biggest mismatch: a move cannot say which copy</h2>
 
-<p>The person's idea is one sentence: "I saw this card like this." The record gives a look three effects, two of them spelled and one silent.</p>
-
-<div class="lf-codeblock" data-path="manabot/pro_games/schema.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/schema.py:200-240</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>class ObservedCard(Record):</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    card: CardReference</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    tapped: bool | None = None</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    controller: ArenaSeat | None = None</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    copy_of: CardReference | None = None</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    face: Literal[&quot;front&quot;, &quot;back&quot;] | None = None</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>    card_types: tuple[str, ...] | None = None</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    power: int | None = None</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    toughness: int | None = None</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>    attacking: bool = False</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td></td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td></td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>type ZoneAddress = tuple[ArenaSeat, Zone]</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>type ZoneCount = Annotated[int, Field(ge=0)]</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>type SeatNumber = Annotated[int, Field(ge=1, le=2)]</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td></td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td></td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>class CardState(ObservedCard):</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>    &quot;&quot;&quot;Attributes of a visible card, with a one-based ordinal for duplicate copies.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td></td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    zone: ZoneAddress</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>    nth: int | None = Field(default=None, ge=1)</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td></td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>    @model_serializer(mode=&quot;wrap&quot;)</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>    def serialize(self, handler: SerializerFunctionWrapHandler) -&gt; dict[str, object]:</td></tr>
-<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>        # Missing state carries forward. An explicit null clears a field.</td></tr>
-<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>        return {</td></tr>
-<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>            key: value</td></tr>
-<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>            for key, value in handler(self).items()</td></tr>
-<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>            if key in self.model_fields_set</td></tr>
-<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td></td></tr>
-<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td></td></tr>
-<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>class ZoneLook(Record):</td></tr>
-<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>    &quot;&quot;&quot;The visible cards or count observed in a zone.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td></td></tr>
-<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    seat: ArenaSeat</td></tr>
-<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    kind: Zone</td></tr>
-<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    cards: tuple[ObservedCard, ...] | None = None</td></tr>
-<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    count: ZoneCount | None = None</td></tr>
-<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td></td></tr>
+<div class="lf-codeblock" data-path="manabot/pro_games/positions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/positions.py:46-62</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>def apply_move(</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    zones: dict[ZoneAddress, ZonePosition], move: CardMove, card_ids: dict[str, int]</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>    &quot;&quot;&quot;Move one card in the tracked zones. An unnamed card occupies a count only.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>    if move.from_zone is not None and (origin := zones.get(move.from_zone)):</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>        cards = list(origin.cards)</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>        if move.card is not None:</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>            identity = card_ids[move.card]</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>            for i, card in enumerate(cards):</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>                if card_ids[card.card] == identity:</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>                    cards.pop(i)</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>                    break</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>        if (</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>            len(cards) == len(origin.cards)</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>            and origin.count is not None</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>            and origin.count == len(cards)</td></tr>
+<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>        ):</td></tr>
 </tbody></table></div></div>
-
-<p><code>ZoneLook.cards</code> is a list of <code>ObservedCard</code>, the same type the derived position holds, so it accepts every attribute. <code>check_zone</code> then takes the look's list as the zone's new objects:</p>
-
-<div class="lf-codeblock" data-path="manabot/pro_games/positions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/positions.py:78-100</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>def check_zone(</td></tr>
-<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>    seen: ZoneLook, prior: ZonePosition | None, card_ids: dict[str, int]</td></tr>
-<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>) -&gt; ZonePosition:</td></tr>
-<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>    if prior is None:</td></tr>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>        prior = ZonePosition(seen.address)</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>    if seen.count is not None and prior.count is not None and prior.count != seen.count:</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>        raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>            f&quot;{seen.address} count is {seen.count}, expected {prior.count}&quot;</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    count = seen.count if seen.count is not None else prior.count</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    cards = prior.cards if seen.cards is None else seen.cards</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    if count is not None and count &lt; len(cards):</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>        raise ValueError(f&quot;{seen.address} count is smaller than its known cards&quot;)</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>    if seen.cards is not None:</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        expected = Counter(card_ids[card.card] for card in prior.cards)</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>        observed = Counter(card_ids[card.card] for card in cards)</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        if expected - observed:</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>            names = &quot;, &quot;.join(card.card for card in prior.cards)</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>            observed_names = &quot;, &quot;.join(card.card for card in cards)</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>            raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>                f&quot;{seen.address} showed [{observed_names}], expected [{names}]&quot;</td></tr>
-<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td>    return ZonePosition(seen.address, cards, count)</td></tr>
+<div class="lf-codeblock" data-path="manabot/pro_games/positions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/positions.py:113-133</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td></td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>def apply_card_state(</td></tr>
+<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>    zones: dict[ZoneAddress, ZonePosition], state: CardState, card_ids: dict[str, int]</td></tr>
+<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>    &quot;&quot;&quot;Update only the recorded attributes of the addressed card in place.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>    zone = zones.get(state.zone)</td></tr>
+<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>    identity = card_ids[state.card]</td></tr>
+<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    matches = [</td></tr>
+<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>        i</td></tr>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>        for i, card in enumerate(zone.cards if zone else ())</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>        if card_ids[card.card] == identity</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>    ]</td></tr>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    if zone is None or len(matches) &lt; (state.nth or 1):</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>        copy = f&quot;copy {state.nth} of &quot; if state.nth is not None else &quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>        raise ValueError(f&quot;{copy}{state.card} absent from {state.zone}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    if state.nth is None and len(matches) &gt; 1:</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        raise ValueError(f&quot;{state.card} in {state.zone} requires nth to select a copy&quot;)</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    index = matches[(state.nth or 1) - 1]</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    changes = state.model_dump(exclude_unset=True, exclude={&quot;card&quot;, &quot;zone&quot;, &quot;nth&quot;})</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    cards = list(zone.cards)</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    cards[index] = cards[index].model_copy(update=changes)</td></tr>
 </tbody></table></div></div>
-
-<p>From the committed transcripts (one look each):</p>
-
-<pre>worlds-2017 final G2, 109 s — attributes inline in the listing
-  {"seat": 1, "kind": "Battlefield", "cards": [{"card": "Mountain"}, …,
-    {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}, …]}
-
-worlds-2026 SF G4, 2638 s — listing confirms names, state goes through cards
-  "zones": [{"seat": 2, "kind": "Battlefield", "cards": [{"card": "Forest"}, …, {"card": "Mightform Harmonizer"}]}],
-  "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}]</pre>
-
-<p>Only five of 133 looks list a battlefield, which is why the reset has cost four taps and nothing worse. The 30 queued games will be written by reviewers reading the docs, where "list the visible cards" does not say "and restate every size".</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
@@ -980,10 +936,10 @@ worlds-2026 SF G4, 2638 s — listing confirms names, state goes through cards
     
     <p><strong>As built.</strong></p>
     <ul>
-      <li><code>ZoneLook.cards: tuple[ObservedCard, …]</code> — names plus any attribute.</li>
-      <li>A listing replaces the zone's objects; unstated attributes reset.</li>
-      <li><code>Look.cards: tuple[CardState, …]</code> — the same attributes, by name.</li>
-      <li><code>CardState</code> inherits <code>ObservedCard</code>, so the authored record and the derived position share a class and need a custom serializer to tell "unset" from "default".</li>
+      <li><code>CardState</code> has <code>nth</code>; with duplicates and no <code>nth</code> it is rejected.</li>
+      <li><code>CardMove</code> has none; <code>apply_move</code> pops the first copy of the printing.</li>
+      <li>Kaldheim 314 s: the wrong Enforcer leaves, and a card state on the same play repaints the survivor.</li>
+      <li>Three other departures are right only because the copy was first.</li>
     </ul>
   
   </div>
@@ -992,29 +948,39 @@ worlds-2026 SF G4, 2638 s — listing confirms names, state goes through cards
     
     <p><strong>Proposed (not built).</strong></p>
     <ul>
-      <li><code>ZoneLook.cards: tuple[CardReference, …]</code> — which cards are there, nothing else.</li>
-      <li>A listing keeps what is recorded about each copy it matches (by resolved printing, in order); copies it adds start blank; a look with <code>gap_before</code> still starts from the new frame.</li>
-      <li><code>CardState</code> is the only way anything is said about a card, on a play or a look.</li>
-      <li><code>ObservedCard</code> becomes the derived position's object only. Migration: the two inline cards at Worlds 2017 109 s move to <code>cards</code>.</li>
+      <li><code>CardMove.nth</code>, the same one-based ordinal among copies of the printing in <code>from_zone</code>, with the same wording in the docs.</li>
+      <li><code>apply_move</code> rejects a named departure without <code>nth</code> when the origin's copies of that printing differ in recorded state; identical copies still need nothing.</li>
+      <li>Kaldheim 314 s becomes <code>"nth": 2</code> and loses its repaint; the other three gain <code>"nth": 1</code>.</li>
+      <li>The Markdown move line prints "copy 2" as the state line already does.</li>
     </ul>
   
   </div>
 </div>
 
 
-<p><em>Counterexamples kept.</em> A listing where a copy left and an identical one arrived unseen keeps the old copy's state: wrong, but the same limit <code>identity.py</code> already reports for indistinguishable copies, and the reviewer can state the new one. An opening look that wants ten tapped lands writes ten <code>cards</code> rows instead of inline flags: longer, one spelling. <em>Passed over:</em> keep both and document the reset (the trap stays for 30 more games); make a listing forget on purpose and delete <code>Look.cards</code> (forces every battlefield look to restate every size, which is what review 6 removed).</p>
+<pre>as built (Kaldheim upper final G1, 314 s)
+"moves": [… {"card": "Thieves' Guild Enforcer", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}],
+"cards": [{"zone": [1, "Battlefield"], "card": "Thieves' Guild Enforcer",
+           "power": 3, "toughness": 2, "tapped": false, "attacking": false}]
+
+proposed
+"moves": [… {"card": "Thieves' Guild Enforcer", "nth": 2, "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}]</pre>
+
+<p><em>Tested.</em> Normal path: a lone copy or identical copies need no <code>nth</code> (313 of 317 departures unchanged). Failure: differing copies without <code>nth</code> fail at admit with the VOD second, where today nothing fails. Recovery: the reviewer adds the ordinal, which the Markdown already shows them how to count. <em>Counterexample kept:</em> copies that differ only in a fact the record never captured (which Island is enchanted) still leave first-copy; the rule only fires on what was written down, which is all the Academy board can show. Object ids in the log follow zone order in <code>identity.py</code>, so the surviving copy keeps its id either way.</p>
+
+<p><em>Passed over:</em> require <code>nth</code> on every move among duplicates, as <code>CardState</code> does (a reviewer would number every Island and token); leave it and document "the first copy leaves" (keeps the hand repaint, and the 30-game queue has token boards where it will recur); address copies by a reviewer-chosen label (a second identity beside the printing, which review 5 removed).</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. A zone listing names cards; card state has one spelling</span>
+    <span class="lf-decision-title">1. A move says which copy leaves when the copies differ</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The before/after above. Schema, <code>check_zone</code>, one transcript, the docs paragraph. Roughly 40 lines. Reversible until the 30-game queue is written in it.</p>
+  <p>The before/after above: one field, one check in <code>apply_move</code>, one line in <code>move_line</code>, the docs paragraph, four transcript edits, one test with two copies of differing state. About 25 lines. The compiled logs change only around Kaldheim 314–319 s (the survivor stays tapped until the turn entry). This is the Task's own rule, "card state matches the narration at each step", left unapplied on the one record that moves a card. Reversible until the 30-game queue is written.</p>
 </div>
-  <div data-choice="f1" data-label="1. A zone listing names cards; card state has one spelling">
+  <div data-choice="f1" data-label="1. A move says which copy leaves when the copies differ">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1024,28 +990,13 @@ worlds-2026 SF G4, 2638 s — listing confirms names, state goes through cards
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The erasure report counts only what a look can check</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. Combat ends by hand, on the next play</span>
+    <span class="lf-decision-rec">Recommended: Leave</span>
   </div>
   <div class="lf-decision-body">
-  <p>Every state-only play is "unnoticed" by construction: 62 of 62. Report them apart so the figure means something and falls when looks are added.</p>
-  <div class="lf-codeblock" data-path="manabot/pro_games/__main__.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/__main__.py:113-122</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>                unchecked = unchecked_plays(game_id, transcript, games, cards)</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>                changes = sum(</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>                    bool(play.moves or play.cards or play.life_change)</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>                    for play in transcript.plays</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>                print(</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>                    f&quot;    Erasure unnoticed: {len(unchecked)}/{changes} plays with position changes&quot;</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>                for play in unchecked:</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>                    print(f&quot;      {play.at_s}s · {play.text}&quot;)</td></tr>
-</tbody></table></div></div>
-  <pre>as built   Erasure unnoticed: 234/587 plays with position changes
-proposed   Unconfirmed moves or life: 172/525 plays · card state only (never checked): 62 plays</pre>
-  <p>Erasing a play's card states together with its moves stays (a state naming an erased arrival would otherwise fail and count as a check). <em>Passed over:</em> make a look that contradicts a play's card state an error. A tap or size can change off camera between a play and a look, so that check would reject true transcripts.</p>
+  <p>Pass 13 put the nine clears on the first play after combat, not the last combat play, so the attackers stay visible on the damage step (noted in <code>scratch/questions.md</code>). That is the better reading and the docs say it. A missed clear shows in the Markdown as an attack line with no "stops attacking" before the turn ends. No rule to add.</p>
 </div>
-  <div data-choice="f2" data-label="2. The erasure report counts only what a look can check">
+  <div data-choice="f2" data-label="2. Combat ends by hand, on the next play">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1055,26 +1006,13 @@ proposed   Unconfirmed moves or life: 172/525 plays · card state only (never ch
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. The Markdown prints card states under a play, as it prints moves</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Play.kind and Play.seat still have no reader</span>
+    <span class="lf-decision-rec">Recommended: Leave</span>
   </div>
   <div class="lf-decision-body">
-  <p>Review 6 printed moves "so misplacement is visible where reviewers read". The same holds for the 141 plays that now set taps, attacks, faces and sizes; 62 of them show nothing under their text.</p>
-  <div class="lf-codeblock" data-path="manabot/pro_games/readable.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/readable.py:88-94</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>            lines.append(</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>                f&quot;- {moment(url, entry.at_s)} {entry.text} *({entry.evidence})*&quot;</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>            for move in entry.moves:</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>                name = cards[card_ids[move.card]].name if move.card else &quot;Unnamed card&quot;</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>                lines.append(move_line(move, name, players))</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>            continue</td></tr>
-</tbody></table></div></div>
-  <pre>proposed
-- 43:30 Drake attacks with both Elves and Mightform Harmonizer. (both)
-  - Llanowar Elves (1st): tapped, attacking
-  - Mightform Harmonizer: tapped, attacking</pre>
+  <p>Unchanged from review 7 finding 5 and its answer. Named so ship-review can choose to delete.</p>
 </div>
-  <div data-choice="f3" data-label="3. The Markdown prints card states under a play, as it prints moves">
+  <div data-choice="f3" data-label="3. Play.kind and Play.seat still have no reader">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1084,46 +1022,13 @@ proposed   Unconfirmed moves or life: 172/525 plays · card state only (never ch
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Attackers stay marked after combat: clear them on nine plays</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>With finding 3 the stale flag is visible in the Markdown; the fix is an explicit <code>"attacking": false</code> on the last combat play of nine turns in three games. No rule added.</p>
-  <p><em>Passed over:</em> a <code>damage</code> play ends all attacks. It would give <code>Play.kind</code> its first reader, but combats here are narrated as several damage plays (one per blocker, first strike), so the first would clear attackers the next still describes. Also passed over: clear when a look's phase leaves combat (phase is recorded on a minority of looks).</p>
-</div>
-  <div data-choice="f4" data-label="4. Attackers stay marked after combat: clear them on nine plays">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Play.kind and Play.seat still have no reader</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>641 plays carry a kind from twelve names and a seat; no code reads either (finding 4 deliberately does not start). They cost a reviewer a choice per play and tell the 30-game Task a vocabulary matters. Left as review 6 left it; deleting is a mechanical rewrite best done once, with the first reader's needs known. Named so ship-review can choose otherwise.</p>
-</div>
-  <div data-choice="f5" data-label="5. Play.kind and Play.seat still have no reader">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set</span>
+    <span class="lf-decision-title">4. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>All five are in the plan's Deferred findings with what each takes. Nothing in Pass 12 changes them. Findings 1 and 3 are worth landing before the 30-game Task starts, so its transcripts are written once.</p>
+  <p>All five are in the plan's Deferred findings with what each takes. Nothing in Pass 13 changes them. <code>managym/arena_log.py</code> has no counterpart on <code>origin/main</code> yet, so there is no parallel API to sync.</p>
 </div>
-  <div data-choice="f6" data-label="6. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set">
+  <div data-choice="f4" data-label="4. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1133,25 +1038,14 @@ proposed   Unconfirmed moves or life: 172/525 plays · card state only (never ch
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Where findings 1–4 are built">
-  <p>1. Findings 1–4 are about 100 lines and nine data edits, and do not change the compiled log except for the nine post-combat steps and the four dropped taps.</p>
-  <button data-value="a">(a) Build them here, then land (recommended: the 30 games get written in the final record)</button>
-  <button data-value="b">(b) Land now; hand them to the 30-game Task as its first step</button>
-</div>
-
-<div data-choice="q2" data-label="2. What a zone listing does to recorded state">
-  <p>2. Finding 1.</p>
-  <button data-value="a">(a) Names only; matched copies keep their state (recommended)</button>
-  <button data-value="b">(b) Keep both spellings; document that a listing resets</button>
-</div>
-
-<div data-choice="q3" data-label="3. Play.kind and Play.seat">
-  <p>3. Finding 5.</p>
-  <button data-value="a">(a) Leave until something reads them (recommended)</button>
-  <button data-value="b">(b) Delete both now</button>
+<div data-choice="q1" data-label="1. Which copy a move takes">
+  <p>1. Finding 1.</p>
+  <button data-value="a">(a) Add <code>CardMove.nth</code>, required only when the copies differ in recorded state; build it here (recommended)</button>
+  <button data-value="b">(b) Leave first-copy; document it and keep the Kaldheim repaint</button>
+  <button data-value="c">(c) Land now; the 30-game Task adds it as its first step</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"636bbdaf99cf34d4ffd33917deba588f84df03e6","head":"0b52d423d","path":"scratch/concept-review.html","build_id":"18761fd210d8609f","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"636bbdaf99cf34d4ffd33917deba588f84df03e6","head":"f75250107","path":"scratch/concept-review.html","build_id":"c82a45c05c1df062","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
