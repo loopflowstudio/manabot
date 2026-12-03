@@ -299,6 +299,10 @@ pub(crate) enum EventCause {
 pub(crate) struct CounterProvenance {
     pub cause: EventCause,
     pub replaced: bool,
+    /// A resolving training ability puts these counters on its source
+    /// (CR 702.149c): committing one makes that creature train.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub training: bool,
 }
 
 impl CounterProvenance {
@@ -306,6 +310,7 @@ impl CounterProvenance {
         Self {
             cause,
             replaced: false,
+            training: false,
         }
     }
 
@@ -318,8 +323,13 @@ impl CounterProvenance {
 /// token or identity exists until creation replacements have finished.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) enum TokenSource {
-    /// The token definition with this `token.*` key.
-    Registered(String),
+    /// The token definition with this `token.*` key, with the base power and
+    /// toughness a creating effect defines in place of the definition's.
+    Registered {
+        key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        base_pt: Option<(i32, i32)>,
+    },
     Copy {
         #[serde(flatten)]
         values: crate::state::game_object::CopiableValues,
@@ -331,7 +341,7 @@ impl TokenSource {
     fn matches(&self, predicate: &CardPredicate, source: Option<PredicateSource<'_>>) -> bool {
         let pack = default_content_pack();
         match self {
-            Self::Registered(key) => pack
+            Self::Registered { key, .. } => pack
                 .token_id(key)
                 .and_then(|id| pack.definition(id))
                 .is_some_and(|row| {
@@ -635,6 +645,9 @@ impl ReplacementCandidate {
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
+                DamageTransform::PreventAndRemoveCounters { kind, .. } => {
+                    format!("Prevent the damage and remove {} counters", kind.name())
+                }
             },
             ReplacementEffect::EntersTapped | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
@@ -694,6 +707,21 @@ pub(crate) struct PendingEvent {
     pub(crate) entry_payment: Option<crate::state::ability::PaymentCost>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) prevented: bool,
+    /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
+    /// counters it removes and its "this way" trigger, committed with the batch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+}
+
+/// What a damage prevention removes instead (CR 615.1a). `source` owns the
+/// replacement and its trigger; `amount` is the prevented damage.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PreventedCounterRemoval {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub source: ObjectId,
+    pub kind: CounterKind,
+    pub amount: i32,
+    pub then: Vec<crate::state::ability::Effect>,
 }
 
 impl PendingEvent {
@@ -859,6 +887,12 @@ pub(crate) enum EventBinding {
     Destroyed,
     /// Only sacrifices made by the resolving player bind the following instruction.
     OwnSacrifices,
+    /// An exploit ability's sacrifice while `exploiter`, its source, is on
+    /// the battlefield (CR 702.110b): the sacrifice is also an exploit.
+    Exploit {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        exploiter: ObjectId,
+    },
     LifeLost,
     Damage {
         result: Option<usize>,
@@ -1100,6 +1134,7 @@ impl Game {
             second_card_first: None,
             entry_payment: None,
             prevented: false,
+            counter_removal: None,
         })
     }
 
@@ -1206,14 +1241,20 @@ impl Game {
                     let mut choice = self.meld_order_choice(pending, effect_controller);
                     if choice.is_none() {
                         let attack = entering.as_ref().and_then(|entry| {
-                            let (player, defenders) = self.attacking_entry_defenders(binding, entry)?;
+                            let (player, defenders) =
+                                self.attacking_entry_defenders(binding, entry)?;
                             Some((entry.object, player, defenders))
                         });
                         if let Some((object, player, defenders)) = attack {
                             if defenders.len() > 1 {
-                                choice = Some(Decision::EnterAttacking { player, object, defenders });
+                                choice = Some(Decision::EnterAttacking {
+                                    player,
+                                    object,
+                                    defenders,
+                                });
                             } else {
-                                let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
+                                let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event
+                                else {
                                     unreachable!("an attacking entry is a zone move");
                                 };
                                 entry.attack_target = defenders.first().copied();
@@ -1226,7 +1267,8 @@ impl Game {
                             object_id,
                             from: Some(ZoneType::Stack),
                             ..
-                        } = pending.event {
+                        } = pending.event
+                        {
                             pending.event = self.zone_move_proposal(
                                 object_id,
                                 ZoneType::Graveyard,
@@ -1369,6 +1411,9 @@ impl Game {
         let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
+        // Each trigger's controller is the prevented permanent's controller
+        // as its counters come off, read before this batch's deaths.
+        let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
@@ -1381,6 +1426,10 @@ impl Game {
         {
             let mut departed = std::collections::BTreeSet::new();
             let mut sacrifices = false;
+            let exploiter = match batch.binding {
+                EventBinding::Exploit { exploiter } => Some(exploiter),
+                _ => None,
+            };
             for pending in &batch.events {
                 if !self.proposal_is_current(&pending.event) {
                     continue;
@@ -1397,6 +1446,7 @@ impl Game {
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
+                        exploiter,
                     });
                     sacrifices = true;
                 }
@@ -1407,6 +1457,27 @@ impl Game {
         }
         for (pending, departing_lki) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // The prevented damage is now zero and commits nothing; the
+            // counters it removes instead come off with the batch.
+            if let (
+                Some(removal),
+                ProposedEvent::Damage {
+                    target: ProposedDamageTarget::Object(object),
+                    ..
+                },
+            ) = (&pending.counter_removal, event)
+            {
+                let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+                let controller = self.source_controller(*object);
+                if let (true, Some(controller)) = (removed > 0, controller) {
+                    match removed_this_way.iter_mut().find(|(seen, ..)| {
+                        seen.source == removal.source && seen.then == removal.then
+                    }) {
+                        Some((.., total)) => *total += removed,
+                        None => removed_this_way.push((removal, controller, removed)),
+                    }
+                }
+            }
             if pending.prevented || !self.proposal_is_current(event) {
                 results.push(EventResult::default());
                 continue;
@@ -1636,6 +1707,17 @@ impl Game {
                 }
             }
         }
+        // One "when one or more counters are removed this way" trigger per
+        // source for the whole simultaneous event, X the counters removed.
+        for (removal, controller, removed) in removed_this_way {
+            self.enqueue_inline_trigger(
+                AbilitySource::exact(removal.source),
+                controller,
+                removal.then.clone(),
+                None,
+            )
+            .x = removed;
+        }
         if !died.is_empty() {
             self.emit_observation_event(GameEvent::PermanentsDied { objects: died });
         }
@@ -1740,7 +1822,9 @@ impl Game {
         let mut entries = Vec::new();
         for _ in 0..count {
             let object = match definition {
-                TokenSource::Registered(key) => self.prepare_token(key, controller),
+                TokenSource::Registered { key, base_pt } => {
+                    self.prepare_token(key, controller, *base_pt)
+                }
                 TokenSource::Copy { values, exceptions } => {
                     Some(self.prepare_token_copy(values, controller, exceptions))
                 }
@@ -2473,9 +2557,10 @@ impl Game {
                     source: dmg_source,
                     recipient,
                     combat: kind,
-                    ..
+                    transform,
                 } => {
                     kind.is_none_or(|c| c == combat)
+                        && self.damage_transform_applies(transform, target)
                         && self.damage_source_matches(
                             dmg_source,
                             controller,
@@ -2533,6 +2618,25 @@ impl Game {
             );
         }
         out
+    }
+
+    /// A counter-removal prevention applies only while the damaged permanent
+    /// has such a counter, read before anything in the batch commits.
+    fn damage_transform_applies(
+        &self,
+        transform: &DamageTransform,
+        target: ProposedDamageTarget,
+    ) -> bool {
+        let DamageTransform::PreventAndRemoveCounters { kind, .. } = transform else {
+            return true;
+        };
+        let ProposedDamageTarget::Object(object) = target else {
+            return false;
+        };
+        self.state
+            .permanent_of(object)
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .is_some_and(|permanent| permanent.counter_count(*kind) > 0)
     }
 
     fn battlefield_entry_replacements(
@@ -2833,12 +2937,23 @@ impl Game {
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}
+                DamageTransform::PreventAndRemoveCounters { kind, then } => {
+                    pending.counter_removal = Some(PreventedCounterRemoval {
+                        source: candidate.identity.source,
+                        kind: *kind,
+                        amount: std::mem::take(amount),
+                        then: then.clone(),
+                    });
+                }
             },
             (
                 ProposedEvent::CreateTokens { definition, .. },
                 ReplacementEffect::ReplaceTokenCreation { token, .. },
             ) => {
-                **definition = TokenSource::Registered(token.clone());
+                **definition = TokenSource::Registered {
+                    key: token.clone(),
+                    base_pt: None,
+                };
             }
             (
                 ProposedEvent::CreateTokens { count, .. },
@@ -2951,8 +3066,8 @@ impl Game {
                 kind,
                 delta,
                 by,
-                ..
-            } => self.commit_counter_change(target, kind, delta, by),
+                provenance,
+            } => self.commit_counter_change(target, kind, delta, by, provenance.training),
             ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -2979,14 +3094,13 @@ impl Game {
         result
     }
 
-    /// Counter results of a committed event (including damage) stay inside
-    /// that event's batch; they do not start another replacement/trigger pass.
-    pub(crate) fn commit_counter_change(
+    fn commit_counter_change(
         &mut self,
         target: ObjectId,
         kind: CounterKind,
         delta: i32,
         by: Option<PlayerId>,
+        training: bool,
     ) -> bool {
         let Ok(permanent_id) = self.lookup_current_permanent(target) else {
             return false;
@@ -2995,15 +3109,55 @@ impl Game {
             return false;
         };
         if let Some(by) = by.filter(|_| delta > 0) {
-            self.emit(GameEvent::CountersPut {
-                permanent: permanent_id,
-                kind,
-                count: delta,
-                total,
-                by,
-            });
+            self.emit_counters_put(permanent_id, kind, delta, total, by, training);
         }
         true
+    }
+
+    /// Record counters put during entry or by an effect before matching triggers (CR 122.6).
+    pub(crate) fn emit_counters_put(
+        &mut self,
+        permanent: PermanentId,
+        kind: CounterKind,
+        count: i32,
+        total: i32,
+        by: PlayerId,
+        training: bool,
+    ) {
+        if kind == CounterKind::PlusOnePlusOne && self.layer_view(permanent).is_creature() {
+            self.state
+                .turn_history_mut(by)
+                .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        }
+        self.emit(GameEvent::CountersPut {
+            permanent,
+            kind,
+            count,
+            total,
+            by,
+            trained: training && kind == CounterKind::PlusOnePlusOne,
+        });
+    }
+
+    /// Remove up to `amount` `kind` counters from a current permanent and
+    /// return how many were removed.
+    pub(super) fn remove_counters_up_to(
+        &mut self,
+        object: ObjectId,
+        kind: CounterKind,
+        amount: i32,
+    ) -> i32 {
+        let Ok(permanent_id) = self.lookup_current_permanent(object) else {
+            return 0;
+        };
+        let before = self.state.permanents[permanent_id]
+            .as_ref()
+            .map_or(0, |permanent| permanent.counter_count(kind));
+        let after = self
+            .state
+            .change_counters(permanent_id, kind, -amount.max(0))
+            .unwrap_or(before);
+        before - after
     }
 
     pub(crate) fn change_counters(

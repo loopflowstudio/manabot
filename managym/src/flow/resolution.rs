@@ -3,7 +3,7 @@
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
 use rand::seq::SliceRandom;
-use std::sync::Arc;
+use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 use crate::{
     cards::content_pack::default_content_pack,
@@ -43,11 +43,11 @@ use crate::{
         mana::{Color, Colors, ManaCost},
         payment::{How, Toward},
         permanent::{CounterKind, Counters, Permanent},
-        predicate::CardPredicate,
+        predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
-        subtype::CreatureTypes,
+        subtype::{subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
     },
 };
@@ -1297,6 +1297,34 @@ impl Game {
         }
     }
 
+    /// A selection's predicate as it is read when the selection is made, so
+    /// the candidates and the stored sampling commitment are one value:
+    /// "doesn't share a land type with a land you control" becomes the land
+    /// types the resolving player controls now (CR 205.3i).
+    fn captured_selection_predicate<'a>(
+        &self,
+        predicate: &'a CardPredicate,
+        controller: PlayerId,
+    ) -> Cow<'a, CardPredicate> {
+        if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
+            return Cow::Borrowed(predicate);
+        }
+        let board = self.layer_board();
+        let land_types: BTreeSet<_> = self
+            .iter_battlefield_permanents(controller)
+            .map(|id| board.view(id))
+            .filter(|view| view.is_land())
+            .flat_map(|land| &land.subtypes)
+            .filter(|name| subtype_corresponds_to(name, CardType::Land))
+            .collect();
+        let mut captured = predicate.clone();
+        captured.source_relation = None;
+        for land_type in land_types {
+            captured = captured.and_not(CardPredicate::subtype(land_type));
+        }
+        Cow::Owned(captured)
+    }
+
     /// The owner and zone a zone selector reads: the resolving player's,
     /// or the clause's target player's.
     fn selection_zone(
@@ -1462,6 +1490,30 @@ impl Game {
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
+            Effect::Train => {
+                let provenance = crate::flow::proposed_event::CounterProvenance {
+                    training: true,
+                    ..crate::flow::proposed_event::CounterProvenance::new(
+                        crate::flow::proposed_event::EventCause::Effect,
+                    )
+                };
+                let batch = self.event_batch(
+                    EventBinding::None,
+                    self.selected_permanents(&ObjectSelector::This, frame)
+                        .into_iter()
+                        .filter_map(|id| {
+                            Some(ProposedEvent::CounterChange {
+                                provenance,
+                                target: self.permanent_object(id)?,
+                                kind: CounterKind::PlusOnePlusOne,
+                                delta: 1,
+                                by: Some(frame.controller),
+                            })
+                        }),
+                );
+                frame.batch = Some(batch);
+                None
+            }
             Effect::PutCounters { on, kind, amount } => {
                 let change = |target, delta| ProposedEvent::CounterChange {
                     provenance: crate::flow::proposed_event::CounterProvenance::new(
@@ -1529,6 +1581,7 @@ impl Game {
                 who,
                 what,
                 optional,
+                exploit,
             } => {
                 debug_assert!(
                     !optional || what.is_chosen(),
@@ -1548,8 +1601,15 @@ impl Game {
                         )
                     })
                     .collect::<Vec<_>>();
+                // The exploit ability's source exploits only while it is
+                // still on the battlefield as the ability resolves.
+                let exploiter = frame
+                    .source_ref()
+                    .filter(|&source| *exploit && self.lookup_current_permanent(source).is_ok());
                 // "If you do" reads only what the resolving player sacrificed.
-                let binding = if *who == PlayerSelector::You {
+                let binding = if let Some(exploiter) = exploiter {
+                    EventBinding::Exploit { exploiter }
+                } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
                         linked: None,
                         shuffle: false,
@@ -1885,6 +1945,9 @@ impl Game {
                 effects,
                 if_declined,
             } => {
+                // One predicate, read once, both offers the candidates and
+                // is stored as the selection's sampling commitment.
+                let predicate = self.captured_selection_predicate(predicate, frame.controller);
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -1899,7 +1962,7 @@ impl Game {
                 );
                 let outside = *from == ObjectSelector::OutsideGame;
                 let pool = if outside {
-                    self.outside_game_candidates(frame.controller, predicate, Asker::Frame(frame))
+                    self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))
                 } else {
                     self.select(from, frame)
                 };
@@ -1918,7 +1981,7 @@ impl Game {
                             || ((!cards_only || self.state.card_of(object).is_some())
                                 && self.object_matches_predicate(
                                     object,
-                                    predicate,
+                                    &predicate,
                                     Asker::Frame(frame),
                                 )))
                             && max_mv.is_none_or(|limit| {
@@ -1988,7 +2051,7 @@ impl Game {
                                         .into_iter()
                                         .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
                                         .min(),
-                                    ..predicate.clone()
+                                    ..predicate.into_owned()
                                 },
                             })
                         }),
@@ -2680,8 +2743,13 @@ impl Game {
                 }
                 None
             }
-            Effect::CounterSpell { what, exile } => {
-                // Spells only: countering an ability is a different effect.
+            Effect::Counter { what, exile } => {
+                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
+                    (what, self.present_primary_target(frame))
+                {
+                    self.counter_ability(ability, frame.source());
+                    return None;
+                }
                 let to = if *exile {
                     ZoneType::Exile
                 } else {
@@ -2689,16 +2757,6 @@ impl Game {
                 };
                 frame.batch =
                     Some(self.counter_spells(self.select(what, frame), frame.source(), to));
-                None
-            }
-            Effect::CounterAbility { what } => {
-                debug_assert!(
-                    matches!(what, ObjectSelector::Target(_)),
-                    "a stack ability is reached only as the clause's target"
-                );
-                if let Target::StackAbility(ability) = self.present_primary_target(frame)? {
-                    self.counter_ability(ability, frame.source());
-                }
                 None
             }
             Effect::BecomeCopy {
@@ -2713,12 +2771,9 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let copied = match (of, frame.context) {
-                    (ObjectSelector::Paid(how), _) => frame.spent.paid_as(*how).next(),
-                    (ObjectSelector::Triggering, Some(Target::Permanent(id))) => self
-                        .permanent_object(id)
-                        .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object)),
-                    _ => self.select(of, frame).into_iter().next(),
+                let copied = match of {
+                    ObjectSelector::Paid(how) => frame.spent.paid_as(*how).next(),
+                    _ => self.select_one_or_lki(of, frame),
                 }?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
@@ -2772,6 +2827,9 @@ impl Game {
                         }
                         _ => return None,
                     }],
+                    // The permanent that triggered the ability, or what it
+                    // last was if it has left (CR 608.2h, 707.2).
+                    ObjectSelector::Triggering => vec![self.select_one_or_lki(of, frame)?],
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {
@@ -2906,14 +2964,24 @@ impl Game {
                 count,
                 tapped_and_attacking,
                 tapped,
+                base_pt,
             } => {
                 let count = self.effect_value(count, frame).max(0);
+                let base_pt = base_pt.as_deref().map(|(power, toughness)| {
+                    (
+                        self.effect_value(power, frame),
+                        self.effect_value(toughness, frame),
+                    )
+                });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Created {
                         attacking: *tapped_and_attacking,
                     },
                     [ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered(token.clone())),
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt,
+                        }),
                         controller: frame.controller,
                         count,
                         entry: ZoneEntry {
@@ -3739,15 +3807,22 @@ impl Game {
     /// explicit source can use last known information for a departed
     /// triggering permanent (CR 608.2h).
     fn damage_source(&self, by: Option<&ObjectSelector>, frame: &EffectFrame) -> Option<ObjectId> {
-        let Some(by) = by else {
-            return frame.source_ref();
-        };
-        if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (by, frame.context) {
+        match by {
+            Some(by) => self.select_one_or_lki(by, frame),
+            None => frame.source_ref(),
+        }
+    }
+
+    /// The first object `what` names. A triggering permanent that has left
+    /// is read as it last existed (CR 608.2h), for verbs that use its
+    /// characteristics: a copy's values, a damage source.
+    fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+        if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
         }
-        self.select(by, frame).into_iter().next()
+        self.select(what, frame).into_iter().next()
     }
 
     /// The objects a selector names as the instruction resolves. A `Chosen`
@@ -4283,12 +4358,13 @@ impl Game {
                             self.object_mana_value(object_id) >= *min_mana_value
                         }
                         TargetSpec::SpellOrAbilityWithSingleTarget => spell.targets.len() == 1,
+                        TargetSpec::SpellOrAbility => true,
                         _ => false,
                     })
             }
             Target::StackAbility(_) => {
                 self.stack_index_of(target).is_some_and(|index| match spec {
-                    TargetSpec::Ability => true,
+                    TargetSpec::Ability | TargetSpec::SpellOrAbility => true,
                     TargetSpec::SpellOrAbilityWithSingleTarget => {
                         self.state.stack_objects[index].targets().len() == 1
                     }
@@ -4301,7 +4377,8 @@ impl Game {
                     | TargetSpec::GraveyardCardYouOwnWithinSourcePower { predicate } => {
                         (predicate, true)
                     }
-                    TargetSpec::GraveyardCard { predicate } => (predicate, false),
+                    TargetSpec::GraveyardCard { predicate }
+                    | TargetSpec::PermanentOrGraveyardCard { predicate } => (predicate, false),
                     TargetSpec::GraveyardCardOpponentOwns { predicate } => {
                         if self
                             .state
@@ -4447,7 +4524,8 @@ impl Game {
             return false;
         };
         match spec {
-            TargetSpec::Permanent { predicate } => {
+            TargetSpec::Permanent { predicate }
+            | TargetSpec::PermanentOrGraveyardCard { predicate } => {
                 self.permanent_matches_predicate(id, predicate, asker)
             }
             TargetSpec::PermanentYouOwn { predicate } => {

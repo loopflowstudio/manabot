@@ -1146,6 +1146,7 @@ class PlayerTurnHistory:
     scried: bool
     surveilled: bool
     proliferated: bool
+    plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
     life_lost: int

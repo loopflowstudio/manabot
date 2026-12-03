@@ -705,8 +705,9 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
         s.game_mut().state[counter_object]
             .activated_abilities
             .push(ActivatedAbilityDefinition {
-                effects: vec![Effect::CounterAbility {
+                effects: vec![Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::Ability),
+                    exile: false,
                 }],
                 ..Default::default()
             });
