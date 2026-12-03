@@ -1086,6 +1086,54 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
 }
 
 #[test]
+fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy, SourceReservation};
+
+    let mut game = payment_game(371, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let first = put(&mut game, "Forest");
+    let second = put(&mut game, "Forest");
+    let grantor = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(grantor).unwrap();
+    game.state[object].statics.push(StaticAbility::SpellsHave {
+        predicate: CardPredicate::default(),
+        cost: AdditionalCost::Delve,
+    });
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let help = Help {
+        delve: Some(spell),
+        ..Default::default()
+    };
+    let priced = ManaCost::parse("1G");
+    let cost = help.cost_after_arrivals(&priced, 1);
+    let obligations = game.cost_obligations(
+        PAYER,
+        &cost,
+        CostPermissionContext::from_help(help),
+        0,
+        true,
+    );
+    for (reservation, payer) in [
+        (SourceReservation::owed(first, false, true), first),
+        (SourceReservation::tap(first), second),
+    ] {
+        let mut model = game.payment_model_with_help(PAYER, None, help, None);
+        model.reserve(reservation);
+        let coupled = model.coupled.as_ref().unwrap();
+        let pool = game.pooled_mana(PAYER);
+        let witness = coupled.fixed_delve_witness(&model, &pool, &obligations, SourcePolicy::All);
+        assert_eq!(
+            witness,
+            Some(vec![PaymentStep::Fixed(payer), PaymentStep::Spend])
+        );
+        assert_eq!(
+            witness,
+            coupled.plan(pool, obligations.clone(), SourcePolicy::All, None)
+        );
+    }
+}
+
+#[test]
 fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
     let mut game = payment_game(371, [("Forest", 37), ("Gray Ogre", 3)]);
     game.keep_opening_hands();

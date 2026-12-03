@@ -2730,7 +2730,17 @@ impl PaymentModel<'_> {
             Some(coupled) if coupled.waterbend_shortfall(&self.sources, &pool, &obligations) => {
                 None
             }
-            Some(coupled) => coupled.plan(pool, obligations, policy, None),
+            Some(coupled) => match coupled.fixed_delve_witness(self, &pool, &obligations, policy) {
+                Some(path) => {
+                    debug_assert_eq!(
+                        Some(&path),
+                        coupled.plan(pool, obligations, policy, None).as_ref(),
+                        "reserved delve witness differs from native payment"
+                    );
+                    Some(path)
+                }
+                None => coupled.plan(pool, obligations, policy, None),
+            },
             None => self.cached_plan(pool, obligations, policy, None),
         };
         #[cfg(feature = "benchmark")]
