@@ -99,3 +99,67 @@ The u10 checkpoint reopened through the scalar frontier evaluator and played
 all four legs of deal 21591000 against `native-v4`. All four passed Command
 replay. RunPod confirmed both smoke rentals absent. Etude listed about USD
 0.09 committed after the smoke retry.
+
+## Update-400 training
+
+Both seeds finished at the repaired revision on separate L4 rentals. Each
+exceeded its 1.5× active training time threshold, refuting the joint
+prediction on time.
+
+| Scene seed | Scene active s | Matched v11 active s | Time ratio | Completed training games | Retained decisions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 50903 | 7,798.87 | 3,937.61 | 1.981× | 6,731 | 976,989 |
+| 50904 | 8,196.47 | 5,204.28 | 1.575× | 6,742 | 1,045,657 |
+
+Both training ledgers recorded zero game errors and zero first-64 drops.
+Timing rows cover updates 2–400 and use the retained row count as denominator.
+
+| Warm phase | 50903 median ms per row | 50904 median ms per row |
+| --- | ---: | ---: |
+| Native Scene observation encoding | 0.125 | 0.124 |
+| Collection preparation | 0.878 | 0.888 |
+| Collection forward and action selection | 2.542 | 2.567 |
+| Learner forward and loss | 1.731 | 1.692 |
+| Learner backward and gradient clipping | 2.126 | 1.980 |
+| Active update | 7.971 | 7.835 |
+
+| Scene seed | Update | Raw checkpoint SHA-256 |
+| --- | ---: | --- |
+| 50903 | 50 | `d6a6872b6965c2aebe32fb447b1a3bc839625101e3700202dfc7ccdf586d96fd` |
+| 50903 | 400 | `9d7a9dfd8959e79f5f176b8be90239798cef0b627522ec0b016a90e1e419aace` |
+| 50904 | 50 | `d755cecf62c02a19d4cc5935340af6aa4a303349caadccc4c14097b6529b5f86` |
+| 50904 | 400 | `906ee8825623279647e8c0475ee4b66e94b8c15c1198cf2a09f0b85719f36ba3` |
+
+2026-12-03 23:16 UTC. RunPod confirmed both u400 rentals absent
+(`0301699b36bf` and `afba19da0351`). Etude reported USD 2.58 estimated
+committed against the USD 12 experiment cap, including both smoke attempts.
+Scoring uses local CPU workers.
+
+## Paired scores
+
+Both Scene seeds cleared the predicted 45% score against their matched v11
+u400 checkpoint. Both improved over their own u50 checkpoint and beat the
+fixed v11 u50 anchor. The native heuristic remained ahead of both seeds.
+
+| Scene seed | Opponent | Wins / games | Score | Whole-deal 95% interval |
+| --- | --- | ---: | ---: | ---: |
+| 50903 | v11 u400 seed 40903 | 30 / 64 | 46.9% | 34.4–59.4% |
+| 50903 | native-v4 | 7 / 32 | 21.9% | 12.5–31.3% |
+| 50903 | v11 u50 seed 40902 | 28 / 32 | 87.5% | 78.1–96.9% |
+| 50903 | Own u50 | 27 / 32 | 84.4% | 68.8–96.9% |
+| 50904 | v11 u400 seed 40904 | 39 / 64 | 60.9% | 53.1–70.3% |
+| 50904 | native-v4 | 3 / 32 | 9.4% | 3.1–18.8% |
+| 50904 | v11 u50 seed 40902 | 28 / 32 | 87.5% | 75.0–96.9% |
+| 50904 | Own u50 | 28 / 32 | 87.5% | 75.0–96.9% |
+
+Etude evaluation run `tla_scene_parity-agents-v1-1e9bf68ce288` attempted all
+320 crossed games. All 320 were valid and passed Command replay. The 45,527
+policy decisions had zero first-64 drops. There were zero draws. Each
+interval resamples the complete four-game deal with replacement, using
+2,000 draws and the frozen protocol's bootstrap seed.
+
+The matched v11 u400 digests are
+`1ada9817e6456ae70c0b7011616da6561d7fd7f4de03b01de259d0f63968a632`
+and `939434ad4f8feece115d056b517e3a90154a48651b138f7378b94c62a5c7a82d`.
+The fixed v11 u50 digest is
+`4e3ab109c8795a39739ae3b771da7d3ff748cbd60e345a663ddf12ad965fce9b`.
