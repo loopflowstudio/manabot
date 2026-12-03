@@ -330,9 +330,11 @@ def _ssl_context() -> Any:
     try:
         import certifi
 
-        return ssl.create_default_context(cafile=certifi.where())
+        ctx = ssl.create_default_context(cafile=certifi.where())
     except ImportError:
-        return ssl.create_default_context()
+        ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    return ctx
 
 
 def _hosted_cache_root() -> Path:

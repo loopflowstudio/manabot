@@ -168,7 +168,7 @@ def test_source_launch_fetches_uncached_art(
     _without_installed_metadata(monkeypatch)
     requests: list[Request] = []
 
-    def scryfall(request: Request, timeout: float) -> io.BytesIO:
+    def scryfall(request: Request, timeout: float, context: object = None) -> io.BytesIO:
         requests.append(request)
         if request.get_header("Accept") == "application/json":
             return io.BytesIO(json.dumps({"artist": "Test Artist"}).encode())
