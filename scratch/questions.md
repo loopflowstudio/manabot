@@ -304,3 +304,10 @@ I reused the ordered edge for both drafts and bound it to the destination's
 `LibraryEnd` word. Scene reports ranks in draw order at both ends, so a new
 bottom pick sits above any earlier bottom picks. The existing viewer card
 walk supplies the inspected rows through the final pick.
+
+## Learn
+
+I used the published retrieval offer to admit an outside-game Lesson node.
+It shares the ordinary card embedding and carries no zone or inventory ID.
+I kept the revealed printing's minimum count on the player's row, using the
+rules engine's public hand knowledge without assigning it to a hidden slot.
