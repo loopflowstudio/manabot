@@ -393,3 +393,12 @@ uses the shared definition embedding where it has one and a Scene text word
 for a name-only inset such as Soul Tether. Fixture-only names remain
 unembedded, as in v11. A retained entry answer lives on the specific entrant;
 the prompt points to answered entrants while the simultaneous move is pending.
+
+## Distinct-name search and revealed split
+
+The first Teachings split pick moves to the graveyard before the second
+prompt opens. I used the public graveyard row for that committed pick
+and the native offers for the cards still available. The split prompt
+caps its remaining count at the number of revealed candidates, including
+when the searcher finishes after one pick. Three Dreams uses the same
+search prompt and its own hand destination.

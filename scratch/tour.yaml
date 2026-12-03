@@ -1,19 +1,13 @@
-at: 150716a65947b6cdec1c7b6f25c19f3dad7cff01
+at: 60ef71645e4e4358b0d24ee72a4dcef671ce4ffb
 first:
   - path: docs/engine.md
-    why: Describes the naming search and simultaneous entry
+    why: Describes the search, reveal, and split
   - path: managym/src/scene/nodes.rs
-    why: Names the new prompts, operands and opponent edge
-  - path: managym/src/cards/names.rs
-    why: Looks up names in the native vocabulary
-  - path: managym/src/scene/replacements.rs
-    why: Projects naming offers and remembers each entrant's answer
+    why: Defines both prompt words
   - path: managym/src/scene/offers.rs
-    why: Projects the search after choosing a name
-  - path: managym/src/scene/mod.rs
-    why: Admits inset names and marks completed entry choices
-  - path: tests/model/test_scene_naming.py
-    why: Scores and executes both entry orders and Dispossess
-  - path: tests/model/test_scene_permanent_choices.py
-    why: Checks retained colors on the exact pending copies
+    why: Projects picked names, remaining counts, and published choices
+  - path: managym/cards/tests/cards/tla.rs
+    why: Checks that split choices commit one at a time
+  - path: tests/model/test_scene_library_search.py
+    why: Scores both prompts and checks visibility and destinations
 hide: []
