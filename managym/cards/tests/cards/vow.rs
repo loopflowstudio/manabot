@@ -4,15 +4,15 @@ use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, inject_ability, move_card, pin_top, plant_in_graveyard,
-        until_end_of_turn, Scenario,
+        set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, card_of, counters, hand, keywords, now, observed, offered_cards,
-        offered_cards_with_aliases, permanent_of, zone_of,
+        can_activate, card_of, counters, counters_of, hand, keywords, now, observed, offered_cards,
+        offered_cards_with_aliases, offered_targets, permanent_of, zone_of,
     },
     play::{
-        activate, attack_with, bolt, cast, cast_card, castable, choose_mode, pass_until,
-        resolve_top, select_card, settle, spend_colorless, target_opponent,
+        activate, attack_with, attack_with_group, bolt, cast, cast_card, castable, choose_mode,
+        pass_until, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -1761,4 +1761,252 @@ fn declining_exploit_has_no_payoff() {
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_some());
     assert!(hand(&s, 0).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Training (CR 702.149)
+// ---------------------------------------------------------------------------
+
+/// Declare `attackers` for player 0 from its precombat main phase.
+fn attack(s: &mut Scenario, attackers: &[PermanentId]) {
+    for &attacker in attackers {
+        clear_summoning_sickness(s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+}
+
+fn stack_len(s: &Scenario) -> usize {
+    s.game().state.stack_objects.len()
+}
+
+/// CR 702.149a: training compares power as attackers are declared. Equal
+/// power does not train; a greater co-attacker removed in response does not
+/// stop the counter. CR 702.149c: the creature trains only when the counter
+/// lands, so Savior of Ollenbock's payoff waits for it.
+#[test]
+fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
+    // Equal power: no training trigger.
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hopeful Initiate"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    attack(&mut s, &[savior, initiate]);
+    assert_eq!(stack_len(&s), 0, "1/2 beside 1/2 does not train");
+
+    // A greater co-attacker destroyed in response: the counter still lands.
+    let mut s = five_color_setup(&[
+        "Savior of Ollenbock",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = s.game().permanent_object(giant).unwrap();
+    attack(&mut s, &[savior, ogre]);
+    assert_eq!(stack_len(&s), 1, "only Savior has training");
+    bolt(&mut s, ogre);
+    assert!(s.game().state.permanents[ogre].is_none());
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(counters(&s, savior), 1, "trained");
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(savior)),
+        "\"other target creature\" excludes Savior"
+    );
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Exile));
+
+    // Savior leaves: the exiled creature returns under its owner's control.
+    bolt(&mut s, savior);
+    settle(&mut s);
+    assert!(s.game().state.permanents[savior].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Savior of Ollenbock's one clause also reaches creature cards in any
+/// graveyard; a creature that dies before its training resolves gets no
+/// counter and so does not train (CR 702.149c).
+#[test]
+fn savior_exiles_a_graveyard_creature_and_does_not_train_once_gone() {
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hill Giant", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let buried = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    attack(&mut s, &[savior, giant]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(buried)));
+    assert!(s.choose_target(Target::GraveyardCard(buried)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, buried)), Some(ZoneType::Exile));
+
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hill Giant", "Lightning Bolt"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    attack(&mut s, &[savior, giant]);
+    bolt(&mut s, savior);
+    settle(&mut s);
+    assert!(s.game().state.permanents[savior].is_none());
+    assert_eq!(stack_len(&s), 0, "no trains trigger without the counter");
+}
+
+/// CR 702.149b: each training instance triggers separately.
+#[test]
+fn two_instances_of_training_trigger_separately() {
+    let mut s = five_color_setup(&["Gryff Rider", "Hill Giant"]);
+    let rider = s.force_permanent_on_battlefield(0, "Gryff Rider");
+    let rider_card = s.game().permanent_object(rider).unwrap();
+    inject_ability(&mut s, rider_card, Ability::training());
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    attack(&mut s, &[rider, giant]);
+    settle(&mut s);
+    assert_eq!(counters(&s, rider), 2);
+}
+
+/// Hopeful Initiate removes its two +1/+1 counters from among creatures you
+/// control: one from each of two creatures, or both from one, never counting
+/// another kind; with fewer than two it cannot be activated.
+#[test]
+fn hopeful_initiate_removes_two_counters_from_among_creatures() {
+    let setup = || {
+        let mut s = five_color_setup(&["Hopeful Initiate", "Gray Ogre", "Hill Giant", "Sol Ring"]);
+        let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let thopter = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.set_player_mana_pool(0, "WWW");
+        (s, initiate, ogre, giant, thopter)
+    };
+    let pay =
+        |s: &mut Scenario, initiate: PermanentId, thopter: PermanentId, picks: &[PermanentId]| {
+            activate(s, initiate, 0);
+            let mut picks = picks.iter();
+            for _ in 0..20 {
+                match s.action_space().kind {
+                    ActionSpaceKind::ChooseTarget => {
+                        assert!(s.choose_target(Target::Permanent(thopter)))
+                    }
+                    ActionSpaceKind::LookAndSelect => {
+                        let pick = *picks.next().expect("another counter to remove");
+                        let object = s.game().permanent_object(pick).unwrap();
+                        select_card(s, object);
+                    }
+                    ActionSpaceKind::Priority if stack_len(s) > 0 => break,
+                    _ => s.step_action(0),
+                }
+            }
+            assert!(picks.next().is_none(), "every planned removal was offered");
+        };
+
+    // One counter on each of two creatures.
+    let (mut s, initiate, ogre, giant, thopter) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, initiate));
+    pay(&mut s, initiate, thopter, &[ogre, giant]);
+    settle(&mut s);
+    assert_eq!((counters(&s, ogre), counters(&s, giant)), (0, 0));
+    assert!(s.game().state.permanents[thopter].is_none());
+
+    // Both from one creature; a stun counter elsewhere is not offered.
+    let (mut s, initiate, ogre, giant, thopter) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, giant, CounterKind::Stun, 1);
+    pay(&mut s, initiate, thopter, &[ogre, ogre]);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+    assert!(s.game().state.permanents[thopter].is_none());
+
+    // One +1/+1 counter in all: not activatable.
+    let (mut s, initiate, ogre, giant, _) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::Stun, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, initiate));
+}
+
+/// Parish-Blade Trainee puts every counter it last had, of each kind, on
+/// target creature you control (CR 603.10a).
+#[test]
+fn parish_blade_trainee_passes_on_all_its_counters() {
+    let mut s = five_color_setup(&["Parish-Blade Trainee", "Gray Ogre", "Lightning Bolt"]);
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, trainee, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, trainee, CounterKind::Stun, 1);
+    bolt(&mut s, trainee);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Torens makes a Human Soldier with training for each creature spell; Rural
+/// Recruit's Boar then trains the token, Torens and the Recruit together,
+/// and Cloaked Cadet draws once for all those Humans' counters this turn.
+#[test]
+fn torens_tokens_train_beside_rural_recruits_boar_and_cloaked_cadet_draws_once() {
+    let mut s = five_color_setup(&[
+        "Torens, Fist of the Angels",
+        "Rural Recruit",
+        "Cloaked Cadet",
+    ]);
+    let torens = s.force_permanent_on_battlefield(0, "Torens, Fist of the Angels");
+    s.force_permanent_on_battlefield(0, "Cloaked Cadet");
+    cast_paid(&mut s, "Rural Recruit");
+    settle(&mut s);
+    let soldier = s.battlefield_permanents_named(0, "Human Soldier Token")[0];
+    let recruit = only(&s, 0, "Rural Recruit");
+    let boar = s.battlefield_permanents_named(0, "Boar Token")[0];
+    assert!(observed(&s, soldier).is_token);
+    let hand_before = hand(&s, 0).len();
+    attack(&mut s, &[torens, soldier, recruit, boar]);
+    settle(&mut s);
+    assert_eq!(
+        (
+            counters(&s, torens),
+            counters(&s, soldier),
+            counters(&s, recruit)
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before + 1, "once each turn");
+}
+
+/// Gryffwing Cavalry's paid attack trigger gives an attacking creature
+/// without flying flying until end of turn.
+#[test]
+fn gryffwing_cavalry_pays_to_give_an_attacker_flying() {
+    let mut s = five_color_setup(&["Gryffwing Cavalry", "Gray Ogre"]);
+    let cavalry = s.force_permanent_on_battlefield(0, "Gryffwing Cavalry");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    attack(&mut s, &[cavalry, ogre]);
+    s.set_player_mana_pool(0, "WW");
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(
+                    !offered_targets(&s).contains(&Target::Permanent(cavalry)),
+                    "it has flying"
+                );
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            ActionSpaceKind::Priority if stack_len(&s) == 0 => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(pay);
+            }
+        }
+    }
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
 }

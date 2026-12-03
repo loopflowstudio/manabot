@@ -626,8 +626,6 @@ impl Game {
                     ("additional_cost", "Choose a permanent you control or reveal an eligible card from your hand."),
                 CostComponent::Exile { .. } =>
                     ("additional_cost", "Choose a card to exile as a cost."),
-                CostComponent::Remove { .. } =>
-                    ("additional_cost", "Choose where to remove the stated counters."),
                 CostComponent::AnyOf(_) =>
                     ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand =>
@@ -656,7 +654,7 @@ impl Game {
                 CostComponent::ExileFromGraveyard { .. } =>
                     ("additional_cost", "Choose a card in your graveyard to exile as an activation cost. Chosen cards are reserved and exiled together, in one event, as the payment completes."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
-                    ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
+                    ("additional_cost", "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents."),
                 CostComponent::RemoveCounters { .. } =>
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>

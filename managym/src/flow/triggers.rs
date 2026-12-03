@@ -240,6 +240,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::NthCounter { .. }
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
+        | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
@@ -1030,10 +1031,12 @@ impl Game {
             TargetSpec::GraveyardCardOpponentOwns { .. } => {
                 graveyard(PlayerId(1 - controller.0)).collect()
             }
-            TargetSpec::GraveyardCard { .. } => [PlayerId(0), PlayerId(1)]
-                .into_iter()
-                .flat_map(graveyard)
-                .collect(),
+            TargetSpec::GraveyardCard { .. } | TargetSpec::PermanentOrGraveyardCard { .. } => {
+                [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .flat_map(graveyard)
+                    .collect()
+            }
             TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::AnyTarget
@@ -1089,6 +1092,7 @@ impl Game {
                 | TargetSpec::PermanentOpponentControls { .. }
                 | TargetSpec::SpellOrPermanent { .. }
                 | TargetSpec::CreatureOrSpell
+                | TargetSpec::PermanentOrGraveyardCard { .. }
         ) {
             for player in [PlayerId(0), PlayerId(1)] {
                 for object_id in self
@@ -2984,6 +2988,22 @@ impl Game {
                     )
             }
             (
+                TriggerCondition::Trains { subject },
+                GameEvent::CountersPut {
+                    permanent,
+                    trained: true,
+                    ..
+                },
+            ) => {
+                self.state.permanents[*permanent].is_some()
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
+                    )
+            }
+            (
                 TriggerCondition::PutsCountersOn { who, kind, subject },
                 GameEvent::CountersPut {
                     permanent,
@@ -3241,6 +3261,13 @@ impl Game {
             AttackSize::AloneAtDefender => !attackers
                 .iter()
                 .any(|&other| other != attacker && destination(other) == target),
+            AttackSize::WithGreaterPower => {
+                let power = |id| self.with_layer_view(id, |view| view.power);
+                let own = power(attacker);
+                attackers
+                    .iter()
+                    .any(|&other| other != attacker && power(other) > own)
+            }
         };
         size_matches
             && attacked.includes(controller, defender)

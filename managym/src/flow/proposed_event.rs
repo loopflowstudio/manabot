@@ -298,6 +298,10 @@ pub(crate) enum EventCause {
 pub(crate) struct CounterProvenance {
     pub cause: EventCause,
     pub replaced: bool,
+    /// A resolving training ability puts these counters on its source
+    /// (CR 702.149c): committing one makes that creature train.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub training: bool,
 }
 
 impl CounterProvenance {
@@ -305,6 +309,7 @@ impl CounterProvenance {
         Self {
             cause,
             replaced: false,
+            training: false,
         }
     }
 
@@ -2901,8 +2906,8 @@ impl Game {
                 kind,
                 delta,
                 by,
-                ..
-            } => self.commit_counter_change(target, kind, delta, by),
+                provenance,
+            } => self.commit_counter_change(target, kind, delta, by, provenance.training),
             ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -2937,6 +2942,7 @@ impl Game {
         kind: CounterKind,
         delta: i32,
         by: Option<PlayerId>,
+        training: bool,
     ) -> bool {
         let Ok(permanent_id) = self.lookup_current_permanent(target) else {
             return false;
@@ -2951,6 +2957,7 @@ impl Game {
                 count: delta,
                 total,
                 by,
+                trained: training && kind == CounterKind::PlusOnePlusOne,
             });
         }
         true

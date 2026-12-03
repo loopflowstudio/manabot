@@ -184,6 +184,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Sacrificed { subject } => {
             format!("Whenever {} is sacrificed", subject_description(subject, attached))
         }
+        TriggerCondition::Trains { subject } => {
+            format!("Whenever {} trains", subject_description(subject, attached))
+        }
         TriggerCondition::Exploits { subject, sacrificed } => format!(
             "Whenever {} exploits a {}",
             subject_description(subject, attached),
@@ -265,6 +268,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
+                }
+                AttackSize::WithGreaterPower => {
+                    format!("{prefix} {attack} with another creature with greater power")
                 }
             }
         }
@@ -1228,6 +1234,11 @@ fn target_description(t: &TargetSpec) -> String {
             "{} from a graveyard",
             predicate_description(predicate, "card")
         ),
+        TargetSpec::PermanentOrGraveyardCard { predicate } => format!(
+            "{} from the battlefield or {} from a graveyard",
+            predicate_description(predicate, "permanent"),
+            predicate_description(predicate, "card")
+        ),
         TargetSpec::GraveyardCardOpponentOwns { predicate } => format!(
             "{} from that player's graveyard",
             predicate_description(predicate, "card")
@@ -2141,6 +2152,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
+        Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),

@@ -1441,6 +1441,30 @@ impl Game {
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
+            Effect::Train => {
+                let provenance = crate::flow::proposed_event::CounterProvenance {
+                    training: true,
+                    ..crate::flow::proposed_event::CounterProvenance::new(
+                        crate::flow::proposed_event::EventCause::Effect,
+                    )
+                };
+                let batch = self.event_batch(
+                    EventBinding::None,
+                    self.selected_permanents(&ObjectSelector::This, frame)
+                        .into_iter()
+                        .filter_map(|id| {
+                            Some(ProposedEvent::CounterChange {
+                                provenance,
+                                target: self.permanent_object(id)?,
+                                kind: CounterKind::PlusOnePlusOne,
+                                delta: 1,
+                                by: Some(frame.controller),
+                            })
+                        }),
+                );
+                frame.batch = Some(batch);
+                None
+            }
             Effect::PutCounters { on, kind, amount } => {
                 let change = |target, delta| ProposedEvent::CounterChange {
                     provenance: crate::flow::proposed_event::CounterProvenance::new(
@@ -4264,7 +4288,8 @@ impl Game {
                     | TargetSpec::GraveyardCardYouOwnWithinSourcePower { predicate } => {
                         (predicate, true)
                     }
-                    TargetSpec::GraveyardCard { predicate } => (predicate, false),
+                    TargetSpec::GraveyardCard { predicate }
+                    | TargetSpec::PermanentOrGraveyardCard { predicate } => (predicate, false),
                     TargetSpec::GraveyardCardOpponentOwns { predicate } => {
                         if self
                             .state
@@ -4382,7 +4407,8 @@ impl Game {
             return false;
         };
         match spec {
-            TargetSpec::Permanent { predicate } => {
+            TargetSpec::Permanent { predicate }
+            | TargetSpec::PermanentOrGraveyardCard { predicate } => {
                 self.permanent_matches_predicate(id, predicate, asker)
             }
             TargetSpec::PermanentYouOwn { predicate } => {

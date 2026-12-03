@@ -942,6 +942,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
+        Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
         Effect::Unprepare { .. } => "Effect::Unprepare",
@@ -1007,7 +1008,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1039,6 +1040,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
         },
+        Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
             ObjectSelector::Target(target()),
@@ -1438,6 +1440,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
+        TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
@@ -1620,6 +1623,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             sacrificed: CardPredicate::nontoken(),
         },
+        TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
@@ -2809,6 +2813,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackSize::Alone,
         AttackSize::AloneAtDefender,
         AttackSize::AtLeast(2),
+        AttackSize::WithGreaterPower,
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),

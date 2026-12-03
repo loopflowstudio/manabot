@@ -99,6 +99,35 @@ impl Ability {
         }
     }
 
+    /// Training (CR 702.149a): "Whenever this creature attacks with another
+    /// creature with greater power, put a +1/+1 counter on this creature."
+    /// Each instance triggers separately (CR 702.149b).
+    pub fn training() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::Attacks {
+                subject: TriggerSubject::This,
+                per: Per::Object,
+                attackers: AttackSize::WithGreaterPower,
+                attacked: Actor::AnyPlayer,
+                attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                nth: None,
+            },
+            effects: vec![Effect::Train],
+        }
+    }
+
+    /// "Whenever this creature trains, [effects]" (CR 702.149c).
+    pub fn when_trains(effects: Vec<Effect>) -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::Trains {
+                subject: TriggerSubject::This,
+            },
+            effects,
+        }
+    }
+
     /// The triggered rule represented by firebending N (CR 702.189a):
     /// "Whenever this creature attacks, add N {R}. This mana lasts until end
     /// of combat." Each instance triggers separately (CR 702.189b).
@@ -229,6 +258,11 @@ pub enum TriggerCondition {
     Exploits {
         subject: TriggerSubject,
         sacrificed: CardPredicate,
+    },
+    /// "Whenever [subject] trains" (CR 702.149c): a resolving training
+    /// ability put one or more +1/+1 counters on it.
+    Trains {
+        subject: TriggerSubject,
     },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
@@ -1111,6 +1145,9 @@ pub enum AttackSize {
     AloneAtDefender,
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
+    /// Another declared attacker has greater power than the matching one
+    /// as attackers are declared (training, CR 702.149a).
+    WithGreaterPower,
 }
 
 /// Which game objects an event-based trigger condition watches.
@@ -2192,6 +2229,9 @@ pub enum Effect {
         kind: CounterKind,
         amount: EffectValue,
     },
+    /// Training's instruction (CR 702.149a): put a +1/+1 counter on the
+    /// source. Counters it puts there make the source train (CR 702.149c).
+    Train,
     /// "Put its counters on [on]": every counter `from` has, or had as it
     /// last existed on the battlefield (CR 603.10a), kind by kind.
     PutCountersFrom {
@@ -2999,6 +3039,11 @@ pub enum TargetSpec {
     GraveyardCard {
         predicate: CardPredicate,
     },
+    /// "target [predicate] from the battlefield or [predicate] card from a
+    /// graveyard" (Savior of Ollenbock): one clause over both zones.
+    PermanentOrGraveyardCard {
+        predicate: CardPredicate,
+    },
     /// "[predicate] card from that player's graveyard": an opponent's.
     GraveyardCardOpponentOwns {
         predicate: CardPredicate,
@@ -3651,6 +3696,7 @@ impl Effect {
             Effect::BecomeCopy { .. }
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
+            | Effect::Train
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }
             | Effect::Move { .. }
@@ -4504,6 +4550,7 @@ impl TriggerCondition {
             Self::AnyOf(_)
             | Self::Sacrificed { .. }
             | Self::Exploits { .. }
+            | Self::Trains { .. }
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis

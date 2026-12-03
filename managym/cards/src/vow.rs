@@ -65,6 +65,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mindleech_ghoul(),
         rot_tide_gargantua(),
         skull_skaab(),
+        gryff_rider(),
+        gryffwing_cavalry(),
+        hopeful_initiate(),
+        parish_blade_trainee(),
+        savior_of_ollenbock(),
+        apprentice_sharpshooter(),
+        cloaked_cadet(),
+        rural_recruit(),
+        torens_fist_of_the_angels(),
     ]
 }
 
@@ -1774,5 +1783,281 @@ fn skull_skaab() -> CardDefinition {
             effects: vec![Effect::create_tokens("token.zombie", 1)],
         }],
         format!("{EXPLOIT}\nWhenever a creature you control exploits a nontoken creature, create a 2/2 black Zombie creature token."),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Training (CR 702.149)
+// ---------------------------------------------------------------------------
+
+const TRAINING: &str = "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)";
+
+/// A creature with training before the rest of its printed abilities.
+fn trainee(
+    key: &'static str,
+    scryfall_id: &'static str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.abilities.insert(0, Ability::training());
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn gryff_rider() -> CardDefinition {
+    trainee(
+        "vow.gryff_rider",
+        "5317077b-370e-41a9-9162-c713362fd7f4",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                "Gryff Rider",
+                "{2}{W}",
+                &["Human", "Knight"],
+                2,
+                1,
+                &format!("Flying\n{TRAINING}"),
+            )
+        },
+    )
+}
+
+fn gryffwing_cavalry() -> CardDefinition {
+    let attacking_without_flying = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            attacking: true,
+            ..CardPredicate::creature()
+        }
+        .and_not(CardPredicate::keyword(Keyword::Flying)),
+    };
+    trainee(
+        "vow.gryffwing_cavalry",
+        "792d5b41-27f3-455b-890e-a1771944fc7d",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(attacking_without_flying.clone()),
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{1}{W}")),
+                        if_paid: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(attacking_without_flying),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                        )],
+                        if_declined: vec![],
+                    }],
+                }],
+            }],
+            ..creature(
+                "Gryffwing Cavalry",
+                "{3}{W}",
+                &["Human", "Knight"],
+                2,
+                2,
+                &format!("Flying\n{TRAINING}\nWhenever this creature attacks, you may pay {{1}}{{W}}. If you do, target attacking creature without flying gains flying until end of turn."),
+            )
+        },
+    )
+}
+
+fn hopeful_initiate() -> CardDefinition {
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+            ..Default::default()
+        },
+    };
+    trainee(
+        "vow.hopeful_initiate",
+        "ec1b3fd1-952a-4bc6-9b31-bd9bd13072f5",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{W}"),
+                costs: vec![PaymentCost::RemoveCounters {
+                    from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: 2,
+                }],
+                effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+                ..Default::default()
+            }],
+            ..creature(
+                "Hopeful Initiate",
+                "{W}",
+                &["Human", "Warlock"],
+                1,
+                2,
+                &format!("{TRAINING}\n{{2}}{{W}}, Remove two +1/+1 counters from among creatures you control: Destroy target artifact or enchantment."),
+            )
+        },
+    )
+}
+
+fn parish_blade_trainee() -> CardDefinition {
+    let target = TargetSpec::CreatureYouControl;
+    trainee(
+        "vow.parish_blade_trainee",
+        "9845cdf2-e5ba-44a0-8136-72a1eb03a6a1",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::PutCountersFrom {
+                        from: ObjectSelector::This,
+                        on: ObjectSelector::Target(target),
+                    }],
+                }],
+            }],
+            ..creature(
+                "Parish-Blade Trainee",
+                "{1}{W}",
+                &["Human", "Soldier"],
+                1,
+                2,
+                &format!("{TRAINING}\nWhen this creature dies, put its counters on target creature you control."),
+            )
+        },
+    )
+}
+
+fn savior_of_ollenbock() -> CardDefinition {
+    let target = TargetSpec::PermanentOrGraveyardCard {
+        predicate: CardPredicate::creature(),
+    };
+    trainee(
+        "vow.savior_of_ollenbock",
+        "ba77e83b-1846-4c42-bea0-2e304429fbe0",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::when_trains(vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(1, target.clone())
+                    },
+                    effects: vec![Effect::exile_linked(
+                        ObjectSelector::Target(target),
+                        LinkedExile::WithSource,
+                    )],
+                }]),
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    effects: vec![Effect::return_to_owner(
+                        ObjectSelector::ExiledWithSource,
+                        false,
+                        None,
+                    )],
+                },
+            ],
+            ..creature(
+                "Savior of Ollenbock",
+                "{1}{W}{W}",
+                &["Human", "Soldier"],
+                1,
+                2,
+                &format!("{TRAINING}\nWhenever this creature trains, exile up to one other target creature from the battlefield or creature card from a graveyard.\nWhen this creature leaves the battlefield, put the exiled cards onto the battlefield under their owners' control."),
+            )
+        },
+    )
+}
+
+fn apprentice_sharpshooter() -> CardDefinition {
+    trainee(
+        "vow.apprentice_sharpshooter",
+        "f03f0790-cdc9-4bb4-ae54-2c248435b0a4",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            ..creature(
+                "Apprentice Sharpshooter",
+                "{2}{G}",
+                &["Human", "Archer"],
+                1,
+                4,
+                &format!("Reach\n{TRAINING}"),
+            )
+        },
+    )
+}
+
+fn cloaked_cadet() -> CardDefinition {
+    trainee(
+        "vow.cloaked_cadet",
+        "06d86c79-d2c7-4900-9474-4d4bc4c74d44",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::PutsCountersOn {
+                        who: Actor::AnyPlayer,
+                        kind: CounterKind::PlusOnePlusOne,
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
+                    }),
+                },
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            }],
+            ..creature(
+                "Cloaked Cadet",
+                "{4}{G}",
+                &["Human", "Ranger"],
+                2,
+                4,
+                &format!("{TRAINING}\nWhenever one or more +1/+1 counters are put on one or more Humans you control, draw a card. This ability triggers only once each turn."),
+            )
+        },
+    )
+}
+
+fn rural_recruit() -> CardDefinition {
+    trainee(
+        "vow.rural_recruit",
+        "1bf35971-f1c4-4ccb-af5c-fd396391bb4b",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.boar_3_1_g",
+                1,
+            )])],
+            ..creature(
+                "Rural Recruit",
+                "{3}{G}",
+                &["Human", "Peasant"],
+                1,
+                1,
+                &format!("{TRAINING}\nWhen this creature enters, create a 3/1 green Boar creature token."),
+            )
+        },
+    )
+}
+
+fn torens_fist_of_the_angels() -> CardDefinition {
+    trainee(
+        "vow.torens_fist_of_the_angels",
+        "bd111dc9-b8de-4e92-a63d-75a961b2db3b",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                effects: vec![Effect::create_tokens("token.human_soldier_training", 1)],
+            }],
+            ..creature(
+                "Torens, Fist of the Angels",
+                "{1}{G}{W}",
+                &["Human", "Cleric"],
+                2,
+                2,
+                &format!("{TRAINING}\nWhenever you cast a creature spell, create a 1/1 green and white Human Soldier creature token with training."),
+            )
+        },
     )
 }

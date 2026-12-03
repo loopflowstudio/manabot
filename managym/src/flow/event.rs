@@ -227,6 +227,10 @@ pub enum GameEvent {
         count: i32,
         total: i32,
         by: PlayerId,
+        /// +1/+1 counters a resolving training ability put on its source:
+        /// that creature trained (CR 702.149c).
+        #[serde(skip)]
+        trained: bool,
     },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {

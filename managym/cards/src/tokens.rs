@@ -40,6 +40,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         goblin(),
         human(),
         human_soldier(),
+        human_soldier_training(),
+        boar_3_1_g(),
         komas_coil(),
         marit_lage(),
         monk(),
@@ -505,6 +507,34 @@ fn human_soldier() -> TokenDefinition {
         "token.human_soldier",
         "d9cbf36e-4044-4f08-9bae-f0dcb2455716",
         creature(base, 1, 1, [Color::White]),
+    )
+}
+
+/// Torens, Fist of the Angels's token (first token printing, VOW).
+fn human_soldier_training() -> TokenDefinition {
+    let text_box = "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)";
+    let base = face([CardType::Creature], &["Human", "Soldier"], text_box);
+    token(
+        "token.human_soldier_training",
+        "5f3c4810-7359-42b7-905f-4845f6d1daf6",
+        PrintedCharacteristics {
+            abilities: vec![Ability::training()],
+            ..creature(base, 1, 1, [Color::Green, Color::White])
+        },
+    )
+}
+
+/// Rural Recruit's token (first token printing, VOW).
+fn boar_3_1_g() -> TokenDefinition {
+    token(
+        "token.boar_3_1_g",
+        "975c4329-418a-4ada-82fa-9286fb61d61a",
+        creature(
+            face([CardType::Creature], &["Boar"], ""),
+            3,
+            1,
+            [Color::Green],
+        ),
     )
 }
 

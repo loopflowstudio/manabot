@@ -2213,7 +2213,7 @@ impl Game {
                 if let Some(
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
-                    | CostComponent::Remove { .. }
+                    | CostComponent::RemoveCounters { .. }
                     | CostComponent::Behold(_),
                 ) = payment.current()
                 {
@@ -3120,7 +3120,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
-                        | CostComponent::Remove { .. }
+                        | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
                 )
             ) =>

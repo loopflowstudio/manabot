@@ -193,10 +193,22 @@ impl Game {
                     self.state.mark_dealt_damage(permanent_id);
                 }
                 if view.types.is_planeswalker() {
-                    self.commit_counter_change(object_ref, CounterKind::Loyalty, -amount, None);
+                    self.commit_counter_change(
+                        object_ref,
+                        CounterKind::Loyalty,
+                        -amount,
+                        None,
+                        false,
+                    );
                 }
                 if view.types.is_battle() {
-                    self.commit_counter_change(object_ref, CounterKind::Defense, -amount, None);
+                    self.commit_counter_change(
+                        object_ref,
+                        CounterKind::Defense,
+                        -amount,
+                        None,
+                        false,
+                    );
                 }
                 self.emit(GameEvent::DamageDealt {
                     source,

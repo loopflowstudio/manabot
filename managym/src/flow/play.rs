@@ -28,7 +28,10 @@ use crate::{
             HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, creature_counters_cost, AnnouncedSpell, CostComponent, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -1116,9 +1119,9 @@ impl Game {
             })
             .sum();
         if cast.route == Some(PlayRoute::PrintedGraveyard)
-            && card
-                .graveyard_counter_cast()
-                .is_some_and(|count| self.removable_counters(player) < u32::from(count))
+            && card.graveyard_counter_cast().is_some_and(|count| {
+                !self.nonmana_parts_payable(player, object, [creature_counters_cost(count)], None)
+            })
         {
             return None;
         }

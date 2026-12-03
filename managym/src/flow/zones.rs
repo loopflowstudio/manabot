@@ -1288,6 +1288,7 @@ impl Game {
                     count,
                     total: count,
                     by: holder,
+                    trained: false,
                 });
             }
         }

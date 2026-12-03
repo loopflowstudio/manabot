@@ -1167,7 +1167,6 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. }
             | CostComponent::Behold(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
@@ -1185,6 +1184,8 @@ impl<'a> ReferenceCensus<'a> {
             }
             CostComponent::TapPays { tapped, options: _ } => self.mark_object(*tapped),
             CostComponent::RemoveCounters {
+                from: _,
+                kind: _,
                 remaining: _,
                 choosing_from,
             } => self.mark_opt_object(*choosing_from),
