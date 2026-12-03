@@ -29,6 +29,8 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 
 16. The fork shares the standing trophy recipe’s stabilized w384l8 model definition. Its serialized model settings matched the fork on every field before extraction. The fork still declares its own training settings.
 
+17. Match the proposed fork's default batch for full filter replay: 256 streams × 64 transitions on the held-out TLA/FDN pools, using seed 67901 and MLX bf16 on `mini-r2`. The run uses the staged source and native extension from this checkout.
+
 PR #708 was still open on 2026-12-03 at the third review; the rename question above stands for ship-review.
 
 ## Found at QA (2026-12-03)
