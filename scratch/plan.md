@@ -404,6 +404,8 @@ Not applicable — internal rules AST and deterministic engine evaluation only
   `SourceCountersAtLeast` spelling. `a36fa4398` makes it check the typed
   comparison's source and resolution-frame requirements. Both the catalog
   audit and its regression test passed on rerun.
+- All six timed-out tests passed on optimized debug rerun with the `ci`
+  profile. All three `bench_states` self-tests passed in that run.
 - Three failures (`search_state_contract` twice and `match_fixtures` once)
   hit MTG-543's documented heavy fixture drift, from 120/13/572 to 120/16/574
   cards/slots/events. MTG-543 tracks the fixture refresh in Pass 12.
@@ -411,8 +413,29 @@ Not applicable — internal rules AST and deterministic engine evaluation only
   content digest is `077ed2545`, and the current catalog hashes to `7fbec7fa9`.
   `ContentPack::content_digest` hashes serialized card definitions, and
   `ReplayCase` includes that digest in every trace hash. Fresh evidence
-  passed the public replay handoff. The plan's frozen-evidence expectation
-  needs review with MTG-543's conformance refresh. The v6 corpus stays intact.
+  passed the public replay handoff. Review the frozen-evidence expectation
+  with MTG-543's versioned conformance refresh.
+- The release pair ran candidate/reference/reference/candidate against
+  the stack merge base `7420322e6`. All three search-score digests and the
+  119,453-step digest matched between the two builds and the tracked baseline.
+  The full BLAKE3 search digests, action counts, simulation counts and cap
+  hits also matched across all four arms. Local search wall time exceeded
+  the 10% budget in both checks. Run the timing gate on the dedicated CI
+  runner before delivery.
+
+| Metric | Merge base | Candidate |
+| --- | ---: | ---: |
+| Search total | 305.030 s | 361.713 s |
+| Worst search reply | 8.177 s | 13.359 s |
+| Steps per second | 4,367.7 | 9,024.9 |
+| Search process CPU time | 109.50 s | 108.30 s |
+
+The one-minute load average varied from 47 to 171 at the sample boundaries
+on the 16-core host. Search wall time rose 18.6% while search CPU time fell
+1.1%. The raw samples and `compare.md` are in
+`.cache/engine-budget/mtg-622-pass4/`. The comparison prints the tracked
+baseline's `b612847b7` label. The sample used `7420322e6` as its reference
+binary and the tracked file for its expected digests and tolerance.
 
 ## Deferred findings
 
