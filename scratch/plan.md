@@ -355,32 +355,29 @@ Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
 - **12d done (`516e49815`..`88e11211d`):** extension rebuilt; token retirements for 12c-i's field `end` and four distinct-search texts (`revealed lands` → `revealed cards`); steer F1 made behold single-pick (`PaymentCost::Behold(CardPredicate)`); heavy match fixture shape 120/16/574; semantic-kernel w17-v6 re-recorded as `evidence-fra-choices.json` (all 14 cases moved with the content digest); Academy fixtures refreshed. Pinned pilot, checkpoint binding, text observation (123), `public_api.py check`, Academy navigation/learn (22), `search_state_contract`, `semantic_conformance_tests` (20), engine lib (639), fra/observability/catalog cards pass in debug.
 - **Fresh concept review (`0f687bdf8`, `scratch/concept-review.page.html`, reviewed `450b455dd`)** found six in-scope defects; they make Pass 13. It also settled `q1`: the FRA release notes (Jiang Yanggu) allow a creature to attack a player alone while another attacks that player's planeswalker, so Yuriko's destination comparison stands. `q2` (`Keywords.split_second` on the Python API) keeps the current snapshot.
 
-### Pass 13 — Concept-review fixes and MTG-542 integration (built)
+### Pass 13 — Complete in `fc5e3211e`, `b5e8f606c`, `ffd3b44b4` (synced `a0e706171`, MTG-542 merged). Signed-power walk budget, text/Academy stage admission, code 45 for each-player walks, precision demo `Pay {4}`, one `Game::pending_public_objects` rule. The review's rebuilt extension passed pinned pilot, v11 layout, text observations, Academy fixtures/protocol parity, public API and Chromium's Precision scenario.
 
-Synced at `a0e706171` (MTG-542 merged; its resolution already moved Wordsmith
-onto `Condition::DealtNoncombatDamage` and retired the branch's boolean and
-token, so item 5 needed no further change). Built: (1) signed-power walk keeps
-the whole pool, per-pick signed budget (`walk_selection`), test
-`destined_confrontation_counts_negative_power_toward_the_budget`; (2) text and
-Academy admit behold/proliferate/attach_on_entry/each_player_may/divide plus
-retained `split_revealed`, with a witness test reading `decision_context.rs`;
-(3) each-player-chooses walks write new code 45, 26 keeps its retained exile
-label; (4) precision demo checks choose the announced `Pay {4}` mode (Playwright
-spec updated, run deferred to CI); (6) `Decision::publicly_revealed` feeds one
-`Game::pending_public_objects` rule read by `exposed_library`, the hand rule,
-`populate_cards`, continuation references and sampler pinning.
-Commits `fc5e3211e`, `b5e8f606c`, `ffd3b44b4`. Passing: `tla` Confrontation and
-Teachings tests, engine `every_decision_code` + `known_decklist` (22),
-precision demo checks, text-stage witness. Deferred: the extension was not
-rebuilt, so `test_every_native_decision_code_has_a_label` fails locally against
-the stale `.so` (44 vs 45) until rebuild/CI; Playwright precision spec, pinned
-pilot and v11 column parity go to CI.
+### Pass 14 — As-built review fixes and main sync (next)
 
-Then advance through `card-review`, `card-perf` (timing at HEAD is unmeasured), `compress`, `pr-publish`, `ship-review`. Unchanged from the 2026-12-02 steer: leave `Game::cost_components`/`pays_at_named_step`; CR 608.2h stays deferred.
+Fresh review `ece06ba6f` (`scratch/concept-review.html`, branch `900b7184c`, base `b47534d91`, `origin/main` `c3205c05c`). All five findings "Fix here"; headless choice follows each recommendation.
+
+1. **Hand activation discarding its own source.** `priority_card_ability_actions` → `activation_costs_payable` → `nonmana_parts_payable` passes the source to `cost_objects` as a discard exclusion; `announced_discard_candidates` (`flow/payment.rs:1107`) already admits it. Make admission use the operation-aware `activation_discard_candidates`. Witness: `cargo test --manifest-path managym/Cargo.toml --test rules_tests hand_activation_can_discard_its_source_to_pay_a_matching_cost` (fails "missing action"). Controls: Solitary Cell filtered discard; a spell cannot discard itself; an explicit discard-source cost reserves its card.
+2. **Countersculpt's beheld hand card stays revealed while the spell is on the stack** (CR 701.20a). Derive from the original spell's payment receipt (`How::Beheld`) while the object is still in hand; no separate expiry record. Battlefield behold and stack copies grant nothing. One public projection for both viewers, Academy, text and both samplers; known-hand count persists after the spell leaves. Test with a second Jace in the hidden pool (no double subtraction). Fix citations: Behold is CR 701.4a (not 701.64a) in `state/src/ability.rs:1420` and `flow/payment.rs:146`; move the Surveil comment in `flow/event.rs` back onto `Surveilled`; `Effect::Sacrifice` cites CR 701.21a.
+3. **Preserve main's v11 assignments at sync.** Main has `ORDER_SPELL_COPIES = 40` and turn-state 23 `spells_cast_last_turn`, 24 `exhaust_abilities_activated`, 25 `was_active_last_turn`, and keeps retired code 26's meaning. Move branch `BEHOLD` to 46 and `PROLIFERATED` to column 26; other FRA codes keep 41–45 (recheck against main). Preview found 54 conflicts. Sync once: keep main's copy exceptions and `CopySpell`, carry the branch's duration through `BecomeCopy`, keep main's crew contributors/`StationAmount` inside the branch's `PaymentCost`; route incoming reveal-or cost, static amounts and Tapestry Warden's combat rule through branch payment/value/combat types (the MTG-589 steer above). Acceptance: drive live Sanctum and spell-copy-ordering stops and decode each meaning; Tam beside a nonzero last-turn spell count; named prefix and saved-readings load; pinned pilot, public API, Academy projections.
+4. **Version the suspended-decision hash.** `SelectCards`+`SelectionWalk` replaced `KeepPermanents` under `MATCH_STATE_HASH_VERSION` 37 (`state/hash.rs:29`); main is at 40. Take a successor (41) for the combined encoding, re-record current conformance receipts with it, keep frozen receipts bound to their commits. Check equivalent forks at Destined Confrontation's first and second chooser stops.
+5. **One public-reveal classification.** `Decision::publicly_revealed`, `Decision::revealed_objects` and `Game::revealed_outside_game` (`flow/decision.rs:1180`, `:4040`) match the same variants. `revealed_objects` = public subset + private cases; outside-game consumers filter the public subset by sideboard domain; sampler pins keep the in-zone check. Pair checks: Teachings, Extrapolate, Curator of Destinies face-down pile.
+
+Small, optional while in `walk_selection`: move the source pool directly on the forced branch instead of cloning and searching it.
+
+Deferred to CI: Playwright precision spec, full debug suite, Engine Budget. Timing at HEAD belongs to card-perf.
+
+Then advance through `card-review`, `card-perf`, `compress`, `pr-publish`, `ship-review`. Unchanged from the 2026-12-02 steer: leave `Game::cost_components`/`pays_at_named_step`; CR 608.2h stays deferred.
 
 ## Deferred findings
 
-None — `f1`–`f4` were moved into Passes 10–12 above, and `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename) was dropped at `ship-review`.
+- `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename): dropped at `ship-review`.
+- General CR 608.2h lock on dynamic quantities and costs: separate outcome (2026-12-02 steer). Needs a frame-level lock of announced values before payment.
+- Heuristic for each-player keep choices (code 26/45 scores kept sets as losses): heuristic-only weakness, accepted; would need a keep-vs-lose flag on the walk read by `heuristic`.
 
 ## Compress (2026-11-30)
 
