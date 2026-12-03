@@ -1,0 +1,94 @@
+<h1>MTG-579 concept review: VOW disturb, Spirit and Aura batch</h1>
+
+<p><strong>Area reviewed:</strong> every rules concept this branch adds or reshapes in order to play the 41 cards, compared with base <code data-no-check>61f1e79d8</code>. The concepts are disturb, enchant player, return-attached moves, enters-tapped statics, protection from a subtype, becomes-targeted triggers, can't-attack-alone, untap-step freezes and the two new counters. Each one is traced through the engine, the policy input and text, the heuristic, and Academy's board. The use served is a person playing a VOW Spirits/Auras deck in Academy, and the policy training on the same cards.</p>
+
+<p>The plan has no <code>## Review targets</code>. The handoff checks recorded in the plan were run on the final card tree. Since then only the plan has changed, so this pass ran no tests.</p>
+
+<h2>Do the domain concepts and the code concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a player knows</th><th>Code concept</th><th>Aligned?</th></tr></thead>
+<tbody>
+<tr><td>Disturb: cast this card transformed from your graveyard for its disturb cost (CR 702.146)</td><td><code>StaticAbility::Disturb(ManaCost)</code>, <code>PlayRoute::Disturb</code>, <code>SpellProfile::BackFace</code>, <code>EntryFace::Transformed</code></td><td>Yes. One route and one casting authority. The back face is never castable from hand. Mana value comes from the front face.</td></tr>
+<tr><td>"Enchant player" / "enchanted player" (CR 303.4, 702.5d)</td><td><code>AttachmentTarget</code>, <code>PlayerSelector::EnchantedPlayer</code>, <code>Game::can_enchant_player</code></td><td><strong>Engine: yes. Academy: no.</strong> The board looks up only permanent hosts, so a Curse sits on its caster's side with no sign of who it enchants (F1).</td></tr>
+<tr><td>"Return it … attached to target opponent"</td><td><code>Effect::Move { attach_to: Option&lt;PlayerSelector&gt; }</code></td><td>Yes. Radiant Grace needs it, and the field is omitted when absent.</td></tr>
+<tr><td>"[Things] enter tapped under [whose] control"</td><td><code>EntersTapped</code>, <code>OpponentsEnterTapped</code> and now <code>EnchantedPlayerEntersTapped</code></td><td><strong>No.</strong> One idea under three names. The branch adds the third (F2).</td></tr>
+<tr><td>Protection from Vampires (CR 702.16)</td><td><code>SourceQuality::Subtype(&amp;'static str)</code>, <code>TargetingSource.subtypes: SubtypeSet</code></td><td>Engine: yes. One matcher serves damage, enchanting, blocking and targeting, and it handles changeling. <strong>The heuristic reads a different source</strong> (F3).</td></tr>
+<tr><td>"Becomes the target of a spell you control" / "of an Aura spell"</td><td><code>TriggerCondition::BecomesTargeted { subject, by, spell }</code></td><td>Yes. Ward serializes unchanged, and abilities never count as spells.</td></tr>
+<tr><td>"Can't attack alone" / "is attacking alone" (CR 506.5, 508.1c-d)</td><td><code>Restriction::CantAttackAlone</code>, <code>AttackObligation</code>, <code>Condition::SourceAttackingAlone</code></td><td>Yes. One rule serves both the offers and the check on submitted commands. One branch covers a combination that no card can produce (F4).</td></tr>
+<tr><td>"Doesn't untap during its controller's next untap step"</td><td><code>EffectDuration::UntilControllersNextUntap</code> + <code>Modification::DoesntUntap</code></td><td>Yes. It is a continuous-effect record, not a permanent field. The stun-counter interaction is tested.</td></tr>
+<tr><td>Judgment / omen counters</td><td><code>CounterKind::Judgment</code>, <code>CounterKind::Omen</code></td><td>Yes</td></tr>
+<tr><td>"Exile three cards from your graveyard"</td><td>The existing <code>PaymentCost::ExileFromGraveyard { count }</code></td><td>Yes. The branch reused it rather than building the planned <code>Exile { count }</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: the engine can attach an Aura to a player, but Academy can't show it</h2>
+
+<p>The branch makes attachment one concept, <code>AttachmentTarget</code>, which holds either a permanent or a player. The engine, replay JSON, effect projection, LLM text (<code>names</code> includes players) and the policy column (player ids share the object-reference space) all take the player form. Academy's board does not. It finds hosts only among permanents:</p>
+
+<lf-file path="academy/ui/src/lib/board/view.ts" lines="278-294"></lf-file>
+
+<p>Suppose you cast <em>Sinner's Judgment</em> with disturb and target your opponent. Its <code>attached_to</code> holds the opponent's player id. <code>items.get(...)</code> misses, so the Curse appears as an ordinary enchantment in <em>your</em> support row. "Enchant player" lets either player be chosen, and nothing on the board says which one was. A Curse that makes someone lose the game is exactly what a player watches. <em>Radiant Restraints</em> has the same problem: it sits on your side while it taps your opponent's creatures.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><code>attached_to</code> is looked up among permanents only. An Aura attached to a player falls through to "unattached" and is drawn on its controller's side. <code>types.ts</code> and the five protocol schemas still describe the field as "The permanent this Aura or Equipment is attached to."</p>
+</div>
+<div slot="after">
+<p><code>side()</code> also matches <code>attached_to</code> against each <code>PlayerState.id</code>. The engine already guarantees that a player id is never a permanent id. An Aura attached to a player is drawn beside that player's life and avatar area, labelled "enchanting &lt;player&gt;", and keeps its own offers. The field description becomes "The permanent or player this Aura or Equipment is attached to (CR 303.4)" in <code>observation.rs</code>, <code>types.ts</code> and the schemas, with the schemas patched byte for byte.</p>
+</div>
+</lf-component>
+
+<p>This is a check on a new value inside a frame field that already exists. It adds no new protocol field and changes no engine shape.</p>
+
+<h2>Second mismatch: one rule under three names</h2>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="2666-2685">
+<lf-note line="2674">A third variant for the same rule, "matching permanents entering under [someone]'s control enter tapped". Only the player differs: anyone, an opponent of the source's controller, or the enchanted player.</lf-note>
+</lf-diff>
+
+<p>The natural shape is <code>StaticAbility::EntersTapped { under: Entering, predicate }</code> with <code>Entering::{Anyone, Opponent, EnchantedPlayer}</code>, the same way triggers carry an <code>Actor</code> instead of naming it. The next card with "under your control" or "under target player's control" would then add a selector value rather than another variant. <code>questions.md</code> deferred this to avoid drift in the pinned pilot. TLA's pilot pool includes an <code>EntersTapped</code> card (<code>tla.rs:11401</code>). If the tokenizer's record of a tuple variant changes when it becomes a struct, the pinned pilot moves, and that needs a declared break.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1. Academy draws an enchant-player Aura without the player it enchants" recommendation="Fix here">
+<p><strong>Reproduction:</strong> on the VOW test board, put <em>Faithbound Judge</em> in your graveyard, cast <em>Sinner's Judgment</em> with disturb, and target the opponent. Academy shows the Curse in your support row, and no frame element names the opponent. <em>Radiant Grace</em> returning as <em>Radiant Restraints</em> shows the same thing.</p>
+<p><strong>Where:</strong> <code>academy/ui/src/lib/board/view.ts</code> (<code>permanentItems</code> and <code>side()</code>). The field docs are in <code>academy/ui/src/lib/types.ts:159</code>, <code>managym/src/agent/observation.rs</code> (<code>PermanentData.attached_to</code>) and <code>protocol/{experience,canonical-replay,advice,study,study-index}-v1.schema.json</code>.</p>
+<p><strong>Disposition:</strong> this work. The branch's own concept should hold on every surface callers still reach. Add a frontend unit test that places a player-attached Aura under that player.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2. EnchantedPlayerEntersTapped is a third variant of one rule" recommendation="Fix here">
+<p>Fold <code>EntersTapped</code>, <code>OpponentsEnterTapped</code> and <code>EnchantedPlayerEntersTapped</code> into <code>EntersTapped { under, predicate }</code>. The three cards involved are BOK, KLD's <code>OpponentsEnterTapped</code> card and TLA's <code>EntersTapped</code> card (VOW's Radiant Restraints is the third variant's only user). Add <code>token_renames.rs</code> entries for the retired names. Then run <code>tests/model/test_pinned_pilot.py</code>.</p>
+<p><strong>Stop condition:</strong> if the pinned pilot fails even with rename entries, the fix needs <code>scripts/pinned_pilot.py record --reason</code>. Do not declare that here: file the unification as a Task and leave the decision to a person (question 1).</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3. Heuristic protection-from-subtype reads printed subtypes and ignores the observed changes" recommendation="Fix here">
+<lf-diff path="managym/src/agent/heuristic/combat.rs" lines="96-104">
+<lf-note line="99">The observation does carry subtype changes: <code>PermanentData.temp_subtypes</code> and the layer-4 <code>creature_types</code> override. This code uses only the printed catalog row.</lf-note>
+</lf-diff>
+<p><strong>Failure:</strong> say a creature became a Vampire through an effect (its <code>temp_subtypes</code> contains <code>"Vampire"</code>) and is blocking <em>Katilda</em>. The heuristic counts it as a legal blocker, while the engine forbids the block. The same thing happens in reverse after a <code>creature_types</code> override removes Vampire.</p>
+<p><strong>Fix:</strong> take subtypes from the observation: the printed row's subtypes, replaced by <code>creature_types</code> when it is present, plus <code>temp_subtypes</code>. Build the engine's own matcher from them, <code>SubtypeSet::new(names, all_creature_types)</code>, so the engine and the heuristic share one calculation. Delete the incorrect comment. Add a directed heuristic test: a creature that became a Vampire through an effect is not counted as a blocker against <em>Katilda</em>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="F4. The CR 508.1d branch of attack_obligation serves a combination no card can produce" recommendation="Fix here">
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="248-256">
+<lf-note line="250"><code>completes_requirement</code> applies only when the last creature left to answer both can't attack alone and must attack each combat. Every <code>AttacksEachCombat</code> in the catalog has <code>StaticScope::This</code> (Juggernaut, Flamewake Phoenix, Wrathful Jailbreaker). No goad effect or "all creatures attack" grant can reach a Militia Rallier. No test covers the branch, and the plan's goaded-Rallier scenario was never written.</lf-note>
+</lf-diff>
+<p><strong>Recommendation:</strong> cut <code>completes_requirement</code> and its sentence in the doc comment. The lone-creature <code>CantAttack</code> check stays, because every Rallier needs it. Put the 508.1d case in <code>questions.md</code> to be built with the first card that grants attacks-each-combat to another creature.</p>
+<p><strong>Passed over:</strong> keeping the branch and testing it with a hand-built position. That pays for a rules case nobody can reach today, and a test that injects a grant no card makes tells us little.</p>
+</lf-component>
+
+<h3>Notes (speculative or separate)</h3>
+<ul>
+<li><strong>N1, performance:</strong> every <code>TargetingSource</code> built for targeting, damage, blocking or enchanting now constructs a 7-word <code>SubtypeSet</code>, with one binary search over 433 names per subtype. Only <em>Katilda</em> reads it. The card-perf step should compare <code>bench_search</code> and <code>bench_steps</code> against base (Engine Budget CI also enforces a 10% limit). If the cost shows up, compute subtypes only when the quality being matched is a <code>Subtype</code>.</li>
+<li><strong>N2:</strong> <code>Decision::AttachOnEntry</code> still offers only permanents. An enchant-player Aura put onto the battlefield with no attachment stated is prevented, where CR 303.4f lets its controller choose a player. No catalog card reaches this today (<code>questions.md</code>, Slice 2).</li>
+<li><strong>N3:</strong> while a creature that can't attack alone is waiting to be declared, Academy's grouped attack draft falls back to one-at-a-time prompts, the same as for must-attack creatures today. Fixing this means whole-declaration validation inside the grouped <code>Select</code>, which would serve must-attack, can't-attack-alone and can't-be-attacked-by-more-than-one together. That is a separate outcome.</li>
+<li><strong>N4:</strong> Academy's restriction badges omit <code>CantAttackAlone</code>; the card's text box shows it instead (<code>questions.md</code>).</li>
+<li><strong>N5:</strong> the plan's <code>## Shared mechanisms</code> section describes the planned shapes, not the built ones. It says <code>BecomesTargeted { by, spells_only, predicate }</code>, <code>SourceQuality::Subtype(String)</code>, <code>PaymentCost::Exile { count }</code> and <code>rules_tests::</code> test names. The code has <code>{ by, spell }</code>, <code>&amp;'static str</code>, reuse of <code>ExileFromGraveyard</code>, and tests in <code>cards/tests/cards/vow.rs</code>. The slice notes record the changes. The Phase line citations were not checked again in this pass.</li>
+</ul>
+
+<h2>Questions</h2>
+<ol>
+<li>If folding the enters-tapped statics (F2) moves the pinned pilot, should the break be declared to get one variant, or should the three variants stay until the next declared-break window?</li>
+<li>Where should an Aura attached to a player sit on the board: beside the enchanted player's life total (recommended, as Arena does), or in that player's support row with a label?</li>
+</ol>
