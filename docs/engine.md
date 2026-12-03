@@ -2267,6 +2267,11 @@ permanent. Each legal sacrifice offer points to the exact nonland permanent
 and carries the sacrifice instruction. Declining skips that instruction and
 the rest of the resolving ability makes the player lose 3 life.
 
+At a legend-rule choice, each keep offer points to an exact permanent in
+the current group. If another group still needs a choice, the prompt marks
+the permanents already chosen to stay. After the last choice, unchosen
+permanents in those groups move to their owners' graveyards together.
+
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining

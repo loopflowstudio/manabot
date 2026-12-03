@@ -1,15 +1,15 @@
-"""Play a resolving sacrifice through its native Scene offers."""
+"""Play permanent choices through their native Scene offers."""
 
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choices
+from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, printing, word
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -105,3 +105,113 @@ def test_perforating_artist_scores_both_sacrifices_and_decline() -> None:
             assert after.agent.life == 14
         assert {p.characteristics.name for p in after.agent_permanents} == expected
     assert offered == creatures
+
+
+@torch.no_grad()
+def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
+    suki = "Suki, Kyoshi Warrior"
+    gran = "Gran-Gran"
+    env = priority_root(("Giant Growth",), ("Forest", suki), opponent=(gran,))
+    active = env.decision_observation().agent.player_index
+    opponent = 1 - active
+    choose(env, "Giant Growth")
+    choose(env, suki)
+    resolve(env)
+    env.scenario_force_battlefield(active, suki)
+    env.scenario_force_battlefield(opponent, gran)
+    env.scenario_refresh()
+    choose(env, "Pass priority")
+
+    raw = env.decision_observation()
+    assert raw.action_space.action_space_type == managym.ActionSpaceEnum.LEGEND_RULE
+    assert raw.agent.player_index == active
+    powers = {
+        p.object_id: p.characteristics.power
+        for p in raw.agent_permanents
+        if p.characteristics.name == suki
+    }
+    gran_ids = {p.object_id for p in raw.opponent_permanents}
+    assert len(powers) == len(gran_ids) == 2
+    assert len(set(powers.values())) == 2
+
+    names = definition_names(env)
+    scene = observe(env)
+    legend_prompt = word("PromptKind", "LegendRule")
+    keep_legend = word("OfferRole", "KeepLegend")
+    selected = word("EdgeRole", "Selected")
+    assert scene.prompt_kind == legend_prompt
+    assert not any(edge.role == selected for edge in scene.edges)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == 2
+
+    kept_sukis: set[int] = set()
+    for action, offer in zip(position.actions, scene.offers, strict=True):
+        (keep_suki,) = raw.action_space.actions[action].focus
+        kept_sukis.add(keep_suki)
+        assert offer.action == action
+        (focus,) = offer.focus
+        assert printing(names, scene, focus) == suki
+        assert columns(scene, focus)["power"] == powers[keep_suki]
+        (operand,) = offer.operands
+        assert operand.role == keep_legend
+
+        branch = env.clone_env()
+        branch.step(action)
+        remaining = branch.decision_observation()
+        assert (
+            remaining.action_space.action_space_type
+            == managym.ActionSpaceEnum.LEGEND_RULE
+        )
+        assert remaining.agent.player_index == opponent
+        assert {p.object_id for p in remaining.agent_permanents} == gran_ids
+        assert {
+            p.object_id
+            for p in remaining.opponent_permanents
+            if p.characteristics.name == suki
+        } == set(powers)
+
+        draft = observe(branch)
+        assert draft.prompt_kind == legend_prompt
+        (kept,) = [edge for edge in draft.edges if edge.role == selected]
+        assert kept.source == len(draft.nodes) - 1
+        assert printing(names, draft, kept.target) == suki
+        assert columns(draft, kept.target)["power"] == powers[keep_suki]
+        draft_position = policy.prepare(draft)
+        logits, value = policy(draft_position)
+        assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+        assert len({offer.focus[0] for offer in draft.offers}) == 2
+        kept_grans: set[int] = set()
+        for index, keep_offer in zip(draft_position.actions, draft.offers, strict=True):
+            (keep_gran,) = remaining.action_space.actions[index].focus
+            kept_grans.add(keep_gran)
+            assert keep_offer.action == index
+            (focus,) = keep_offer.focus
+            assert printing(names, draft, focus) == gran
+            (operand,) = keep_offer.operands
+            assert operand.role == keep_legend
+
+            finished = branch.clone_env()
+            finished.step(index)
+            for player, legend, before, survivor in (
+                (active, suki, set(powers), keep_suki),
+                (opponent, gran, gran_ids, keep_gran),
+            ):
+                after = finished.observation_for_player(player)
+                assert {
+                    p.object_id
+                    for p in after.agent_permanents
+                    if p.characteristics.name == legend
+                } == {survivor}
+                assert {
+                    card.id
+                    for card in after.agent_cards
+                    if card.zone == managym.ZoneEnum.GRAVEYARD
+                    and card.characteristics.name == legend
+                } == before - {survivor}
+        assert kept_grans == gran_ids
+    assert kept_sukis == set(powers)

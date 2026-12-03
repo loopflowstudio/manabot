@@ -1100,6 +1100,14 @@ impl<'game> Projection<'game> {
                     self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                 }
+                Decision::LegendRule { keep, .. } => {
+                    self.scene.prompt_kind = PromptKind::LegendRule.word();
+                    for &object in keep {
+                        let legend = self.card(object)?;
+                        self.prompt_edges.push((EdgeRole::Selected, legend));
+                    }
+                    return self.select_cards(actions, OfferRole::KeepLegend.bare(), None);
+                }
                 Decision::Learn { player } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.learn(actions, *player);
