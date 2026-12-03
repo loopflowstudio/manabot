@@ -164,23 +164,9 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 
 - Built M6/M7/M8, `token.zombie_x_u`, Magma Pummeler, Patchwork Crawler, Geralf. Finding: `proposal_is_current` drops zero-amount damage, so the prevented event's counter removal runs before that skip in the batch commit. Checks: `--test vow` 66 passed; `--test observability` 98; `managym-engine --lib damage layers token_renames ability_description` 34. Deferred to CI: `verify_plan.py`, `test_pinned_pilot.py`, rules suites.
 
-### Slice 4 — Next-untap-step duration (M9), relational P/T & unshared-land-type predicates (M10), `+1/+1`-counter turn history (M11), and their 4 cards
+### Slice 4 — done (`bbb935542`)
 
-- **Mechanisms:** M9 (`EffectDuration::ControllersNextUntapStep`), M10 (`CardPredicate::toughness_greater_than_power`, `CardPredicate::no_shared_land_type_with_controlled`), M11 (`PlayerTurnHistory::plus_one_counters_put_on_creatures`, `TurnCount::PlusOneCountersPutOnCreatures`).
-- **Tokens (1 in `managym/cards/src/tokens.rs`):** `token.insect_1_1_g`.
-- **Cards (4 in `managym/cards/src/vow.rs`):** `Chill of the Grave`, `Catapult Fodder // Catapult Captain`, `Hiveheart Shaman`, `Sigardian Paladin`.
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability observability::every_effect_variant_reaches_the_learning_tokens`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit`
-  - Python after native extension rebuild: `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field or duration" -q`, `uv run --extra dev pytest tests/model/test_input_scales.py tests/model/test_admission.py tests/model/test_effect_vocabulary.py -q`, `uv run python scripts/public_api.py check` (after `record` for additive `PlayerTurnHistory.plus_one_counters_put_on_creatures`).
-- **Key interactions:** `Chill of the Grave` cost reduction with a Zombie, next-untap-step freeze expiry, double-cast non-stacking, and control-change tracking; `Catapult Fodder` checking layered P/T (intervening-if broken by +2/+0 pump) and `Catapult Captain` sacrificing a high-toughness Zombie for life loss; `Hiveheart Shaman` excluding controlled basic & dual land types on attack search and creating an Insect with `BasicLandTypes` distinct-count `+1/+1` counters; `Sigardian Paladin` gaining trample/lifelink immediately when a creature enters with or receives a `+1/+1` counter (and NOT for noncreature counters or opponent counters).
-- **Surfaces changed:**
-  - Native: `managym-state` (`ability.rs`, `effect.rs`, `predicate.rs`), `managym-engine` (`flow/{effects,layers,proposed_event,resolution,statics,turn,zones}.rs`, `agent/{ability_description,observation,observation_encoder,observation_layout,shared_effects,record_vocabulary}.rs`, `python/{bindings.rs,observation_batch/archive.rs}`).
-  - Python / API / LLM text: `managym/__init__.pyi`, `tests/public_api.json` (additive field via `scripts/public_api.py record`), `manabot/semantic/text_observation.py`.
-  - Cards: `managym/cards/src/{vow,tokens}.rs`, `managym/cards/tests/cards/{vow,observability}.rs`.
-- **Cache ownership & scaling:** `PlayerTurnHistory` writes go exclusively through `turn_history_mut`, bumping `layers.rs`'s `history` revision so `Sigardian Paladin`'s conditional keyword grant invalidates automatically. `toughness_greater_than_power` marks `reads_power` + `reads_toughness` in `layers.rs`. `end_controllers_next_untap_step` scans `state.effects` once per untap step (`O(active effects)`).
-- **Obsolete symbols deleted:** None (pure addition).
+- Built M9/M10/M11 and Chill of the Grave, Catapult Fodder // Catapult Captain, Hiveheart Shaman, Sigardian Paladin. Departures from the M10/token notes: "doesn't share a land type with a land you control" is `SourceRelation::SharesNoLandTypeWithYourLands` (read through `PredicateSource::you_control_land_type`, built beside `has_exiled_name`) rather than a predicate bool, so off-battlefield matching enforces it with no second path; `token.insect_1_1_g` already existed. Checks: `--test vow` 150 passed; `--test observability` 98; `managym-engine --lib` ability_description/observation_layout/shared_effects/state_edit/token_renames/record_vocabulary/observation_encoder/predicate 58 passed.
 
 ### Slice 5 — Composing 23-card Zombie, Human, and `+1/+1`-counter tail + `Necroduality` LKI fix + reprints, Scryfall, Academy refresh, and handoff checks
 
