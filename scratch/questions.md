@@ -906,3 +906,35 @@ engine source bundle. Versioned seating names let Etude add the repaired
 matches and reuse all 48 completed checkpoint matches. Both frontier
 declaration tests passed. The local panel replayed all 320 games with zero
 dropped actions. See the MEDIUM report for the comparison and receipts.
+
+## R10 matched rerun freeze
+
+Use fresh seeds 40903 and 40904. Preserve sixteen deals for head-to-head
+and use the first eight for anchor games so they share the R9 panel.
+Score the fixed anchors at every positive export and each run's own u50 at
+u400. The old v11 u50 anchor's URI, digest and size match the R2 record.
+The original unreadable-game setting keyed on model size. The new Scene
+run declares its 1% allowance explicitly because the MEDIUM run uses w64.
+
+The frozen source is `256cd61df1c6ab4571a8629df4fe3f392ad61fa8`. Three focused
+declaration tests passed. Both families ran one CPU update at seed 40903 via
+`etude train`. For the scoring smoke, present their local u1 exports as u50
+in the in-memory schedule and keep the real fixed anchors. One deal each
+against the matched arm, heuristic and retained v11 supplied 12 valid,
+Command-replayed legs. Smoke receipts are in `.runs/mtg-609-r10/`.
+
+The Etude check accepted four six-hour, USD 4.50 training declarations
+and the launcher stored a USD 20 experiment limit at USD 0 committed.
+RunPod's catalog, queried using Etude's Doppler credentials, offered an
+L4 at USD 0.69/hour and reported availability. The remote one-shot quote
+could not see the provider key. R7's scheduler queue is the proven path on
+the same on-demand. The Colab `colab-l4-4x` dry run admitted all four
+single-run L4 placements with pricing deferred until assignment. No
+training rental was started in the freeze pass.
+
+```sh
+doppler run -p manabot -c prd -- uv run etude queue experiments/tla_frontier.py \
+  --experiment mtg-609-scene-v11-medium-rerun \
+  --revision 256cd61df1c6ab4571a8629df4fe3f392ad61fa8 \
+  --rent mtg344-l4 --source r2://manabot/jobs
+```

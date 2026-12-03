@@ -27,6 +27,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R7 measurement** `18e95bfb4`: both Scene seeds reached u400 and all four rentals ended. Both v11 controls stopped on missing `HybridAnnouncement` tokens. The sole matched pair, u50 at seed 40902, replayed 64/64 legs. Scene scored 3/64 and took 1.26× v11's active time. [Report](../experiments/reports/tla-scene-v11-medium.md).
 - **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
 - **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
+- **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
 
 Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
 
@@ -353,14 +354,16 @@ item without private operands.
 
 ## Next passes
 
-- **R10 (next): matched MEDIUM rerun.** Declare a fresh experiment in
-  `experiments/tla_frontier.py` with fresh matched seeds, R8's hybrid vocabulary
-  fix and Scene unreadable-game allowance. Keep the matched-update comparison.
-  Score both arms against the fixed first-64 `native-v4` heuristic and retained
-  v11 u50@40902 as checkpoints arrive, with each arm's own u50 as an endpoint
-  anchor. Use the same four deck and seat crossings within each deal. Freeze
-  the report and verify admission before launching under the remaining USD 50
-  Task budget (the prior four-L4 comparison reserved USD 18).
+- **R11 (next): run and score the frozen MEDIUM comparison.** Submit
+  `mtg-609-scene-v11-medium-rerun` from `256cd61df` in
+  `experiments/tla_frontier.py` on single-run L4s under the stored USD 20
+  experiment cap. Etude validated USD 18 of training declarations. RunPod
+  advertised USD 0.69/hour. The remote RunPod quote lacks the account key
+  in its request process, so use the existing scheduler queue as in R7.
+  The Colab four-L4 fallback passed the dry run with pricing set at assignment.
+  Score checkpoints as they arrive, then record completion, paired scores,
+  active times, diagnostics, launcher spend and rental cleanup in the
+  [rerun report](../experiments/reports/tla-scene-v11-medium-rerun.md).
 - Remaining done-when checks folded in where cheap: done-when 3 over five
   seeds, 4–6 on the current view (40 focused tests pass; the six-case execution
   matrix and five-seed held-out criterion have no new result). Full Rust debug

@@ -1,25 +1,9 @@
-at: 3bd6423f9ab1f02aed36a83cec3276d3e8effeda
+at: 256cd61df1c6ab4571a8629df4fe3f392ad61fa8
 first:
-  - path: experiments/reports/tla-scene-v11-medium.md
-    why: Shows retained Scene progress and the matched-control gap
-  - path: scratch/score-scene.py
-    why: Declares fixed deals and reads replay-verified outcomes
+  - path: experiments/reports/tla-scene-v11-medium-rerun.md
+    why: States the prediction, training budget and scoring schedule
   - path: experiments/tla_frontier.py
-    why: Binds frontier evaluation to the versioned heuristic
+    why: Declares paired jobs and scores checkpoints against fixed anchors
   - path: tests/eval/test_experiment_files.py
-    why: Verifies frontier heuristic seats through the real builder
-  - path: docs/training.md
-    why: Explains the unreadable-game allowance and receipt replay
-  - path: manabot/training/state/game_errors.py
-    why: Defines the published outcome, window and diagnostic counts
-  - path: managym/src/scene/mod.rs
-    why: Admits runtime words while decisions own their text
-  - path: manabot/training/rollout/collection.py
-    why: Settles and refills the failed slot before sampling
-  - path: manabot/policy/game_input.py
-    why: Writes the shared settings for all-Scene replay
-  - path: managym/src/agent/record_vocabulary.rs
-    why: Registers hybrid announcements and exercises a full TLA game
-  - path: tests/training/test_scene_self_play.py
-    why: Verifies continued learning, the stop and retained replay
+    why: Exercises independent checkpoint arrival and fixed anchor identity
 hide: []
