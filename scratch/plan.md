@@ -43,6 +43,43 @@ cards.
 
 ---
 
+## Plan contradiction found in build pass 1 (2026-12-03) — M1 must be replanned
+
+Slice 1 was not built. M1 moves the card to `ZoneType::Stack` at CR 601.2a
+but defers `StackObject::Spell` to 601.2i. Two engine contracts break on the
+first announcement pause (`AnnounceX`, `KickerChoice`, `SpellMode`,
+`ChooseTargets`, ...):
+
+1. **Debug stack invariant.** `zones.rs::assert_stack_consistent` (called from
+   `tick.rs::finish_action_step` after every action and from
+   `state_edit.rs`) asserts the stack-zone objects equal the
+   `StackObject::Spell` objects as multisets. A card in the stack zone with no
+   stack entry panics in debug (CI runs debug).
+2. **v11 focus/row contract.** Announcement action spaces focus the spell
+   (`action.rs:1240,1285,1302,1311,1378`: `focus: vec![self.state[object].id]`).
+   Observation card rows hold cards outside battlefield and stack, and stack
+   rows come only from `state.stack_objects` (`observation.rs:2001`
+   `populate_stack_objects`). A stack-zone card without a stack entry is in
+   no row, so the focus cannot index it and the acting player loses sight of
+   the spell they are casting.
+
+**Proposed replacement for M1 (needs realign):** at 601.2a push the
+`StackObject::Spell` through the existing `push_spell_to_stack` (empty
+targets, no mode, empty receipt) and record `CastOrigin { object, zone }` on
+`CastChoices`; at 601.2i fill `targets`, `target_req_indices`,
+`target_divisions`, `target_shares`, `mode` and `spent` on that entry, then
+emit `SpellCast` / `PermanentTargeted` and record the cast as today. This
+keeps both contracts, shows the announced spell publicly on the stack (CR
+601.2a), and needs one new rule: the announcing spell is excluded from its own
+target candidates (CR 115.5). Origin-dependent reads still move to
+`cast.origin`: `casting_mana_cost` (`play.rs:620` hand check),
+`casting_zone`, `CastChoices::grant` (grants name the pre-move appearance
+and `grants_naming` filters stale appearances, so origin lookups must skip
+that zone filter), `exile_alternative_objects`,
+`end_until_source_cast_from_exile`, and `SpellOnStack.cast_from`.
+Slices 2 (M3 + F6) and 4 (M4) do not depend on M1 and can proceed in either
+plan; Slice 3's flashback/graveyard reproductions depend on the replanned M1.
+
 ## Shared mechanisms
 
 ### M1. Announcing operation owns the spell's stack appearance and origin (CR 601.2a, 400.7g–h, 401.5, 111.8)
