@@ -7717,7 +7717,15 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     &["Gray Ogre"]
                 };
                 for card in casts {
-                    let object = fixture_card(&game, player, card);
+                    // CR 601.2a: the announced spell is already on the stack.
+                    let card = fixture_card(&game, player, card);
+                    let object = game.push_spell_to_stack(
+                        card,
+                        player,
+                        Vec::new(),
+                        Vec::new(),
+                        Default::default(),
+                    );
                     let payment = crate::flow::payment::Payment {
                         operation: crate::flow::payment::Operation::Spell(
                             crate::flow::payment::AnnouncedSpell {

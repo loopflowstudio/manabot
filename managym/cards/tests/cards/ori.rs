@@ -102,9 +102,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
         cast_card(&mut s, reversal);
         if !auto && s.game().state.stack_objects.is_empty() {
             tap_for_mana(&mut s, goggles);
-            if s.game().state.stack_objects.is_empty() {
-                pay_rest(&mut s);
-            }
+            pay_rest(&mut s);
         }
         assert!(tapped(&s, goggles), "auto={auto}");
         assert_eq!(s.game().state.stack_objects.len(), 1, "auto={auto}");
@@ -126,7 +124,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     tap_for_mana(&mut s, mountain);
-    while s.game().state.stack_objects.is_empty() {
+    while s.game().state.turn.casts.this_turn[0].is_empty() {
         let frame = s.game().semantic_decision_frame().unwrap();
         let plain = frame
             .offers
@@ -185,7 +183,9 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
             );
             assert_eq!(fork.game().state.players[0].mana_pool.total(), 1);
         }
-        assert!(s.game().state.stack_objects.is_empty());
+        // The announced Bolt is on the stack (CR 601.2a) but not yet cast.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     }
 }
 

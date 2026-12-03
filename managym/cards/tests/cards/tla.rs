@@ -18283,3 +18283,45 @@ fn permanent_details_hide_manifest_and_foretold_identities() {
         serde_json::to_value(s.game().permanent_details(PlayerId(1))).unwrap()
     );
 }
+
+/// CR 601.2f: Gran-Gran's reduction is read with the Lesson already on the
+/// stack (CR 601.2a), so a Lesson cast from the graveyard doesn't count
+/// toward its own reduction.
+#[test]
+fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
+    for others in [2, 3] {
+        let mut s = five_color_unfunded_setup(&[
+            "Iroh, Grand Lotus",
+            "Gran-Gran",
+            "Waterbending Lesson",
+            "Firebending Lesson",
+            "Accumulate Wisdom",
+            "Combustion Technique",
+        ]);
+        s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+        s.force_permanent_on_battlefield(0, "Gran-Gran");
+        let lesson = plant_in_graveyard(&mut s, 0, "Waterbending Lesson");
+        for name in [
+            "Firebending Lesson",
+            "Accumulate Wisdom",
+            "Combustion Technique",
+        ]
+        .into_iter()
+        .take(others)
+        {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Flashback {1} with no mana: payable only if three other Lessons
+        // remain in the graveyard once this one is on the stack.
+        assert_eq!(can_cast(&s, lesson), others == 3, "{others} other Lessons");
+        if others == 3 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
+            );
+            assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
+            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+        }
+    }
+}

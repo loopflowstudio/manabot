@@ -297,7 +297,11 @@ fn card_zone_readers_preserve_transient_token_occupants() {
             assert_eq!(drawn.state.zones.zone_of(token), Some(ZoneType::Library));
             assert_eq!(drawn.state.zones.size(ZoneType::Hand, player), hand);
             assert_eq!(
-                drawn.state.zones.zone_objects(ZoneType::Library, player).to_vec(),
+                drawn
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .to_vec(),
                 before
             );
         }

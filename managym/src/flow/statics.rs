@@ -453,6 +453,9 @@ pub(super) struct StaticKinds {
     pub(super) nonmana_lock: bool,
     /// Makes spells cost more (CR 601.2f).
     pub(super) spell_cost_increase: bool,
+    /// Makes spells cost less by a condition or amount read from the game
+    /// (CR 601.2f), which can change when the spell moves to the stack.
+    pub(super) board_read_spell_cost_reduction: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
 }
@@ -467,6 +470,12 @@ impl StaticKinds {
                 ..
             } => self.nonmana_lock = true,
             StaticAbility::SpellsCostMore { .. } => self.spell_cost_increase = true,
+            StaticAbility::SpellsCostLess(reduction)
+                if reduction.condition != Condition::Always
+                    || !matches!(reduction.generic, EffectValue::Fixed(_)) =>
+            {
+                self.board_read_spell_cost_reduction = true
+            }
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {

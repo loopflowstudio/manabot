@@ -1082,6 +1082,25 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
+        // CR 601.2f: the total cost is determined with the spell already on
+        // the stack (CR 601.2a). Before it is announced, a reduction that
+        // reads the game (a graveyard count, say) is read on a fork where it
+        // has moved; the spell no longer counts toward its own reduction.
+        if cast.origin.is_none()
+            && self.state.zones.zone_of(object) != Some(ZoneType::Stack)
+            && self.spell_cost_reads_the_game(object)
+        {
+            let mut announced = self.clone();
+            let cast = CastChoices {
+                origin: Some(CastOrigin {
+                    object,
+                    zone: self.casting_zone(object),
+                }),
+                ..cast
+            };
+            let spell = announced.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
+            return announced.payable_spell_cost(player, spell, cast, targets);
+        }
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
@@ -1105,6 +1124,23 @@ impl Game {
             .nth(cast.additional_cost.unwrap_or(0))
             .unwrap_or_default();
         self.payable_spell_branch(player, object, cast, targets, &extra)
+    }
+
+    /// Whether a reduction of `object`'s cost reads the game, so its amount
+    /// can change when the spell moves to the stack (CR 601.2a, f).
+    fn spell_cost_reads_the_game(&self, object: ObjectId) -> bool {
+        self.layer_board()
+            .static_kinds
+            .board_read_spell_cost_reduction
+            || self
+                .functioning_object_statics(object)
+                .any(|ability| match ability {
+                    StaticAbility::CostsLessPerGraveyardCard(_) => true,
+                    StaticAbility::CostsLess { amount, condition } => {
+                        condition.is_some() || !matches!(amount, EffectValue::Fixed(_))
+                    }
+                    _ => false,
+                })
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional

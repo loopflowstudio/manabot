@@ -154,7 +154,8 @@ fn think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile() {
     use crate::support::play::{cast_card, pay_rest, settle};
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_unfunded_setup(&["Teval, Arbiter of Virtue", "Think Twice", "Hill Giant"]);
+    let mut s =
+        five_color_unfunded_setup(&["Teval, Arbiter of Virtue", "Think Twice", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
     s.force_permanent_on_battlefield(0, "Island");
     let twice = plant_in_graveyard(&mut s, 0, "Think Twice");
@@ -177,6 +178,5 @@ fn think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile() {
     assert!(!offered.contains(&spell));
     pay_rest(&mut s);
     settle(&mut s);
-    assert_eq!(zone_of(&s, spell), None);
-    assert_eq!(zone_of(&s, now(&s, twice)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, twice), Some(ZoneType::Exile));
 }

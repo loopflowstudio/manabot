@@ -364,7 +364,9 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     choose_mode(&mut s, 0); // Produce {U}{R}.
     choose_mode(&mut s, 1); // First Heartbeat adds {R}.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UURR"));
-    assert!(s.game().state.stack_objects.is_empty());
+    // Only the announced spell is on the stack (CR 601.2a); it is not cast.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 

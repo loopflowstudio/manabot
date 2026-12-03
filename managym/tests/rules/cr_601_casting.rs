@@ -224,10 +224,9 @@ fn cr_601_2a_announced_spell_is_on_the_stack_with_its_choices() {
     assert_eq!(entries, 1);
     assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
 
-    choose(
-        &mut s,
-        |action| matches!(action, Action::ChooseMode { mode: 3, .. }),
-    );
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 3, .. })
+    });
     assert!(matches!(
         s.game().pending_choice,
         Some(PendingChoice::ChooseTargets { .. })
@@ -254,7 +253,13 @@ fn cr_111_8_token_off_the_battlefield_cannot_change_zones() {
         .unwrap()
         .object;
     let token = s.game_mut().move_object(token, ZoneType::Graveyard);
-    assert_eq!(s.game().state.zones.zone_of(token), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.zones.zone_of(token),
+        Some(ZoneType::Graveyard)
+    );
     assert_eq!(s.game_mut().move_object(token, ZoneType::Exile), token);
-    assert_eq!(s.game().state.zones.zone_of(token), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.zones.zone_of(token),
+        Some(ZoneType::Graveyard)
+    );
 }

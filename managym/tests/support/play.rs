@@ -516,13 +516,23 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
 }
 
 /// Finish a manual payment whose remaining choices do not matter: pay, then
-/// spend the first unit offered until the spell is cast.
+/// spend the first unit offered until the spell is cast (CR 601.2i) or the
+/// ability is put onto the stack. A spell is on the stack from its
+/// announcement (CR 601.2a), so a cast is read from the turn's casts. Does
+/// nothing when automatic payment already finished.
 pub fn pay_rest(s: &mut Scenario) {
+    let progress = |s: &Scenario| {
+        let turn = &s.game().state.turn;
+        let casts: usize = turn.casts.this_turn.iter().map(Vec::len).sum();
+        (s.game().state.stack_objects.len(), casts)
+    };
+    let (stack, casts) = progress(s);
     for _ in 0..32 {
-        if !matches!(
-            s.game().pending_choice,
-            Some(managym::flow::game::PendingChoice::Pay { .. })
-        ) {
+        if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+            return;
+        }
+        let (now_stack, now_casts) = progress(s);
+        if now_stack > stack || now_casts > casts {
             return;
         }
         let pay = s
