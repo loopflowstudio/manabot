@@ -1,19 +1,19 @@
-at: 4c0b4c1416d7a7a3b2e5de074e5cc273d733f66b
+at: f3817356895081690e8165ecaaf391d729d553c3
 first:
-  - path: docs/engine-python.md
-    why: Shows what each viewer knows about hidden zones
-  - path: managym/src/flow/decision_view/objects.rs
-    why: Projects known cards and the remaining disclosed pool
-  - path: managym/src/scene/mod.rs
-    why: Stacks interchangeable appearances and keeps offer joins intact
-  - path: managym/src/scene/packed.rs
-    why: Carries native counts and certainties across the boundary
-  - path: manabot/backends/torch/scene_policy.py
-    why: Weights attention and messages by multiplicity
-  - path: manabot/scene/checkpoint.py
-    why: Records the multiplicity architecture for admission
-  - path: tests/model/test_scene_multiplicity.py
-    why: Compares compressed and expanded logits, value and gradients
-  - path: tests/semantic/test_manifest_two_roots.py
-    why: Checks identical packed bytes across hidden printings
+  - path: experiments/reports/tla-scene-v11-small.md
+    why: Shows paired replays and measured L4 cost
+  - path: manabot/policy/game_input.py
+    why: Defines the shared settings for both input families
+  - path: manabot/eval/agents.py
+    why: Admits checkpoint bytes and prepares scalar policy rows
+  - path: manabot/eval/vector.py
+    why: Routes each live slot to its acting policy
+  - path: manabot/sim/policy_provider.py
+    why: Scores every legal offer in Academy
+  - path: experiments/tla_frontier.py
+    why: Declares the two training arms and paired deals
+  - path: tests/eval/test_vector_eval.py
+    why: Checks scalar, vector and native child play
+  - path: tests/academy/test_policy_runtime.py
+    why: Checks full offer scoring through live Watch
 hide: []
