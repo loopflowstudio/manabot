@@ -193,3 +193,21 @@
   definitions change in 49 set files. MTG-543 already removed `LayerValue`
   and `LayerCount`. MTG-622 moves those layer expressions onto its shared
   evaluator and updates the stored token dispositions for composed values.
+
+## MTG-622 ship-review, decision pass 2
+
+- Advance to delivery. The prior pass requested two authored-match receipts.
+  `8f97b882b` binds both consumers to the composed catalog. The 174 Commands,
+  legal offers, presentation tracks and outcome match FRA, while the new
+  parity receipt verifies 1,050 viewer projections. Academy contracts passed
+  on the next completed CI run and the latest sync. QA restored possessive power and
+  toughness wording in `f6a79493e`.
+- Keep the settled player and turn-history split. Keep the two target reads
+  and revisit stack-retention traversal only if a retention gap appears.
+  These are headless choices. Teval already has MTG-671. No new Task cleared
+  the bar.
+- Engine Budget on `851b9795b` stayed within 10% with matching digests. The
+  paired data show higher CPU time at the same simulation counts. This
+  measurement includes the FRA stack. At `7685eb2d4`, the Rust, protocol and
+  simulator failures match the exact FRA parent. Pending model and budget
+  checks go to delivery alongside the inherited FRA failures.

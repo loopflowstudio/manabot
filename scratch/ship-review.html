@@ -856,15 +856,17 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <p><strong>How to try it</strong> <code>CARGO_PROFILE_TEST_OPT_LEVEL=0 cargo test --locked --manifest-path managym/Cargo.toml --lib comparisons_read_as_prose</code></p>
 
-<p>The formatter regression checks the exact text emitted by the engine:</p>
+<p>The formatter regression checks the exact text emitted by the engine.</p>
 <pre>you control 4 or more lands
 your life total is at least 40
 this has 4 or more quest counters
 you drew 2 or more cards this turn</pre>
 
-<p>QA played Fabled Passage in Academy through 43 turns and verified that all 16 fetched Forests were untapped. The activation offer itself read “Activate ability: Fabled Passage”; the lines above were verified at the formatter. Seeded comparisons against the earlier FRA stack found matching legal choices and outcomes in completed games. Five pairs differed in the learning tokens for the rules of a copied card. <a href="qa.html">QA walkthrough and Academy board</a></p>
+<p>QA activated Fabled Passage in Academy and verified that the 16 fetched Forests were untapped. The activation offer reads “Activate ability: Fabled Passage.” The threshold prose above comes from the engine formatter. The second QA pass compared both players’ observations in 416 paired games. After excluding prose, seven pairs differed only in the learning tokens for copied rules programs. Four seeds stalled on both engines. QA also replayed 56 games after restoring possessive wording such as “that creature’s power” in text used by Academy stack labels and LLM observations. <a href="qa.html">Second-pass QA and wording examples</a> · <a href="qa/academy-fabled-passage.png">Fabled Passage in Academy</a></p>
 
-<p>Since QA, the publication pass replayed five Academy openings to their recorded decision kinds and regenerated the combined catalog’s conformance receipt. It matches the current FRA parent on all 14 scenarios, 2,810 recorded commands, and outcomes. The parent retains the committed turn-history counts and Station’s ability to use toughness when a rule permits it. <a href="https://github.com/loopflowstudio/manabot/pull/715">MTG-622 · PR #715</a> · <a href="https://github.com/loopflowstudio/manabot/pull/670">FRA parent · MTG-543 · PR #670</a></p>
+<p>The first ship review sent the PR back for two authored-match receipts. The new authority receipt records the same 174 Commands, legal offers, ordered events and both 308-event presentation tracks. GW Allies still wins 13 to −3. The parity receipt checks 1,050 viewer projections across live, headless and persisted replay, and preserves both stale-command rejections. Academy contracts passed after the repair and again on the synced head. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47052247898/job/144066892209">Synced-head Academy contracts</a></p>
+
+<p>Five Academy openings replay to their recorded decisions. The semantic-kernel receipt matches the earlier FRA stack on 14 scenarios, 2,810 recorded Commands and outcomes. <a href="https://github.com/loopflowstudio/manabot/pull/715">Composed values · MTG-622 · PR #715</a> · <a href="https://github.com/loopflowstudio/manabot/pull/670">FRA rules and costs · MTG-543 · PR #670</a></p>
 
 <h2>2. How it works</h2>
 
@@ -879,7 +881,7 @@ you drew 2 or more cards this turn</pre>
 <tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>                ObjectSelector::each_you_control(creature())</td></tr>
 <tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>                    .property(ObjectProperty::Power, Aggregate::Max)</td></tr>
 <tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>                    .non_negative(),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Take the greatest power among the selected creatures, then apply the floor required for a spell discount.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Apply the zero floor after finding the greatest power.</td></tr>
 <tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>            )],</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="207" data-line="216"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>            activated_abilities: vec![ActivatedAbilityDefinition {</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="208" data-line="217"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td>                costs: vec![PaymentCost::source(How::Tapped)],</td></tr>
@@ -911,7 +913,7 @@ you drew 2 or more cards this turn</pre>
 
 <h3>Evaluate it in the context of the rule</h3>
 <div class="lf-codeblock" data-path="managym/src/flow/value.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/value.rs:19-92</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,290 @@</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,268 @@</td></tr>
 <tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>/// An unsupported read is `None`. A supported read with no objects or players</td></tr>
 <tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>/// is zero, including when the source or target no longer exists.</td></tr>
 <tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>pub(super) trait ValueEnv {</td></tr>
@@ -923,70 +925,70 @@ you drew 2 or more cards this turn</pre>
 <tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>        aggregate: Aggregate,</td></tr>
 <tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;i32&gt;;</td></tr>
 <tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    fn objects(&amp;self, of: &amp;ObjectSelector, zone: Option&lt;ZoneType&gt;) -&gt; Option&lt;i32&gt;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    fn player(&amp;self, who: &amp;PlayerSelector, quantity: PlayerQuantity) -&gt; Option&lt;i32&gt;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    fn turn_history(</td></tr>
-<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>        who: &amp;PlayerSelector,</td></tr>
-<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>        count: TurnCount,</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>        turn: HistoryTurn,</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>        aggregate: Aggregate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;i32&gt;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    fn atom(&amp;self, value: &amp;EffectValue) -&gt; Option&lt;i32&gt;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>pub(super) fn evaluate_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; i32 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    let result = read_value(env, value);</td></tr>
-<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>    debug_assert!(result.is_some(), &quot;unavailable value read: {value:?}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    result.unwrap_or(0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>pub(super) fn read_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; Option&lt;i32&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>    if !value.needs().fits(env.bindings()) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>ValueNeeds</code> checks the expression against the supplied bindings before evaluation. Arithmetic keeps signed intermediates.</td></tr>
-<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>        return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>    read_bound_value(env, value)</td></tr>
-<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>fn read_bound_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; Option&lt;i32&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    match value {</td></tr>
-<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>        EffectValue::Fixed(value) =&gt; Some(*value),</td></tr>
-<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>        EffectValue::Arithmetic { op, left, right } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>            let left = read_bound_value(env, left)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>            let right = read_bound_value(env, right)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>            Some(arithmetic(*op, left, right))</td></tr>
-<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        EffectValue::Property {</td></tr>
-<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>            of,</td></tr>
-<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>            property,</td></tr>
-<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>            aggregate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>        } =&gt; env.property(of, *property, *aggregate),</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>        EffectValue::Objects { of, in_zone } =&gt; env.objects(of, *in_zone),</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>        EffectValue::Player { who, quantity } =&gt; env.player(who, *quantity),</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    // Player quantities and turn records come from the game in every context.</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    // The environment supplies the players its bindings select.</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    fn game(&amp;self) -&gt; &amp;Game;</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    fn players(&amp;self, who: &amp;PlayerSelector) -&gt; Option&lt;impl Iterator&lt;Item = PlayerId&gt;&gt;;</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    fn atom(&amp;self, value: &amp;EffectValue) -&gt; Option&lt;i32&gt;;</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>pub(super) fn evaluate_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; i32 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    let result = read_value(env, value);</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    debug_assert!(result.is_some(), &quot;unavailable value read: {value:?}&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>    result.unwrap_or(0)</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>pub(super) fn read_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; Option&lt;i32&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    if !value.needs().fits(env.bindings()) {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>ValueNeeds</code> checks the expression against the supplied bindings before evaluation.</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>        return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>    read_bound_value(env, value)</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>fn read_bound_value(env: &amp;impl ValueEnv, value: &amp;EffectValue) -&gt; Option&lt;i32&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>    match value {</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>        EffectValue::Fixed(value) =&gt; Some(*value),</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>        EffectValue::Arithmetic { op, left, right } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>            let left = read_bound_value(env, left)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>            let right = read_bound_value(env, right)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>            Some(arithmetic(*op, left, right))</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>        EffectValue::Property {</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>            of,</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>            property,</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>            aggregate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        } =&gt; env.property(of, *property, *aggregate),</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>        EffectValue::Objects { of, in_zone } =&gt; env.objects(of, *in_zone),</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>        EffectValue::Player { who, quantity } =&gt; Some(</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>            env.players(who)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>                .map(|player| env.game().player_quantity(player, *quantity))</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>                .sum(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>        ),</td></tr>
 <tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>        EffectValue::TurnHistory {</td></tr>
 <tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>            who,</td></tr>
 <tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>            count,</td></tr>
 <tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>            turn,</td></tr>
 <tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>            aggregate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        } =&gt; env.turn_history(who, *count, *turn, *aggregate),</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>        _ =&gt; env.atom(value),</td></tr>
-<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -&gt; i32 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    let (left, right) = (i64::from(left), i64::from(right));</td></tr>
-<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    let amount = match op {</td></tr>
-<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>        ArithmeticOp::Add =&gt; left + right,</td></tr>
-<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        ArithmeticOp::Sub =&gt; left - right,</td></tr>
-<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>        ArithmeticOp::Mul =&gt; left * right,</td></tr>
-<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>        ArithmeticOp::DivDown if right &gt; 0 =&gt; left.div_euclid(right),</td></tr>
-<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>        ArithmeticOp::DivUp if right &gt; 0 =&gt; (left + right - 1).div_euclid(right),</td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>        ArithmeticOp::DivDown | ArithmeticOp::DivUp =&gt; 0,</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>        ArithmeticOp::Min =&gt; left.min(right),</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>        ArithmeticOp::Max =&gt; left.max(right),</td></tr>
-<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>    amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32</td></tr>
-<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            let turn_state = &amp;env.game().state.turn;</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>            Some(</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>                aggregate.evaluate(</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>                    env.players(who)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>                        .map(|player| turn_state.count(player, *turn, *count) as i32),</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>                ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        _ =&gt; env.atom(value),</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -&gt; i32 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    let (left, right) = (i64::from(left), i64::from(right));</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    let amount = match op {</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>        ArithmeticOp::Add =&gt; left + right,</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>        ArithmeticOp::Sub =&gt; left - right,</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>        ArithmeticOp::Mul =&gt; left * right,</td></tr>
 </tbody></table></div></div>
 <div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:765-780</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -765,41 +765,13 @@ impl Game {</td></tr>
@@ -1040,7 +1042,7 @@ you drew 2 or more cards this turn</pre>
 <tr class="lf-ctx lf-code-row" data-old-line="2772" data-line="2762"><td class="lf-ln lf-ln-old">2772</td><td class="lf-ln lf-ln-new">2762</td><td class="lf-sign"> </td><td>                DamageTransform::Add(_) =&gt; {}</td></tr>
 </tbody></table></div></div>
 <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1644-1678</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1695,6 +1641,229 @@ fn assert_finished(view: &amp;Characteristics, statics: &amp;[StaticEntry], record: &amp;Obj</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1695,6 +1641,236 @@ fn assert_finished(view: &amp;Characteristics, statics: &amp;[StaticEntry], record: &amp;Obj</td></tr>
 <tr class="lf-add lf-code-row" data-line="1644"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1644</td><td class="lf-sign">+</td><td>/// Layer reads use the intermediate board. Calling the final layer cache from</td></tr>
 <tr class="lf-add lf-code-row" data-line="1645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1645</td><td class="lf-sign">+</td><td>/// here would re-enter layer evaluation and could reverse a dependency.</td></tr>
 <tr class="lf-add lf-code-row" data-line="1646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1646</td><td class="lf-sign">+</td><td>struct LayerValueEnv&lt;&#39;a, &#39;game, &#39;live, &#39;seeds&gt; {</td></tr>
@@ -1078,49 +1080,151 @@ you drew 2 or more cards this turn</pre>
 <tr class="lf-add lf-code-row" data-line="1677"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1677</td><td class="lf-sign">+</td><td>        )</td></tr>
 <tr class="lf-add lf-code-row" data-line="1678"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1678</td><td class="lf-sign">+</td><td>    }</td></tr>
 </tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:593-629</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -199,6 +201,507 @@ pub(crate) fn stacked_trigger_mode(trigger: &amp;TriggeredAbilityOnStack) -&gt; Option&lt;</td></tr>
+<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>    fn objects(&amp;self, of: &amp;ObjectSelector, zone: Option&lt;ZoneType&gt;) -&gt; Option&lt;i32&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>        if self.affected_printing.is_some() &amp;&amp; zone.is_none() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="595"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">595</td><td class="lf-sign">+</td><td>            if let Some(predicate) = of.as_each_you_control() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="596"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">596</td><td class="lf-sign">+</td><td>                return Some(self.game.count_battlefield_matching(</td></tr>
+<tr class="lf-add lf-code-row" data-line="597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">597</td><td class="lf-sign">+</td><td>                    self.controller,</td></tr>
+<tr class="lf-add lf-code-row" data-line="598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign">+</td><td>                    predicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">599</td><td class="lf-sign">+</td><td>                    self.asker,</td></tr>
+<tr class="lf-add lf-code-row" data-line="600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign">+</td><td>                ) as i32);</td></tr>
+<tr class="lf-add lf-code-row" data-line="601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign">+</td><td>            if let ObjectSelector::ZoneMatching {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Dragonfly Swarm can count matching graveyard cards while its power is read in hand.</td></tr>
+<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>                zone: ZoneType::Graveyard,</td></tr>
+<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>                owner,</td></tr>
+<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>                predicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>                except: None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>            } = of</td></tr>
+<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>            {</td></tr>
+<tr class="lf-add lf-code-row" data-line="609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign">+</td><td>                return Some(</td></tr>
+<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>                    [PlayerId(0), PlayerId(1)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>                        .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>                        .filter(|&amp;player| owner.includes(self.controller, player))</td></tr>
+<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>                        .map(|player| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>                            self.game</td></tr>
+<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>                                .count_graveyard_matching(player, predicate, self.asker)</td></tr>
+<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>                        })</td></tr>
+<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>                        .sum::&lt;usize&gt;() as i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>                );</td></tr>
+<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        if matches!(of, ObjectSelector::Moved) &amp;&amp; zone.is_none() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>            return Some(self.frame?.moved.len() as i32);</td></tr>
+<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>        if zone.is_none() &amp;&amp; *super::value::selector_base(of) == ObjectSelector::Moved {</td></tr>
+<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>            let mut count = 0;</td></tr>
+<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td>            self.for_each_moved(of, |_, _| count += 1)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>            return Some(count);</td></tr>
+<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        if matches!(super::value::selector_base(of), ObjectSelector::Affected) {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -384,244 +915,12 @@ impl Game {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="593"><td class="lf-ln lf-ln-old">593</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="594"><td class="lf-ln lf-ln-old">594</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                self.state</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="595"><td class="lf-ln lf-ln-old">595</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .turn</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="596"><td class="lf-ln lf-ln-old">596</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .casts_before(controller, spell)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="597"><td class="lf-ln lf-ln-old">597</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map_or(0, |casts| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="598"><td class="lf-ln lf-ln-old">598</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        casts</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="599"><td class="lf-ln lf-ln-old">599</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            .iter()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="600"><td class="lf-ln lf-ln-old">600</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            .filter(|cast| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="601"><td class="lf-ln lf-ln-old">601</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                self.recorded_cast_matches_predicate(**cast, predicate, asker)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="602"><td class="lf-ln lf-ln-old">602</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="603"><td class="lf-ln lf-ln-old">603</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            .count() as i32</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="604"><td class="lf-ln lf-ln-old">604</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="605"><td class="lf-ln lf-ln-old">605</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="606"><td class="lf-ln lf-ln-old">606</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            EffectValue::TurnHistory {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="607"><td class="lf-ln lf-ln-old">607</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                who,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="608"><td class="lf-ln lf-ln-old">608</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                count,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="609"><td class="lf-ln lf-ln-old">609</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                turn,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="610"><td class="lf-ln lf-ln-old">610</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                aggregate,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="611"><td class="lf-ln lf-ln-old">611</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            } =&gt; aggregate.evaluate(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="612"><td class="lf-ln lf-ln-old">612</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                self.selected_players(who, frame)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="613"><td class="lf-ln lf-ln-old">613</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .into_iter()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="614"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(|player| self.state.turn.count(player, *turn, *count) as i32),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="615"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="616"><td class="lf-ln lf-ln-old">616</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            EffectValue::OwnedPermanentsOpponentsControl =&gt; self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="617"><td class="lf-ln lf-ln-old">617</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .iter_battlefield_permanents(PlayerId(1 - controller.0))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="618"><td class="lf-ln lf-ln-old">618</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .filter(|id| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="619"><td class="lf-ln lf-ln-old">619</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.state.permanents[*id]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="620"><td class="lf-ln lf-ln-old">620</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .as_ref()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="621"><td class="lf-ln lf-ln-old">621</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .is_some_and(|permanent| self.state[permanent.object].owner == controller)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="622"><td class="lf-ln lf-ln-old">622</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="623"><td class="lf-ln lf-ln-old">623</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .count() as i32,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="624"><td class="lf-ln lf-ln-old">624</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="625" data-line="924"><td class="lf-ln lf-ln-old">625</td><td class="lf-ln lf-ln-new">924</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="626" data-line="925"><td class="lf-ln lf-ln-old">626</td><td class="lf-ln lf-ln-new">925</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="627" data-line="926"><td class="lf-ln lf-ln-old">627</td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign"> </td><td>    /// Evaluate an amount a pending ability reads from what paid its cost.</td></tr>
+</tbody></table></div></div>
 
 <h3>Show the same expression to players and policies</h3>
-<div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:2866-2896</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2818,6 +2863,38 @@ mod tests {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2866"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2866</td><td class="lf-sign">+</td><td>    #[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="2867"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2867</td><td class="lf-sign">+</td><td>    fn comparisons_read_as_prose() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2868"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2868</td><td class="lf-sign">+</td><td>        let lands =</td></tr>
-<tr class="lf-add lf-code-row" data-line="2869"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2869</td><td class="lf-sign">+</td><td>            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();</td></tr>
-<tr class="lf-add lf-code-row" data-line="2870"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2870</td><td class="lf-sign">+</td><td>        let life = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2871"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2871</td><td class="lf-sign">+</td><td>        let drawn = EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2872"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2872</td><td class="lf-sign">+</td><td>        let cases = [</td></tr>
-<tr class="lf-add lf-code-row" data-line="2873"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2873</td><td class="lf-sign">+</td><td>            (Condition::at_least(lands, 4), &quot;you control 4 or more lands&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2874"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2874</td><td class="lf-sign">+</td><td>            (</td></tr>
-<tr class="lf-add lf-code-row" data-line="2875"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2875</td><td class="lf-sign">+</td><td>                Condition::at_least(life, 40),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2876"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2876</td><td class="lf-sign">+</td><td>                &quot;your life total is at least 40&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2877"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2877</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2878"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2878</td><td class="lf-sign">+</td><td>            (</td></tr>
-<tr class="lf-add lf-code-row" data-line="2879"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2879</td><td class="lf-sign">+</td><td>                Condition::at_least(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2880"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2880</td><td class="lf-sign">+</td><td>                    ObjectSelector::This.property(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2881"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2881</td><td class="lf-sign">+</td><td>                        crate::state::ability::ObjectProperty::Counters(CounterKind::Quest),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2882"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2882</td><td class="lf-sign">+</td><td>                        crate::state::ability::Aggregate::Sum,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2883"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2883</td><td class="lf-sign">+</td><td>                    ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2884"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2884</td><td class="lf-sign">+</td><td>                    4,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2885"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2885</td><td class="lf-sign">+</td><td>                ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2886"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2886</td><td class="lf-sign">+</td><td>                &quot;this has 4 or more quest counters&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2887"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2887</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2888"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2888</td><td class="lf-sign">+</td><td>            (</td></tr>
-<tr class="lf-add lf-code-row" data-line="2889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2889</td><td class="lf-sign">+</td><td>                Condition::compare(drawn, CompareOp::Gt, 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2890"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2890</td><td class="lf-sign">+</td><td>                &quot;you drew 2 or more cards this turn&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2891"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2891</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2892"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2892</td><td class="lf-sign">+</td><td>        ];</td></tr>
-<tr class="lf-add lf-code-row" data-line="2893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2893</td><td class="lf-sign">+</td><td>        for (condition, text) in cases {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2894"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2894</td><td class="lf-sign">+</td><td>            assert_eq!(condition_text(&quot;permanent&quot;, &amp;condition), text);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2895"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2895</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2896"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2896</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2880,7 +2957,7 @@ mod tests {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2880" data-line="2957"><td class="lf-ln lf-ln-old">2880</td><td class="lf-ln lf-ln-new">2957</td><td class="lf-sign"> </td><td>                PlayerSelector::TargetClause(0),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2881" data-line="2958"><td class="lf-ln lf-ln-old">2881</td><td class="lf-ln lf-ln-new">2958</td><td class="lf-sign"> </td><td>                TurnCount::CardsDrawn,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2882" data-line="2959"><td class="lf-ln lf-ln-old">2882</td><td class="lf-ln lf-ln-new">2959</td><td class="lf-sign"> </td><td>                2,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2883"><td class="lf-ln lf-ln-old">2883</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                &quot;the number of cards drawn this turn by target player ≥ 2&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2884" data-line="2961"><td class="lf-ln lf-ln-old">2884</td><td class="lf-ln lf-ln-new">2961</td><td class="lf-sign"> </td><td>            ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2885" data-line="2962"><td class="lf-ln lf-ln-old">2885</td><td class="lf-ln lf-ln-new">2962</td><td class="lf-sign"> </td><td>        ];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2886" data-line="2963"><td class="lf-ln lf-ln-old">2886</td><td class="lf-ln lf-ln-new">2963</td><td class="lf-sign"> </td><td>        for (who, count, at_least, text) in cases {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:1568-1599</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1481,157 +1522,133 @@ fn value_description(triggering: TriggerText, value: &amp;EffectValue) -&gt; String {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign">+</td><td>                        _ =&gt; format!(&quot;the same {noun}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign">+</td><td>                    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="1570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign">+</td><td>                    format!(&quot;the largest number of {objects} sharing {common}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1571</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1572</td><td class="lf-sign">+</td><td>                Aggregate::Max =&gt; format!(&quot;the greatest {count}{noun} of {objects}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1573</td><td class="lf-sign">+</td><td>                Aggregate::Min =&gt; format!(&quot;the least {count}{noun} among {objects}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1574</td><td class="lf-sign">+</td><td>                Aggregate::Sum if *property == ObjectProperty::ManaSpent =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1575</td><td class="lf-sign">+</td><td>                    format!(&quot;the mana spent to cast {objects}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1576"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1576</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1577"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1577</td><td class="lf-sign">+</td><td>                // &quot;this permanent&#39;s power&quot;: power and toughness belong to one</td></tr>
+<tr class="lf-add lf-code-row" data-line="1578"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1578</td><td class="lf-sign">+</td><td>                // creature, so the single-object reads take a possessive.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1579"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1579</td><td class="lf-sign">+</td><td>                Aggregate::Sum</td></tr>
+<tr class="lf-add lf-code-row" data-line="1580"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1580</td><td class="lf-sign">+</td><td>                    if matches!(property, ObjectProperty::Power | ObjectProperty::Toughness)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1581"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1581</td><td class="lf-sign">+</td><td>                        &amp;&amp; matches!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1582"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1582</td><td class="lf-sign">+</td><td>                            of.as_ref(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1583"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1583</td><td class="lf-sign">+</td><td>                            ObjectSelector::This</td></tr>
+<tr class="lf-add lf-code-row" data-line="1584"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1584</td><td class="lf-sign">+</td><td>                                | ObjectSelector::Target(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1585</td><td class="lf-sign">+</td><td>                                | ObjectSelector::Triggering</td></tr>
+<tr class="lf-add lf-code-row" data-line="1586"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1586</td><td class="lf-sign">+</td><td>                                | ObjectSelector::Attached</td></tr>
+<tr class="lf-add lf-code-row" data-line="1587"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1587</td><td class="lf-sign">+</td><td>                        ) =&gt;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1588"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1588</td><td class="lf-sign">+</td><td>                {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1589"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1589</td><td class="lf-sign">+</td><td>                    let owner = match of.as_ref() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1590"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1590</td><td class="lf-sign">+</td><td>                        ObjectSelector::This =&gt; &quot;this permanent&quot;.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1591"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1591</td><td class="lf-sign">+</td><td>                        ObjectSelector::Triggering =&gt; &quot;that creature&quot;.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1592</td><td class="lf-sign">+</td><td>                        _ =&gt; objects,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1593</td><td class="lf-sign">+</td><td>                    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="1594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1594</td><td class="lf-sign">+</td><td>                    format!(&quot;{owner}&#39;s {noun}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1595"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1595</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1596"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1596</td><td class="lf-sign">+</td><td>                Aggregate::Sum</td></tr>
+<tr class="lf-add lf-code-row" data-line="1597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1597</td><td class="lf-sign">+</td><td>                    if matches!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1598</td><td class="lf-sign">+</td><td>                        of.as_ref(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1599</td><td class="lf-sign">+</td><td>                        ObjectSelector::This</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1568"><td class="lf-ln lf-ln-old">1568</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (1, Some(2)) =&gt; format!(&quot;half of {value}, rounded down&quot;),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1569"><td class="lf-ln lf-ln-old">1569</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (1, Some(divisor)) =&gt; format!(&quot;{value} divided by {divisor}, rounded down&quot;),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1570"><td class="lf-ln lf-ln-old">1570</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (factor, Some(divisor)) =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1571"><td class="lf-ln lf-ln-old">1571</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    format!(&quot;{factor} times {value} divided by {divisor}, rounded down&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1572"><td class="lf-ln lf-ln-old">1572</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1573"><td class="lf-ln lf-ln-old">1573</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (factor, None) =&gt; format!(&quot;{factor} times {value}&quot;),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1574"><td class="lf-ln lf-ln-old">1574</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1575"><td class="lf-ln lf-ln-old">1575</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1576"><td class="lf-ln lf-ln-old">1576</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::OwnedPermanentsOpponentsControl =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1577"><td class="lf-ln lf-ln-old">1577</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the number of permanents you own that your opponents control&quot;.into()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1578"><td class="lf-ln lf-ln-old">1578</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1579"><td class="lf-ln lf-ln-old">1579</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::CreaturesWithCounters =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1580"><td class="lf-ln lf-ln-old">1580</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the number of creatures you control with +1/+1 counters&quot;.into()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1581"><td class="lf-ln lf-ln-old">1581</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1582"><td class="lf-ln lf-ln-old">1582</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::BattlefieldMatching { predicate } =&gt; format!(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1583"><td class="lf-ln lf-ln-old">1583</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the number of {} you control&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1584"><td class="lf-ln lf-ln-old">1584</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            predicate_description(predicate, &quot;permanents&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1585"><td class="lf-ln lf-ln-old">1585</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1586"><td class="lf-ln lf-ln-old">1586</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::GraveyardMatching { base, predicate } =&gt; format!(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1587"><td class="lf-ln lf-ln-old">1587</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;{base} plus the number of {} in your graveyard&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1588"><td class="lf-ln lf-ln-old">1588</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            predicate_description(predicate, &quot;cards&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1589"><td class="lf-ln lf-ln-old">1589</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1590"><td class="lf-ln lf-ln-old">1590</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::GreatestSharedCreatureType =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1591"><td class="lf-ln lf-ln-old">1591</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the greatest number of creatures you control that share a creature type&quot;.into()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1592"><td class="lf-ln lf-ln-old">1592</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1593"><td class="lf-ln lf-ln-old">1593</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::GreatestPowerYouControl { predicate } =&gt; format!(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1594"><td class="lf-ln lf-ln-old">1594</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the greatest power among {} you control&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1595"><td class="lf-ln lf-ln-old">1595</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            predicate_description(predicate, &quot;creatures&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1596"><td class="lf-ln lf-ln-old">1596</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1597"><td class="lf-ln lf-ln-old">1597</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        EffectValue::CreaturesAttackedThisTurn =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1598"><td class="lf-ln lf-ln-old">1598</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;the number of creatures you attacked with this turn&quot;.into()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1599"><td class="lf-ln lf-ln-old">1599</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
 </tbody></table></div></div>
 <div class="lf-codeblock" data-path="managym/src/cards/token_renames.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/token_renames.rs:173-194</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -122,6 +160,64 @@ pub const TOKENS: &amp;[(TokenKind, &amp;str, Option&lt;&amp;str&gt;)] = &amp;[</td></tr>
@@ -1148,6 +1252,35 @@ you drew 2 or more cards this turn</pre>
 <tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    (Structure, &quot;/EffectValue::LifeGainedThisTurn&quot;, None),</td></tr>
 </tbody></table></div></div>
 
+<h3>Bind the authored match to the composed catalog</h3>
+<div class="lf-codeblock" data-path="conformance/authored_match_receipt.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">conformance/authored_match_receipt.py:21-28</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -21,7 +21,7 @@ DEFAULT_RECEIPT_PATH = (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="21" data-line="21"><td class="lf-ln lf-ln-old">21</td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="22" data-line="22"><td class="lf-ln lf-ln-old">22</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td>AUTHORITY_RECEIPT_PATH = (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="23" data-line="23"><td class="lf-ln lf-ln-old">23</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>    ROOT</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="24"><td class="lf-ln lf-ln-old">24</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    / &quot;conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fra-rules-examples.json&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>    / &quot;conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-composed-values.json&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="25" data-line="25"><td class="lf-ln lf-ln-old">25</td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="26" data-line="26"><td class="lf-ln lf-ln-old">26</td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign"> </td><td>FIXED_TIME = &quot;2026-11-24T00:00:00+00:00&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="27" data-line="27"><td class="lf-ln lf-ln-old">27</td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign"> </td><td>MATCH_SEED = 0</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="conformance/authored_match_parity.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">conformance/authored_match_parity.py:31-40</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -31,10 +31,10 @@ from managym.decision import (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="31" data-line="31"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign"> </td><td>ROOT = Path(__file__).parents[1]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="32"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign"> </td><td>RECEIPT_PATH = (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="33"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>    ROOT</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="34"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    / &quot;conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fra-rules-examples.json&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    / &quot;conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-composed-values.json&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="35"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="36"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>AUTHORITY_SHA256 = &quot;4a3cada5e5fa2d63b2f725ce4e84bb99265eec87aba40a1489b9d169aa98e320&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="37"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>TERMINAL_STATE = &quot;22e83911a49258775bade1617360751ebe221ee588ab2d0829e9cd7e3eeeb5d9&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>AUTHORITY_SHA256 = &quot;42e5239cf3f03a91839cd4f3dd273c2834abd58065cac4abdeda1a38640fff94&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>TERMINAL_STATE = &quot;5817a87706288b451a82ddec8f7d65b5b5e4aefca7107dba7691e987580c4cf6&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="38" data-line="38"><td class="lf-ln lf-ln-old">38</td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="39" data-line="39"><td class="lf-ln lf-ln-old">39</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>COMMAND_COUNT = 174</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="40" data-line="40"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
 <h2>3. Key data structures and APIs</h2>
 
 <table>
@@ -1162,39 +1295,40 @@ you drew 2 or more cards this turn</pre>
 </table>
 
 <p>The unchanged payment receipt identifies the creature that contributed to Station. The value reads that contribution under the applicable power-or-toughness rule.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:645-649</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="645"><td class="lf-ln lf-ln-single">645</td><td>            EffectValue::StationAmount =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="646"><td class="lf-ln lf-ln-single">646</td><td>                .spent</td></tr>
-<tr class="lf-code-row" data-line="647"><td class="lf-ln lf-ln-single">647</td><td>                .contributed(How::Tapped, Toward::Station)</td></tr>
-<tr class="lf-code-row" data-line="648"><td class="lf-ln lf-ln-single">648</td><td>                .next()</td></tr>
-<tr class="lf-code-row" data-line="649"><td class="lf-ln lf-ln-single">649</td><td>                .map_or(0, |object| self.game.station_amount(object)),</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:665-669</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="665"><td class="lf-ln lf-ln-single">665</td><td>            EffectValue::StationAmount =&gt; frame</td></tr>
+<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>                .spent</td></tr>
+<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>                .contributed(How::Tapped, Toward::Station)</td></tr>
+<tr class="lf-code-row" data-line="668"><td class="lf-ln lf-ln-single">668</td><td>                .next()</td></tr>
+<tr class="lf-code-row" data-line="669"><td class="lf-ln lf-ln-single">669</td><td>                .map_or(0, |object| self.game.station_amount(object)),</td></tr>
 </tbody></table></div></div>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
   <li><strong>Unavailable bindings.</strong> An unavailable read asserts in a debug build and yields zero in release so a malformed program can leave training running. The catalog audit is how authors catch that error. A valid binding with no subject is also zero.</li>
-  <li><strong>Departures.</strong> Read a battlefield departure from its last known information, the characteristics captured as it left. A matching sacrificed token can therefore count even after it ceases to exist. Count a card and its successor once. Bare <code>Moved.count()</code> counts committed moves; zone-qualified counts still test where the arrival is now. Nine-Lives Familiar freezes its departed source’s counter read when scheduling the delayed trigger. Other parts of a delayed expression keep their resolution timing.</li>
+  <li><strong>Departures.</strong> Read a battlefield departure from its last known information, the characteristics captured as it left. A matching sacrificed token can therefore count even after it ceases to exist. Count a card and its successor once. Bare <code>Moved.count()</code> counts committed moves. Zone-qualified counts check where the arrival is now. Nine-Lives Familiar freezes its departed source’s counter read when scheduling the delayed trigger. Other parts of a delayed expression keep their resolution timing.</li>
   <li><strong>Arithmetic.</strong> Intermediate values stay signed, division rounds as the expression specifies, and arithmetic saturates to <code>i32</code>. Apply a zero floor at the quantity the rule clamps.</li>
-  <li><strong>Compatibility.</strong> Serialized programs use the composed vocabulary. The token retirement table records how stored weights bind, and the pinned pilot passed without a recorded compatibility break. The Python API check passed. Academy opening fixtures retain their original commands with regenerated frame identities.</li>
+  <li><strong>Compatibility.</strong> Serialized programs use the composed vocabulary. The token retirement table records how stored weights bind. The pinned pilot and Python API check passed on the rebuilt extension. The frozen FRA receipts remain byte-identical. Content and state identities change in the new authority receipt. The live viewer digest first changes at revision 24 when decision history captures Accumulate Wisdom’s composed program. The headless and persisted replay viewer digests match FRA.</li>
+  <li><strong>Deliberate defaults.</strong> Keep <code>Player</code> and <code>TurnHistory</code> as separate variants. They share player selection and retain their stored token sequences. Keep Raid’s <code>AttackedThisTurn</code> flag, which can answer for either player while the attacker quantity reads the active player’s attacks.</li>
 </ul>
 
 <h3>Engine Budget</h3>
-<p>The published head <code>af6fcf626</code> and the recorded reference <code>5535060bb</code> were rebuilt and measured on the same Intel Xeon 6975P-C runner. All three metrics stayed within the 10% budget. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47036760406/job/144014863051">Engine Budget and paired artifact for PR #715</a></p>
+<p>The latest completed measurement rebuilt <code>851b9795b</code> and recorded reference <code>5535060bb</code> on one AMD EPYC 9V74 runner. All three metrics stayed within the 10% budget. The first ship review’s measurement also passed with matching digests and changes of −6.17%, +6.05% and +6.30%, respectively. The latest sync, <code>7685eb2d4</code>, has its own Engine Budget run. Its result was unavailable at review. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47043250216/job/144036787221">Latest completed Engine Budget</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/47052247898/job/144066892247">Synced-head Engine Budget</a></p>
 
 <table>
-<thead><tr><th>Metric</th><th>Reference</th><th>Published head</th><th>Change</th></tr></thead>
+<thead><tr><th>Metric</th><th>Reference</th><th>Measured candidate</th><th>Change</th></tr></thead>
 <tbody>
-<tr><td>Headless steps per second</td><td>31,785.4</td><td>29,825.3</td><td>−6.17%</td></tr>
-<tr><td>Search total wall time</td><td>65.037 s</td><td>68.970 s</td><td>+6.05%</td></tr>
-<tr><td>Worst Search-64 reply</td><td>1.582 s</td><td>1.682 s</td><td>+6.30%</td></tr>
+<tr><td>Headless steps per second</td><td>17,459.8</td><td>16,091.4</td><td>−7.84%</td></tr>
+<tr><td>Search total wall time</td><td>114.278 s</td><td>122.391 s</td><td>+7.10%</td></tr>
+<tr><td>Worst Search-64 reply</td><td>2.798 s</td><td>2.991 s</td><td>+6.90%</td></tr>
 <tr><td>Digests</td><td>117,146 steps, 512 games, and three search score digests</td><td>Identical across all four runs</td><td>None</td></tr>
 </tbody>
 </table>
 
-<p>The artifact shows the same per-seed simulations (8,640 / 7,360 / 6,784), legal-action counts, full score digests and zero cap hits. Wall time per simulation by seed rose from 3.50/2.48/2.44 ms to 3.72/2.63/2.58 ms. Median process CPU time for search also rose from 65.05 to 68.98 s. This is extra work per simulation relative to the recorded reference. The FRA parent was measured on a separate runner and was also slower than its rebuilt reference. These runs do not isolate the incremental cost of the composed evaluator against its exact stack parent.</p>
+<p>The paired artifact shows identical legal-action counts, full score digests, zero cap hits and simulation counts of 8,640, 7,360 and 6,784. Median wall time per simulation rose from 6.13 / 4.36 / 4.31 ms to 6.59 / 4.64 / 4.60 ms by seed. Search process CPU time rose from 114.29 to 122.40 s and steps CPU time rose from 6.71 to 7.28 s. The measured workload spent more CPU on the same game trajectories. The reference predates FRA. The current FRA parent measured −4.76% steps/s, +4.89% search total and +4.53% worst reply against that same reference on a separate runner. A same-runner comparison against the stack parent would be needed to attribute cost to the evaluator. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47043250216/artifacts/15689974964">Per-seed Engine Budget artifact</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/47051539643/job/144064660418">Current FRA parent Engine Budget</a></p>
 
-<p>Spell pricing and damage replacement now evaluate values without creating a resolution frame. Value reads visit the expression first to check context bindings, players are selected without a vector allocation, and subtype frequencies use stack storage. Filtered moved-object values use a set of departed slots to avoid double-counting. The earlier Pass 4 comparison against <code>7420322e6</code> also matched all digests, but its +18.6% search wall time came with −1.1% process CPU time under host loads of 47–171. The published-head CI measurement supersedes those timings.</p>
+<p>Value reads traverse the expression to check bindings before evaluation. Filtered moved-object reads track departures to avoid double-counting. Spell pricing and damage replacement need no resolution frame, board-relative player selection needs no vector, and subtype frequencies use stack storage. Continuous effects count simple selectors directly on the intermediate board. The latest sync also keeps FRA’s direct graveyard count for off-battlefield power and early classification of mana activations. The earlier local Pass 4 sample confirmed matching digests under heavy contention. Use the paired CI timings for the budget.</p>
 
 <h2>5. Findings</h2>
 
@@ -1220,7 +1354,7 @@ you drew 2 or more cards this turn</pre>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Keep <code>AnyGraveyardAtLeast</code> for “a graveyard has N.” Summing two graveyards would change the threshold. A second caller can establish the need for a player aggregate.</p>
+  <p>Keep <code>AnyGraveyardAtLeast</code> for “a graveyard has N.” Summing two graveyards would change the threshold. Revisit a shared player aggregate when a card needs a maximum or minimum of a live player quantity. Folding turn history into that representation would require another token retirement and pinned-pilot check. <a href="concept-review.html">Concept review of per-player numbers</a></p>
 </div>
   <div data-choice="f2" data-label="Player aggregation for an individual graveyard">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1252,7 +1386,7 @@ you drew 2 or more cards this turn</pre>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Four seeds stalled in a native step with rising memory on both engines. QA filed the reproductions in the existing Task. <a href="loopflow://manabot/task/MTG-671">MTG-671 · Fix the engine hang with Teval, Arbiter of Virtue</a></p>
+  <p>Already filed. Four seeds stalled in a native step with rising memory on both engines. The existing Task has the reproductions. <a href="loopflow://manabot/task/MTG-671">MTG-671 · Fix engine hang when Teval, Arbiter of Virtue declines to block Theorix Metamage</a></p>
 </div>
   <div data-choice="f4" data-label="Teval engine hang reproduced on both branches">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1264,13 +1398,13 @@ you drew 2 or more cards this turn</pre>
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Pre-existing life-loss wording</span>
+    <span class="lf-decision-title">Shared wording polish</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>QA still saw “you loses” with Teval on both branches. The composed comparison wording was corrected here. The generic life-loss phrasing predates the quantity changes.</p>
+  <p>QA still saw “you loses” with Teval on both branches. “Creatures with a +1/+1 counter on it you control” comes from the shared singular predicate description used in a plural count. The remaining aggregate wording is clumsy and conveys the rule. The pass corrected the recurring single-object power and toughness wording.</p>
 </div>
-  <div data-choice="f5" data-label="Pre-existing life-loss wording">
+  <div data-choice="f5" data-label="Shared wording polish">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1280,57 +1414,23 @@ you drew 2 or more cards this turn</pre>
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Rust CI failures shared with the FRA parent</span>
+    <span class="lf-decision-title">Shared Rust, protocol, simulator and model failures</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>The published head and exact parent have the same eight Rust failures. Three generated protocol schemas differ only in the sacrifice rule citation. Three search fixture cases expect 120 cards, 16 slots and 574 events and get 120, 15 and 570. Veteran Motorist’s forged crew offer and the Dawnglow Infusion copy test also fail identically. Keep those repairs with the FRA parent. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47036279381/job/144013372448">FRA parent Rust Tests</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/47036760406/job/144014862850">MTG-622 Rust Tests</a></p>
+  <p>Keep the shared repairs with FRA and recheck after syncing the delivery base. The current PR head and its exact parent failed the same Rust cases, including the sacrifice citation in generated schemas, search fixture counts, Veteran Motorist’s forged crew offer and Dawnglow Infusion’s copy test. The protocol schema diagnostic also matches. The simulator failures cover the Deadly Precision sacrifice token and two retarget tests that expect older payment offers. Earlier model runs reported the same three archive layout mismatches and a CPU gradient tolerance failure on both branches. The current PR model run was pending at review. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47051539643">Current FRA parent CI</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/47052247898">Current synced PR CI</a></p>
 </div>
-  <div data-choice="f6" data-label="Rust CI failures shared with the FRA parent">
+  <div data-choice="f6" data-label="Shared Rust, protocol, simulator and model failures">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-
-<div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Authored-match receipts still bind the FRA catalog</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>The Academy contracts job passes on the parent and fails on PR #715. Live/headless parity diverges at revision zero. The terminal authority test differs only in content and state digests, with the same 174 commands and winner. Record a new authority and parity pair from the composed catalog, preserve the FRA originals, and point the current receipt consumers at the new pair. Verify the command stream, terminal outcome, and viewer projections. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47036760406/job/144014862958">Academy contract failures</a></p>
-</div>
-  <div data-choice="f7" data-label="Authored-match receipts still bind the FRA catalog">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Model integration failures</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Three observation archive layout failures also affect the FRA parent. The composed head additionally hit one CPU float32 gradient just outside the tolerance of the double-precision comparison. The model test uses synthetic inputs and its implementation is outside this diff. Retry through CI. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47036760406/job/144014863103">Model integration failures</a></p>
-</div>
-  <div data-choice="f8" data-label="Model integration failures">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<p>Ship review corrected the Allies at Last Python token witness to expect <code>StaticAbility::CostsLess</code>. Its other simulator failures and the protocol conformance schema failure reproduce on the parent. The local text-observation run that timed out in a long-game decision-memory test remains covered by CI.</p>
 
 <h2>6. Numbered questions</h2>
 
-<p>The headless decision is to run one more build pass for the two authored-match receipts. These design choices are open for your direction if either warrants new work.</p>
+<p>Pass 2 closed the receipt gap and the decision is to advance to delivery. The review adopted choice a for each question. These two choices remain open for your direction if either warrants new work.</p>
 <div data-choice="q1" data-label="1. Target division">
   <p>1. Keep the two authored reads, or ask for a separate pass over assignments, counter application and per-target damage events?</p>
   <button data-value="a">a. Keep both reads</button>
@@ -1342,7 +1442,7 @@ you drew 2 or more cards this turn</pre>
   <button data-value="b">b. Audit the stack-retention traversal</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-622"},"directory":"/Users/jack/src/manabot.mtg-622-compose-effectvalue-from","base":"01a89d5f365b00a58fe08e5c9102b6659fdc4153","head":"bd51a02d4","path":"scratch/ship-review.html","build_id":"dbc93315d7fbd476","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-622"},"directory":"/Users/jack/src/manabot.mtg-622-compose-effectvalue-from","base":"40bfbbd0c","head":"7685eb2d4","path":"scratch/ship-review.html","build_id":"4dbc8a849411ff3f","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

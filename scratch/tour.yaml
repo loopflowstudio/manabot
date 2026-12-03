@@ -1,7 +1,9 @@
-at: 7e7396830bb3bd8fb88fe6ecb83615700a5a283c
+at: 7685eb2d4aa20fec2a0cec170c8371f398b7e6be
 first:
   - path: docs/engine.md
     why: Card-author examples and available bindings
+  - path: conformance/README.md
+    why: Authored-match authority and parity evidence
   - path: managym/state/src/ability.rs
     why: Composed values, selectors, and binding requirements
   - path: managym/state/src/card.rs
@@ -13,7 +15,7 @@ first:
   - path: managym/src/flow/layers.rs
     why: Count controlled permanents on the intermediate board
   - path: managym/src/flow/resolution.rs
-    why: Bind frame reads, departures, and off-battlefield printings
+    why: Read frame values, departures and off-battlefield card characteristics
   - path: managym/src/flow/play.rs
     why: Discounts bind their granting source
   - path: managym/src/flow/proposed_event.rs
@@ -21,9 +23,13 @@ first:
   - path: managym/src/flow/statics.rs
     why: Conditions declare their available bindings
   - path: managym/src/agent/ability_description.rs
-    why: Render thresholds, player quantities, and turn history
+    why: Render comparisons, player quantities and single-object properties
   - path: managym/src/cards/token_renames.rs
     why: Retired tokens and stored policy bindings
+  - path: conformance/authored_match_receipt.py
+    why: Authority for the seeded terminal match
+  - path: conformance/authored_match_parity.py
+    why: Compare live, headless and persisted replay
   - path: managym/cards/tests/cards/definitions.rs
     why: Catalog audit for unclassified reads and missing bindings
   - path: managym/src/flow/resolution_tests.rs
@@ -36,12 +42,6 @@ first:
     why: Catalog token and stack description witnesses
   - path: tests/semantic/test_static_ability_tokens.py
     why: Composed discount tokens reach Python
-  - path: conformance/README.md
-    why: Authored-match authority and parity evidence
-  - path: conformance/authored_match_receipt.py
-    why: Authority for the seeded terminal match
-  - path: conformance/authored_match_parity.py
-    why: Compare live, headless, and persisted replay
 hide:
   - path: managym/academy/fixtures/
     why: Recorded commands with regenerated digests and frame identities
