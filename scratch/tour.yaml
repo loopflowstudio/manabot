@@ -1,6 +1,0 @@
-at: 9f3dbcd29a755fd4fdd50a536116cd8ee66eaa46
-first:
-  - path: docs/observation-and-model.md
-    why: Explains the attack rule and measured loss ratios
-  - path: tests/model/test_focus_scoring.py
-    why: Compares three heads on the same native attack boards
