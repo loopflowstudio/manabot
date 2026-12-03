@@ -983,3 +983,7 @@ keeps all 174 Commands and the preceding receipt's summary. Live,
 headless and replay execution agree at 175 checkpoints with 1,050
 viewer projection checks. The stale object and stale revision witnesses
 still reject. All 14 Python Experience protocol checks passed.
+
+The focused Rust run passed 759 tests across nine binaries with four
+skips. It includes the ledger, the FRA and Innistrad card tests, card
+catalog and observability guards, state hashing, and semantic replays.
