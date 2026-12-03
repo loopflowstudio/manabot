@@ -13,9 +13,9 @@ rental cap is USD 5, including startup and cleanup.
 
 Use **Quick** (16 worlds × searched legal offers) or **Thorough** (128 worlds
 × searched legal offers), both at depth 12, alpha 0.02, beta 1, and a 0.01
-prior floor. Four searched offers give 64 or 512 total root rollouts. In the locked Play
-environment, the probe took at most 0.264 s and the refinement at most 1.792 s on
-the four decisions that needed rollouts. The other eight positions committed
+prior floor. Four searched offers give 64 or 512 total root rollouts. In the
+locked Play environment, the probe took at most 0.264 s and the refinement
+at most 1.792 s on the four decisions that needed rollouts. The other eight positions committed
 their sole retained offer immediately. These measurements support serving
 this checkpoint locally on the M4 Max. The sweep gives no latency estimate
 for wider checkpoints or other laptops.
@@ -76,21 +76,26 @@ regularized update, and sampled offer. The recorder runs the whole budget
 without the interactive deadline. Checkpoint loading and position generation
 are outside the clock.
 
-At `e08d5f441`, the 40-GPU-core M4 Max ran the hosted width-64 checkpoint in
-MLX 0.32.4 float32 with eight native threads. Each of the three seed-42
-positions had one warmup and three timed repeats.
+The 40-GPU-core M4 Max ran the hosted width-64 checkpoint in MLX 0.32.4
+float32 at `e08d5f441`. The RunPod NVIDIA L4 used the same checkpoint in
+PyTorch 2.15.0 float32 with CUDA 13.2 at `6228e6122`. Each used eight native
+threads, with one warmup and three timed repeats for each of the three
+seed-42 positions.
 
-| TLA turn | Native legal offers | Worlds | Total root rollouts | Simulated Commands | M4 Max median (range) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 3 | 4 | 250 | 1,000 | 40,000 | 20.00 s (19.62–21.38) |
-| 6 | 2 | 500 | 1,000 | 40,000 | 28.19 s (22.33–37.00) |
-| 9 | 3 | 334 | 1,002 | 40,080 | 18.66 s (13.31–18.67) |
+| TLA turn | Native legal offers | Worlds | Total root rollouts | Simulated Commands | M4 Max median (range) | L4 median (range) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 4 | 250 | 1,000 | 40,000 | 20.00 s (19.62–21.38) | 16.26 s (16.23–16.26) |
+| 6 | 2 | 500 | 1,000 | 40,000 | 28.19 s (22.33–37.00) | 16.81 s (16.72–16.98) |
+| 9 | 3 | 334 | 1,002 | 40,080 | 18.66 s (13.31–18.67) | 17.27 s (17.08–17.52) |
 
-The M4 Max averaged 22.13 s across the nine timings, about 17.6 times the
-paper's 1.26 s. The laptop was shared and heavily loaded, and the two
-systems run different games, policies, belief models, and hardware. This
-compares observed wall times at a common nominal budget. M4 Max peak process
-RSS was 2.90 GiB and each repeated decision sampled the same offer.
+Across nine timings per machine, the M4 Max averaged **22.13 s** and the L4
+**16.79 s**, about 17.6 and 13.3 times the paper's 1.26 s, respectively.
+The laptop was shared and heavily loaded. These wall times compare a common
+nominal budget across different games, policies, belief models, and hardware.
+Forward and readback accounted for 80–83% of L4 rollout time, by position
+median. Peak process RSS was 2.90 GiB on M4 Max and 3.12 GiB on L4. The
+viewer-state hashes, simulated Command counts, and sampled offers matched
+across both machines.
 
 ## Rollout phase profile
 
@@ -203,6 +208,29 @@ match crosses the deck and seat assignments in four replay-verified games.
 A deal enters the score only after all four legs pass. The arena pools
 eight concurrent slots and uses Academy's physical sampler.
 
+On December 3, Etude run `search_sweep/evals-7f32b71805e9-2` at
+`6228e6122` completed all 24 matches, 96 replay-verified games. The
+prediction was committed at `fa457824b` before play. The intervals use
+Etude's 95% bootstrap with one block per held-out deal and both arms in the
+same resample.
+
+| Search arm | Wins–draws–losses vs raw policy | Score | 95% deal interval |
+| --- | ---: | ---: | ---: |
+| Beta 0.02 | 34–0–14 | 70.8% | 60.4–81.3% |
+| Beta 1 | 30–0–18 | 62.5% | 47.9–77.1% |
+| Paired difference (0.02 minus 1) | | +8.3 percentage points | −6.3 to +25.0 pp |
+
+The observed scores met both prediction thresholds. Beta 0.02's interval
+lies above 55% against the raw policy. The paired difference interval spans
+zero and the predicted five-point gain, so Quick and Thorough retain beta 1.
+
+Colab refused L4 and G4 allocations. A first RunPod L4 attempt was cancelled
+before play because the per-experiment storage prefix could not serve the
+checkpoint. The successful retry used the shared `jobs` prefix, which
+contains the pinned checkpoint. Etude recorded **about USD 0.32 total**,
+including both startups and cleanup, under the USD 5 experiment limit.
+Both rentals were deleted.
+
 Earlier aligned checkpoint candidates failed local admission. MTG-681
 tracks that work.
 
@@ -230,8 +258,8 @@ MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep re
 uv run python -m experiments.search_sweep score /tmp/search-prefixes.npz
 ```
 
-Fetch the recorded matrix and timings, including `ataraxos-m4-max.jsonl`,
-through the experiment data manifest.
+Fetch the recorded matrix and timings, including `ataraxos-m4-max.jsonl`
+and the verified `ataraxos-cuda-l4.json`, through the experiment data manifest.
 
 ```bash
 doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/search_sweep
