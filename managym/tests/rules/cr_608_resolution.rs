@@ -252,6 +252,7 @@ fn moved_selector_sacrifices_the_returned_permanent() {
                 who: PlayerSelector::You,
                 what: ObjectSelector::Moved,
                 optional: false,
+                exploit: false,
             },
             Effect::if_you_do(vec![Effect::gain_life(5)]),
         ],

@@ -472,6 +472,7 @@ impl Game {
             PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => {
                 let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
                     return vec![];

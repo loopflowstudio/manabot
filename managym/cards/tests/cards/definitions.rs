@@ -197,7 +197,16 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                     } else {
                         cda
                     };
-                    if sourceless && key == "source_relation" {
+                    // A zone selection captures its land-type relation as it
+                    // is made, so sampling never reads the source.
+                    let captured = key == "source_relation"
+                        && path.ends_with(&[
+                            "SelectCards".into(),
+                            "predicate".into(),
+                            "source_relation".into(),
+                        ])
+                        && child.as_str() == Some("SharesNoLandTypeWithYourLands");
+                    if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
                         visit(child, path, sourceless, cda, found);

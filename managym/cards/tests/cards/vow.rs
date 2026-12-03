@@ -1,26 +1,30 @@
-//! Crimson Vow card tests and the day/night interactions the werewolves share.
+//! Innistrad: Crimson Vow card tests.
 
 use crate::support::{
     cards::blink_with_ascension,
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        self, can_activate, can_activate_card, card_of, counters, hand, keywords, library_top, now,
-        offered_cards, offered_cards_with_aliases, permanent_of, zone_of,
+        self, can_activate, can_activate_card, card_of, counters, counters_of, hand, keywords,
+        library_top, now, observed, offered_cards, offered_cards_with_aliases, offered_targets,
+        permanent_of, zone_of,
     },
     play::{
-        self, activate, activate_card, activate_named, attack_with, cast, cast_card, castable,
-        choose, choose_mode, pass_until, resolve_top, select_card, settle, spend_colorless,
-        target_opponent,
+        self, activate, activate_card, activate_named, attack_with, attack_with_group, bolt, cast,
+        cast_card, castable, choose, choose_mode, pass_until, resolve_top, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
-    flow::{combat::AttackTarget, trigger::PendingTrigger, turn::StepKind, zones::TransformCause},
+    flow::{
+        combat::AttackTarget, event::GameEvent, trigger::PendingTrigger, turn::StepKind,
+        zones::TransformCause,
+    },
     state::{
         ability::{
             Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
@@ -1539,6 +1543,714 @@ fn howlpack_piper_brings_in_the_pack_and_packleader_grows_on_casts() {
         settle(&mut s);
         assert_eq!(counters(&s, pup), 1);
     }
+}
+
+/// Cast player 0's copy of `name`, paying generic pips with colorless mana.
+fn cast_paid(s: &mut Scenario, name: &str) -> ObjectId {
+    let card = cast(s, name);
+    spend_colorless(s);
+    card
+}
+
+/// Resolve the creature spell, then its exploit trigger, sacrificing `fodder`.
+fn exploit(s: &mut Scenario, fodder: PermanentId) {
+    let fodder = s.game().permanent_object(fodder).unwrap();
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    select_card(s, fodder);
+}
+
+fn tokens_named(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name)
+        .into_iter()
+        .filter(|&id| observed(s, id).is_token)
+        .count()
+}
+
+/// CR 702.110b: the exploiter's "when this exploits" and a watcher's
+/// "whenever a creature you control exploits a nontoken creature" both
+/// trigger on one exploit; a token sacrifice satisfies only the former.
+#[test]
+fn exploit_triggers_the_exploiter_and_a_nontoken_watcher() {
+    let mut s = five_color_setup(&[
+        "Skull Skaab",
+        "Diver Skaab",
+        "Stitched Assistant",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Skull Skaab");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = s.game().permanent_object(giant).unwrap();
+
+    cast_paid(&mut s, "Diver Skaab");
+    exploit(&mut s, ogre);
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(giant))),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Library));
+    assert_eq!(
+        tokens_named(&s, 0, "Zombie Token"),
+        1,
+        "Skull Skaab saw a nontoken exploit"
+    );
+
+    // Exploiting the Zombie token still triggers Stitched Assistant, but
+    // Skull Skaab ignores the token.
+    let token = s
+        .battlefield_permanents_named(0, "Zombie Token")
+        .into_iter()
+        .find(|&id| observed(&s, id).is_token)
+        .unwrap();
+    let hand_before = hand(&s, 0).len();
+    cast_paid(&mut s, "Stitched Assistant");
+    exploit(&mut s, token);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 0);
+    assert_eq!(
+        hand(&s, 0).len(),
+        hand_before + 1,
+        "scry 1, then draw a card"
+    );
+}
+
+/// Exploit rulings: an exploiter that left the battlefield before its exploit
+/// ability resolves still lets its controller sacrifice, but it exploits
+/// nothing, so neither it nor a watcher triggers.
+#[test]
+fn an_exploiter_gone_before_resolution_exploits_nothing() {
+    let mut s = five_color_setup(&[
+        "Skull Skaab",
+        "Stitched Assistant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Skull Skaab");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_paid(&mut s, "Stitched Assistant");
+    resolve_top(&mut s);
+    let assistant = s.battlefield_permanents_named(0, "Stitched Assistant")[0];
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "exploit waits on the stack"
+    );
+    bolt(&mut s, assistant);
+    assert!(s.game().state.permanents[assistant].is_none());
+
+    let hand_before = hand(&s, 0).len();
+    exploit(&mut s, ogre);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "the sacrifice still happens"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before, "no exploit payoff");
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 0, "no watcher payoff");
+}
+
+/// A creature can exploit itself; its payoff looks back to it (CR 603.10a).
+#[test]
+fn fell_stinger_exploits_itself() {
+    let mut s = five_color_setup(&["Fell Stinger"]);
+    cast_paid(&mut s, "Fell Stinger");
+    resolve_top(&mut s);
+    let stinger = s.battlefield_permanents_named(0, "Fell Stinger")[0];
+    exploit(&mut s, stinger);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let (hand_before, life_before) = (hand(&s, 1).len(), s.life(1));
+    settle(&mut s);
+    assert!(s.game().state.permanents[stinger].is_none());
+    assert_eq!(hand(&s, 1).len(), hand_before + 2);
+    assert_eq!(s.life(1), life_before - 2);
+}
+
+/// Overcharged Amalgam's payoff targets any spell or stack ability: it
+/// counters a spell into its owner's graveyard and an ability off the stack.
+#[test]
+fn overcharged_amalgam_counters_a_spell_or_a_triggered_ability() {
+    let mut s = five_color_setup(&[
+        "Overcharged Amalgam",
+        "Fell Stinger",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_paid(&mut s, "Fell Stinger");
+    resolve_top(&mut s);
+    let exploit_trigger = s.game().state.stack_objects[0].id();
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt_spell = now(&s, bolt_card);
+    cast_paid(&mut s, "Overcharged Amalgam");
+    resolve_top(&mut s);
+    exploit(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(
+        offered.contains(&Target::StackSpell(bolt_spell)),
+        "{offered:?}"
+    );
+    assert!(
+        offered.contains(&Target::StackAbility(exploit_trigger)),
+        "{offered:?}"
+    );
+
+    let mut ability = s.clone();
+    assert!(ability.choose_target(Target::StackAbility(exploit_trigger)));
+    ability.drain_events();
+    resolve_top(&mut ability);
+    assert!(ability.drain_events().iter().any(|event| matches!(
+        event,
+        GameEvent::AbilityCountered { ability, .. } if *ability == exploit_trigger
+    )));
+    assert!(ability
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .all(|object| object.id() != exploit_trigger));
+
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    let life = s.life(1);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt_card)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.life(1), life, "the countered Bolt dealt no damage");
+}
+
+/// Mindleech Ghoul: each opponent chooses and exiles a card from their hand;
+/// Rot-Tide Gargantua: each opponent sacrifices a creature of their choice.
+#[test]
+fn exploit_payoffs_make_each_opponent_choose() {
+    let mut s = five_color_setup(&[
+        "Mindleech Ghoul",
+        "Rot-Tide Gargantua",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let held = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast_paid(&mut s, "Mindleech Ghoul");
+    exploit(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, held)), Some(ZoneType::Exile));
+
+    cast_paid(&mut s, "Rot-Tide Gargantua");
+    let ghoul = s.battlefield_permanents_named(0, "Mindleech Ghoul")[0];
+    exploit(&mut s, ghoul);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Declining exploit sacrifices nothing and triggers no payoff.
+#[test]
+fn declining_exploit_has_no_payoff() {
+    let mut s = five_color_setup(&["Repository Skaab", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    cast_paid(&mut s, "Repository Skaab");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. })));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(hand(&s, 0).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Training (CR 702.149)
+// ---------------------------------------------------------------------------
+
+/// Declare `attackers` for player 0 from its precombat main phase.
+fn attack(s: &mut Scenario, attackers: &[PermanentId]) {
+    for &attacker in attackers {
+        clear_summoning_sickness(s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+}
+
+fn stack_len(s: &Scenario) -> usize {
+    s.game().state.stack_objects.len()
+}
+
+/// CR 702.149a: training compares power as attackers are declared. Equal
+/// power does not train; a greater co-attacker removed in response does not
+/// stop the counter. CR 702.149c: the creature trains only when the counter
+/// lands, so Savior of Ollenbock's payoff waits for it.
+#[test]
+fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
+    // Equal power: no training trigger.
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hopeful Initiate"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    attack(&mut s, &[savior, initiate]);
+    assert_eq!(stack_len(&s), 0, "1/2 beside 1/2 does not train");
+
+    // A greater co-attacker destroyed in response: the counter still lands.
+    let mut s = five_color_setup(&[
+        "Savior of Ollenbock",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = s.game().permanent_object(giant).unwrap();
+    attack(&mut s, &[savior, ogre]);
+    assert_eq!(stack_len(&s), 1, "only Savior has training");
+    bolt(&mut s, ogre);
+    assert!(s.game().state.permanents[ogre].is_none());
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(counters(&s, savior), 1, "trained");
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(savior)),
+        "\"other target creature\" excludes Savior"
+    );
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Exile));
+
+    // Savior leaves: the exiled creature returns under its owner's control.
+    bolt(&mut s, savior);
+    settle(&mut s);
+    assert!(s.game().state.permanents[savior].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+#[test]
+fn training_uses_layered_power_and_only_declared_attackers() {
+    let mut s = five_color_setup(&[
+        "Hopeful Initiate",
+        "Parish-Blade Trainee",
+        "Savior of Ollenbock",
+    ]);
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    set_counters(&mut s, initiate, CounterKind::PlusOnePlusOne, 1);
+    attack(&mut s, &[initiate, trainee]);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, trainee),
+        1,
+        "a counter made the Initiate stronger"
+    );
+    assert_eq!(
+        counters(&s, initiate),
+        1,
+        "the strongest attacker did not train"
+    );
+    assert_eq!(counters(&s, savior), 0, "Savior stayed home");
+}
+
+/// Savior of Ollenbock's one clause also reaches creature cards in any
+/// graveyard; a creature that dies before its training resolves gets no
+/// counter and so does not train (CR 702.149c).
+#[test]
+fn savior_exiles_a_graveyard_creature_and_does_not_train_once_gone() {
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hill Giant", "Gray Ogre"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let buried = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    attack(&mut s, &[savior, giant]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(buried)));
+    assert!(s.choose_target(Target::GraveyardCard(buried)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, buried)), Some(ZoneType::Exile));
+
+    let mut s = five_color_setup(&["Savior of Ollenbock", "Hill Giant", "Lightning Bolt"]);
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    attack(&mut s, &[savior, giant]);
+    bolt(&mut s, savior);
+    settle(&mut s);
+    assert!(s.game().state.permanents[savior].is_none());
+    assert_eq!(stack_len(&s), 0, "no trains trigger without the counter");
+}
+
+/// CR 702.149b: each training instance triggers separately.
+#[test]
+fn two_instances_of_training_trigger_separately() {
+    let mut s = five_color_setup(&["Gryff Rider", "Hill Giant"]);
+    let rider = s.force_permanent_on_battlefield(0, "Gryff Rider");
+    let rider_card = s.game().permanent_object(rider).unwrap();
+    inject_ability(&mut s, rider_card, Ability::training());
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    attack(&mut s, &[rider, giant]);
+    settle(&mut s);
+    assert_eq!(counters(&s, rider), 2);
+}
+
+/// Hopeful Initiate removes its two +1/+1 counters from among creatures you
+/// control: one from each of two creatures, or both from one, never counting
+/// another kind; with fewer than two it cannot be activated.
+#[test]
+fn hopeful_initiate_removes_two_counters_from_among_creatures() {
+    let setup = || {
+        let mut s = five_color_setup(&["Hopeful Initiate", "Gray Ogre", "Hill Giant", "Sol Ring"]);
+        let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let thopter = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.set_player_mana_pool(0, "WWW");
+        (s, initiate, ogre, giant, thopter)
+    };
+    let pay =
+        |s: &mut Scenario, initiate: PermanentId, thopter: PermanentId, picks: &[PermanentId]| {
+            activate(s, initiate, 0);
+            let mut picks = picks.iter();
+            for _ in 0..20 {
+                match s.action_space().kind {
+                    ActionSpaceKind::ChooseTarget => {
+                        assert!(s.choose_target(Target::Permanent(thopter)))
+                    }
+                    ActionSpaceKind::LookAndSelect => {
+                        let pick = *picks.next().expect("another counter to remove");
+                        let object = s.game().permanent_object(pick).unwrap();
+                        select_card(s, object);
+                    }
+                    ActionSpaceKind::Priority if stack_len(s) > 0 => break,
+                    _ => s.step_action(0),
+                }
+            }
+            assert!(picks.next().is_none(), "every planned removal was offered");
+        };
+
+    // One counter on each of two creatures.
+    let (mut s, initiate, ogre, giant, thopter) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, initiate));
+    pay(&mut s, initiate, thopter, &[ogre, giant]);
+    settle(&mut s);
+    assert_eq!((counters(&s, ogre), counters(&s, giant)), (0, 0));
+    assert!(s.game().state.permanents[thopter].is_none());
+
+    // Both from one creature; a stun counter elsewhere is not offered.
+    let (mut s, initiate, ogre, giant, thopter) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, giant, CounterKind::Stun, 1);
+    pay(&mut s, initiate, thopter, &[ogre, ogre]);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+    assert!(s.game().state.permanents[thopter].is_none());
+
+    // One +1/+1 counter in all: not activatable.
+    let (mut s, initiate, ogre, giant, _) = setup();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::Stun, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, initiate));
+}
+
+/// Parish-Blade Trainee puts every counter it last had, of each kind, on
+/// target creature you control (CR 603.10a).
+#[test]
+fn parish_blade_trainee_passes_on_all_its_counters() {
+    let mut s = five_color_setup(&["Parish-Blade Trainee", "Gray Ogre", "Lightning Bolt"]);
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, trainee, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, trainee, CounterKind::Stun, 1);
+    bolt(&mut s, trainee);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Torens makes a Human Soldier with training for each creature spell; Rural
+/// Recruit's Boar then trains the token, Torens and the Recruit together,
+/// and Cloaked Cadet draws once for all those Humans' counters this turn.
+#[test]
+fn torens_tokens_train_beside_rural_recruits_boar_and_cloaked_cadet_draws_once() {
+    let mut s = five_color_setup(&[
+        "Torens, Fist of the Angels",
+        "Rural Recruit",
+        "Cloaked Cadet",
+    ]);
+    let torens = s.force_permanent_on_battlefield(0, "Torens, Fist of the Angels");
+    s.force_permanent_on_battlefield(0, "Cloaked Cadet");
+    cast_paid(&mut s, "Rural Recruit");
+    settle(&mut s);
+    let soldier = s.battlefield_permanents_named(0, "Human Soldier Token")[0];
+    let recruit = only(&s, 0, "Rural Recruit");
+    let boar = s.battlefield_permanents_named(0, "Boar Token")[0];
+    assert!(observed(&s, soldier).is_token);
+    let hand_before = hand(&s, 0).len();
+    attack(&mut s, &[torens, soldier, recruit, boar]);
+    settle(&mut s);
+    assert_eq!(
+        (
+            counters(&s, torens),
+            counters(&s, soldier),
+            counters(&s, recruit)
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before + 1, "once each turn");
+}
+
+/// Gryffwing Cavalry's paid attack trigger gives an attacking creature
+/// without flying flying until end of turn.
+#[test]
+fn gryffwing_cavalry_pays_to_give_an_attacker_flying() {
+    let mut s = five_color_setup(&["Gryffwing Cavalry", "Gray Ogre"]);
+    let cavalry = s.force_permanent_on_battlefield(0, "Gryffwing Cavalry");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    attack(&mut s, &[cavalry, ogre]);
+    s.set_player_mana_pool(0, "WW");
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(
+                    !offered_targets(&s).contains(&Target::Permanent(cavalry)),
+                    "it has flying"
+                );
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            ActionSpaceKind::Priority if stack_len(&s) == 0 => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(pay);
+            }
+        }
+    }
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+// ---------------------------------------------------------------------------
+// Magma Pummeler, Patchwork Crawler, Geralf, Visionary Stitcher
+// ---------------------------------------------------------------------------
+
+/// Answer each target choice with `target`, take the first non-declining
+/// offer for any other choice, and pass until the stack is empty.
+fn drive(s: &mut Scenario, target: Target) {
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(target)),
+            ActionSpaceKind::Priority if stack_len(s) == 0 => return,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => {
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(pay);
+            }
+        }
+    }
+    panic!("the stack did not settle");
+}
+
+fn pummeler(s: &mut Scenario, player: usize, plus_ones: i32) -> PermanentId {
+    let pummeler = s.force_permanent_on_battlefield(player, "Magma Pummeler");
+    set_counters(s, pummeler, CounterKind::PlusOnePlusOne, plus_ones);
+    pummeler
+}
+
+/// CR 615.1a: all of the damage is prevented even beyond its counters; it
+/// removes only the counters it has, then deals that many.
+#[test]
+fn magma_pummeler_prevents_all_damage_and_deals_the_counters_it_lost() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 0, 2);
+    bolt(&mut s, pummeler);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert!(
+        s.game().state.permanents[pummeler].is_none(),
+        "a 0/0 once its counters are gone"
+    );
+    assert_eq!(s.life(1), 18, "it deals 2, not 3");
+}
+
+/// The reflexive trigger belongs to the prevented creature's controller,
+/// read as its counters come off, even after the 0/0 dies (CR 603.12).
+#[test]
+fn magma_pummeler_reflexive_trigger_belongs_to_its_controller() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 1, 2);
+    bolt(&mut s, pummeler);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    drive(&mut s, Target::Player(PlayerId(0)));
+    assert!(s.game().state.permanents[pummeler].is_none());
+    assert_eq!(s.life(0), 18);
+}
+
+/// The prevention applies only while it has a +1/+1 counter.
+#[test]
+fn magma_pummeler_without_counters_takes_damage() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 0, 0);
+    until_end_of_turn(&mut s, pummeler, Modification::pump(0, 5));
+    bolt(&mut s, pummeler);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(
+        s.game().state.permanents[pummeler].as_ref().unwrap().damage,
+        3
+    );
+    assert_eq!(s.life(1), 20);
+}
+
+/// Combat damage from two blockers is one simultaneous event (CR 510.2):
+/// both are prevented, three counters come off and one trigger deals 3.
+#[test]
+fn magma_pummeler_double_blocked_removes_counters_once() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Gray Ogre"]);
+    let pummeler = pummeler(&mut s, 0, 3);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attack(&mut s, &[pummeler]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.declare_block();
+    // Pass into combat damage, assigning the attacker's damage as offered.
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert!(s.game().state.permanents[pummeler].is_none());
+    assert_eq!(s.life(1), 17, "one trigger for three counters");
+}
+
+/// The affected player orders the prevention with a damage doubler
+/// (CR 616.1): doubling first removes four counters, preventing first three.
+#[test]
+fn magma_pummeler_orders_its_prevention_with_a_doubler() {
+    for double_first in [true, false] {
+        let mut s = five_color_setup(&["Magma Pummeler", "Twinflame Tyrant", "Lightning Bolt"]);
+        let pummeler = pummeler(&mut s, 1, 4);
+        s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+        s.set_player_mana_pool(0, "R");
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(pummeler)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let labels = crate::support::inspect::offer_labels(&s);
+        let double = labels
+            .iter()
+            .position(|label| label.starts_with("Twinflame Tyrant"))
+            .expect("the doubler is offered");
+        choose_mode(&mut s, if double_first { double } else { 1 - double });
+        drive(&mut s, Target::Player(PlayerId(0)));
+        if double_first {
+            assert!(s.game().state.permanents[pummeler].is_none());
+            assert_eq!(s.life(0), 16);
+        } else {
+            assert_eq!(counters(&s, pummeler), 1);
+            assert_eq!(s.life(0), 17);
+        }
+    }
+}
+
+/// CR 607.2a: Patchwork Crawler has the activated abilities, mana
+/// abilities included, of the creature cards its own ability exiled, and
+/// they refer to the Crawler. Losing all abilities later removes them
+/// (CR 613.1f); a new object has no link (CR 400.7).
+#[test]
+fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
+    let mut s = five_color_setup(&["Patchwork Crawler", "Llanowar Elves", "Shivan Dragon"]);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    let own = s.game().characteristics(crawler).activated_abilities.len();
+    for card in [elves, dragon] {
+        activate(&mut s, crawler, 0);
+        drive(&mut s, Target::GraveyardCard(card));
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+    assert_eq!(counters(&s, crawler), 2);
+    let view = s.game().characteristics(crawler);
+    assert_eq!(
+        view.activated_abilities.len(),
+        own + 1,
+        "Shivan Dragon's pump"
+    );
+    assert_eq!(
+        view.mana_abilities.len(),
+        1,
+        "Llanowar Elves' {{T}}: Add {{G}}"
+    );
+    assert_eq!(view.power, 3);
+
+    // Shivan Dragon's "{R}: This creature gets +1/+0" pumps the Crawler.
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, crawler, own);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(s.game().characteristics(crawler).power, 4);
+
+    until_end_of_turn(&mut s, crawler, Modification::LoseAllAbilities);
+    let view = s.game().characteristics(crawler);
+    assert!(view.activated_abilities.is_empty() && view.mana_abilities.is_empty());
+
+    // A creature card exiled by something else grants nothing.
+    let mut s = five_color_setup(&["Patchwork Crawler", "Shivan Dragon"]);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    move_card(&mut s, dragon, ZoneType::Exile);
+    assert_eq!(
+        s.game().characteristics(crawler).activated_abilities.len(),
+        own
+    );
+}
+
+/// Geralf's token is X/X for the sacrificed creature's last toughness
+/// (CR 608.2h), including a pump; that size is its copiable value (CR 707.2).
+/// Zombies Geralf's controller controls have flying.
+#[test]
+fn geralf_makes_a_copiable_x_x_zombie_from_the_sacrificed_toughness() {
+    let mut s = five_color_setup(&["Geralf, Visionary Stitcher", "Hill Giant"]);
+    let geralf = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
+    clear_summoning_sickness(&mut s, geralf);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(&mut s, giant, Modification::pump(0, 4));
+    activate(&mut s, geralf, 0);
+    drive(&mut s, Target::Permanent(giant));
+    assert!(s.game().state.permanents[giant].is_none());
+    let zombie = only(&s, 0, "Zombie Token");
+    let view = s.game().characteristics(zombie);
+    assert_eq!((view.power, view.toughness), (7, 7));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(counters(&s, zombie), 0);
+    assert!(observed(&s, zombie).is_token);
+
+    let object = s.game().permanent_object(zombie).unwrap();
+    let copiable = s.game().state[object].copiable_definition();
+    assert_eq!((copiable.power, copiable.toughness), (Some(7), Some(7)));
 }
 
 fn blood(s: &mut Scenario, player: usize) -> PermanentId {
@@ -4136,4 +4848,984 @@ fn wedding_invitation_draws_then_frees_a_vampire_with_lifelink() {
     settle(&mut s);
     assert!(s.game().cant_be_blocked(epicure));
     assert!(inspect::keywords(&s, epicure).has(Keyword::Lifelink));
+}
+
+// ---------------------------------------------------------------------------
+// Next-untap-step freezes, relational P/T, land types and counter history
+// ---------------------------------------------------------------------------
+
+fn chill(s: &mut Scenario, target: PermanentId) {
+    let card = force_new_card_in_hand(s, 0, "Chill of the Grave");
+    cast_card(s, card);
+    drive(s, Target::Permanent(target));
+}
+
+fn freezes(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .effects
+        .iter()
+        .filter(|effect| effect.duration == EffectDuration::ControllersNextUntapStep)
+        .count()
+}
+
+/// Chill of the Grave costs {1} less with a Zombie. Its target misses only
+/// its controller's next untap step (CR 502.3), and two freezes cast in one
+/// turn end together after that one step.
+#[test]
+fn chill_of_the_grave_skips_only_controllers_next_untap_step() {
+    let mut s = five_color_unfunded_setup(&["Chill of the Grave", "Catapult Fodder", "Gray Ogre"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Chill of the Grave");
+    s.set_player_mana_pool(0, "1U");
+    assert!(!castable(&mut s, card), "{{2}}{{U}} without a Zombie");
+    s.force_permanent_on_battlefield(0, "Catapult Fodder");
+    assert!(castable(&mut s, card), "{{1}}{{U}} with a Zombie");
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "20UUUU");
+    cast_card(&mut s, card);
+    drive(&mut s, Target::Permanent(ogre));
+    assert!(inspect::tapped(&s, ogre));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "drew a card");
+    chill(&mut s, ogre);
+    assert_eq!(freezes(&s), 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(inspect::tapped(&s, ogre), "skipped one untap step");
+    assert_eq!(freezes(&s), 0, "both end after that step");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!inspect::tapped(&s, ogre), "untaps on the following one");
+}
+
+/// "Its controller's next untap step" follows control (CR 611.2b): a frozen
+/// creature that changes controllers misses its new controller's untap step,
+/// not the old one's.
+#[test]
+fn chill_of_the_grave_follows_a_control_change() {
+    let mut s = five_color_setup(&["Chill of the Grave", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    chill(&mut s, ogre);
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(freezes(&s), 1, "not its controller's untap step");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(inspect::tapped(&s, ogre));
+    assert_eq!(freezes(&s), 0);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!inspect::tapped(&s, ogre));
+}
+
+/// Catapult Fodder counts effective toughness against effective power
+/// (CR 208.1) when its trigger would trigger and again as it resolves
+/// (CR 603.4); Catapult Captain drains the sacrificed creature's toughness.
+#[test]
+fn catapult_fodder_checks_layered_pt_and_captain_drains_toughness() {
+    let names = [
+        "Catapult Fodder",
+        "Geralf, Visionary Stitcher",
+        "Hiveheart Shaman",
+    ];
+    let setup = || {
+        let mut s = five_color_setup(&names);
+        let ids: Vec<PermanentId> = names
+            .iter()
+            .map(|name| s.force_permanent_on_battlefield(0, name))
+            .collect();
+        (s, ids)
+    };
+
+    // A pumped Geralf (4/4) leaves two: no trigger.
+    let (mut s, ids) = setup();
+    until_end_of_turn(&mut s, ids[1], Modification::pump(3, 0));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(stack_len(&s), 0);
+    assert_eq!(name(&s, ids[0]), "Catapult Fodder");
+
+    // Pumped in response: the intervening "if" fails on resolution.
+    let (mut s, ids) = setup();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(stack_len(&s), 1);
+    until_end_of_turn(&mut s, ids[1], Modification::pump(3, 0));
+    settle(&mut s);
+    assert_eq!(name(&s, ids[0]), "Catapult Fodder");
+
+    let (mut s, ids) = setup();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let captain = ids[0];
+    assert_eq!(name(&s, captain), "Catapult Captain");
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 6));
+
+    clear_summoning_sickness(&mut s, captain);
+    s.set_player_mana_pool(0, "2B");
+    activate(&mut s, captain, 0);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    let sacrificed = [ids[1], ids[2]]
+        .into_iter()
+        .find(|id| s.game().state.permanents[*id].is_none())
+        .expect("another creature was sacrificed");
+    let toughness = if sacrificed == ids[1] { 4 } else { 5 };
+    assert_eq!(s.life(1), 20 - toughness);
+}
+
+/// CR 205.3i: Hiveheart Shaman finds a basic land sharing no land type with
+/// any land you control, reading layered subtypes. Its Insect gets a counter
+/// per basic land type among your lands.
+#[test]
+fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
+    let mut s = five_color_setup(&["Hiveheart Shaman"]);
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in s.battlefield_permanents_named(0, land) {
+            let object = s.game().permanent_object(id).unwrap();
+            move_card(&mut s, object, ZoneType::Library);
+        }
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    let dual = s.force_permanent_on_battlefield(0, "Forest");
+    until_end_of_turn(
+        &mut s,
+        dual,
+        Modification::AddSubtypes(vec!["Mountain".into(), "Plains".into()]),
+    );
+    let shaman = s.force_permanent_on_battlefield(0, "Hiveheart Shaman");
+    clear_summoning_sickness(&mut s, shaman);
+
+    activate(&mut s, shaman, 0);
+    settle(&mut s);
+    let insect = only(&s, 0, "Insect Token");
+    assert_eq!(counters(&s, insect), 3, "Forest, Mountain and Plains");
+
+    attack(&mut s, &[shaman]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let mut offered: Vec<String> = offered_cards(&s)
+        .into_iter()
+        .map(|object| s.game().state[object].name.clone())
+        .collect();
+    offered.sort();
+    offered.dedup();
+    assert_eq!(offered, ["Island", "Swamp"]);
+    // Sampling reads the land types captured as the search began.
+    let Some(managym::flow::decision::Decision::SelectCards {
+        from: Some(from), ..
+    }) = s
+        .game()
+        .state
+        .suspended_decision
+        .as_ref()
+        .map(|d| &d.decision)
+    else {
+        panic!("the search is a zone selection");
+    };
+    assert_eq!(from.predicate.source_relation, None);
+    let excluded: Vec<_> = from
+        .predicate
+        .none_of
+        .iter()
+        .filter_map(|p| p.subtype.as_deref())
+        .collect();
+    assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
+    let island = offered_cards(&s)
+        .into_iter()
+        .find(|object| s.game().state[*object].name == "Island")
+        .unwrap();
+    select_card(&mut s, island);
+    settle(&mut s);
+    let island = only(&s, 0, "Island");
+    assert!(!inspect::tapped(&s, island));
+}
+
+/// CR 122.6: Sigardian Paladin reads +1/+1 counters you put on creatures
+/// this turn, including those a creature enters with, but not an
+/// opponent's. The grant ends with the turn.
+#[test]
+fn sigardian_paladin_tracks_plus_one_counters_you_put_on_creatures() {
+    let mut s = five_color_setup(&["Sigardian Paladin", "Hiveheart Shaman", "Mossborn Hydra"]);
+    let paladin = s.force_permanent_on_battlefield(0, "Sigardian Paladin");
+    let has_both = |s: &Scenario| {
+        let k = keywords(s, paladin);
+        k.has(Keyword::Trample) && k.has(Keyword::Lifelink)
+    };
+    assert!(!has_both(&s));
+
+    // An opponent's Hydra enters with a counter they put on it.
+    let theirs = game::put_onto_battlefield(&mut s, 1, "Mossborn Hydra");
+    assert_eq!(counters(&s, theirs), 1);
+    assert_eq!(
+        s.game().state.turn.history[1].plus_one_counters_put_on_creatures,
+        1
+    );
+    assert!(!has_both(&s));
+
+    // Mossborn Hydra enters with a +1/+1 counter.
+    let hydra = force_new_card_in_hand(&mut s, 0, "Mossborn Hydra");
+    cast_card(&mut s, hydra);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(
+        s.game().state.turn.history[0].plus_one_counters_put_on_creatures,
+        1
+    );
+    assert!(has_both(&s), "the grant follows immediately");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!has_both(&s), "a new turn");
+}
+
+// ---------------------------------------------------------------------------
+// Zombies, Humans and +1/+1 counters
+// ---------------------------------------------------------------------------
+
+/// Resolve everything, taking each "you may" with the first offered action
+/// that is not a decline.
+fn settle_accepting(s: &mut Scenario) {
+    for _ in 0..100 {
+        let kind = s.action_space().kind;
+        if kind == ActionSpaceKind::Priority {
+            if s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                return;
+            }
+            s.pass_priority();
+            continue;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("resolution did not settle")
+}
+
+fn plus_one(s: &mut Scenario, id: PermanentId, count: i32) {
+    set_counters(s, id, CounterKind::PlusOnePlusOne, count);
+}
+
+fn has_subtype(s: &Scenario, id: PermanentId, subtype: &str) -> bool {
+    s.game()
+        .characteristics(id)
+        .subtypes
+        .iter()
+        .any(|t| t.as_str() == subtype)
+}
+
+/// Angelic Quartermaster counters up to two other creatures, never itself.
+#[test]
+fn angelic_quartermaster_counters_up_to_two_other_creatures() {
+    let mut s = five_color_setup(&["Angelic Quartermaster", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_paid(&mut s, "Angelic Quartermaster");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let quartermaster = only(&s, 0, "Angelic Quartermaster");
+    assert!(!offered_targets(&s).contains(&Target::Permanent(quartermaster)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, giant), 1);
+    assert_eq!(counters(&s, quartermaster), 0);
+}
+
+/// Ollenbock Escort sacrifices itself to protect a countered creature you
+/// control; uncountered creatures aren't legal targets.
+#[test]
+fn ollenbock_escort_protects_a_countered_creature() {
+    let mut s = five_color_setup(&[
+        "Ollenbock Escort",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    let escort = s.force_permanent_on_battlefield(0, "Ollenbock Escort");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    plus_one(&mut s, ogre, 1);
+    plus_one(&mut s, giant, 1);
+    activate(&mut s, escort, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(giant)));
+    assert!(!offered.contains(&Target::Permanent(elves)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[escort].is_none());
+    let k = keywords(&s, ogre);
+    assert!(k.has(Keyword::Lifelink) && k.has(Keyword::Indestructible));
+    assert!(!keywords(&s, giant).has(Keyword::Lifelink));
+}
+
+/// Sigarda's Summons sets countered creatures you control to base 4/4
+/// flying Angels; counters still apply on top (CR 613.4b, 613.4c).
+#[test]
+fn sigardas_summons_makes_countered_creatures_four_four_flying_angels() {
+    let mut s = five_color_setup(&["Sigarda's Summons", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Sigarda's Summons");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plus_one(&mut s, ogre, 1);
+    plus_one(&mut s, theirs, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert!(has_subtype(&s, ogre, "Angel") && has_subtype(&s, ogre, "Ogre"));
+    assert_eq!(s.game().characteristics(elves).pt(), (1, 1));
+    assert!(!keywords(&s, elves).has(Keyword::Flying));
+    assert_eq!(s.game().characteristics(theirs).pt(), (3, 3));
+}
+
+/// Unholy Officiant grows itself for {4}{W}.
+#[test]
+fn unholy_officiant_buys_a_counter() {
+    let mut s = five_color_setup(&["Unholy Officiant"]);
+    let officiant = s.force_permanent_on_battlefield(0, "Unholy Officiant");
+    activate(&mut s, officiant, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, officiant), 1);
+    assert!(keywords(&s, officiant).has(Keyword::Vigilance));
+}
+
+/// Cobbled Lancer can't be cast without a creature card to exile; from the
+/// graveyard it exiles itself to draw.
+#[test]
+fn cobbled_lancer_exiles_a_creature_card_to_cast_and_itself_to_draw() {
+    let mut s = five_color_setup(&["Cobbled Lancer", "Gray Ogre", "Lightning Bolt"]);
+    let lancer = force_new_card_in_hand(&mut s, 0, "Cobbled Lancer");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(!castable(&mut s, lancer), "no creature card to exile");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, lancer));
+    cast_card(&mut s, lancer);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+    let on_battlefield = only(&s, 0, "Cobbled Lancer");
+
+    let lancer_card = card_of(&s, on_battlefield);
+    let in_graveyard = move_card(&mut s, lancer_card, ZoneType::Graveyard);
+    let hand_before = hand(&s, 0).len();
+    activate_card(&mut s, in_graveyard, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(zone_of(&s, now(&s, in_graveyard)), Some(ZoneType::Exile));
+}
+
+/// Necroduality copies a nontoken Zombie once: the token copy doesn't
+/// trigger it again, and a non-Zombie isn't copied.
+#[test]
+fn necroduality_copies_each_nontoken_zombie_once() {
+    let mut s = five_color_setup(&["Necroduality", "Headless Rider", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Necroduality");
+    cast_paid(&mut s, "Headless Rider");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Headless Rider").len(), 2);
+    assert_eq!(tokens_named(&s, 0, "Headless Rider"), 1);
+    cast_paid(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// CR 608.2h, 707.2: a Zombie gone before Necroduality's trigger resolves
+/// is copied as it last existed.
+#[test]
+fn necroduality_copies_a_zombie_that_died_in_response() {
+    let mut s = five_color_setup(&["Necroduality", "Selhoff Entomber", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Necroduality");
+    cast_paid(&mut s, "Selhoff Entomber");
+    resolve_top(&mut s);
+    let entomber = only(&s, 0, "Selhoff Entomber");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the copy trigger waits"
+    );
+    bolt(&mut s, entomber);
+    assert!(s.game().state.permanents[entomber].is_none());
+    settle(&mut s);
+    let copy = only(&s, 0, "Selhoff Entomber");
+    assert!(observed(&s, copy).is_token);
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 3));
+}
+
+/// Selhoff Entomber discards only a creature card to draw.
+#[test]
+fn selhoff_entomber_discards_a_creature_card_to_draw() {
+    let mut s = five_color_setup(&["Selhoff Entomber", "Gray Ogre", "Lightning Bolt"]);
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    clear_summoning_sickness(&mut s, entomber);
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, entomber), "no creature card to discard");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, entomber));
+    activate(&mut s, entomber, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, bolt_card)), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 2, "the Bolt and the drawn card");
+}
+
+/// Skywarp Skaab draws only by exiling two creature cards; with one, its
+/// offer is a decline.
+#[test]
+fn skywarp_skaab_exiles_two_creature_cards_to_draw() {
+    for creature_cards in [1, 2] {
+        let mut s = five_color_setup(&["Skywarp Skaab", "Gray Ogre", "Hill Giant"]);
+        let mut planted = vec![plant_in_graveyard(&mut s, 0, "Gray Ogre")];
+        if creature_cards == 2 {
+            planted.push(plant_in_graveyard(&mut s, 0, "Hill Giant"));
+        }
+        cast_paid(&mut s, "Skywarp Skaab");
+        settle_accepting(&mut s);
+        let exiled = planted
+            .iter()
+            .filter(|&&card| zone_of(&s, now(&s, card)) == Some(ZoneType::Exile))
+            .count();
+        let drew = creature_cards == 2;
+        assert_eq!(exiled, if drew { 2 } else { 0 });
+        assert_eq!(hand(&s, 0).len(), usize::from(drew));
+    }
+}
+
+/// Wretched Throng may fetch another Wretched Throng when it dies.
+#[test]
+fn wretched_throng_fetches_another_throng_when_it_dies() {
+    let mut s = five_color_setup(&["Wretched Throng", "Lightning Bolt"]);
+    let throng = s.force_permanent_on_battlefield(0, "Wretched Throng");
+    bolt(&mut s, throng);
+    settle_accepting(&mut s);
+    let held: Vec<_> = hand(&s, 0)
+        .into_iter()
+        .filter(|&card| s.game().state[card].name == "Wretched Throng")
+        .collect();
+    assert_eq!(held.len(), 1);
+}
+
+/// Aim for the Head exiles a Zombie, or makes an opponent exile two cards
+/// of their choice from hand.
+#[test]
+fn aim_for_the_head_exiles_a_zombie_or_two_cards_from_hand() {
+    let mut s = five_color_setup(&["Aim for the Head", "Headless Rider", "Gray Ogre"]);
+    let rider = s.force_permanent_on_battlefield(1, "Headless Rider");
+    let rider_card = card_of(&s, rider);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for name in ["Gray Ogre", "Gray Ogre", "Headless Rider"] {
+        force_new_card_in_hand(&mut s, 1, name);
+    }
+
+    let mut zombie = s.clone();
+    cast(&mut zombie, "Aim for the Head");
+    choose_mode(&mut zombie, 0);
+    spend_colorless(&mut zombie);
+    settle(&mut zombie);
+    assert_eq!(
+        zone_of(&zombie, now(&zombie, rider_card)),
+        Some(ZoneType::Exile)
+    );
+
+    cast(&mut s, "Aim for the Head");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1);
+    s.assert_zone_size(1, ZoneType::Exile, 2);
+    assert!(s.game().state.permanents[rider].is_some());
+}
+
+/// Archghoul of Thraben looks at the top card when a Zombie you control
+/// dies: a Zombie card may go to hand; any card not taken may be milled.
+#[test]
+fn archghoul_of_thraben_takes_a_zombie_or_mills_the_top_card() {
+    for (top, accept, to) in [
+        ("Headless Rider", true, ZoneType::Hand),
+        ("Gray Ogre", true, ZoneType::Graveyard),
+        ("Gray Ogre", false, ZoneType::Library),
+    ] {
+        let mut s = five_color_setup(&[
+            "Archghoul of Thraben",
+            "Diregraf Scavenger",
+            "Headless Rider",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Archghoul of Thraben");
+        let fodder = s.force_permanent_on_battlefield(0, "Diregraf Scavenger");
+        let card = pin_top(&mut s, &[top])[0];
+        bolt(&mut s, fodder);
+        if accept {
+            settle_accepting(&mut s);
+        } else {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 1);
+            settle(&mut s);
+        }
+        assert_eq!(zone_of(&s, now(&s, card)), Some(to), "{top} {accept}");
+    }
+}
+
+/// Diregraf Scavenger drains 2 only when it exiles a creature card.
+#[test]
+fn diregraf_scavenger_drains_only_for_a_creature_card() {
+    for (name, drained) in [("Gray Ogre", true), ("Lightning Bolt", false)] {
+        let mut s = five_color_setup(&["Diregraf Scavenger", "Gray Ogre", "Lightning Bolt"]);
+        let card = plant_in_graveyard(&mut s, 1, name);
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        cast_paid(&mut s, "Diregraf Scavenger");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        let swing = if drained { 2 } else { 0 };
+        assert_eq!((s.life(0), s.life(1)), (20 + swing, 20 - swing));
+    }
+}
+
+/// Dying to Serve makes one tapped Zombie per turn, however many cards are
+/// discarded at once.
+#[test]
+fn dying_to_serve_makes_one_tapped_zombie_a_turn() {
+    let mut s = five_color_setup(&["Dying to Serve", "Selhoff Entomber", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dying to Serve");
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    clear_summoning_sickness(&mut s, entomber);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, entomber, 0);
+    settle(&mut s);
+    let zombie = only(&s, 0, "Zombie Token");
+    assert!(observed(&s, zombie).tapped);
+
+    let second = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    clear_summoning_sickness(&mut s, second);
+    activate(&mut s, second, 0);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 1, "once each turn");
+}
+
+/// Headless Rider makes a Zombie for itself and each nontoken Zombie you
+/// control, but not for a token Zombie or a non-Zombie.
+#[test]
+fn headless_rider_replaces_nontoken_zombies() {
+    let mut s = five_color_setup(&[
+        "Headless Rider",
+        "Selhoff Entomber",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let rider = s.force_permanent_on_battlefield(0, "Headless Rider");
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, entomber);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 1);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 1, "not a Zombie");
+    let token = only(&s, 0, "Zombie Token");
+    bolt(&mut s, token);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 0, "a token Zombie");
+    bolt(&mut s, rider);
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 1, "itself");
+}
+
+/// Undead Butler mills three on entry; when it dies it may exile itself to
+/// return another creature card, never itself.
+#[test]
+fn undead_butler_mills_then_trades_itself_for_a_creature_card() {
+    let mut s = five_color_setup(&["Undead Butler", "Gray Ogre", "Lightning Bolt"]);
+    pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Lightning Bolt"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    cast_paid(&mut s, "Undead Butler");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, graveyard + 3);
+    let butler = only(&s, 0, "Undead Butler");
+    let butler_card = card_of(&s, butler);
+    bolt(&mut s, butler);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    let mut declined = s.clone();
+    settle(&mut declined);
+    assert_eq!(
+        zone_of(&declined, now(&declined, butler_card)),
+        Some(ZoneType::Graveyard)
+    );
+
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(!offered_targets(&s).contains(&Target::GraveyardCard(now(&s, butler_card))));
+                break;
+            }
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => {
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, Action::Decline { .. }))
+                    .unwrap();
+                s.step_action(pay);
+            }
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, butler_card)), Some(ZoneType::Exile));
+    let returned = hand(&s, 0);
+    assert_eq!(returned.len(), 1);
+    assert_eq!(s.game().state[returned[0]].name, "Gray Ogre");
+}
+
+/// Unhallowed Phalanx enters tapped.
+#[test]
+fn unhallowed_phalanx_enters_tapped() {
+    let mut s = five_color_setup(&["Unhallowed Phalanx"]);
+    cast_paid(&mut s, "Unhallowed Phalanx");
+    settle(&mut s);
+    let phalanx = only(&s, 0, "Unhallowed Phalanx");
+    assert!(observed(&s, phalanx).tapped);
+    assert_eq!(s.game().characteristics(phalanx).pt(), (1, 13));
+}
+
+/// Wedding Security may sacrifice a Blood token as it attacks to grow and
+/// draw; a non-Blood token doesn't qualify.
+#[test]
+fn wedding_security_sacrifices_blood_to_grow_and_draw() {
+    for blood in [false, true] {
+        let mut s = five_color_setup(&["Wedding Security", "Voldaren Epicure"]);
+        let security = s.force_permanent_on_battlefield(0, "Wedding Security");
+        clear_summoning_sickness(&mut s, security);
+        let epicure = s.force_permanent_on_battlefield(0, "Voldaren Epicure");
+        if blood {
+            // Voldaren Epicure's entry makes the Blood token.
+            let card = card_of(&s, epicure);
+            move_card(&mut s, card, ZoneType::Hand);
+            cast_paid(&mut s, "Voldaren Epicure");
+            settle(&mut s);
+        }
+        let held = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, security);
+        settle_accepting(&mut s);
+        assert_eq!(counters(&s, security), i32::from(blood));
+        assert_eq!(hand(&s, 0).len(), held + usize::from(blood));
+        assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
+    }
+}
+
+/// Dormant Grove counters a creature each combat and transforms once that
+/// creature reaches toughness 6; Gnarled Grovestrider shares vigilance.
+#[test]
+fn dormant_grove_transforms_at_six_toughness() {
+    let mut s = five_color_setup(&["Dormant Grove", "Unhallowed Phalanx", "Gray Ogre"]);
+    let grove = s.force_permanent_on_battlefield(0, "Dormant Grove");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    plus_one(&mut s, ogre, 2);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 3);
+    assert_eq!(name(&s, grove), "Dormant Grove", "toughness 5");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 4);
+    assert_eq!(name(&s, grove), "Gnarled Grovestrider");
+    assert_eq!(s.game().characteristics(grove).pt(), (3, 6));
+    assert!(keywords(&s, grove).has(Keyword::Vigilance));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+}
+
+/// Hamlet Vanguard enters with two counters per other nontoken Human you
+/// control; opponents' Humans and Human tokens don't count. Ward {2}
+/// guards it.
+#[test]
+fn hamlet_vanguard_counts_other_nontoken_humans() {
+    let mut s = five_color_setup(&[
+        "Hamlet Vanguard",
+        "Ollenbock Escort",
+        "Doomed Dissenter",
+        "Torens, Fist of the Angels",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ollenbock Escort");
+    s.force_permanent_on_battlefield(0, "Doomed Dissenter");
+    s.force_permanent_on_battlefield(1, "Ollenbock Escort");
+    let torens = s.force_permanent_on_battlefield(0, "Torens, Fist of the Angels");
+    // Torens's Human Soldier token doesn't count; Torens does.
+    cast_paid(&mut s, "Hamlet Vanguard");
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Human Soldier Token"), 1);
+    let vanguard = only(&s, 0, "Hamlet Vanguard");
+    assert_eq!(counters(&s, vanguard), 6);
+    let _ = torens;
+    assert!(s
+        .game()
+        .characteristics(vanguard)
+        .static_abilities
+        .iter()
+        .any(|ability| matches!(ability, StaticAbility::Ward(_))));
+}
+
+/// Laid to Rest draws for a dying Human and gains 2 for a dying creature
+/// that had a +1/+1 counter, both for one Human with a counter (CR 603.10a).
+#[test]
+fn laid_to_rest_reads_dying_creatures_as_they_last_existed() {
+    let mut s = five_color_setup(&[
+        "Laid to Rest",
+        "Doomed Dissenter",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Laid to Rest");
+    let human = s.force_permanent_on_battlefield(0, "Doomed Dissenter");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    plus_one(&mut s, human, 1);
+    plus_one(&mut s, ogre, 1);
+    bolt(&mut s, human);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(s.life(0), 22);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1, "not a Human");
+    assert_eq!(s.life(0), 24);
+}
+
+/// Moldgraf Millipede counts the creature cards in your graveyard after
+/// its own mill.
+#[test]
+fn moldgraf_millipede_counts_creature_cards_after_milling() {
+    let mut s = five_color_setup(&["Moldgraf Millipede", "Gray Ogre", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Gray Ogre"]);
+    cast_paid(&mut s, "Moldgraf Millipede");
+    settle(&mut s);
+    let millipede = only(&s, 0, "Moldgraf Millipede");
+    assert_eq!(counters(&s, millipede), 3);
+}
+
+/// Sawblade Slinger chooses up to one mode: destroy an opponent's artifact,
+/// fight an opponent's Zombie, or neither.
+#[test]
+fn sawblade_slinger_destroys_an_artifact_or_fights_a_zombie() {
+    let mut s = five_color_setup(&["Sawblade Slinger", "Ceremonial Knife", "Selhoff Entomber"]);
+    let knife = s.force_permanent_on_battlefield(1, "Ceremonial Knife");
+    let rider = s.force_permanent_on_battlefield(1, "Selhoff Entomber");
+    cast_paid(&mut s, "Sawblade Slinger");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+
+    let mut none = s.clone();
+    settle(&mut none);
+    assert!(none.game().state.permanents[knife].is_some());
+    assert!(none.game().state.permanents[rider].is_some());
+
+    let mut artifact = s.clone();
+    choose_mode(&mut artifact, 0);
+    settle(&mut artifact);
+    assert!(artifact.game().state.permanents[knife].is_none());
+
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[rider].is_none());
+    let slinger = only(&s, 0, "Sawblade Slinger");
+    assert_eq!(
+        s.game().state.permanents[slinger].as_ref().unwrap().damage,
+        1
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Cross-card scenarios
+// ---------------------------------------------------------------------------
+
+/// UB exploit engine: a nontoken Zombie exploiter triggers both exploit and
+/// Necroduality. Exploiting a nontoken Zombie feeds Skull Skaab, Headless
+/// Rider and the exploiter's payoff; the token copy may decline its own
+/// exploit.
+#[test]
+fn exploit_zombie_engine_feeds_every_watcher_once() {
+    let mut s = five_color_setup(&[
+        "Necroduality",
+        "Skull Skaab",
+        "Headless Rider",
+        "Fell Stinger",
+        "Selhoff Entomber",
+    ]);
+    for name in ["Necroduality", "Skull Skaab", "Headless Rider"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    let fodder = s.game().permanent_object(entomber).unwrap();
+    let (held, life) = (hand(&s, 1).len(), s.life(1));
+    cast_paid(&mut s, "Fell Stinger");
+    let mut exploited = false;
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority if stack_len(&s) == 0 => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Player(PlayerId(1))))
+            }
+            ActionSpaceKind::LookAndSelect if !exploited => {
+                select_card(&mut s, fodder);
+                exploited = true;
+            }
+            _ => choose(&mut s, |a| matches!(a, Action::Decline { .. })),
+        }
+    }
+    assert!(exploited);
+    assert!(s.game().state.permanents[entomber].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Fell Stinger").len(), 2);
+    assert_eq!(
+        tokens_named(&s, 0, "Fell Stinger"),
+        1,
+        "Necroduality's copy"
+    );
+    assert_eq!(
+        tokens_named(&s, 0, "Zombie Token"),
+        2,
+        "Skull Skaab and Headless Rider"
+    );
+    assert_eq!((hand(&s, 1).len(), s.life(1)), (held + 2, life - 2));
+}
+
+/// GW counters engine: training puts a counter on Savior of Ollenbock, which
+/// becomes a 4/4 flying Angel under Sigarda's Summons, draws for Cloaked
+/// Cadet, turns on Sigardian Paladin and exiles an opposing creature.
+#[test]
+fn training_counter_drives_the_human_counter_payoffs() {
+    let mut s = five_color_setup(&[
+        "Savior of Ollenbock",
+        "Sigarda's Summons",
+        "Cloaked Cadet",
+        "Sigardian Paladin",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sigarda's Summons");
+    s.force_permanent_on_battlefield(0, "Cloaked Cadet");
+    let paladin = s.force_permanent_on_battlefield(0, "Sigardian Paladin");
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    assert!(!keywords(&s, paladin).has(Keyword::Lifelink));
+    let held = hand(&s, 0).len();
+    attack(&mut s, &[savior, giant]);
+    drive(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters(&s, savior), 1);
+    assert_eq!(s.game().characteristics(savior).pt(), (5, 5));
+    assert!(keywords(&s, savior).has(Keyword::Flying));
+    assert!(has_subtype(&s, savior, "Angel"));
+    assert_eq!(hand(&s, 0).len(), held + 1, "Cloaked Cadet");
+    let k = keywords(&s, paladin);
+    assert!(k.has(Keyword::Trample) && k.has(Keyword::Lifelink));
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
+}
+
+/// Graveyard fuel: Selhoff Entomber's discard makes a Dying to Serve Zombie;
+/// Patchwork Crawler inherits Entomber's loot from exile, but not Cobbled
+/// Lancer's graveyard-only draw.
+#[test]
+fn discarded_zombies_feed_dying_to_serve_and_patchwork_crawler() {
+    let mut s = five_color_setup(&[
+        "Selhoff Entomber",
+        "Dying to Serve",
+        "Patchwork Crawler",
+        "Cobbled Lancer",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dying to Serve");
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    clear_summoning_sickness(&mut s, entomber);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    clear_summoning_sickness(&mut s, crawler);
+    let lancer = force_new_card_in_hand(&mut s, 0, "Cobbled Lancer");
+    activate(&mut s, entomber, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, lancer)), Some(ZoneType::Graveyard));
+    assert!(observed(&s, only(&s, 0, "Zombie Token")).tapped);
+
+    let own = s.game().characteristics(crawler).activated_abilities.len();
+    activate(&mut s, crawler, 0);
+    let lancer_in_graveyard = now(&s, lancer);
+    drive(&mut s, Target::GraveyardCard(lancer_in_graveyard));
+    let listed = s.game().characteristics(crawler).activated_abilities.len();
+    for index in own..listed {
+        assert!(
+            !play::offers_ability(&mut s, crawler, index),
+            "a graveyard-only ability"
+        );
+    }
+
+    let second = plant_in_graveyard(&mut s, 0, "Selhoff Entomber");
+    activate(&mut s, crawler, 0);
+    drive(&mut s, Target::GraveyardCard(second));
+    let looting = s.game().characteristics(crawler).activated_abilities.len() - 1;
+    force_new_card_in_hand(&mut s, 0, "Cobbled Lancer");
+    let held = hand(&s, 0).len();
+    activate(&mut s, crawler, looting);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), held, "discarded one, drew one");
+    assert!(observed(&s, crawler).tapped);
+}
+
+/// Counters across death: Hopeful Initiate removes counters from two
+/// creatures; a still-countered Parish-Blade Trainee then dies, moving its
+/// counters and triggering both Laid to Rest abilities (CR 603.10a).
+#[test]
+fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
+    let mut s = five_color_setup(&[
+        "Parish-Blade Trainee",
+        "Laid to Rest",
+        "Hopeful Initiate",
+        "Sol Ring",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Laid to Rest");
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    plus_one(&mut s, trainee, 2);
+    plus_one(&mut s, initiate, 1);
+
+    activate(&mut s, initiate, 0);
+    let mut picks = [trainee, initiate].into_iter();
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(ring))),
+            ActionSpaceKind::LookAndSelect => {
+                let object = s.game().permanent_object(picks.next().unwrap()).unwrap();
+                select_card(&mut s, object);
+            }
+            ActionSpaceKind::Priority if stack_len(&s) > 0 => break,
+            _ => s.step_action(0),
+        }
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!((counters(&s, trainee), counters(&s, initiate)), (1, 0));
+
+    let (held, life) = (hand(&s, 0).len(), s.life(0));
+    bolt(&mut s, trainee);
+    drive(&mut s, Target::Permanent(initiate));
+    assert_eq!(counters(&s, initiate), 1, "the Trainee's last counter");
+    assert_eq!(hand(&s, 0).len(), held + 1, "a Human died");
+    assert_eq!(s.life(0), life + 2, "it had a +1/+1 counter");
 }

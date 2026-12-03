@@ -7,6 +7,7 @@ afr.power_word_kill	gdy plst
 afr.vampire_spawn	fdn hbg
 akh.anointed_procession	akr pakh plst
 akh.dispossess	akr pakh
+akh.doomed_dissenter	akr bbd dbl gn3 j22 j25 m19 plst vow
 akh.enigma_drake	akr fdn m19
 akh.regal_caracal	akr fdn j22 pakh plst sld
 akh.vizier_of_the_menagerie	akr fdn pakh sld
@@ -721,8 +722,12 @@ vis.emerald_charm	dmr wc97 wc98
 vis.man_o_war	a25 brb dd2 ddo dmr ema j21 jvc mh1 pal02 plst por prm s99 td0 vma wc97 wc98
 vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
+vow.aim_for_the_head	dbl
 vow.alluring_suitor	dbl
+vow.angelic_quartermaster	dbl
 vow.anje_maid_of_dishonor	dbl pvow
+vow.apprentice_sharpshooter	dbl
+vow.archghoul_of_thraben	dbl inr
 vow.ascendant_packleader	dbl prm pvow
 vow.avabruck_caretaker	dbl prm pvow sld
 vow.ballista_watcher	dbl
@@ -736,23 +741,40 @@ vow.bloodsworn_squire	dbl
 vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
+vow.catapult_fodder	dbl
 vow.ceremonial_knife	dbl
 vow.child_of_the_pack	dbl
+vow.chill_of_the_grave	dbl
 vow.circle_of_confinement	dbl
+vow.cloaked_cadet	dbl
+vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
 vow.desperate_farmer	dbl inr
+vow.diregraf_scavenger	dbl j25
+vow.diver_skaab	dbl
 vow.dominating_vampire	dbl pvow
+vow.dormant_grove	dbl
+vow.dying_to_serve	dbl prm pvow
 vow.edgar_charmed_groom	dbl pvow
 vow.falkenrath_celebrants	dbl j25 plst
 vow.falkenrath_forebear	dbl pvow
 vow.fearful_villager	dbl
+vow.fell_stinger	dbl pio plst prm
 vow.flourishing_hunter	dbl j22
+vow.geralf_visionary_stitcher	dbl pvow
 vow.gift_of_fangs	dbl j25
 vow.gluttonous_guest	dbl inr j25
+vow.graf_reaver	dbl prm pvow
 vow.grisly_ritual	dbl
+vow.gryff_rider	dbl
+vow.gryffwing_cavalry	dbl
 vow.halana_and_alena_partners	dbl fdn pvow
+vow.hamlet_vanguard	dbl prm pvow
+vow.headless_rider	dbl fdc prm pvow sld
 vow.henrika_domnathi	dbl pvow
+vow.hiveheart_shaman	dbl prm pvow
 vow.hookhand_mariner	dbl
+vow.hopeful_initiate	dbl inr prm pvow
 vow.howling_moon	dbl prm pvow
 vow.howlpack_piper	dbl prm pvow
 vow.hungry_ridgewolf	dbl inr
@@ -762,30 +784,54 @@ vow.innocent_traveler	dbl
 vow.into_the_night	dbl
 vow.kessig_wolfrider	dbl prm pvow
 vow.lacerate_flesh	dbl
+vow.laid_to_rest	dbl plst
 vow.lambholt_raconteur	dbl
 vow.lightning_wolf	dbl
+vow.magma_pummeler	dbl
 vow.markov_purifier	dbl
 vow.markov_retribution	dbl j25
 vow.markov_waltzer	dbl inr
+vow.mindleech_ghoul	dbl
+vow.moldgraf_millipede	dbl dsc inr j22 j25
+vow.necroduality	dbl inr prm pvow
 vow.oakshade_stalker	dbl
 vow.odric_blood_cursed	dbl pvow
 vow.old_rutstein	dbl pvow
 vow.olivia_crimson_bride	dbl pvow
 vow.olivias_attendants	dbl pvow
+vow.ollenbock_escort	dbl
+vow.overcharged_amalgam	clb dbl inr prm pvow
 vow.packsong_pup	dbl j22
 vow.panicked_bystander	dbl
+vow.parish_blade_trainee	dbl
+vow.patchwork_crawler	dbl prm pvow
 vow.pointed_discussion	dbl
 vow.ragged_recluse	dbl
+vow.repository_skaab	dbl
 vow.restless_bloodseeker	dbl inr
+vow.rot_tide_gargantua	dbl
 vow.runebound_wolf	dbl inr
 vow.runo_stromkirk	dbl pvow
+vow.rural_recruit	dbl
 vow.sanguine_statuette	dbl
+vow.savior_of_ollenbock	dbl prm pvow
+vow.sawblade_slinger	dbl
+vow.selhoff_entomber	dbl
+vow.sigardas_summons	dbl prm pvow
+vow.sigardian_paladin	dbl
 vow.skulking_killer	dbl
+vow.skull_skaab	dbl
+vow.skywarp_skaab	dbl
 vow.snarling_wolf	dbl mid
 vow.sporeback_wolf	dbl j22
+vow.stitched_assistant	dbl
 vow.syphon_essence	dbl
+vow.torens_fist_of_the_angels	dbl inr pvow
 vow.ulvenwald_oddity	dbl prm pvow
+vow.undead_butler	dbl fdc j25 pio
 vow.undying_malice	dbl fdn
+vow.unhallowed_phalanx	dbl
+vow.unholy_officiant	dbl
 vow.vampire_slayer	dbl
 vow.vampires_kiss	dbl
 vow.vampires_vengeance	dbl moc plst
@@ -797,9 +843,11 @@ vow.voltaic_visionary	dbl
 vow.weary_prisoner	dbl
 vow.weaver_of_blossoms	dbl
 vow.wedding_invitation	dbl
+vow.wedding_security	dbl
 vow.welcoming_vampire	dbl lcc mkc pvow tdc
 vow.wolf_strike	dbl
 vow.wolfkin_outcast	dbl
+vow.wretched_throng	dbl inr
 war.bolt_bend	fdn plst tle
 war.finale_of_revelation	fdn m3c mkc otc pwar
 war.liliana_dreadhorde_general	fdn pfdn prm pwar pwcs rvr sld

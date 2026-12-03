@@ -413,6 +413,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
+    plus_one_counters_put_on_creatures: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
     noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
