@@ -1,8 +1,12 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, nodes::Spell, number, program,
-    replacements::name_word, Ability, Card, EdgeRole, Instructions, NodeData, Offer, OfferRole,
-    Operand, Program, Projection, PromptKind, TargetAmounts,
+    inset_word,
+    instructions::effect_program,
+    nodes::{EventWord, Spell},
+    number, program,
+    replacements::name_word,
+    Ability, Card, EdgeRole, Instructions, NodeData, Offer, OfferRole, Operand, Program,
+    Projection, PromptKind, TargetAmounts,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -1099,6 +1103,46 @@ impl<'game> Projection<'game> {
                     let owner = self.target(Target::Player(*owner));
                     self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
+                }
+                Decision::SearchDistinctNames {
+                    player,
+                    predicate,
+                    remaining,
+                    selected,
+                    end,
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::SearchDistinctNames.word();
+                    self.prompt_program = program(&(predicate, remaining, end))?;
+                    let owner = self.target(Target::Player(*player));
+                    self.prompt_edges.push((EdgeRole::Searches, owner));
+                    for &object in selected {
+                        let card = self.card(object)?;
+                        self.prompt_edges.push((EdgeRole::Selected, card));
+                    }
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.bare(),
+                        Some(OfferRole::Finish.bare()),
+                    );
+                }
+                Decision::OpponentSplitsRevealed {
+                    owner,
+                    revealed,
+                    remaining,
+                    ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::OpponentSplitsRevealed.word();
+                    self.prompt_program = program(&(*remaining).min(revealed.len()))?;
+                    self.prompt_program.push(EventWord::EntersTapped.word());
+                    let owner = self.target(Target::Player(*owner));
+                    self.prompt_edges.push((EdgeRole::SelectsFrom, owner));
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(program(&ZoneType::Graveyard)?),
+                        None,
+                    );
                 }
                 Decision::LegendRule { keep, .. } => {
                     self.scene.prompt_kind = PromptKind::LegendRule.word();

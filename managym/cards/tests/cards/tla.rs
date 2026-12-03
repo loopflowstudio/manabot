@@ -1474,11 +1474,13 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 4);
-    for binned in &chosen[..2] {
+    for (index, binned) in chosen[..2].iter().enumerate() {
+        assert_eq!(offered_cards(&s).len(), 4 - index);
         choose(
             &mut s,
             |a| matches!(a, Action::SelectCard { object, .. } if object == binned),
         );
+        assert_eq!(zone_of(&s, *binned), Some(ZoneType::Graveyard));
     }
     settle(&mut s);
     for object in &chosen[..2] {

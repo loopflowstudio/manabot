@@ -7,7 +7,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
@@ -110,6 +110,163 @@ def test_finishing_a_partial_search_applies_the_selected_branch() -> None:
     assert sum(p.tapped for p in after.agent_permanents) == 1 + sum(
         p.tapped for p in before.agent_permanents
     )
+
+
+def zone_printings(
+    names: dict[int, str], scene: _Scene, zone: managym.ZoneEnum
+) -> list[str]:
+    return [
+        printing(names, scene, node)
+        for node in range(len(scene.nodes))
+        if columns(scene, node).get("zone") == int(zone) + 1
+    ]
+
+
+@torch.no_grad()
+def test_elemental_teachings_search_and_revealed_split() -> None:
+    # The native TLA fixture has all five basics in the library, with copies
+    # of each. Plains stays hidden when the opponent makes the split.
+    lands = ("Forest", "Island", "Swamp", "Mountain", "Plains")
+    env = priority_root(("Elemental Teachings",), lands)
+    before = env.decision_observation()
+    actor = before.agent.player_index
+    starting_permanents = {p.id for p in before.agent_permanents}
+    names = definition_names(env)
+    choose(env, "(Elemental Teachings)")
+    resolve(env)
+    policy = ScenePolicy(32, 4).eval()
+    selected: set[str] = set()
+    for land in lands[:4]:
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "SearchDistinctNames")
+        assert printing(names, scene, about(scene)) == "Elemental Teachings"
+        (searcher,) = [
+            edge.target
+            for edge in scene.edges
+            if edge.role == word("EdgeRole", "Searches")
+        ]
+        assert columns(scene, searcher)["is_viewer"] == 1
+        (prompt,) = scene.nodes[-1].programs
+        assert [value for kind, value in prompt if kind == TOKEN_KINDS["integer"]] == [
+            4 - len(selected),
+            2,
+        ]
+        assert {
+            printing(names, scene, edge.target)
+            for edge in scene.edges
+            if edge.role == word("EdgeRole", "Selected")
+        } == selected
+        picks = {
+            printing(names, scene, offer.focus[0]): offer.action
+            for offer in scene.offers
+            if offer.focus
+        }
+        assert picks.keys() == set(lands) - selected
+        (finish,) = [offer for offer in scene.offers if not offer.focus]
+        assert finish.operands[0].role == word("OfferRole", "Finish")
+        prepared = policy.prepare(scene)
+        logits, value = policy(prepared)
+        assert logits.shape == (env.action_count(),)
+        assert logits.isfinite().all() and value.isfinite()
+        env.step(prepared.actions[picks[land]])
+        selected.add(land)
+        if len(selected) == 1:
+            branch = env.clone_env()
+            partial = observe(branch)
+            (finish,) = [offer for offer in partial.offers if not offer.focus]
+            branch.step(finish.action)
+            split = observe(branch)
+            assert split.nodes[-1].programs == [
+                [(TOKEN_KINDS["integer"], 1), word("EventWord", "EntersTapped")]
+            ]
+            (only_pick,) = split.offers
+            assert printing(names, split, only_pick.focus[0]) == land
+            branch.step(only_pick.action)
+            assert land in zone_printings(
+                names, observe(branch), managym.ZoneEnum.GRAVEYARD
+            )
+
+    assert env.current_agent_index() == 1 - actor
+    for count, land in zip((2, 1), lands[:2], strict=True):
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "OpponentSplitsRevealed")
+        assert printing(names, scene, about(scene)) == "Elemental Teachings"
+        (library_owner,) = [
+            edge.target
+            for edge in scene.edges
+            if edge.role == word("EdgeRole", "SelectsFrom")
+        ]
+        assert columns(scene, library_owner)["is_viewer"] == 0
+        assert scene.nodes[-1].programs == [
+            [(TOKEN_KINDS["integer"], count), word("EventWord", "EntersTapped")]
+        ]
+        assert sorted(zone_printings(names, scene, managym.ZoneEnum.LIBRARY)) == sorted(
+            selected
+        )
+        if count == 1:
+            assert lands[0] in zone_printings(names, scene, managym.ZoneEnum.GRAVEYARD)
+        picks = {}
+        for offer in scene.offers:
+            (target,) = offer.focus
+            (operand,) = offer.operands
+            assert operand.role == word("OfferRole", "SelectCard")
+            assert operand.program == [
+                (
+                    TOKEN_KINDS["variant"],
+                    managym.catalog_token_value("ZoneType::Graveyard"),
+                )
+            ]
+            picks[printing(names, scene, target)] = offer.action
+        assert picks.keys() == selected
+        assert len(scene.offers) == len(selected)
+        prepared = policy.prepare(scene)
+        logits, value = policy(prepared)
+        assert logits.shape == (len(selected),)
+        assert logits.isfinite().all() and value.isfinite()
+        env.step(prepared.actions[picks[land]])
+        selected.remove(land)
+
+    after = env.observation_for_player(actor)
+    entered = [p for p in after.agent_permanents if p.id not in starting_permanents]
+    assert len(entered) == len(selected)
+    assert {p.characteristics.name for p in entered} == selected
+    assert all(p.tapped for p in entered)
+    assert {
+        card.characteristics.name
+        for card in after.agent_cards
+        if card.zone == managym.ZoneEnum.GRAVEYARD
+    } >= set(lands[:2])
+    assert not after.agent.known_library
+
+
+def test_three_dreams_finishes_with_the_selected_aura() -> None:
+    env = priority_root(
+        ("Three Dreams", "Honest Work"),
+        ("Plains",) * 5 + ("Imprisoned in the Moon",),
+    )
+    actor = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    choose(env, "(Three Dreams)")
+    resolve(env)
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "SearchDistinctNames")
+    picks = {
+        printing(names, scene, offer.focus[0]): offer.action
+        for offer in scene.offers
+        if offer.focus
+    }
+    assert picks.keys() == {"Honest Work", "Imprisoned in the Moon"}
+    env.step(picks["Imprisoned in the Moon"])
+    scene = observe(env)
+    (finish,) = [offer for offer in scene.offers if not offer.focus]
+    assert finish.operands[0].role == word("OfferRole", "Finish")
+    env.step(finish.action)
+    other = env.observation_for_player(1 - actor)
+    assert {
+        names[definition]: count
+        for definition, count in other.opponent.known_hand.items()
+    } == {"Imprisoned in the Moon": 1}
+    assert not other.opponent.known_library
 
 
 @torch.no_grad()

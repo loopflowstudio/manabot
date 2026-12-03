@@ -127,7 +127,9 @@ words!(PromptKind {
     ChooseEntryValue,
     OrderEntryChoices,
     NameCard,
-    SearchNamed
+    SearchNamed,
+    SearchDistinctNames,
+    OpponentSplitsRevealed
 });
 words!(OfferRole {
     Cast,

@@ -2255,6 +2255,13 @@ Springbloom Druid’s, the prompt marks the cards
 already chosen and gives the remaining minimum and maximum. Finishing with
 one card runs the selected branch.
 
+For Elemental Teachings, Scene marks earlier search picks and shows how
+many more names the search can take. Each offered land has a new name.
+The opponent's split shows the revealed lands and how many still go to
+the graveyard. After the first choice, that land is visible in the
+graveyard while the opponent makes the next choice. The unchosen lands
+enter tapped.
+
 When Yuyan Archers enters, Scene shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and conditional draw
 instructions. Declining leaves their hand and library as they were.
