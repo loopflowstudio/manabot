@@ -2081,6 +2081,14 @@ fn katilda_cant_be_blocked_or_targeted_by_vampires() {
     settle(&mut s);
     assert_eq!(permanent(&s, mauler).damage, 1);
 
+    // Katilda flies; give the blockers flying so only protection decides.
+    for blocker in [ogre, spawn, mauler] {
+        until_end_of_turn(
+            &mut s,
+            blocker,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+        );
+    }
     clear_summoning_sickness(&mut s, katilda);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, katilda);
