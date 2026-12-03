@@ -224,7 +224,11 @@ class SelfPlay(BaseModel):
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
     checkpoint_weights: Literal["ema", "raw"] = "ema"
-    checkpoint_learner: bool = False
+    # Also write NNNNNNNN-learner.safetensors (raw, EMA and Adam moments) at each
+    # milestone so any milestone stays forkable with warm Adam after rolling
+    # saves rotate. Excluded from the learner digest: toggling it never changes
+    # what a run learns.
+    checkpoint_learner: bool = True
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None

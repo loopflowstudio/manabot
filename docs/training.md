@@ -860,9 +860,10 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-To keep warm Adam at a fork point, set `checkpoint_learner=True` on the
-parent. Each milestone then retains an additional
-`out/policies/NNNNNNNN-learner.safetensors` after the rolling save moves on.
+Every milestone keeps warm Adam for a fork: `SelfPlay.checkpoint_learner`
+(on by default) writes an additional
+`out/policies/NNNNNNNN-learner.safetensors` that remains after the rolling save
+moves on. Set it to `False` only to save disk on a run nobody will fork.
 The learner holds four copies of the parameters (raw, EMA and both Adam
 moments), twice the parameter bytes of its raw and EMA siblings combined, but
 none of their lookup buffers; at the local recipe's size it is smaller than
@@ -1183,8 +1184,8 @@ is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
 `checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
-or EMA weights only; `state/` carries what resuming needs. Setting
-`SelfPlay.checkpoint_learner=True` also writes
+or EMA weights only; `state/` carries what resuming needs.
+`SelfPlay.checkpoint_learner` (on by default) also writes
 `out/policies/NNNNNNNN-learner.safetensors` beside each milestone for
 warm-optimizer forks without adding it to `run.checkpoints`
 ([reuse a published policy](#reuse-a-published-policy)). A failed write
@@ -1556,7 +1557,7 @@ milestone survives but `out/state/current.json` is missing, self-play stops
 before writing a new attempt and reports the surviving output.
 
 Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`,
-plus optional `NNNNNNNN-learner.safetensors` when `checkpoint_learner=True`)
+plus `NNNNNNNN-learner.safetensors` unless `checkpoint_learner=False`)
 stay separate from `out/state/save-NNNNNNNN/`. Policy milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
 and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
