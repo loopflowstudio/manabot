@@ -1334,6 +1334,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
     match condition {
         TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
+        TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
@@ -1413,6 +1414,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             }),
         },
         TriggerCondition::WasCast {
+            condition: enters(),
+        },
+        TriggerCondition::WasCreated {
             condition: enters(),
         },
         TriggerCondition::Casts {

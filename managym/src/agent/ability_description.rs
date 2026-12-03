@@ -168,6 +168,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::WasCast { condition } => {
             format!("{} (if this was cast)", condition_description(condition, attached))
         }
+        TriggerCondition::WasCreated { condition } => {
+            format!("{} (if it was created)", condition_description(condition, attached))
+        }
         TriggerCondition::OnceEachTurn { condition } => {
             format!("{} (once each turn)", condition_description(condition, attached))
         }

@@ -1063,13 +1063,15 @@ fn voldaren_bloodcaster() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::create_tokens(BLOOD, 1)],
                 },
-                // A token is created only by entering the battlefield
-                // (CR 111.1), so "you create" is a Blood token entering
-                // under your control. A second creation that resolves after
-                // the flip leaves it alone (CR 701.27f).
+                // "You create" is a Blood token coming into being under
+                // your control (CR 111.1), not a copied spell resolving as
+                // one. A second creation that resolves after the flip leaves
+                // it alone (CR 701.27f).
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(blood_token()),
+                    condition: TriggerCondition::WasCreated {
+                        condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::you_control(blood_token()),
+                        }),
                     },
                     intervening_if: Some(Condition::ControlsAtLeast {
                         distinct_names: false,

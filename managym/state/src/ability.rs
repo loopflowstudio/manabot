@@ -195,6 +195,12 @@ pub enum TriggerCondition {
     WasCast {
         condition: Box<TriggerCondition>,
     },
+    /// "Whenever you create [a token]": the entering object came into being
+    /// as a token (CR 111.1), rather than a card or a resolving spell copy
+    /// that becomes a token as it enters (CR 111.12, 608.3f).
+    WasCreated {
+        condition: Box<TriggerCondition>,
+    },
     /// "Whenever [subject] is sacrificed" (CR 701.21): once per sacrificed
     /// permanent, matched as it last existed on the battlefield.
     Sacrificed {
@@ -3886,6 +3892,7 @@ impl TriggerCondition {
     pub fn inner(&self) -> Option<&Self> {
         match self {
             Self::WasCast { condition }
+            | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition }
             | Self::WhileSourceAttacking { condition }
             | Self::FromZone { condition, .. }

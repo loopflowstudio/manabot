@@ -112,12 +112,18 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
         panic!("one offer for two identical Blood tokens")
     };
     assert!(tokens.contains(&chosen));
-    assert_eq!(sacrifices_owed(&s), (Some(2), "2 more permanents to sacrifice.".into()));
+    assert_eq!(
+        sacrifices_owed(&s),
+        (Some(2), "2 more permanents to sacrifice.".into())
+    );
     select_card(&mut s, chosen);
     // A restored copy of the second choice shows the same progress.
     let restored = s.clone();
     for s in [&s, &restored] {
-        assert_eq!(sacrifices_owed(s), (Some(1), "1 more permanent to sacrifice.".into()));
+        assert_eq!(
+            sacrifices_owed(s),
+            (Some(1), "1 more permanent to sacrifice.".into())
+        );
     }
     let [other] = sacrifice_offers(&s)[..] else {
         panic!("the other Blood token is offered next")
@@ -184,7 +190,9 @@ fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
     settle(&mut paying);
     assert!(permanent_of(&paying, forebear).is_some());
     assert!(
-        paying.battlefield_permanents_named(0, "Blood Token").is_empty(),
+        paying
+            .battlefield_permanents_named(0, "Blood Token")
+            .is_empty(),
         "two sacrificed for the cost, the third for its mana"
     );
 }
@@ -214,7 +222,9 @@ fn restless_bloodseeker_bleeds_after_life_gain_and_transforms_for_two_blood() {
     let mut quiet = s.clone();
     quiet.advance_to_step(StepKind::End);
     settle(&mut quiet);
-    assert!(quiet.battlefield_permanents_named(0, "Blood Token").is_empty());
+    assert!(quiet
+        .battlefield_permanents_named(0, "Blood Token")
+        .is_empty());
 
     // A Food's life gain makes the end step create Blood.
     s.game_mut().create_token("token.food", PlayerId(0));
@@ -347,10 +357,12 @@ fn olivia_exile_on_the_stack() -> (Scenario, ObjectId) {
 #[test]
 fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
     let (s, _) = olivia_exile_on_the_stack();
-    let observation =
-        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let text = observation.stack_objects[0].description.as_deref().unwrap();
-    assert!(text.contains("When not (you control a Legendary Vampire"), "{text}");
+    assert!(
+        text.contains("When not (you control a Legendary Vampire"),
+        "{text}"
+    );
     assert!(!text.contains("delayed"), "{text}");
 
     // The Ogre dies in response: the trigger no longer finds it.
@@ -554,7 +566,9 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
 #[test]
 fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
     use managym::state::{
-        ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep},
+        ability::{
+            Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+        },
         predicate::CardPredicate,
     };
     let mut s = five_color_setup(&["Gray Ogre", "Wind Drake", "Craw Wurm"]);
@@ -1085,14 +1099,19 @@ fn odric_counts_each_listed_keyword_once_among_your_creatures() {
 #[test]
 fn odric_counts_hexproof_from_a_quality_as_hexproof_once() {
     let odric_beside = |knights: &[&str]| {
-        let mut s = five_color_setup(&["Odric, Blood-Cursed", "Knight of Grace", "Knight of Malice"]);
+        let mut s =
+            five_color_setup(&["Odric, Blood-Cursed", "Knight of Grace", "Knight of Malice"]);
         for knight in knights {
             s.force_permanent_on_battlefield(0, knight);
         }
         crate::support::play::enter_and_settle(&mut s, "Odric, Blood-Cursed");
         blood_count(&s, 0)
     };
-    assert_eq!(odric_beside(&["Knight of Grace"]), 2, "first strike, hexproof");
+    assert_eq!(
+        odric_beside(&["Knight of Grace"]),
+        2,
+        "first strike, hexproof"
+    );
     assert_eq!(
         odric_beside(&["Knight of Grace", "Knight of Malice"]),
         2,
@@ -1121,6 +1140,40 @@ fn edgar_pumps_other_vampires_and_returns_as_his_coffin() {
     let coffin = s.battlefield_permanents_named(0, "Edgar Markov's Coffin");
     assert_eq!(coffin.len(), 1, "returned transformed");
     assert_eq!(s.game().characteristics(seeker).pt(), (1, 3));
+}
+
+/// "Under its owner's control": Edgar stolen by Involuntary Employment and
+/// dying on the thief's side returns to the player who owns it.
+#[test]
+fn edgar_returns_to_its_owner_after_dying_under_an_opponents_control() {
+    let mut s = five_color_setup(&["Edgar, Charmed Groom", "Involuntary Employment"]);
+    let edgar = s.force_permanent_on_battlefield(0, "Edgar, Charmed Groom");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "RRRR");
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 1, "Involuntary Employment");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(edgar)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[edgar]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1),
+        "stolen"
+    );
+
+    let card = crate::support::inspect::card_of(&s, edgar);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Edgar Markov's Coffin")
+            .len(),
+        1,
+        "returned under its owner's control"
+    );
+    assert!(s
+        .battlefield_permanents_named(1, "Edgar Markov's Coffin")
+        .is_empty());
 }
 
 #[test]
@@ -1383,6 +1436,70 @@ fn voldaren_bloodcaster_bleeds_for_nontoken_deaths_and_flips_at_five_blood() {
     );
 }
 
+/// A copied permanent spell that resolves as a Blood token was not created
+/// (CR 111.12, 608.3f), so it leaves Bloodcaster alone; a Blood that Vampire's
+/// Kiss creates then flips it. The probe gives Fire Lord Azula's copy of
+/// Invasion Reinforcements the Blood subtype, as a copied Clone copying an
+/// animated Blood would have.
+#[test]
+fn voldaren_bloodcaster_ignores_a_spell_copy_that_becomes_a_blood_token() {
+    use managym::state::{effect::CopyException, game_object::ObjectKind};
+    let mut s = five_color_setup(&[
+        "Voldaren Bloodcaster",
+        "Fire Lord Azula",
+        "Invasion Reinforcements",
+        "Vampire's Kiss",
+    ]);
+    let caster = s.force_permanent_on_battlefield(0, "Voldaren Bloodcaster");
+    let azula = s.force_permanent_on_battlefield(0, "Fire Lord Azula");
+    clear_summoning_sickness(&mut s, azula);
+    for _ in 0..4 {
+        blood(&mut s, 0);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, azula);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "1W");
+    crate::support::play::cast(&mut s, "Invasion Reinforcements");
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let Some(StackObject::Spell(copy)) = s.game().state.stack_objects.last().cloned() else {
+        panic!("Azula's copy is on top of the stack");
+    };
+    s.game_mut().state[copy.object]
+        .apply_copy_exceptions(&[CopyException::AddSubtypes(vec!["Blood".into()])]);
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Invasion Reinforcements");
+    let card_of = crate::support::inspect::card_of;
+    let token_copy = copies
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[card_of(&s, id)].kind() == ObjectKind::Token)
+        .expect("the copy entered as a token");
+    assert!(s.game().characteristics(token_copy).has_subtype("Blood"));
+    assert_eq!(blood_count(&s, 0), 4, "five Blood tokens with the copy");
+    assert_eq!(
+        s.game().characteristics(caster).name,
+        "Voldaren Bloodcaster",
+        "a resolving spell copy is not a creation"
+    );
+
+    crate::support::play::resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "BB");
+    crate::support::play::cast(&mut s, "Vampire's Kiss");
+    crate::support::play::target_opponent(&mut s);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(caster).name,
+        "Bloodbat Summoner",
+        "a created Blood flips it"
+    );
+}
+
 #[test]
 fn bloodbat_summoner_turns_a_blood_token_into_a_lasting_bat() {
     use managym::state::card::Keyword;
@@ -1617,8 +1734,14 @@ fn rutstein_mills(top: &str) -> Scenario {
 #[test]
 fn old_rutstein_makes_a_token_for_each_kind_of_milled_card() {
     let land = rutstein_mills("Forest");
-    assert_eq!(land.battlefield_permanents_named(0, "Treasure Token").len(), 1);
-    assert_eq!(land.battlefield_permanents_named(0, "Insect Token").len(), 0);
+    assert_eq!(
+        land.battlefield_permanents_named(0, "Treasure Token").len(),
+        1
+    );
+    assert_eq!(
+        land.battlefield_permanents_named(0, "Insect Token").len(),
+        0
+    );
     assert_eq!(blood_count(&land, 0), 0);
 
     let creature = rutstein_mills("Llanowar Elves");
@@ -1626,13 +1749,35 @@ fn old_rutstein_makes_a_token_for_each_kind_of_milled_card() {
     assert_eq!(insects.len(), 1);
     assert_eq!(creature.game().characteristics(insects[0]).pt(), (1, 1));
     assert_eq!(
-        creature.battlefield_permanents_named(0, "Treasure Token").len(),
+        creature
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
         0
     );
 
     let spell = rutstein_mills("Lightning Bolt");
     assert_eq!(blood_count(&spell, 0), 1);
-    assert_eq!(spell.battlefield_permanents_named(0, "Insect Token").len(), 0);
+    assert_eq!(
+        spell.battlefield_permanents_named(0, "Insect Token").len(),
+        0
+    );
+}
+
+/// A milled land creature is both a land and a creature card, so it makes a
+/// Treasure and an Insect.
+#[test]
+fn old_rutstein_makes_both_tokens_for_a_milled_land_creature() {
+    let mut s = five_color_setup(&["Old Rutstein", "Dryad Arbor"]);
+    pin_top(&mut s, &["Dryad Arbor"]);
+    crate::support::play::enter_and_settle(&mut s, "Old Rutstein");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        1,
+        "Dryad Arbor was milled"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
+    assert_eq!(blood_count(&s, 0), 0);
 }
 
 #[test]
@@ -1694,6 +1839,43 @@ fn voldaren_estate_pays_life_for_mana_only_vampire_spells_spend() {
         "not a Vampire spell"
     );
     assert!(crate::support::play::castable(&mut s, epicure));
+}
+
+/// The Estate's restricted mana casts a Vampire through manual and automatic
+/// payment, each costing 1 life.
+#[test]
+fn voldaren_estate_casts_a_vampire_by_manual_and_auto_spends() {
+    use managym::state::player::ManaPayment;
+    for auto in [false, true] {
+        let mut s = five_color_setup(&["Voldaren Estate", "Voldaren Epicure"]);
+        let estate = s.force_permanent_on_battlefield(0, "Voldaren Estate");
+        s.set_player_mana_pool(0, "");
+        if auto {
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        }
+        let epicure = crate::support::game::force_new_card_in_hand(&mut s, 0, "Voldaren Epicure");
+        crate::support::play::cast_card(&mut s, epicure);
+        if !auto {
+            // The Estate's life ability is the one source; red is the only
+            // color Epicure's {R} can use.
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == estate),
+            );
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 3);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1, "auto={auto}");
+        s.assert_life(0, 19);
+        assert!(s.game().state.permanents[estate].as_ref().unwrap().tapped);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Voldaren Epicure").len(),
+            1,
+            "auto={auto}"
+        );
+    }
 }
 
 #[test]

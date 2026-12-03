@@ -2549,6 +2549,12 @@ impl Game {
                 TriggerCondition::FromZone { zone, condition } => {
                     (condition, self.event_origin(event) == Some(*zone))
                 }
+                TriggerCondition::WasCreated { condition } => (
+                    condition,
+                    matches!(event, GameEvent::CardMoved { object_id, from: None, .. }
+                        if self.state.objects.provenance(*object_id)
+                            .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)),
+                ),
                 TriggerCondition::Prepared { condition } => (
                     condition,
                     matches!(event, GameEvent::SpellCast { object_id, .. }

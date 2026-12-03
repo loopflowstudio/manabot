@@ -186,6 +186,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         } => FunctionZones::Hand,
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
+        | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
