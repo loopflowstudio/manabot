@@ -1,13 +1,19 @@
-at: 618b6a914b27a3b812320e791857cc9194496e08
+at: 6112bbea07bdb3f52e9b6145a33518771e47c5aa
 first:
   - path: docs/training.md
-    why: Configure warmup and understand resume behavior
+    why: Choose a weight-only start or warm optimizer fork
   - path: docs/learning.md
     why: See how warmup scales the clamped rate
+  - path: manabot/training/state/continuation.py
+    why: Share learner tensors across saves and milestones
+  - path: manabot/training/state/policy_sources.py
+    why: Admit and retain exact fork inputs
+  - path: manabot/training/loops/self_play.py
+    why: Restore learner milestones and keep ordinary resume guards
+  - path: manabot/training/state/run_record.py
+    why: Record changed learning settings and milestone recovery evidence
   - path: manabot/training/learning.py
     why: Apply warmup on the absolute update clock
-  - path: manabot/training/loops/self_play.py
-    why: Admit older records that omit the warmup setting
   - path: tests/training/test_warm_fork.py
-    why: Check the ramp, Adam moments, and Etude resume
+    why: Fork and retry after parent recovery advances
 hide: []

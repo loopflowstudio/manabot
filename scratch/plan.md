@@ -127,28 +127,8 @@ Design question surfaced by writing the docs (`questions.md` Q4):
 ### Pass 1 — LR warmup
 - `618b6a914` applies warmup after the clamp on the absolute update clock for Torch and MLX, and admits older damped-policy records with the field omitted as zero. `verify_plan.py` from `85eb78ab0` passed 228 tests in 11.568s including the two backend updates. Directed resume, run-record, package-boundary and public API tests passed (81 in 16.90s). The public API snapshot matches and the learner digest for newly written damped-policy records includes the explicit setting.
 
-### Pass 2 — `pretrained` reads a learner file; milestones can publish one (next)
-- Learner-file writer shared with `export_continuation`; header adds
-  `kind: learner`, `model`, `learning`, `inputs`.
-- `SelfPlay.checkpoint_learner: bool = False`; `write_milestone` writes
-  `policies/NNNNNNNN-learner.safetensors` beside `-raw` and `-ema` (shipped in
-  `run.out` without polluting `run.checkpoints`, unless Q4 selects
-  `role="learner"`). `policy_path` / `stored_policy` accept the `learner` kind.
-- `create()` / admission: detect file kind from the header; for a learner
-  file check model, observation, readings and buffers against the run,
-  restore raw/EMA/Adam, set `counts.optimizer_updates = adam.step`; record
-  `learning_fork`. Retry before first save reloads the retained companion.
-- Check every reader of `out/policies/` (Academy checkpoint listing,
-  `manabot.eval` loaders, `load_published_policy`) refuses or skips a learner
-  file cleanly rather than misreading it.
-- Verify `docs/training.md` and `docs/learning.md` still match the final
-  implementation (already drafted before Pass 1).
-- Tests: parent publishes learner at u2, trains on to u4; arm forks from the
-  u2 learner file with changed `filter_scope`/`logit_z_loss`; Adam tensors
-  equal the parent's before the first step; `learning_fork` recorded; retry
-  after deleting the source path recovers from the companion; mismatch
-  refusals; ordinary resume/continue still refuse changed learning.
-- Run the acceptance check below.
+### Pass 2 — learner milestones and warm forks
+- `6112bbea0` ships opt-in learner milestones in Etude's output inventory and admits them through `SelfPlay.pretrained`. A local parent advanced to update 4 and replaced its update-2 rolling save. The fork inherited exact update-2 raw, EMA and Adam tensors, recorded the changed learning keys, retried from retained bytes after the staged input disappeared, and resumed under ordinary learning guards after its first save. The fixture passed on Torch and in both Torch/MLX directions. Acceptance passed 158 tests in 131.75s and the public API snapshot matched. `verify_plan.py` from `c75e7b8cd` passed 233 tests in 17.285s including the dev extension build. No cloud runs.
 
 ## Acceptance check
 
