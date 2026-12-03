@@ -361,6 +361,71 @@ The sample also caught allocation in event processing. It gives no evidence
 that this branch made that path worse. Any investigation there belongs with
 `engine-performance`.
 
+### Engine performance review — iterate on the Haunting threshold
+
+Slice 8 removed the repeated creature-recipient scan. At 16 Hauntings the
+cold rebuild fell from 317,323 to 191,053 retired instructions (39.8%).
+The review reproduced the full 93-row Comber digest at sizes 4, 8 and 16.
+All 7, 11 and 19 trigger choices survived. The focused debug test passed
+again with opposing controllers, a seventh enchantment, intervening ability
+loss and a fresh entrant. The passing verifier receipt at `fb479e377`
+covers the reviewed engine tree.
+
+The earlier whole-branch comparison preceded the state-trigger sync. The
+review compared the synced main base `fc16e59d4` with `8c6d82826` (engine
+tree at `3b004280e`) on the same arm64 Mac with Rust 1.98.1. Both arms used
+locked default-feature release builds and default benchmark arguments.
+
+| Benchmark | Main instructions | Branch instructions | Change | Main / branch wall |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 35,821,691,131 | 36,075,442,513 | +0.71% | 7.60 / 8.80 s |
+| `bench_search` | 638,533,096,929 | 644,926,743,380 | +1.00% | 78.74 / 146.18 s |
+
+All non-timing fields matched, including the step digest across 117,146
+steps, the three full search score digests, every action count, simulations
+and cap hits. Neither curated workload crossed the card-perf instruction
+budget. The candidate overlapped a release build, which limits the wall-time
+comparison.
+
+A fresh 1 ms CPU sample of `bench_states comber-aura --sizes 4,8,16,24`
+found 28 of 127 main-thread samples in one search playout call path from
+`instruction_range` through the grant condition. The earlier probe measured
+about 5,010 retired instructions per copy checking the seven-enchantment
+threshold. A separate cold-priority control on the candidate held the five
+creature recipients and other permanents fixed and substituted Fervor for
+each Haunting. Fervor grants haste unconditionally. The control compares
+costs only. Behavior parity comes from the unchanged Comber recipe above.
+
+| Copies | Hallowed Haunting instructions | Fervor instructions |
+|---:|---:|---:|
+| 4 | 67,082 | 46,674 |
+| 8 | 105,845 | 64,924 |
+| 16 | 194,467 | 110,484 |
+| 24 | 293,826 | 169,884 |
+| 32 | 404,982 | 248,486 |
+
+These are medians of three cold rebuilds bracketed with `proc_pid_rusage`.
+The gap is roughly 5,000 instructions per copy. Marginal cost still rises
+in both arms. The full 4/8/16/24 run produced 124 rows and digest
+`ac9d2c843e2515ea6eec524f2954657523ae8c9c0fb207c57cfe6baabb50c561`,
+with 27 triggers at size 24. The size-32 run ended early, as encoding the resolution
+checkpoint needed 33 stack rows with capacity 32. At 64 the first cast came
+from seat 1 and the fixture missed its intended Aura target. Neither larger
+size supplies a full-workload comparison.
+
+**Slice 9 — share the seven-enchantment check within one immutable layer
+pass.** In `managym/src/flow/layers.rs`, evaluate an identical,
+source-independent type threshold once per effective controller for that
+pass. Keep dependency probes and the fresh debug evaluation independent.
+Measure cold instructions with `managym/examples/bench_states.rs` at 4, 8,
+16 and 24 copies. Compare every Comber work row and digest, both curated
+release benchmarks, and the threshold and timestamp witnesses in
+`managym/cards/tests/cards/vow.rs`. Keep the change if it reduces measured
+rebuild cost with those checks intact. The sample also reached the shared
+pairwise dependency check, and Fervor shows residual curvature without the
+threshold. That shared cost and event allocation belong to
+`engine-performance`.
+
 ---
 
 ## Implementation Slices (Build Order, Riskiest Primitive First)
