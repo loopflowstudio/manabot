@@ -175,3 +175,16 @@ native projection / host preparation / forward times in µs were 324 / 2,025 /
 88,301 for Bushwhack (51 rows, 12 offers, 2,518 packed words). Default
 width 160, eight heads and eight blocks, one CPU thread, 30 timed calls
 after five warmups on the shared machine.
+
+## Activated targets and linked exile
+
+I used the same public play-grant terms that v11 already encodes for a visible
+exiled card. Scene attaches each permission’s own source and caster to its
+span, so a card with two permissions can name which one a cast uses. A prepared
+spell keeps its existing dedicated source link and cast offer.
+
+At the seed-609 stops, native projection / host preparation / forward took
+517 / 2,343 / 56,906 µs for Kaito (27 rows, three offers, 1,312 packed words)
+and 692 / 2,545 / 95,056 µs for Azula (37 rows, two offers, 1,586 words).
+Medians of 30 calls after five warmups on one CPU thread, default width-160
+eight-block ScenePolicy, development engine on the shared machine.

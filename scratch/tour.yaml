@@ -1,27 +1,33 @@
-at: 848b39ade7e093c3eb3c93a3d69b9d016e56a71c
+at: 269197449368caa58af6cd5e2a5db72b73878c84
 first:
   - path: docs/engine.md
-    why: Clue costs, search choices and resolution outcomes
+    why: Kaito’s choices and Azula’s casting permission
+  - path: managym/src/scene/rows.rs
+    why: Vocabulary of selection, effects and permission links
+  - path: managym/src/agent/play_grant.rs
+    why: Public casting terms shared with v11
+  - path: managym/src/scene/mod.rs
+    why: Links live permissions and unblockable effects to their subjects
+  - path: managym/src/scene/offers.rs
+    why: Binds each native choice to its instructions and subjects
+  - path: tests/model/test_scene_activations.py
+    why: Kaito targets either creature or declines before looting
+  - path: tests/model/test_scene_execution.py
+    why: Exercises private discard commitments and resolving spell choices
+  - path: tests/model/test_scene_linked_exile.py
+    why: Casts an exiled creature and removes its permission
   - path: managym/src/cards/tokens.rs
     why: Effective activated abilities in printed catalog form
   - path: managym/src/agent/decision_memory.rs
     why: Shares the public activation with saved observations
-  - path: managym/src/scene/offers.rs
-    why: Binds activation costs and each search branch
   - path: managym/src/scene/execution.rs
     why: Links choice branches to their resolving subjects
-  - path: tests/model/test_scene_activations.py
-    why: Pays for the Clue and the granted activation
   - path: tests/model/test_scene_library_search.py
     why: Selects, declines and finishes searches through shuffle
   - path: docs/engine-python.md
     why: Opening choices and private library order through turn one
   - path: managym/src/flow/opening.rs
     why: Shared meaning of each opening action
-  - path: managym/src/scene/rows.rs
-    why: Opening prompts, offers and public player counts
-  - path: managym/src/scene/mod.rs
-    why: Pairs each known library depth with its printing
   - path: tests/model/test_scene_opening.py
     why: Plays swapped private placements through first priority
   - path: managym/README.md
@@ -40,8 +46,6 @@ first:
     why: Six retained differences behind identical native offers
   - path: managym/src/scene/tests.rs
     why: Checks each operand and executes its native action
-  - path: tests/model/test_scene_execution.py
-    why: Scores both placements and checks their library ranks
   - path: experiments/reports/scene_mode_binding.md
     why: All seven arms, historical priority accuracy and batch timings
   - path: experiments/scene_mode_binding.py
