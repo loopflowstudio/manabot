@@ -1,32 +1,22 @@
 //! Urza's Destiny card behavior.
 
 use crate::support::{
-    game::{five_color_setup, move_to_hand, set_counters, Scenario},
-    inspect::{card_of, permanent_of, zone_of},
+    cards::blink_with_ascension,
+    game::{controlled_permanents_named, five_color_setup, move_to_hand, Scenario},
+    inspect::{card_of, now, permanent_of, zone_of},
     play::{cast, cast_card, resolve_top, settle, spend_colorless},
 };
 use managym::{
     agent::action::ActionSpaceKind,
     flow::{decision::Decision, turn::StepKind},
     state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectSelector},
         card::CardType,
         effect::Modification,
-        game_object::{PermanentId, Target},
-        permanent::CounterKind,
-        predicate::CardPredicate,
+        game_object::Target,
         zone::ZoneType,
     },
 };
-
-fn start_ascension_blink(s: &mut Scenario, target: PermanentId) {
-    let ascension = s.force_permanent_on_battlefield(0, "Airbender Ascension");
-    set_counters(s, ascension, CounterKind::Quest, 4);
-    s.advance_to_active_step(0, StepKind::End);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(target)));
-    resolve_top(s);
-}
 
 #[test]
 fn emperor_crocodile_triggers_while_its_only_companion_is_in_exile() {
@@ -36,7 +26,7 @@ fn emperor_crocodile_triggers_while_its_only_companion_is_in_exile() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
 
-    start_ascension_blink(&mut s, ogre);
+    blink_with_ascension(&mut s, ogre);
     assert_ne!(permanent_of(&s, ogre_card).expect("Ogre returned"), ogre);
     assert_eq!(zone_of(&s, crocodile), Some(ZoneType::Battlefield));
     settle(&mut s);
@@ -61,7 +51,7 @@ fn emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore() {
     let crocodile = s.force_permanent_on_battlefield(0, "Emperor Crocodile");
     let crocodile = card_of(&s, crocodile);
     let copy = permanent_of(&s, clone).expect("Clone entered as Gray Ogre");
-    start_ascension_blink(&mut s, copy);
+    blink_with_ascension(&mut s, copy);
     assert!(matches!(
         s.game()
             .state
@@ -77,29 +67,23 @@ fn emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore() {
     };
     assert_eq!(capture.source_ref(), Some(crocodile));
 
-    let snapshot = s.snapshot();
-    let mut restored = s.clone();
-    restored.restore(&snapshot);
-    assert_eq!(snapshot.state_digest(), restored.snapshot().state_digest());
-    for line in [&mut s, &mut restored] {
+    s.assert_exact_restore(|line| {
         assert!(line.choose_target(Target::Permanent(ogre)));
         assert_ne!(permanent_of(line, clone).expect("Clone returned"), copy);
         settle(line);
         assert_eq!(zone_of(line, crocodile), Some(ZoneType::Graveyard));
-    }
-    assert_eq!(
-        s.snapshot().state_digest(),
-        restored.snapshot().state_digest()
-    );
+    });
 }
 
 #[test]
 fn emperor_crocodile_does_not_trigger_when_a_wipe_also_kills_its_companion() {
     let mut s = five_color_setup(&["Emperor Crocodile", "Gray Ogre", "Day of Judgment"]);
-    let crocodile = s.force_permanent_on_battlefield(0, "Emperor Crocodile");
-    let crocodile = card_of(&s, crocodile);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let ogre = card_of(&s, ogre);
+    // Visiting the companion first would leave Crocodile alone if the batch
+    // exposed its individual moves.
+    let [ogre, crocodile] = ["Gray Ogre", "Emperor Crocodile"].map(|name| {
+        let permanent = s.force_permanent_on_battlefield(0, name);
+        card_of(&s, permanent)
+    });
 
     cast(&mut s, "Day of Judgment");
     spend_colorless(&mut s);
@@ -116,18 +100,9 @@ fn emperor_crocodile_captures_a_type_change_and_triggers_for_each_appearance() {
     let crocodile = s.force_permanent_on_battlefield(0, "Emperor Crocodile");
     let original = card_of(&s, crocodile);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let named = |name: &str| {
-        ObjectSelector::each(
-            Scope::YouControl,
-            CardPredicate {
-                named: Some(name.into()),
-                ..Default::default()
-            },
-        )
-    };
     let change_ogre_to = |kind| {
         Effect::until_end_of_turn(
-            named("Gray Ogre"),
+            controlled_permanents_named("Gray Ogre"),
             Modification::SetTypes {
                 types: vec![kind],
                 subtypes: Vec::new(),
@@ -137,7 +112,7 @@ fn emperor_crocodile_captures_a_type_change_and_triggers_for_each_appearance() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
         change_ogre_to(CardType::Artifact),
-        Effect::exile(named("Emperor Crocodile")),
+        Effect::exile(controlled_permanents_named("Emperor Crocodile")),
         Effect::put_onto_battlefield(ObjectSelector::Moved, false),
         change_ogre_to(CardType::Creature),
     ];
@@ -145,22 +120,21 @@ fn emperor_crocodile_captures_a_type_change_and_triggers_for_each_appearance() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
 
-    let returned = permanent_of(&s, original).expect("Crocodile returned");
-    let returned = card_of(&s, returned);
+    let returned = now(&s, original);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Battlefield));
     assert_ne!(original, returned);
     assert!(s.game().characteristics(ogre).is_creature());
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     let placing = s.game().state.trigger_placement.as_ref().unwrap();
     let sources: Vec<_> = placing.remaining.iter().map(|t| t.source_ref()).collect();
-    assert_eq!(sources.len(), 2);
-    assert!(sources.contains(&Some(original)) && sources.contains(&Some(returned)));
+    assert_eq!(sources, [Some(original), Some(returned)]);
     settle(&mut s);
     assert_eq!(zone_of(&s, returned), Some(ZoneType::Graveyard));
 }
 
 #[test]
 fn cr_701_23b_splinter_requires_the_public_match() {
-    use crate::support::game::{clear_hand, move_from_library, Scenario};
+    use crate::support::game::{clear_hand, move_from_library};
     use managym::agent::action::{Action, ActionType};
 
     let mut s = Scenario::new(

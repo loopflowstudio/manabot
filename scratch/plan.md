@@ -213,6 +213,18 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
   pass start. CI retains the Engine Budget search seeds 2–3 and same-runner
   timing checks.
 
+## Compression verification
+
+The trigger index now applies its event-kind mask to every source lookup.
+Crocodile and Olivia share the Ascension blink and restore checks. Each
+restore rewinds a completed continuation to its suspended decision, then
+compares the resumed outcome by digest. The wipe scenario puts the companion
+first in battlefield order so checking between deaths would expose Crocodile
+alone.
+
+`cargo check -p managym-cards` and the 22 focused tests across seven binaries
+passed. The directed wipe test also passed on the final fixture.
+
 ## Deferred findings
 
 - **`is_state` guard plus `unreachable!` arm in `check_state_triggers`** (review 4 note): Drop; folding evaluation into the rules-type crate would move board reads there; not worth it for two variants.

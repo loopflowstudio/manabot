@@ -397,7 +397,12 @@ pub(crate) struct TriggerIndex {
 
 impl TriggerIndex {
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
-        self.sources
+        let sources = if self.kinds.intersects(kinds) {
+            self.sources.as_slice()
+        } else {
+            &[]
+        };
+        sources
             .iter()
             .filter(move |entry| entry.kinds.intersects(kinds))
     }
@@ -2219,12 +2224,8 @@ impl Game {
     /// occurrence is enqueued. A waiting or stacked occurrence still owns
     /// the snapshot from the check that fired it.
     fn check_state_triggers(&mut self) {
-        let index = self.trigger_index();
-        if !index.kinds.intersects(EventKinds::STATE_TRIGGER) {
-            return;
-        }
         let mut fired = Vec::new();
-        for source in index.sources(EventKinds::STATE_TRIGGER) {
+        for source in self.trigger_index().sources(EventKinds::STATE_TRIGGER) {
             let face = &self.state[source.object];
             let view;
             let (controller, counters, printed, granted) = match source.location {

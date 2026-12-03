@@ -1,10 +1,11 @@
 //! Crimson Vow card tests and the day/night interactions the werewolves share.
 
 use crate::support::{
+    cards::blink_with_ascension,
     game::{
-        self, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        force_new_card_in_hand, inject_ability, move_card, move_from_library, pin_top,
-        plant_in_graveyard, until_end_of_turn, Scenario,
+        self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
+        five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
+        move_from_library, pin_top, plant_in_graveyard, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, hand, keywords, library_top, now,
@@ -17,12 +18,12 @@ use crate::support::{
     },
 };
 use managym::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
-    flow::{combat::AttackTarget, turn::StepKind, zones::TransformCause},
+    flow::{combat::AttackTarget, trigger::PendingTrigger, turn::StepKind, zones::TransformCause},
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, ObjectSelector, Scope, TargetRequirement, TargetSpec,
+            Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
             TriggerCondition,
         },
         card::{BlockRestriction, Keyword, Keywords, StaticAbility},
@@ -1880,12 +1881,30 @@ fn attack_target(s: &Scenario, permanent: PermanentId) -> Option<AttackTarget> {
         .and_then(|(_, target)| *target)
 }
 
+fn reanimate_with_olivia(s: &mut Scenario, creature: &str) -> (PermanentId, ObjectId) {
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let card = plant_in_graveyard(s, 0, creature);
+    attack_and_settle(s, &[olivia]);
+    (olivia, card)
+}
+
+fn trigger_to_order(s: &Scenario, source: ObjectId) -> &PendingTrigger {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    s.game()
+        .state
+        .trigger_placement
+        .as_ref()
+        .unwrap()
+        .remaining
+        .iter()
+        .find(|trigger| trigger.source_ref() == Some(source))
+        .expect("trigger from this source")
+}
+
 #[test]
 fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_legendary_vampire() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "High-Society Hunter"]);
-    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    attack_and_settle(&mut s, &[olivia]);
+    let (olivia, ogre) = reanimate_with_olivia(&mut s, "Gray Ogre");
     let returned = permanent_of(&s, ogre).expect("Ogre returned");
     let entered = &s.game().state.permanents[returned].as_ref().unwrap();
     assert!(entered.tapped && entered.attacking);
@@ -1915,18 +1934,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     let olivia = inspect::card_of(&s, olivia);
     move_card(&mut s, olivia, ZoneType::Graveyard);
     s.pass_priority();
-    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    let waiting = s
-        .game()
-        .state
-        .trigger_placement
-        .as_ref()
-        .unwrap()
-        .remaining
-        .iter()
-        .find(|t| t.source_ref() == Some(ogre_now))
-        .unwrap()
-        .clone();
+    let waiting = trigger_to_order(&s, ogre_now).clone();
     let lki = waiting.source_lki.as_ref().unwrap();
     assert_eq!(lki.object, ogre_now);
     assert_eq!(lki.granted_abilities.as_ref(), std::slice::from_ref(grant));
@@ -1967,10 +1975,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
 fn olivia_returns_a_daybound_creature_transformed_and_attacking_at_night() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Infestation Expert"]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
-    let expert = plant_in_graveyard(&mut s, 0, "Infestation Expert");
-
-    attack_and_settle(&mut s, &[olivia]);
+    let (_, expert) = reanimate_with_olivia(&mut s, "Infestation Expert");
 
     let returned = permanent_of(&s, expert).expect("werewolf returned");
     assert_eq!(name(&s, returned), "Infested Werewolf");
@@ -1987,9 +1992,7 @@ fn olivia_returns_a_daybound_creature_transformed_and_attacking_at_night() {
 /// trigger is on the stack.
 fn olivia_exile_on_the_stack() -> (Scenario, ObjectId) {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre"]);
-    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    attack_and_settle(&mut s, &[olivia]);
+    let (olivia, ogre) = reanimate_with_olivia(&mut s, "Gray Ogre");
     s.advance_to_step(StepKind::PostcombatMain);
     settle(&mut s);
     let olivia = inspect::card_of(&s, olivia);
@@ -2046,17 +2049,9 @@ fn olivia_keeps_the_returned_creature_while_another_legendary_vampire_stays() {
 #[test]
 fn olivia_blink_captures_the_exile_trigger_before_she_returns() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Airbender Ascension"]);
-    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let (olivia, ogre) = reanimate_with_olivia(&mut s, "Gray Ogre");
     let olivia_card = card_of(&s, olivia);
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    attack_and_settle(&mut s, &[olivia]);
-    let ascension = s.force_permanent_on_battlefield(0, "Airbender Ascension");
-    game::set_counters(&mut s, ascension, CounterKind::Quest, 4);
-
-    s.advance_to_active_step(0, StepKind::End);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(olivia)));
-    resolve_top(&mut s);
+    blink_with_ascension(&mut s, olivia);
     assert_ne!(
         permanent_of(&s, olivia_card).expect("Olivia returned"),
         olivia
@@ -2065,19 +2060,8 @@ fn olivia_blink_captures_the_exile_trigger_before_she_returns() {
 
     // Olivia's return also makes Ascension trigger for a quest counter.
     // Put that trigger on top and resolve it before checking the Ogre's.
-    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     let ogre_object = now(&s, ogre);
-    let exile_id = s
-        .game()
-        .state
-        .trigger_placement
-        .as_ref()
-        .unwrap()
-        .remaining
-        .iter()
-        .find(|trigger| trigger.source_ref() == Some(ogre_object))
-        .expect("Ogre's granted trigger")
-        .id;
+    let exile_id = trigger_to_order(&s, ogre_object).id;
     choose(
         &mut s,
         |a| matches!(a, Action::ChooseTrigger { trigger_id, .. } if *trigger_id == exile_id),
@@ -2104,10 +2088,8 @@ fn olivia_blink_captures_the_exile_trigger_before_she_returns() {
 #[test]
 fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Day of Judgment"]);
-    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let (olivia, ogre) = reanimate_with_olivia(&mut s, "Gray Ogre");
     let olivia_card = card_of(&s, olivia);
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    attack_and_settle(&mut s, &[olivia]);
     s.advance_to_step(StepKind::PostcombatMain);
     let returned = permanent_of(&s, ogre).expect("Ogre returned");
     let ogre_ref = card_of(&s, returned);
@@ -2117,24 +2099,18 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     };
     let acquired = grant.acquired;
     let ability = grant.ability.clone();
-    let named = |name: &str| {
-        ObjectSelector::each(
-            Scope::YouControl,
-            CardPredicate {
-                named: Some(name.into()),
-                ..Default::default()
-            },
-        )
-    };
     let spell = game::move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(named("Olivia, Crimson Bride")),
+        Effect::exile(controlled_permanents_named("Olivia, Crimson Bride")),
         Effect::indefinitely(
-            named("Gray Ogre"),
+            controlled_permanents_named("Gray Ogre"),
             Modification::GrantTriggered(Box::new(ability)),
         ),
         Effect::Scry { count: 1 },
-        Effect::until_end_of_turn(named("Gray Ogre"), Modification::LoseAllAbilities),
+        Effect::until_end_of_turn(
+            controlled_permanents_named("Gray Ogre"),
+            Modification::LoseAllAbilities,
+        ),
     ];
     s.set_player_mana_pool(0, "2WW");
     cast_card(&mut s, spell);
@@ -2154,20 +2130,8 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     assert_eq!(first.inline_effects, second.inline_effects);
     let ids = [first.id, second.id];
 
-    let snapshot = s.snapshot();
-    let mut restored = s.clone();
-    restored.restore(&snapshot);
-    assert_eq!(snapshot.state_digest(), restored.snapshot().state_digest());
-    for line in [&mut s, &mut restored] {
-        choose(line, |a| {
-            matches!(
-                a,
-                Action::ScryCard {
-                    to_bottom: true,
-                    ..
-                }
-            )
-        });
+    s.assert_exact_restore(|line| {
+        assert!(line.take_action_by_type(ActionType::ScryBottom));
         assert_eq!(line.action_space().kind, ActionSpaceKind::OrderTriggers);
         assert!(line
             .game()
@@ -2181,15 +2145,16 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
             .as_ref()
             .unwrap()
             .remaining;
-        assert_eq!(remaining.len(), 2);
-        assert!(remaining.iter().all(|trigger| ids.contains(&trigger.id)));
+        assert_eq!(
+            remaining
+                .iter()
+                .map(|trigger| trigger.id)
+                .collect::<Vec<_>>(),
+            ids
+        );
         settle(line);
         assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
-    }
-    assert_eq!(
-        s.snapshot().state_digest(),
-        restored.snapshot().state_digest()
-    );
+    });
 }
 
 /// With an opposing planeswalker the returned creature's controller chooses

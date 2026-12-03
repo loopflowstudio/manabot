@@ -10,3 +10,4 @@
 8. **Which printing rows belong in this pass?** Keep the generated Emperor Crocodile rows. The same Scryfall snapshot also proposes updates for already installed FRA and other cards, which are outside this pass.
 9. **Review 3 Q1 (granted double-trigger assertion and `is_state`)?** Taken: 1a, both in Pass 4. **Q2 (file the stack-through-resolution Task now)?** Taken: 2a, file at ship time from `## Deferred findings`.
 10. **How does the blink test catch a duplicate during resolution?** Fork the position with the Ogre's trigger on the stack and move Olivia to the graveyard in one branch. Resolve exactly one trigger in each branch to exercise the original blink and the case where the condition holds as resolution begins.
+11. **Where should the event-kind fast path live?** Keep it in `TriggerIndex::sources` so both event matching and state-trigger capture skip scans for absent kinds.
