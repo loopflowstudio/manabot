@@ -1,7 +1,7 @@
-at: 9d673eb0107761ab9fd98e76e7b814bf1ffd9a24
+at: 87b19148649883c98824bc7465246190588e363b
 first:
   - path: experiments/reports/tla-scene-v11-medium.md
-    why: Freezes the question, scoring and budget
+    why: Records the frozen comparison and L4 admission
   - path: experiments/tla_frontier.py
     why: Declares matched training and crossed evaluation
   - path: manabot/scene/input.py
