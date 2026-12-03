@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-675 concept review (after Slice 6): casting order, cost payment, entering face</title>
+<title>MTG-675 concept review (after Slice 7): casting order, cost payment, entering face</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,200 +848,100 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-675 concept review (after Slice 6): casting order, cost payment, entering face</h1>
+<h1>MTG-675 concept review (after Slice 7): casting order, cost payment, entering face</h1>
 
-<p><strong>Area reviewed:</strong> the whole branch against <code>origin/main</code> (<code>88a57c219</code>, now the merge base), as it stands at HEAD. HEAD's engine is the tested commit <code>145c3b2d2</code>; only scratch notes changed after it. The area is casting from CR 601.2a announcement through 601.2g mana abilities, 601.2h costs and 601.2i completion (<code>Payment</code>/<code>CostStage</code>/<code>owed</code>, <code>can_pay_priced_spell</code>, <code>sacrifices_payable</code>, <code>CoupledSearch</code>), plus the CR 614.12/616.1d check that picks a daybound card's entering face. <strong>Use served:</strong> a person in Academy, the policy or search casting a spell whose costs interact (delve with a discard or sacrifice, forage, graveyard exile after mana, flashback), and daybound cards entering at night. The previous page reviewed <code>32a784517</code> before the sync. This page replaces it.</p>
+<p><strong>Area reviewed:</strong> the whole branch against <code>origin/main</code> (<code>88a57c219</code>, the merge base) at HEAD <code>a81a52e41</code>, whose engine is Slice 7's <code>87920c930</code>. The area runs from CR 601.2a announcement through 601.2g mana abilities, 601.2h costs and 601.2i completion (<code>Payment</code>/<code>CostStage</code>/<code>owed</code>, <code>advance_payment</code>, <code>complete_announced_payment</code>, <code>sacrifices_payable</code>, <code>CoupledSearch</code>), plus the CR 614.12/616.1d check that picks a daybound card's entering face. <strong>Use served:</strong> a person in Academy, the policy or search casting a spell whose costs interact (delve with a discard or sacrifice, forage, graveyard exile after mana, flashback), and daybound cards entering at night. Slice 7 added the unification slice the last review asked for, so this page is rewritten for HEAD. It adds no rules type, observation or token kind, Command or decision shape.</p>
 
-<h2>Review targets</h2>
+<h2>Review targets (Slice 7)</h2>
 <table>
 <tr><th>#</th><th>Target</th><th>Met?</th><th>What I saw</th></tr>
-<tr><td>1</td><td>#719's eleven files untouched; <code>_is_allowed_ws_origin</code> count is 2</td><td><b>Yes</b></td><td><code>git diff origin/main...HEAD</code> over the eleven paths is empty; the grep count is 2.</td></tr>
-<tr><td>2</td><td>One CR 614.12 reader</td><td><b>Yes</b></td><td>The <code>rg</code> for <code>EntryAbilityChange|entry_has_keyword|entry_covered_by|predicate_for|land_type_overwrites</code> in <code>managym/</code> is empty. <code>enters_transformed_at_night</code> takes a <code>ProspectiveEntry</code> and reads <code>replacement_view().keywords</code>.</td></tr>
-<tr><td>3</td><td>Slice 4 witnesses pass; counter-granted daybound test</td><td><b>Yes</b></td><td>The witnesses are in <code>vow.rs</code>, and <code>an_entry_counter_that_grants_daybound_enters_transformed_at_night</code> was added. The plan records vow 135 passed at <code>145c3b2d2</code>.</td></tr>
-<tr><td>4</td><td>No zero-cost <code>Mana</code> component</td><td><b>Yes</b>, with a follow-up (F1)</td><td><code>complete_announced_payment</code> removes <code>Mana</code> from <code>owed</code>, so the graveyard-exile picks are <code>owed[0]</code> by order alone. Readers of a spent payment get the static <code>NO_MANA</code>. The Kessig Wolfrider witnesses pass.</td></tr>
-<tr><td>5</td><td>One correct doc each on <code>complete_announced_payment</code> and <code>pending_receipt</code></td><td><b>Yes</b></td><td>Each has one doc. <code>fn delve</code> no longer carries a stray one.</td></tr>
-<tr><td>6</td><td>Card roots, rules, flow lib, python check, evidence re-checked with a stated cause</td><td><b>Yes</b></td><td>Handoff Checks Record "After Slice 6": card roots, <code>rules_tests</code> and <code>flow::</code> passed. <code>verify_plan.py run --base origin/main</code> passed. The conformance re-record states its cause (CR 601.2a stack move combined with main's state-trigger boundaries), and the pinned pilot replayed unchanged.</td></tr>
+<tr><td>1</td><td>One function decides "exile picks next, or complete"</td><td><b>Yes</b></td><td><code>complete_announced_payment</code> has no <code>ExileFromGraveyard</code> check and no call to <code>advance_payment</code>. Its doc says "Only <code>advance_payment</code> calls this", and <code>rg</code> confirms one caller (<code>payment.rs:1706</code>). The <code>SpendCompletion::Announced</code> arm drops <code>Mana</code> and calls <code>advance_payment</code>.</td></tr>
+<tr><td>2</td><td>Waterbending recorded once; Kessig Wolfrider witnesses pass</td><td><b>Yes</b></td><td>Bending is recorded in the spend arm before the drop. Once <code>Mana</code> is gone, <code>paying_mana()</code> is false, so <code>advance_payment</code>'s waterbend path cannot fire again. Plan record: vow 135 and tla 505 passed.</td></tr>
+<tr><td>3</td><td>One "feeds delve" site; delve sacrifice witnesses pass</td><td><b>Yes</b></td><td><code>rg</code> finds one site, <code>mana.rs:4821</code> inside <code>Game::sacrifice_feeds_graveyard</code>, and both callers use it. Plan record: tdm 22, a_c 89, d_g 147 passed.</td></tr>
+<tr><td>4</td><td><code>NO_MANA</code> documents that its purpose is never read</td><td><b>Yes</b></td><td><code>payment.rs:553</code>.</td></tr>
+<tr><td>5</td><td>Roots, rules, flow lib, python check green; conformance unchanged</td><td><b>Yes</b></td><td>Plan record: <code>flow::</code> 360, <code>rules_tests</code> 296, semantic conformance 20 with no re-record, <code>cargo check -p managym --features python</code>, and <code>verify_plan --base f4ed63744</code> passed.</td></tr>
 </table>
 
 <h2>Do the people's concepts and the code's concepts line up?</h2>
 <table>
 <tr><th>What a person knows / does</th><th>Code concept at HEAD</th><th>Lines up?</th></tr>
-<tr><td>"I announce a spell; it is on the stack while I choose" (CR 601.2a)</td><td><code>push_spell_to_stack</code> at announcement. <code>AnnouncedSpell</code> remains the <code>PendingChoice</code> carrier.</td><td><b>Yes.</b> The full collapse stays deferred (Question 2).</td></tr>
+<tr><td>"I announce a spell; it is on the stack while I choose" (CR 601.2a)</td><td><code>push_spell_to_stack</code> runs at announcement. <code>AnnouncedSpell</code> remains the <code>PendingChoice</code> carrier.</td><td><b>Yes.</b> The full collapse stays deferred (Question 1).</td></tr>
 <tr><td>"First mana abilities, then costs" (601.2g → 601.2h)</td><td><code>CostStage::{ManaAbilities, Costs, ChosenCostsMade}</code>. Chosen discards, sacrifices and exiles move together when 601.2g ends.</td><td><b>Yes</b></td></tr>
-<tr><td>"What I still owe, in the order I pay it"</td><td><code>Payment.owed</code>: costs before mana, then <code>Mana</code>, then graveyard exiles, then life, loyalty and the source's own costs. <code>Mana</code> leaves once spent.</td><td><b>Yes.</b> The rule "after the mana, exile picks first, then completion" is checked in two functions (F1).</td></tr>
-<tr><td>"Can I pay this, counting what my sacrifices put into the graveyard for delve?"</td><td><code>Game::sacrifices_payable</code> is the single sacrifice gate for priority (<code>activation_payable</code>, help's cost check) and the decision (<code>activation_payment_possible</code>, <code>sacrifice_payment_choices</code>). It splits candidates into delve-feeding and other and tries each fed count.</td><td><b>Yes.</b> The feeding predicate is written twice (F2).</td></tr>
+<tr><td>"What I still owe, in the order I pay it"</td><td><code>Payment.owed</code>: costs before mana, then <code>Mana</code>, then graveyard exiles, then life, loyalty and the source's own costs. <code>Mana</code> leaves once spent, and <code>advance_payment</code> alone decides what comes next.</td><td><b>Yes</b>, closed by F1</td></tr>
+<tr><td>"Can I pay this, counting what my sacrifices put into the graveyard for delve?"</td><td><code>Game::sacrifices_payable</code> is the one sacrifice gate for priority and the decision. <code>Game::sacrifice_feeds_graveyard</code> names which sacrifices feed delve.</td><td><b>Yes</b>, closed by F2</td></tr>
 <tr><td>"Which face enters at night" (CR 616.1d after 616.1c)</td><td><code>member_question</code> asks <code>enters_transformed_at_night(&amp;ProspectiveEntry)</code> after copy choices and after each applied replacement.</td><td><b>Yes</b></td></tr>
-<tr><td>"The abilities it will have as it enters" (CR 614.12)</td><td>Main's <code>ProspectiveEntry</code>/<code>EnteringPermanent</code>, and nothing else.</td><td><b>Yes</b>, resolved by the sync</td></tr>
+<tr><td>"The abilities it will have as it enters" (CR 614.12)</td><td>Main's <code>ProspectiveEntry</code>/<code>EnteringPermanent</code>, and nothing else.</td><td><b>Yes</b></td></tr>
 </table>
 
-<h2>Biggest mismatch: one routing rule, checked in two places</h2>
-<p>No concept is wrong any more. The largest remaining wrinkle is in how the "after the mana" order from R3 is carried out. The spend completion calls <code>complete_announced_payment</code>. That function drops <code>Mana</code>; if an exile pick is first, it hands back to <code>advance_payment</code>. <code>advance_payment</code> then carries its own guard ("no mana owed and the first component is not an exile pick, so complete"), which hands back to <code>complete_announced_payment</code>. The same predicate is written in both functions, and control bounces between them.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1688-1703</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1688"><td class="lf-ln lf-ln-single">1688</td><td>    pub(crate) fn advance_payment(</td></tr>
-<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="1691"><td class="lf-ln lf-ln-single">1691</td><td>        mut payment: Payment,</td></tr>
-<tr class="lf-code-row" data-line="1692"><td class="lf-ln lf-ln-single">1692</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1693"><td class="lf-ln lf-ln-single">1693</td><td>        self.clear_staged_announced_actions();</td></tr>
-<tr class="lf-code-row" data-line="1694"><td class="lf-ln lf-ln-single">1694</td><td>        // With the mana spent, only graveyard exiles are still chosen.</td></tr>
-<tr class="lf-code-row" data-line="1695"><td class="lf-ln lf-ln-single">1695</td><td>        if !payment.owes_mana()</td></tr>
-<tr class="lf-code-row" data-line="1696"><td class="lf-ln lf-ln-single">1696</td><td>            &amp;&amp; !matches!(</td></tr>
-<tr class="lf-code-row" data-line="1697"><td class="lf-ln lf-ln-single">1697</td><td>                payment.owed.first(),</td></tr>
-<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>                Some(CostComponent::ExileFromGraveyard { .. })</td></tr>
-<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="1701"><td class="lf-ln lf-ln-single">1701</td><td>            self.pending_choice = None;</td></tr>
-<tr class="lf-code-row" data-line="1702"><td class="lf-ln lf-ln-single">1702</td><td>            return self.complete_announced_payment(player, payment);</td></tr>
-<tr class="lf-code-row" data-line="1703"><td class="lf-ln lf-ln-single">1703</td><td>        }</td></tr>
+<h2>Biggest mismatch: none left in this area</h2>
+<p>Every pairing lines up. The previous page's biggest mismatch was one routing rule checked in two functions, and Slice 7 removed it. Spending the mana now ends in a single hand-off:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:6545-6555</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="6545"><td class="lf-ln lf-ln-single">6545</td><td>                SpendCompletion::Announced(mut payment) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="6546"><td class="lf-ln lf-ln-single">6546</td><td>                    payment.receipt.record_mana(spent.mana().iter().cloned());</td></tr>
+<tr class="lf-code-row" data-line="6547"><td class="lf-ln lf-ln-single">6547</td><td>                    // Read before the drop: waterbending is the `Mana` help.</td></tr>
+<tr class="lf-code-row" data-line="6548"><td class="lf-ln lf-ln-single">6548</td><td>                    if payment.waterbends() {</td></tr>
+<tr class="lf-code-row" data-line="6549"><td class="lf-ln lf-ln-single">6549</td><td>                        self.record_bending(player, crate::flow::turn::Bending::Water);</td></tr>
+<tr class="lf-code-row" data-line="6550"><td class="lf-ln lf-ln-single">6550</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="6551"><td class="lf-ln lf-ln-single">6551</td><td>                    payment</td></tr>
+<tr class="lf-code-row" data-line="6552"><td class="lf-ln lf-ln-single">6552</td><td>                        .owed</td></tr>
+<tr class="lf-code-row" data-line="6553"><td class="lf-ln lf-ln-single">6553</td><td>                        .retain(|component| !matches!(component, CostComponent::Mana { .. }));</td></tr>
+<tr class="lf-code-row" data-line="6554"><td class="lf-ln lf-ln-single">6554</td><td>                    self.advance_payment(player, payment)?;</td></tr>
+<tr class="lf-code-row" data-line="6555"><td class="lf-ln lf-ln-single">6555</td><td>                }</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:2328-2352</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2328"><td class="lf-ln lf-ln-single">2328</td><td>    /// The mana is spent: its component leaves `owed`. Graveyard exiles owed</td></tr>
-<tr class="lf-code-row" data-line="2329"><td class="lf-ln lf-ln-single">2329</td><td>    /// after it are chosen next, now that mana abilities are done (CR</td></tr>
-<tr class="lf-code-row" data-line="2330"><td class="lf-ln lf-ln-single">2330</td><td>    /// 601.2g), so they can take cards a mana ability put there (CR</td></tr>
-<tr class="lf-code-row" data-line="2331"><td class="lf-ln lf-ln-single">2331</td><td>    /// 601.2h). With nothing left to choose, pay what `owed` still holds</td></tr>
-<tr class="lf-code-row" data-line="2332"><td class="lf-ln lf-ln-single">2332</td><td>    /// (life and the source&#39;s own costs), make the chosen discards,</td></tr>
-<tr class="lf-code-row" data-line="2333"><td class="lf-ln lf-ln-single">2333</td><td>    /// sacrifices and exiles, then cast the spell or put the ability on the</td></tr>
-<tr class="lf-code-row" data-line="2334"><td class="lf-ln lf-ln-single">2334</td><td>    /// stack with the receipt.</td></tr>
-<tr class="lf-code-row" data-line="2335"><td class="lf-ln lf-ln-single">2335</td><td>    pub(crate) fn complete_announced_payment(</td></tr>
-<tr class="lf-code-row" data-line="2336"><td class="lf-ln lf-ln-single">2336</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="2337"><td class="lf-ln lf-ln-single">2337</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="2338"><td class="lf-ln lf-ln-single">2338</td><td>        mut payment: Payment,</td></tr>
-<tr class="lf-code-row" data-line="2339"><td class="lf-ln lf-ln-single">2339</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2340"><td class="lf-ln lf-ln-single">2340</td><td>        if payment.waterbends() {</td></tr>
-<tr class="lf-code-row" data-line="2341"><td class="lf-ln lf-ln-single">2341</td><td>            self.record_bending(player, crate::flow::turn::Bending::Water);</td></tr>
-<tr class="lf-code-row" data-line="2342"><td class="lf-ln lf-ln-single">2342</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2343"><td class="lf-ln lf-ln-single">2343</td><td>        payment</td></tr>
-<tr class="lf-code-row" data-line="2344"><td class="lf-ln lf-ln-single">2344</td><td>            .owed</td></tr>
-<tr class="lf-code-row" data-line="2345"><td class="lf-ln lf-ln-single">2345</td><td>            .retain(|component| !matches!(component, CostComponent::Mana { .. }));</td></tr>
-<tr class="lf-code-row" data-line="2346"><td class="lf-ln lf-ln-single">2346</td><td>        if matches!(</td></tr>
-<tr class="lf-code-row" data-line="2347"><td class="lf-ln lf-ln-single">2347</td><td>            payment.owed.first(),</td></tr>
-<tr class="lf-code-row" data-line="2348"><td class="lf-ln lf-ln-single">2348</td><td>            Some(CostComponent::ExileFromGraveyard { .. })</td></tr>
-<tr class="lf-code-row" data-line="2349"><td class="lf-ln lf-ln-single">2349</td><td>        ) {</td></tr>
-<tr class="lf-code-row" data-line="2350"><td class="lf-ln lf-ln-single">2350</td><td>            return self.advance_payment(player, payment);</td></tr>
-<tr class="lf-code-row" data-line="2351"><td class="lf-ln lf-ln-single">2351</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2352"><td class="lf-ln lf-ln-single">2352</td><td>        // Read before the source&#39;s own costs join the receipt.</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1689-1707</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>    pub(crate) fn advance_payment(</td></tr>
+<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-code-row" data-line="1691"><td class="lf-ln lf-ln-single">1691</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="1692"><td class="lf-ln lf-ln-single">1692</td><td>        mut payment: Payment,</td></tr>
+<tr class="lf-code-row" data-line="1693"><td class="lf-ln lf-ln-single">1693</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1694"><td class="lf-ln lf-ln-single">1694</td><td>        self.clear_staged_announced_actions();</td></tr>
+<tr class="lf-code-row" data-line="1695"><td class="lf-ln lf-ln-single">1695</td><td>        // The one router after the mana: with it spent, graveyard exiles are</td></tr>
+<tr class="lf-code-row" data-line="1696"><td class="lf-ln lf-ln-single">1696</td><td>        // chosen next, now that mana abilities are done (CR 601.2g), so they</td></tr>
+<tr class="lf-code-row" data-line="1697"><td class="lf-ln lf-ln-single">1697</td><td>        // can take cards a mana ability put there (CR 601.2h); with nothing</td></tr>
+<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>        // left to choose, the payment completes.</td></tr>
+<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>        if !payment.owes_mana()</td></tr>
+<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>            &amp;&amp; !matches!(</td></tr>
+<tr class="lf-code-row" data-line="1701"><td class="lf-ln lf-ln-single">1701</td><td>                payment.owed.first(),</td></tr>
+<tr class="lf-code-row" data-line="1702"><td class="lf-ln lf-ln-single">1702</td><td>                Some(CostComponent::ExileFromGraveyard { .. })</td></tr>
+<tr class="lf-code-row" data-line="1703"><td class="lf-ln lf-ln-single">1703</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="1704"><td class="lf-ln lf-ln-single">1704</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="1705"><td class="lf-ln lf-ln-single">1705</td><td>            self.pending_choice = None;</td></tr>
+<tr class="lf-code-row" data-line="1706"><td class="lf-ln lf-ln-single">1706</td><td>            return self.complete_announced_payment(player, payment);</td></tr>
+<tr class="lf-code-row" data-line="1707"><td class="lf-ln lf-ln-single">1707</td><td>        }</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><b>HEAD:</b> spend completion → <code>complete_announced_payment</code> (record bending, drop <code>Mana</code>, then either route to <code>advance_payment</code> if an exile pick is first, or pay the rest) → <code>advance_payment</code> (guard: no mana and no exile pick, so back to <code>complete_announced_payment</code>). Two owners of one routing rule. Spent readers get the static <code>NO_MANA</code>, whose <code>purpose: Resolving</code> is arbitrary for an announced payment.</p>
+<p><b>After Slice 6:</b> spend completion → <code>complete_announced_payment</code>, which records bending, drops <code>Mana</code>, and either hands an exile pick back to <code>advance_payment</code> or pays the rest. <code>advance_payment</code> then repeats the guard and hands back. One rule had two owners.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><b>Proposed:</b> the spend completion records the mana, calls one <code>Payment</code> method that records waterbending and drops <code>Mana</code>, then calls <code>advance_payment</code>. <code>advance_payment</code>'s guard is the only router. <code>complete_announced_payment</code> just pays what is left and casts. Give <code>NO_MANA</code> a doc that its purpose is never read, since its cost is zero.</p>
-<pre>SpendCompletion::Announced(mut payment) =&gt; {
-    payment.receipt.record_mana(spent.mana().iter().cloned());
-    if payment.waterbends() { self.record_bending(player, Bending::Water); }
-    payment.owed.retain(|c| !matches!(c, CostComponent::Mana { .. }));
-    self.advance_payment(player, payment)?;   // exile picks, or complete
-}</pre>
+<p><b>HEAD:</b> the spend arm records mana and bending, drops <code>Mana</code>, then calls <code>advance_payment</code>. Its guard is the only router. <code>complete_announced_payment</code> pays what is left and casts.</p>
 
   </div>
 </div>
 
 
 <h2>Findings</h2>
-
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F1: route &#39;after the mana&#39; in advance_payment alone</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>The branch added both checks (R3, <code>0fa4e063a</code>), so per the split rule this is fixed here. Move the bending record and the <code>Mana</code> drop to the <code>SpendCompletion::Announced</code> arm in <code>flow/mana.rs</code> (around line 6544), or to a <code>Payment</code> method it calls. Call <code>advance_payment</code> from there, and delete the exile-first branch from <code>complete_announced_payment</code>. Bending must still be recorded before the drop, because <code>waterbends()</code> reads the <code>Mana</code> component's help. <b>Witnesses:</b> <code>vow::kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf</code>, <code>vow::kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana</code>, and the tla waterbend tests (waterbend recorded once).</p>
-</div>
-  <div data-choice="f1" data-label="F1: route &#39;after the mana&#39; in advance_payment alone">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F2: one &#39;feeds delve&#39; predicate for sacrificed permanents</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>sacrifices_payable</code> partitions candidates with <code>permanent_object(id).is_some_and(|o| joins_graveyard_unreplaced(o, Battlefield))</code>. <code>sacrifice_payment_choices</code> repeats that closure to compute <code>fed</code> for the chosen permanent. Both were added by the Slice 6 sync. Name it once (for example <code>Game::sacrifice_feeds_graveyard(PermanentId)</code>) and use it in both places.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4821-4845</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4821"><td class="lf-ln lf-ln-single">4821</td><td>    fn sacrifices_payable(</td></tr>
-<tr class="lf-code-row" data-line="4822"><td class="lf-ln lf-ln-single">4822</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="4823"><td class="lf-ln lf-ln-single">4823</td><td>        model: &amp;PaymentModel&lt;&#39;_&gt;,</td></tr>
-<tr class="lf-code-row" data-line="4824"><td class="lf-ln lf-ln-single">4824</td><td>        candidates: &amp;[PermanentId],</td></tr>
-<tr class="lf-code-row" data-line="4825"><td class="lf-ln lf-ln-single">4825</td><td>        count: usize,</td></tr>
-<tr class="lf-code-row" data-line="4826"><td class="lf-ln lf-ln-single">4826</td><td>        delve: bool,</td></tr>
-<tr class="lf-code-row" data-line="4827"><td class="lf-ln lf-ln-single">4827</td><td>        payable: impl Fn(&amp;PaymentModel&lt;&#39;_&gt;, usize) -&gt; bool,</td></tr>
-<tr class="lf-code-row" data-line="4828"><td class="lf-ln lf-ln-single">4828</td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="4829"><td class="lf-ln lf-ln-single">4829</td><td>        if !delve {</td></tr>
-<tr class="lf-code-row" data-line="4830"><td class="lf-ln lf-ln-single">4830</td><td>            return model.sacrifice_choice_exists(candidates.iter().copied(), count, |model| {</td></tr>
-<tr class="lf-code-row" data-line="4831"><td class="lf-ln lf-ln-single">4831</td><td>                payable(model, 0)</td></tr>
-<tr class="lf-code-row" data-line="4832"><td class="lf-ln lf-ln-single">4832</td><td>            });</td></tr>
-<tr class="lf-code-row" data-line="4833"><td class="lf-ln lf-ln-single">4833</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4834"><td class="lf-ln lf-ln-single">4834</td><td>        let (feeding, other): (Vec&lt;_&gt;, Vec&lt;_&gt;) = candidates.iter().partition(|&amp;&amp;id| {</td></tr>
-<tr class="lf-code-row" data-line="4835"><td class="lf-ln lf-ln-single">4835</td><td>            self.permanent_object(id).is_some_and(|object| {</td></tr>
-<tr class="lf-code-row" data-line="4836"><td class="lf-ln lf-ln-single">4836</td><td>                self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)</td></tr>
-<tr class="lf-code-row" data-line="4837"><td class="lf-ln lf-ln-single">4837</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="4838"><td class="lf-ln lf-ln-single">4838</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="4839"><td class="lf-ln lf-ln-single">4839</td><td>        (0..=count.min(feeding.len())).rev().any(|fed| {</td></tr>
-<tr class="lf-code-row" data-line="4840"><td class="lf-ln lf-ln-single">4840</td><td>            model.sacrifice_choice_exists(feeding.iter().copied(), fed, |model| {</td></tr>
-<tr class="lf-code-row" data-line="4841"><td class="lf-ln lf-ln-single">4841</td><td>                model.sacrifice_choice_exists(other.iter().copied(), count - fed, |model| {</td></tr>
-<tr class="lf-code-row" data-line="4842"><td class="lf-ln lf-ln-single">4842</td><td>                    payable(model, fed)</td></tr>
-<tr class="lf-code-row" data-line="4843"><td class="lf-ln lf-ln-single">4843</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="4844"><td class="lf-ln lf-ln-single">4844</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="4845"><td class="lf-ln lf-ln-single">4845</td><td>        })</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:4930-4950</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4930"><td class="lf-ln lf-ln-single">4930</td><td>        (0..candidates.len()).filter_map(move |index| {</td></tr>
-<tr class="lf-code-row" data-line="4931"><td class="lf-ln lf-ln-single">4931</td><td>            let (model, _) = model.as_ref()?;</td></tr>
-<tr class="lf-code-row" data-line="4932"><td class="lf-ln lf-ln-single">4932</td><td>            let permanent = candidates[index];</td></tr>
-<tr class="lf-code-row" data-line="4933"><td class="lf-ln lf-ln-single">4933</td><td>            let fed = usize::from(</td></tr>
-<tr class="lf-code-row" data-line="4934"><td class="lf-ln lf-ln-single">4934</td><td>                delve</td></tr>
-<tr class="lf-code-row" data-line="4935"><td class="lf-ln lf-ln-single">4935</td><td>                    &amp;&amp; self.permanent_object(permanent).is_some_and(|object| {</td></tr>
-<tr class="lf-code-row" data-line="4936"><td class="lf-ln lf-ln-single">4936</td><td>                        self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)</td></tr>
-<tr class="lf-code-row" data-line="4937"><td class="lf-ln lf-ln-single">4937</td><td>                    }),</td></tr>
-<tr class="lf-code-row" data-line="4938"><td class="lf-ln lf-ln-single">4938</td><td>            );</td></tr>
-<tr class="lf-code-row" data-line="4939"><td class="lf-ln lf-ln-single">4939</td><td>            let mut model = model.clone();</td></tr>
-<tr class="lf-code-row" data-line="4940"><td class="lf-ln lf-ln-single">4940</td><td>            // It can still tap before leaving as the payment completes.</td></tr>
-<tr class="lf-code-row" data-line="4941"><td class="lf-ln lf-ln-single">4941</td><td>            model.reserve(SourceReservation::owed(permanent, false, true));</td></tr>
-<tr class="lf-code-row" data-line="4942"><td class="lf-ln lf-ln-single">4942</td><td>            let rest: Vec&lt;_&gt; = candidates[..index]</td></tr>
-<tr class="lf-code-row" data-line="4943"><td class="lf-ln lf-ln-single">4943</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="4944"><td class="lf-ln lf-ln-single">4944</td><td>                .chain(&amp;candidates[index + 1..])</td></tr>
-<tr class="lf-code-row" data-line="4945"><td class="lf-ln lf-ln-single">4945</td><td>                .copied()</td></tr>
-<tr class="lf-code-row" data-line="4946"><td class="lf-ln lf-ln-single">4946</td><td>                .collect();</td></tr>
-<tr class="lf-code-row" data-line="4947"><td class="lf-ln lf-ln-single">4947</td><td>            self.sacrifices_payable(&amp;model, &amp;rest, cost.count - 1, delve, |model, arrivals| {</td></tr>
-<tr class="lf-code-row" data-line="4948"><td class="lf-ln lf-ln-single">4948</td><td>                self.announced_cost_payable(player, payment, model, selected_tap, fed + arrivals)</td></tr>
-<tr class="lf-code-row" data-line="4949"><td class="lf-ln lf-ln-single">4949</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="4950"><td class="lf-ln lf-ln-single">4950</td><td>            .then_some(permanent)</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f2" data-label="F2: one &#39;feeds delve&#39; predicate for sacrificed permanents">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
+<p>There are no new Fix-here findings. F1 and F2 from the Slice 6 review are fixed in <code>87920c930</code>.</p>
 
 <h3>Notes (no fix asked)</h3>
 <ul>
-<li><b><code>sacrifices_payable</code> cost:</b> it tries each fed count from <code>count</code> down to 0, and each try is two nested <code>sacrifice_choice_exists</code> searches. Sacrifice counts on real cards are 1–2, so this is bounded. Watch it only if a "sacrifice X" cost with delve is authored.</li>
+<li><b>Side effect of the new route:</b> the spend arm now passes through <code>advance_payment</code>'s <code>clear_staged_announced_actions()</code> and <code>pending_choice = None</code> before it completes. No test or conformance digest moved, so the spent-mana decision was already the last staged choice. This is recorded only so a later reader knows the reset happens on this path too.</li>
+<li><b><code>sacrifices_payable</code> cost:</b> it tries each fed count from <code>count</code> down to 0. Sacrifice counts on real cards are 1–2, so this is bounded. Watch it only if a "sacrifice X" cost with delve is authored.</li>
 <li><b>Chosen-not-made discard on the receipt</b> (carried over): truthful if Academy labels it "chosen". No report yet.</li>
-<li><b>Engine Budget:</b> R2 removed the per-rebuild anthem entries, so the Slice 4 perf watch is gone. CI's <code>bench_steps</code> still runs.</li>
 </ul>
 
 <h2>Questions</h2>
 <ol>
-<li><b>F1 placement:</b> (a) the spend completion drops <code>Mana</code> and calls <code>advance_payment</code> (recommended: one router); (b) keep it as is. With (b), both functions must change together whenever another component is ordered after the mana.</li>
 <li><b>Collapse <code>AnnouncedSpell</code> into the stack entry</b> (still deferred): this changes the serialized <code>PendingChoice</code>/snapshot shape. It needs a person's decision and its own Task.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-675"},"directory":"/Users/jack/src/manabot.067634-pay-costs-and","base":"fe619c490d8ae198aede6886c5bc050c29c5c607","head":"0959104a6","path":"scratch/concept-review.html","build_id":"d9146f9980be5427","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-675"},"directory":"/Users/jack/src/manabot.067634-pay-costs-and","base":"fe619c490d8ae198aede6886c5bc050c29c5c607","head":"a81a52e41","path":"scratch/concept-review.html","build_id":"45a9d3c4ba8f8313","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
