@@ -542,3 +542,32 @@ failures that reproduce before compress at `e46904a16`:
 `e8f6d7960` removes the duplicate public-pile traversal from observations and sampling. Resolution payments build their object offers from one candidate scan. Opening and resuming a cast use the same frozen offer, including its remaining budget and once-per-turn key.
 
 All 28 focused debug tests passed, including public and private piles, Behold, three-permanent sacrifice, signed power selections, Adventure previews, repeated casts under one budget, once-per-turn casting, and payment restoration across forks. The performance figures above describe the earlier measured build.
+
+## Publication checks
+
+The payment engine again reports the outstanding power when a crew or saddle
+payment is submitted early.
+The casting and token tests follow the announced hybrid colors and Deadly
+Precision's `PaymentCost` branches. The generated protocol schemas carry the
+current sacrifice rule citation, and the heavy search fixture pins the current
+120-card, 15-slot, 570-event shape observed on macOS and Linux. Older v11
+observation archives preserve their recorded rows and default the appended
+`proliferated` field to zero. The double-precision gradient oracle allows the
+measured cancellation error for parameter gradients while retaining the
+existing output and object-gradient bounds.
+
+The paired post-compress release check matched all game and search witnesses,
+but steps retired 1.89% more instructions and search retired 2.88% more. The
+2% budget led to reverting `e8f6d7960` in `e6dacf2d2`. The rejected benchmark
+receipts are in `/private/tmp/mtg543-publish.mN0Cfi9x/`.
+
+The restored release retired 1.02% more instructions in steps and 1.64% more
+in search than the paired gate build. Both are within the 2% budget. The 512
+games and all 120 search decisions matched the baseline witnesses. Receipts
+are in `/private/tmp/mtg543-restored.iti1OjbD/`.
+
+The targeted Rust rerun passed 175 card, search, and protocol tests, plus the
+separate 99-test crew regression run. The final extension passed the public
+API check and 46 focused Python checks including all three historical archive
+layouts, the pinned pilot, and authored live/headless/replay parity. CUDA was
+unavailable locally. Chromium passed Academy’s four-mana walkthrough.

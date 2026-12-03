@@ -201,3 +201,7 @@
 ## Compress after the performance gate
 
 - Kept the stored Behold decision, cast offer and selection fields so the simplifications reuse existing replay identities. Public piles enter both viewers’ observations through the shared public reveal list before either player’s private looks.
+
+## Publication
+
+- Reverted the final compression as one change to restore the measured search path. The repeat used the existing `c3205c05c` gate binaries. The changes from that baseline to current `main` affect training and vector environments outside the two scalar workloads.
