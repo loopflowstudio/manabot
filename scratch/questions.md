@@ -21,3 +21,4 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 9. Filter replay stratifies by position bins pooled across rounds. The first decision represents a singleton round. It uses the training quantile and floor for every variant.
 10. Branch discovery reserves one uniformly sampled position per timing bucket per game and fills balanced quotas. A failed continuation drops its whole cast/pass pair. The two branches share both the library-shuffle seed and the policy-sampling seed.
 11. Filter replay uses complete games for checkpoints with policy event history because the collector cannot bootstrap both players' event history at exact quota. Other checkpoints use exact quota.
+12. Brought in the merged deck-group sampler from `664509d7c` alone to preserve the stack on #708 and avoid unrelated engine changes. The Stage 1 evaluation uses Etude's `mini-r2` placement flag and declares MLX in worker extras.

@@ -1,9 +1,17 @@
-at: 7adde23ac6cf89ea76c6a2b6598ab98700b2f398
+at: e27782bf2238468aaabf701dfc78073201b8f7e7
 first:
+  - path: experiments/reports/credit_assignment_forks.md
+    why: Fork hypotheses, controls and evaluation schedule
   - path: docs/learning.md
     why: Clock semantics and how to configure the traces
   - path: docs/experiment-metrics.md
     why: Cast-timing metric definitions and report location
+  - path: experiments/credit_assignment_forks.py
+    why: Warm starts, wave recipes and matched evaluation declarations
+  - path: manabot/backends/torch/runtime.py
+    why: Fresh Adam starts from the admitted policy's weights
+  - path: manabot/training/decks.py
+    why: Independent sampling gives each training population equal probability
   - path: manabot/policy/cast_timing.py
     why: Shared timing rule and packed observation projection
   - path: manabot/eval/behaviour.py
@@ -36,8 +44,10 @@ first:
     why: Replay agreement and hand-calculated training outcomes
   - path: tests/eval/test_credit_assignment_probe.py
     why: CPU commands, estimator checks and timing callback
+  - path: tests/eval/test_experiment_files.py
+    why: Declared waves, paired deals and continuation milestones
 hide:
   - path: tests/public_api.json
-    why: Generated contract records the rollout field rename
+    why: Generated contract snapshot for review alongside the sources
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review

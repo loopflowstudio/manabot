@@ -202,7 +202,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 1. **Done in `b6110e6ab`.** Native clock readings, learner controls, and legacy-save resume. Probe code imports the clock table from `manabot/policy/credit_clock.py`.
 2. **Done in `97557f799`.** Shared cast timing, per-update pass diagnostics and the Main-1 Etude panel. Filter replay can reuse `cast_timing_rows` on sampled pass indices. Native priority puts spell casts before pass, preserving all casts on these rows under first-legal truncation.
 3. **Done in `7adde23ac`.** Paired snapshot and filter probes, plus the fixed parent timing callback `manabot.eval.timing_drift.play`. Target 6.
-4. **Fork experiment + acceptance.** `experiments/credit_assignment_forks.py` with `fork-segment-070` and scale constants, registration in `tests/eval/test_experiment_files.py`, then the full acceptance check. Target 7.
+4. **Done in `e27782bf2`.** Nine warm-start arms, balanced training and held-out filter replay, matched-update evaluation and timing KL. The sampler came from `3c10b45b0` and Torch warm-start admission from `81987a823`.
 
 ### Pass 1 verification
 
@@ -221,11 +221,12 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 - On CPU, the Elemental filter demo collected 64 rows and measured all 11 traces in 1.43 seconds. TLA+FDN filter replay on the same fixture collected 64 rows in 1.96 seconds using both verified held-out corpora from the local cache. The Elemental branch demo finished in 24.06 seconds with four roots per timing bucket and 48 complete pairs. The Etude callback test held row counts fixed across forks and returned zero KL for parent against itself.
 - MLX and bf16 execution on mini-r2 remain unverified. These demos used a small test checkpoint. Its measured ratios do not set the fork scales.
 
-### Pass 4 handoff
+### Pass 4 verification
 
-- The current stack lacks `UniformDecks.group_sizes`. It is on `origin/main` in `664509d7c` (#707). After sync, use that support for the 50/50 per-seat fork source. Use the same group sizes on mixed held-out filter replay before taking ratios for the launching commit. Pass 3's mixed filter smoke sampled uniformly over the combined roster, which has 873 playable TLA pools and 1,655 playable FDN pools.
-- The champion declaration is available at `git show e4afa1f65:experiments/tla_fdn_champion.py`. It is outside this Task's stack. Use it as the reference for the schedule and source settings.
-- Seat the fork first and the parent second in `manabot.eval.timing_drift.play`. The callback takes a `TimingDeal` with the digest, input name and two positions in the playable held-out split. Each match scores four parent self-play legs and emits one `timing_kl` row with sums and row counts. Declare one indexed Etude match per deal and pool by the row counts.
+- `uv run --no-sync python scripts/verify_plan.py run --base 3a8120f91` passed in 61.949 seconds, with 303 Rust tests and 339 Python tests. The public API and package-boundary fixtures added 67 passes and one skip. The API snapshot and scoped Ruff checks passed.
+- `etude check experiments/credit_assignment_forks.py` accepted all nine arms and the Wave 3-only declaration. Etude lowered a synthetic u25 A/A fixture into six tournaments, with 256 heuristic, 128 matched-control and 32 timing matches per set. A timing row belongs to the fork in seat 0 so Etude can plot it on the fork's learning curve.
+- The digest-verified `655@u400` artifact exposed a 5,025-row rebound token embedding against Torch's fresh 5,011-row table. Preserving the admitted program table shapes let the CPU learner initialize fresh Adam and export a policy that reloaded with 5,025 rows. The recipe's groups contained 14,899 FDN and 7,859 TLA training pools.
+- CPU filter replay on that parent used the balanced native sampler over 873 TLA and 1,655 FDN held-out pools. It measured 11 traces on 64 retained rows in 4.04 seconds. The scale constants remain provisional pending calibration on a full probe. MLX/bf16 execution on `mini-r2` is deferred to experiment execution. No cloud jobs were launched.
 
 ## Deferred findings
 
