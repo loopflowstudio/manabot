@@ -241,6 +241,19 @@ At 16 Soldiers the entire step used 52.3% fewer retired instructions. Each added
 
 The default-feature locked release builds reproduced the curated step digest and all three full search-score digests above, 117,146 steps, 8,640 / 7,360 / 6,784 simulations and zero cap hits. On the same M4 Max, steps took 35,933,289,448 retired instructions (2.92 s wall) and search took 641,258,210,163 (55.84 s wall). Those counts are 0.35% and 0.40% above the recorded `fc16e59d4` base from the engine profile, and 0.33% and 1.29% below the pre-optimization branch measurements. Wall time varied with host load.
 
+### Engine performance review, 2026-12-03
+
+**Advance.** Slice 8 set out to remove repeated power reads during one attack declaration. At 16 Soldiers, those reads fell from 6,574 to 20 and the final step used 52.3% fewer instructions. Doubling the Soldier count from 8 to 16 now costs 1.59× the instructions, down from 2.56×. The review rerun preserved all 7, 11 and 19 trigger-ordering choices at sizes 4, 8 and 16. All six boards reproduced the pre-optimization digest across the default layers (`2172e97f…ead5b65`). Four directed training tests and four benchmark self-tests passed in debug, including the layered-power, undeclared-creature and multiple-training-instance cases.
+
+The review compared the retained `fc16e59d4` base with a fresh locked, default-feature release run at `f7f390c4c` on the same M4 Max. The candidate's engine tree is identical to `49d4c1ef7`. All non-timing output fields matched, including the step digest, each seed's action counts and full score digest, and zero cap hits.
+
+| Workload | Base retired instructions | Candidate retired instructions | Change |
+| --- | ---: | ---: | ---: |
+| `bench_steps` | 35,815,080,665 | 35,936,709,750 | +0.34% |
+| `bench_search` | 638,763,295,916 | 641,582,284,381 | +0.44% |
+
+The measured gain applies to wide training declarations. Both curated workloads still cost slightly more than base. Separate 12-second CPU profiles of the opening search workload recorded 28,824 samples on base and 28,700 on candidate. `firing_triggers` accounted for 0.87% and 0.84% of sampled cycles, respectively. Shared board evaluation accounted for 19.2% and 17.5%. Together with the earlier step profiles and the six stress boards, these measurements leave no further card-specific optimization supported by this pass. Shared board evaluation remains an `engine-performance` follow-up.
+
 ## Review targets
 
 Met at `63b0ae67b` (realign pass 3). The concept review after Slice 6 raised one Fix-here finding: the silent `false` arm for `SharesNoLandTypeWithYourLands`. Slice 7 (`65fae756e`) replaced it with a `debug_assert!` that names `Game::captured_selection_predicate`, and added a should-panic test. The Hiveheart Shaman debug tests still pass. The five earlier targets are unchanged: one `Effect::Counter`, a shared `select_one_or_lki`, no `you_control_land_type`, and no `PlayerId(0)` reflexive controller. A `verify_plan.py` receipt exists at `227e7a25f`. All 48 cards were defined and tested at that review. Slice 8 follows from the subsequent performance profile. The ship-review items are the assertion-over-(a)/(b) choice and the `Effect::Counter` name, both recorded above, plus the deferred findings below.
