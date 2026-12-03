@@ -391,3 +391,39 @@ def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
     assert [(len(p.deck_cards), len(p.sideboard_cards)) for p in game.players] == [
         (60, 15)
     ] * 2
+
+
+def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
+    game_id = "worlds-2017/final/dominguez-jensen/g2"
+    games, cards, (transcript,) = load_corpus(CORPUS, [game_id])
+    game = arena_game(transcript, games[game_id], cards)
+    jensen_hand = next(
+        zone
+        for zone in game.states[0].zones
+        if zone.kind == "Hand" and zone.owner_seat == 2
+    )
+    assert jensen_hand.object_count == 7 and not jensen_hand.objects
+    (gap,) = (state for state in transcript.states if state.gap_before)
+    assert (gap.turn, gap.active_seat) == (8, 2)
+    (discard,) = (play for play in transcript.plays if play.kind == "discard")
+    assert (
+        discard.card is not None and cards[discard.card].name == "Hazoret the Fervent"
+    )
+    assert game.states[-1].life == {1: 20, 2: 1}
+
+
+def test_tabletop_finish_uses_jaces_illusion_printing() -> None:
+    game_id = "worlds-2026/qf/huschenbeth-sajgalik/g1"
+    games, cards, (transcript,) = load_corpus(CORPUS, [game_id])
+    game = arena_game(transcript, games[game_id], cards)
+    final_illusions = [
+        obj
+        for zone in game.states[-1].zones
+        for obj in zone.objects
+        if cards[obj.grp_id].name == "Illusion"
+    ]
+    assert len(final_illusions) == 2
+    for obj in final_illusions:
+        assert obj.is_token and obj.card_types == ("Creature",)
+        assert (obj.attacking, obj.power, obj.toughness) == (True, 12, 12)
+        assert cards[obj.grp_id].power == cards[obj.grp_id].toughness == 1

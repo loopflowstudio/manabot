@@ -1,0 +1,3334 @@
+{
+  "players": [
+    "huschenbeth",
+    "dominguez"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 44,
+      "turn": 1,
+      "active_seat": 1,
+      "phase": "Phase_Main1",
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 73261
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70298
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 53,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70298
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 59,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70298
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 75,
+      "turn": 3,
+      "active_seat": 1,
+      "phase": "Phase_Combat",
+      "step": "Step_EndCombat",
+      "life": {
+        "1": 20,
+        "2": 19
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70298
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 86,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 19
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73474
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70298
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 96,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 19
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73474
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 112,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 70189
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            }
+          ],
+          "count": 2
+        }
+      ],
+      "note": "The mill animations show card faces too briefly to name every card from this view."
+    },
+    {
+      "at_s": 166,
+      "turn": 6,
+      "active_seat": 2,
+      "phase": "Phase_Ending",
+      "step": "Step_End",
+      "life": {
+        "1": 20,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 70189
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70262
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 206,
+      "turn": 7,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 14
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 103579
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579,
+              "tapped": true
+            },
+            {
+              "card": 94125,
+              "tapped": true
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 9
+        }
+      ]
+    },
+    {
+      "at_s": 223,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 19,
+        "2": 14
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 103579
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579,
+              "tapped": true
+            },
+            {
+              "card": 94125,
+              "tapped": true
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326,
+              "tapped": true
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581,
+              "tapped": true
+            },
+            {
+              "card": 70298,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 73396,
+              "power": 3,
+              "toughness": 3
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 9
+        }
+      ]
+    },
+    {
+      "at_s": 237,
+      "turn": 9,
+      "active_seat": 1,
+      "life": {
+        "1": 19,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 86734
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581,
+              "tapped": true
+            },
+            {
+              "card": 70298,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 73396,
+              "power": 3,
+              "toughness": 3
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 10
+        }
+      ]
+    },
+    {
+      "at_s": 280,
+      "turn": 10,
+      "active_seat": 2,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {
+        "1": 19,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 70197
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "tapped": true
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 73396,
+              "tapped": true,
+              "power": 5,
+              "toughness": 5,
+              "attacking": true
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            }
+          ],
+          "count": 11
+        }
+      ]
+    },
+    {
+      "at_s": 315,
+      "turn": 10,
+      "active_seat": 2,
+      "life": {
+        "1": 19,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 70197
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "tapped": true
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 93044
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            }
+          ],
+          "count": 16
+        }
+      ]
+    },
+    {
+      "at_s": 343,
+      "turn": 11,
+      "active_seat": 1,
+      "life": {
+        "1": 19,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73266
+            },
+            {
+              "card": 73284
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 75182
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 4,
+              "toughness": 2
+            },
+            {
+              "card": 73448,
+              "power": 2,
+              "toughness": 3
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581,
+              "tapped": true
+            },
+            {
+              "card": 73476,
+              "tapped": true
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            }
+          ],
+          "count": 21
+        }
+      ]
+    },
+    {
+      "at_s": 356,
+      "turn": 12,
+      "active_seat": 2,
+      "phase": "Phase_Ending",
+      "step": "Step_End",
+      "life": {
+        "1": 19,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73266
+            },
+            {
+              "card": 73284
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 73261,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 4,
+              "toughness": 2
+            },
+            {
+              "card": 73448,
+              "power": 2,
+              "toughness": 3
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 73481
+            },
+            {
+              "card": 70298,
+              "power": 1,
+              "toughness": 1
+            },
+            {
+              "card": 75182,
+              "power": 4,
+              "toughness": 4
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            }
+          ],
+          "count": 21
+        }
+      ]
+    },
+    {
+      "at_s": 394,
+      "turn": 13,
+      "active_seat": 1,
+      "life": {
+        "1": 19,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73284
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 70388
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 75115
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 91788
+            },
+            {
+              "card": 73261,
+              "power": 2,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 4,
+              "toughness": 2
+            },
+            {
+              "card": 73448,
+              "power": 2,
+              "toughness": 3
+            },
+            {
+              "card": 73266,
+              "power": 0,
+              "toughness": 3
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 73481
+            },
+            {
+              "card": 75182,
+              "power": 4,
+              "toughness": 4
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70298
+            }
+          ],
+          "count": 24
+        }
+      ]
+    },
+    {
+      "at_s": 399,
+      "turn": 14,
+      "active_seat": 2,
+      "phase": "Phase_Main1",
+      "life": {
+        "1": 19,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73284
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 70388
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 75115
+            },
+            {
+              "card": 73481
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103579
+            },
+            {
+              "card": 103579
+            },
+            {
+              "card": 94125
+            },
+            {
+              "card": 73474,
+              "face": "back"
+            },
+            {
+              "card": 71326
+            },
+            {
+              "card": 103580
+            },
+            {
+              "card": 91788
+            },
+            {
+              "card": 73261,
+              "power": 2,
+              "toughness": 1
+            },
+            {
+              "card": 93044,
+              "tapped": true,
+              "power": 4,
+              "toughness": 2
+            },
+            {
+              "card": 73448,
+              "power": 2,
+              "toughness": 3
+            },
+            {
+              "card": 73266,
+              "power": 0,
+              "toughness": 3
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 71317
+            },
+            {
+              "card": 73476,
+              "face": "back"
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 73476
+            },
+            {
+              "card": 73481
+            },
+            {
+              "card": 75182,
+              "power": 4,
+              "toughness": 4
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 70189
+            },
+            {
+              "card": 86734
+            },
+            {
+              "card": 93044
+            },
+            {
+              "card": 70197
+            },
+            {
+              "card": 70197
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 73481
+            },
+            {
+              "card": 70262
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 70308
+            },
+            {
+              "card": 73396
+            },
+            {
+              "card": 70298
+            }
+          ],
+          "count": 24
+        }
+      ]
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 35,
+      "kind": "mulligan",
+      "seat": 1,
+      "text": "The Arena prompt says Huschenbeth will put one card back after keeping. The first seven are outside the broadcast.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 0,
+      "at_s": 43,
+      "kind": "keep",
+      "seat": 1,
+      "card": 71326,
+      "text": "Huschenbeth keeps six on the play and bottoms Zagoth Triome.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 0,
+      "at_s": 44,
+      "kind": "keep",
+      "seat": 2,
+      "text": "Domínguez keeps seven.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 48,
+      "kind": "land",
+      "seat": 1,
+      "card": 103579,
+      "text": "Huschenbeth plays Island.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 50,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73261,
+      "text": "Huschenbeth casts Merfolk Windrobber.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 54,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 2.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 55,
+      "kind": "draw",
+      "seat": 2,
+      "card": 71317,
+      "text": "Domínguez draws Ketria Triome.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 57,
+      "kind": "land",
+      "seat": 2,
+      "card": 71317,
+      "text": "Domínguez plays Ketria Triome tapped.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 62,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 3.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 64,
+      "kind": "draw",
+      "seat": 1,
+      "card": 93044,
+      "text": "Huschenbeth draws Thieves' Guild Enforcer.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 70,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Merfolk Windrobber attacks Domínguez.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 71,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "The Windrobber hits for one.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 72,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "targets": [
+        73481
+      ],
+      "text": "The Windrobber mills Riverglide Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 79,
+      "kind": "land",
+      "seat": 1,
+      "card": 94125,
+      "text": "Huschenbeth plays Temple of Deceit tapped.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 85,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 94125,
+      "text": "Temple of Deceit scries one. Huschenbeth leaves the card on top.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 87,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 4.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 87,
+      "kind": "draw",
+      "seat": 2,
+      "card": 73476,
+      "text": "Domínguez draws a second Cragcrown Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 88,
+      "kind": "cast",
+      "seat": 2,
+      "card": 70298,
+      "text": "Domínguez casts Edgewall Innkeeper off Ketria Triome.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 93,
+      "kind": "land",
+      "seat": 2,
+      "card": 73476,
+      "text": "Domínguez plays Cragcrown Pathway as Timbercrown Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 97,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 5.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 98,
+      "kind": "draw",
+      "seat": 1,
+      "card": 70189,
+      "text": "Huschenbeth draws Didn't Say Please.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 102,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Huschenbeth attacks again with Merfolk Windrobber.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 103,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "The Windrobber hits for one.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 104,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Merfolk Windrobber mills 1 card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 110,
+      "kind": "land",
+      "seat": 1,
+      "card": 73474,
+      "text": "Huschenbeth plays Clearwater Pathway as Murkwater Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 115,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 6.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 116,
+      "kind": "draw",
+      "seat": 2,
+      "card": 70262,
+      "text": "Domínguez draws Bonecrusher Giant.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 142,
+      "kind": "land",
+      "seat": 2,
+      "card": 103581,
+      "text": "Domínguez plays Mountain.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 155,
+      "kind": "cast",
+      "seat": 1,
+      "card": 93044,
+      "text": "Huschenbeth flashes in Thieves’ Guild Enforcer on Domínguez’s end step.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 7,
+      "at_s": 159,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "text": "Thieves' Guild Enforcer mills 2 cards.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 168,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 7.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 182,
+      "kind": "cast",
+      "seat": 2,
+      "target_seat": 1,
+      "card": 70262,
+      "targets": [
+        93044
+      ],
+      "text": "Domínguez casts Stomp, the Adventure on Bonecrusher Giant, targeting the Enforcer.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 188,
+      "kind": "cast",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 70189,
+      "targets": [
+        70262
+      ],
+      "text": "Huschenbeth responds with Didn’t Say Please targeting Stomp.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 191,
+      "kind": "resolve",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 70189,
+      "targets": [
+        70262,
+        93044,
+        70308
+      ],
+      "text": "Didn’t Say Please counters Stomp and mills three. The Enforcer has deathtouch and becomes 3/2.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 194,
+      "kind": "draw",
+      "seat": 1,
+      "card": 103579,
+      "text": "Huschenbeth draws Island.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 197,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "targets": [
+        93044
+      ],
+      "text": "Merfolk Windrobber and the Enforcer attack.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 199,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "targets": [
+        73261
+      ],
+      "text": "The Rogues hit for four, dropping Domínguez to 14.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 200,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Merfolk Windrobber mills 1 card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 205,
+      "kind": "land",
+      "seat": 1,
+      "card": 71326,
+      "text": "Huschenbeth plays Zagoth Triome tapped.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 207,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 8.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 208,
+      "kind": "draw",
+      "seat": 2,
+      "card": 75115,
+      "text": "Domínguez draws Saw It Coming.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 215,
+      "kind": "cast",
+      "seat": 2,
+      "card": 73396,
+      "text": "Domínguez casts Kazandu Mammoth as a creature.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 220,
+      "kind": "attack",
+      "seat": 2,
+      "target_seat": 1,
+      "card": 70298,
+      "text": "Edgewall Innkeeper attacks Huschenbeth.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 9,
+      "at_s": 222,
+      "kind": "damage",
+      "seat": 2,
+      "target_seat": 1,
+      "card": 70298,
+      "text": "The Innkeeper hits for one, putting Huschenbeth at 19.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 224,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 9.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 225,
+      "kind": "draw",
+      "seat": 1,
+      "card": 93044,
+      "text": "Huschenbeth draws Thieves' Guild Enforcer.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 229,
+      "kind": "land",
+      "seat": 1,
+      "card": 103579,
+      "text": "Huschenbeth plays Island.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 232,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "targets": [
+        93044
+      ],
+      "text": "Merfolk Windrobber and the Enforcer attack again.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 234,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "targets": [
+        73261
+      ],
+      "text": "They hit for four, dropping Domínguez to ten.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 10,
+      "at_s": 235,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Merfolk Windrobber mills 1 card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 238,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 10.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 240,
+      "kind": "draw",
+      "seat": 2,
+      "card": 73476,
+      "text": "Domínguez draws Cragcrown Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 245,
+      "kind": "land",
+      "seat": 2,
+      "card": 73476,
+      "text": "Domínguez plays another Cragcrown Pathway, this time on the red face.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 246,
+      "kind": "trigger",
+      "seat": 2,
+      "card": 73396,
+      "targets": [
+        73476
+      ],
+      "text": "Kazandu Mammoth’s landfall makes it 5/5 until end of turn.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 254,
+      "kind": "cast",
+      "seat": 2,
+      "card": 70308,
+      "text": "Domínguez casts The Great Henge at the discounted cost.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 11,
+      "at_s": 257,
+      "kind": "cast",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 86734,
+      "targets": [
+        70308
+      ],
+      "text": "Huschenbeth casts Disdainful Stroke targeting The Great Henge.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 11,
+      "at_s": 259,
+      "kind": "resolve",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 86734,
+      "targets": [
+        70308
+      ],
+      "text": "Disdainful Stroke counters The Great Henge.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 275,
+      "kind": "attack",
+      "seat": 2,
+      "target_seat": 1,
+      "card": 73396,
+      "text": "Kazandu Mammoth attacks Huschenbeth.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 286,
+      "kind": "cast",
+      "seat": 1,
+      "card": 93044,
+      "text": "Huschenbeth flashes in a second Thieves’ Guild Enforcer.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 12,
+      "at_s": 289,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "text": "Both Enforcers trigger on the new Rogue. Domínguez mills twice for two.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 311,
+      "kind": "block",
+      "seat": 1,
+      "card": 93044,
+      "targets": [
+        73396
+      ],
+      "text": "The new Enforcer blocks Kazandu Mammoth.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 314,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "targets": [
+        73396
+      ],
+      "text": "The Enforcer and the Mammoth trade. Both go to their owners’ graveyards.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 317,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 11.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 319,
+      "kind": "draw",
+      "seat": 1,
+      "card": 73448,
+      "text": "Huschenbeth draws Soaring Thought-Thief.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 323,
+      "kind": "cast",
+      "seat": 1,
+      "card": 70197,
+      "text": "Huschenbeth casts Into the Story for four mana.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 325,
+      "kind": "resolve",
+      "seat": 1,
+      "card": 70197,
+      "targets": [
+        103580,
+        73266,
+        73284
+      ],
+      "text": "Into the Story draws Swamp, Ruin Crab, Agadeem’s Awakening and another Into the Story.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 330,
+      "kind": "land",
+      "seat": 1,
+      "card": 103580,
+      "text": "Huschenbeth plays Swamp.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 332,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73448,
+      "text": "Huschenbeth casts Soaring Thought-Thief.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 333,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "text": "Thieves' Guild Enforcer mills 2 cards.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 335,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "targets": [
+        93044,
+        73448
+      ],
+      "text": "Merfolk Windrobber and the Enforcer attack. The Thought-Thief gives the attacking Rogues +1/+0.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 336,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73448,
+      "text": "Soaring Thought-Thief’s attack trigger mills two.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 339,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "targets": [
+        93044
+      ],
+      "text": "The two Rogues hit for six. Domínguez falls to four.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 340,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73261,
+      "text": "Merfolk Windrobber mills 1 card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 14,
+      "at_s": 344,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 12.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 14,
+      "at_s": 345,
+      "kind": "draw",
+      "seat": 2,
+      "card": 71317,
+      "text": "Domínguez draws Ketria Triome.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 14,
+      "at_s": 347,
+      "kind": "land",
+      "seat": 2,
+      "card": 73481,
+      "text": "Domínguez plays Riverglide Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 14,
+      "at_s": 348,
+      "kind": "cast",
+      "seat": 2,
+      "card": 75182,
+      "text": "Domínguez casts Goldspan Dragon and keeps it back on defense.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 15,
+      "at_s": 358,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Huschenbeth begins turn 13.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 359,
+      "kind": "draw",
+      "seat": 1,
+      "card": 91788,
+      "text": "Huschenbeth draws Fabled Passage.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 362,
+      "kind": "land",
+      "seat": 1,
+      "card": 91788,
+      "text": "Huschenbeth plays Fabled Passage.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 365,
+      "kind": "cast",
+      "seat": 1,
+      "card": 70197,
+      "text": "Huschenbeth casts a second Into the Story.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 15,
+      "at_s": 367,
+      "kind": "resolve",
+      "seat": 1,
+      "card": 70197,
+      "targets": [
+        93044,
+        103580,
+        103579,
+        70388
+      ],
+      "text": "He draws Thieves’ Guild Enforcer, Swamp, Island and Castle Locthwain.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 15,
+      "at_s": 379,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "text": "Only the Enforcer attacks.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 15,
+      "at_s": 380,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73448,
+      "text": "Soaring Thought-Thief triggers on the Enforcer’s attack and mills two.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 385,
+      "kind": "block",
+      "seat": 2,
+      "card": 70298,
+      "targets": [
+        93044
+      ],
+      "text": "Domínguez blocks with Edgewall Innkeeper.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 389,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93044,
+      "targets": [
+        70298
+      ],
+      "text": "The Enforcer kills Edgewall Innkeeper and survives. Domínguez remains at four.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 393,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73266,
+      "text": "Huschenbeth adds Ruin Crab after combat.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 16,
+      "at_s": 395,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Domínguez begins turn 14.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 16,
+      "at_s": 395,
+      "kind": "draw",
+      "seat": 2,
+      "card": 73481,
+      "text": "Domínguez draws Riverglide Pathway.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 16,
+      "at_s": 398,
+      "kind": "concede",
+      "seat": 2,
+      "text": "Domínguez concedes from the Arena menu with the life display at 19–4.",
+      "evidence": "both"
+    }
+  ],
+  "game_id": "kaldheim-2021/upper-final/dominguez-huschenbeth/g1",
+  "video": {
+    "video": "MqZT1s-tyuQ",
+    "start_s": 0,
+    "end_s": 420
+  },
+  "decks": [
+    {
+      "main": [
+        {
+          "card": 93044,
+          "count": 4
+        },
+        {
+          "card": 73448,
+          "count": 4
+        },
+        {
+          "card": 73266,
+          "count": 4
+        },
+        {
+          "card": 73261,
+          "count": 4
+        },
+        {
+          "card": 70189,
+          "count": 1
+        },
+        {
+          "card": 86734,
+          "count": 1
+        },
+        {
+          "card": 70205,
+          "count": 2
+        },
+        {
+          "card": 71879,
+          "count": 2
+        },
+        {
+          "card": 97378,
+          "count": 2
+        },
+        {
+          "card": 70197,
+          "count": 4
+        },
+        {
+          "card": 70335,
+          "count": 4
+        },
+        {
+          "card": 73284,
+          "count": 2
+        },
+        {
+          "card": 71127,
+          "count": 2
+        },
+        {
+          "card": 70388,
+          "count": 1
+        },
+        {
+          "card": 94125,
+          "count": 3
+        },
+        {
+          "card": 103580,
+          "count": 3
+        },
+        {
+          "card": 71326,
+          "count": 3
+        },
+        {
+          "card": 91788,
+          "count": 4
+        },
+        {
+          "card": 73474,
+          "count": 4
+        },
+        {
+          "card": 103579,
+          "count": 6
+        }
+      ],
+      "sideboard": [
+        {
+          "card": 86734,
+          "count": 1
+        },
+        {
+          "card": 70205,
+          "count": 1
+        },
+        {
+          "card": 71293,
+          "count": 1
+        },
+        {
+          "card": 100504,
+          "count": 1
+        },
+        {
+          "card": 102506,
+          "count": 1
+        },
+        {
+          "card": 87243,
+          "count": 2
+        },
+        {
+          "card": 70598,
+          "count": 2
+        },
+        {
+          "card": 73324,
+          "count": 3
+        },
+        {
+          "card": 75121,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "main": [
+        {
+          "card": 71961,
+          "count": 1
+        },
+        {
+          "card": 75223,
+          "count": 1
+        },
+        {
+          "card": 75182,
+          "count": 3
+        },
+        {
+          "card": 70186,
+          "count": 4
+        },
+        {
+          "card": 73396,
+          "count": 4
+        },
+        {
+          "card": 70298,
+          "count": 4
+        },
+        {
+          "card": 70262,
+          "count": 4
+        },
+        {
+          "card": 70312,
+          "count": 4
+        },
+        {
+          "card": 70747,
+          "count": 1
+        },
+        {
+          "card": 70308,
+          "count": 3
+        },
+        {
+          "card": 75115,
+          "count": 2
+        },
+        {
+          "card": 70205,
+          "count": 3
+        },
+        {
+          "card": 103581,
+          "count": 2
+        },
+        {
+          "card": 103582,
+          "count": 2
+        },
+        {
+          "card": 103579,
+          "count": 2
+        },
+        {
+          "card": 75298,
+          "count": 4
+        },
+        {
+          "card": 73476,
+          "count": 4
+        },
+        {
+          "card": 71317,
+          "count": 4
+        },
+        {
+          "card": 91788,
+          "count": 4
+        },
+        {
+          "card": 73481,
+          "count": 4
+        }
+      ],
+      "sideboard": [
+        {
+          "card": 70747,
+          "count": 1
+        },
+        {
+          "card": 75115,
+          "count": 2
+        },
+        {
+          "card": 70205,
+          "count": 1
+        },
+        {
+          "card": 71295,
+          "count": 1
+        },
+        {
+          "card": 70282,
+          "count": 1
+        },
+        {
+          "card": 75171,
+          "count": 1
+        },
+        {
+          "card": 71983,
+          "count": 1
+        },
+        {
+          "card": 93425,
+          "count": 2
+        },
+        {
+          "card": 70731,
+          "count": 2
+        },
+        {
+          "card": 70658,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

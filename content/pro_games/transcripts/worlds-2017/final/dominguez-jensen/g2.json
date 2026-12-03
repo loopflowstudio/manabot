@@ -1,0 +1,2235 @@
+{
+  "players": [
+    "dominguez",
+    "jensen"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 33,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ],
+      "note": "Coverage first shows the table during the opening land drop. The players appear to have kept seven each from the visible hand counts. No mulligan or opening card identities are recorded."
+    },
+    {
+      "at_s": 38,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491,
+              "tapped": true
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 43,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "power": 1,
+              "toughness": 3
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491,
+              "tapped": true
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 56,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "power": 1,
+              "toughness": 3
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 75745,
+              "power": 2,
+              "toughness": 2
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            },
+            {
+              "card": 93901
+            },
+            {
+              "card": 103581
+            }
+          ],
+          "count": 5
+        }
+      ],
+      "note": "The hand graphic shows the five observed cards in Domínguez’s hand. Jensen’s hand remains hidden."
+    },
+    {
+      "at_s": 67,
+      "turn": 5,
+      "active_seat": 1,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3,
+              "attacking": true
+            },
+            {
+              "card": -13,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1,
+              "attacking": true
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 70,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 80,
+      "turn": 6,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75784,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 103,
+      "turn": 7,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73930,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 2
+        }
+      ],
+      "note": "The players move the traded creatures to the graveyards. The five damage is corroborated by the next life overlay."
+    },
+    {
+      "at_s": 109,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 12
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73930,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 2
+        }
+      ],
+      "gap_before": "A close-up hides the table as the turn passes. The overhead view returns to Jensen’s untap with the life overlay at 12–20."
+    },
+    {
+      "at_s": 117,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 12
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73930,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 2
+        }
+      ]
+    },
+    {
+      "at_s": 134,
+      "turn": 9,
+      "active_seat": 1,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {
+        "1": 20,
+        "2": 11
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 74153
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3,
+              "attacking": true
+            },
+            {
+              "card": 73930,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1,
+              "attacking": true
+            },
+            {
+              "card": 73937,
+              "tapped": true,
+              "power": 5,
+              "toughness": 4,
+              "attacking": true
+            },
+            {
+              "card": -13,
+              "tapped": true,
+              "power": 2,
+              "toughness": 1,
+              "attacking": true
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 179,
+      "turn": 9,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 3
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 74153
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73937,
+              "tapped": true,
+              "power": 5,
+              "toughness": 4
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 200,
+      "turn": 10,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 3
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 74153
+            },
+            {
+              "card": 75711,
+              "tapped": true,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73937,
+              "tapped": true,
+              "power": 5,
+              "toughness": 4
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            },
+            {
+              "card": 75784,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73930
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": 73937
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 216,
+      "turn": 11,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 1
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 74153
+            },
+            {
+              "card": 75711,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73937,
+              "power": 5,
+              "toughness": 4
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            },
+            {
+              "card": 75784,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 218,
+      "turn": 11,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 1
+      },
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 74153
+            },
+            {
+              "card": 75711,
+              "power": 1,
+              "toughness": 3
+            },
+            {
+              "card": 73937,
+              "power": 5,
+              "toughness": 4
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": 66491
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 90617
+            },
+            {
+              "card": 75857
+            },
+            {
+              "card": 103581
+            },
+            {
+              "card": 75734,
+              "power": 4,
+              "toughness": 3
+            },
+            {
+              "card": 75784,
+              "power": 3,
+              "toughness": 2
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 93901
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73930
+            },
+            {
+              "card": 73937
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": 75745
+            },
+            {
+              "card": 75784
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 1
+        }
+      ],
+      "note": "The board position is held at the last gameplay view as Jensen picks up his cards."
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 32,
+      "kind": "land",
+      "seat": 1,
+      "card": 103581,
+      "text": "Domínguez is on the play and opens with a Mountain. He plays no one-drop.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 1,
+      "at_s": 35,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Jensen begins turn 2.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 35,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 37,
+      "kind": "land",
+      "seat": 2,
+      "card": 66491,
+      "text": "Jensen plays Rootbound Crag tapped.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 39,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Domínguez begins turn 3.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 39,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 40,
+      "kind": "land",
+      "seat": 1,
+      "card": 103581,
+      "text": "Domínguez plays a second Mountain.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 43,
+      "kind": "cast",
+      "seat": 1,
+      "card": 75711,
+      "text": "Domínguez casts Kari Zev, Skyship Raider.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 3,
+      "at_s": 44,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Jensen begins turn 4.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 44,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 52,
+      "kind": "land",
+      "seat": 2,
+      "card": 75857,
+      "text": "Jensen plays Aether Hub and gets one energy.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 54,
+      "kind": "cast",
+      "seat": 2,
+      "card": 75745,
+      "text": "Jensen casts Longtusk Cub.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 4,
+      "at_s": 58,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Domínguez begins turn 5.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 58,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 59,
+      "kind": "land",
+      "seat": 1,
+      "card": 103581,
+      "text": "Domínguez plays his third Mountain.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 60,
+      "kind": "cast",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93901,
+      "targets": [
+        75745
+      ],
+      "text": "Domínguez casts Abrade, targeting Longtusk Cub for three damage.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 4,
+      "at_s": 62,
+      "kind": "resolve",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 93901,
+      "targets": [
+        75745
+      ],
+      "text": "Abrade kills Longtusk Cub.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 65,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 75711,
+      "text": "Kari Zev attacks Jensen.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 66,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Kari Zev creates Ragavan tapped and attacking.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 68,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Kari Zev and Ragavan hit for three. Jensen goes to 17.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 5,
+      "at_s": 69,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Kari Zev exiles Ragavan at end of combat.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 71,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Jensen begins turn 6.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 71,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 73,
+      "kind": "land",
+      "seat": 2,
+      "card": 90617,
+      "text": "Jensen plays Spirebluff Canal.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 78,
+      "kind": "cast",
+      "seat": 2,
+      "card": 75784,
+      "text": "Jensen casts Rogue Refiner.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 6,
+      "at_s": 79,
+      "kind": "trigger",
+      "seat": 2,
+      "card": 75784,
+      "text": "Rogue Refiner draws Jensen a card and gives him two energy.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 81,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Domínguez begins turn 7.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 81,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 83,
+      "kind": "land",
+      "seat": 1,
+      "card": 103581,
+      "text": "Domínguez makes his fourth Mountain land drop.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 89,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73930,
+      "text": "Domínguez casts Earthshaker Khenra.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 91,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73930,
+      "text": "Domínguez casts a second Earthshaker Khenra.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 92,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 75711,
+      "targets": [
+        73930,
+        -13
+      ],
+      "text": "Kari Zev and both Khenras attack. The attack trigger brings in Ragavan.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 7,
+      "at_s": 94,
+      "kind": "block",
+      "seat": 2,
+      "card": 75784,
+      "targets": [
+        73930
+      ],
+      "text": "Rogue Refiner blocks one Khenra.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 97,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73930,
+      "targets": [
+        75784,
+        75711,
+        -13
+      ],
+      "text": "Rogue Refiner and the blocked Khenra trade. Kari Zev, Ragavan and the unblocked Khenra hit for five.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 7,
+      "at_s": 103,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Ragavan is exiled at end of combat.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 111,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 112,
+      "kind": "land",
+      "seat": 2,
+      "card": 75857,
+      "text": "Jensen plays a second Aether Hub and gets one energy.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 114,
+      "kind": "cast",
+      "seat": 2,
+      "card": 75734,
+      "text": "Jensen casts Bristling Hydra.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 9,
+      "at_s": 115,
+      "kind": "trigger",
+      "seat": 2,
+      "card": 75734,
+      "text": "Bristling Hydra gives Jensen three energy.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 118,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Domínguez begins turn 9.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 119,
+      "kind": "draw",
+      "seat": 1,
+      "card": 74153,
+      "text": "Domínguez draws Sunscorched Desert.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 120,
+      "kind": "land",
+      "seat": 1,
+      "card": 74153,
+      "text": "Domínguez plays Sunscorched Desert.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 10,
+      "at_s": 121,
+      "kind": "trigger",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 74153,
+      "text": "Sunscorched Desert deals one to Jensen, putting him at 11.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 10,
+      "at_s": 125,
+      "kind": "cast",
+      "seat": 1,
+      "card": 73937,
+      "text": "Domínguez casts Hazoret the Fervent. His remaining card is another Hazoret.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 10,
+      "at_s": 130,
+      "kind": "attack",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73937,
+      "targets": [
+        75711,
+        73930
+      ],
+      "text": "Hazoret, Kari Zev and Earthshaker Khenra attack.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 10,
+      "at_s": 130,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Kari Zev creates Ragavan tapped and attacking.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 170,
+      "kind": "block",
+      "seat": 2,
+      "card": 75734,
+      "targets": [
+        73930
+      ],
+      "text": "Bristling Hydra blocks Earthshaker Khenra.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 11,
+      "at_s": 172,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73937,
+      "targets": [
+        75734,
+        73930,
+        75711,
+        -13
+      ],
+      "text": "The Hydra kills the Khenra. Hazoret, Kari Zev and Ragavan hit for eight.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 11,
+      "at_s": 177,
+      "kind": "trigger",
+      "seat": 1,
+      "card": 75711,
+      "targets": [
+        -13
+      ],
+      "text": "Ragavan is exiled at end of combat.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 180,
+      "kind": "turn",
+      "seat": 2,
+      "text": "Jensen begins turn 10.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 181,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 186,
+      "kind": "land",
+      "seat": 2,
+      "card": 103581,
+      "text": "Jensen plays Mountain.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 12,
+      "at_s": 193,
+      "kind": "cast",
+      "seat": 2,
+      "card": 75784,
+      "text": "Jensen casts a second Rogue Refiner.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 12,
+      "at_s": 194,
+      "kind": "trigger",
+      "seat": 2,
+      "card": 75784,
+      "text": "Rogue Refiner draws a card and adds two energy.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 202,
+      "kind": "turn",
+      "seat": 1,
+      "text": "Domínguez begins turn 11.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 204,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 13,
+      "at_s": 211,
+      "kind": "discard",
+      "seat": 1,
+      "card": 73937,
+      "text": "Domínguez discards the spare Hazoret to pay for the on-board Hazoret’s ability.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 13,
+      "at_s": 216,
+      "kind": "damage",
+      "seat": 1,
+      "target_seat": 2,
+      "card": 73937,
+      "text": "Hazoret deals two damage to Jensen, leaving him at one.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 14,
+      "at_s": 218,
+      "kind": "concede",
+      "seat": 2,
+      "text": "Jensen gathers his cards and Domínguez wins Game 2.",
+      "evidence": "both"
+    }
+  ],
+  "game_id": "worlds-2017/final/dominguez-jensen/g2",
+  "video": {
+    "video": "y-qJV5NtaUc",
+    "start_s": 0,
+    "end_s": 275
+  },
+  "decks": [
+    {
+      "main": [
+        {
+          "card": 93340,
+          "count": 4
+        },
+        {
+          "card": 75802,
+          "count": 4
+        },
+        {
+          "card": 73930,
+          "count": 4
+        },
+        {
+          "card": 73937,
+          "count": 4
+        },
+        {
+          "card": 75711,
+          "count": 3
+        },
+        {
+          "card": 73955,
+          "count": 4
+        },
+        {
+          "card": 93901,
+          "count": 4
+        },
+        {
+          "card": 105037,
+          "count": 4
+        },
+        {
+          "card": 105819,
+          "count": 4
+        },
+        {
+          "card": 75695,
+          "count": 1
+        },
+        {
+          "card": 103581,
+          "count": 15
+        },
+        {
+          "card": 74148,
+          "count": 4
+        },
+        {
+          "card": 97136,
+          "count": 1
+        },
+        {
+          "card": 74153,
+          "count": 4
+        }
+      ],
+      "sideboard": [
+        {
+          "card": 73935,
+          "count": 2
+        },
+        {
+          "card": 75714,
+          "count": 3
+        },
+        {
+          "card": 66273,
+          "count": 4
+        },
+        {
+          "card": 75695,
+          "count": 3
+        },
+        {
+          "card": 75796,
+          "count": 1
+        },
+        {
+          "card": 73925,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "main": [
+        {
+          "card": 73828,
+          "count": 1
+        },
+        {
+          "card": 75623,
+          "count": 1
+        },
+        {
+          "card": 93901,
+          "count": 1
+        },
+        {
+          "card": 73944,
+          "count": 2
+        },
+        {
+          "card": 102506,
+          "count": 2
+        },
+        {
+          "card": 75732,
+          "count": 4
+        },
+        {
+          "card": 75705,
+          "count": 4
+        },
+        {
+          "card": 75734,
+          "count": 3
+        },
+        {
+          "card": 73935,
+          "count": 4
+        },
+        {
+          "card": 75745,
+          "count": 4
+        },
+        {
+          "card": 75784,
+          "count": 4
+        },
+        {
+          "card": 75760,
+          "count": 4
+        },
+        {
+          "card": 75793,
+          "count": 4
+        },
+        {
+          "card": 103579,
+          "count": 1
+        },
+        {
+          "card": 103581,
+          "count": 2
+        },
+        {
+          "card": 90617,
+          "count": 3
+        },
+        {
+          "card": 66491,
+          "count": 4
+        },
+        {
+          "card": 103582,
+          "count": 4
+        },
+        {
+          "card": 90614,
+          "count": 4
+        },
+        {
+          "card": 75857,
+          "count": 4
+        }
+      ],
+      "sideboard": [
+        {
+          "card": 75695,
+          "count": 1
+        },
+        {
+          "card": 75627,
+          "count": 1
+        },
+        {
+          "card": 100504,
+          "count": 4
+        },
+        {
+          "card": 93152,
+          "count": 1
+        },
+        {
+          "card": 75648,
+          "count": 2
+        },
+        {
+          "card": 73925,
+          "count": 1
+        },
+        {
+          "card": 75796,
+          "count": 1
+        },
+        {
+          "card": 75623,
+          "count": 1
+        },
+        {
+          "card": 93901,
+          "count": 1
+        },
+        {
+          "card": 75729,
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

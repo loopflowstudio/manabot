@@ -220,6 +220,7 @@ class Play[CardId](Record):
         "keep",
         "turn",
         "draw",
+        "discard",
         "land",
         "cast",
         "resolve",

@@ -469,5 +469,1002 @@
     "cost": "{6}{R}{G}{W}",
     "power": 9,
     "toughness": 9
+  },
+  "97544": {
+    "name": "Abandoned Air Temple",
+    "scryfall_id": "9c0433f9-8f1e-4a19-a83f-a41925f1b1a9",
+    "scryfall_uri": "https://scryfall.com/card/tla/263/abandoned-air-temple?utm_source=api",
+    "type_line": "Land"
+  },
+  "96620": {
+    "name": "Annul",
+    "scryfall_id": "4feeebea-aa55-4599-ab5a-4e41a54d0dfd",
+    "scryfall_uri": "https://scryfall.com/card/eoe/46/annul?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "97816": {
+    "name": "Arachne, Psionic Weaver",
+    "scryfall_id": "7c1f871a-bd85-402e-b474-1deb64c18a52",
+    "scryfall_uri": "https://scryfall.com/card/spm/2/arachne-psionic-weaver?utm_source=api",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "cost": "{2}{W}",
+    "power": 3,
+    "toughness": 3
+  },
+  "103496": {
+    "name": "Bejeweled Warg",
+    "scryfall_id": "e95eba5c-e0d6-46b4-a0be-8e373b2185ea",
+    "scryfall_uri": "https://scryfall.com/card/hob/117/bejeweled-warg?utm_source=api",
+    "type_line": "Creature — Wolf",
+    "cost": "{1}{G}",
+    "power": 3,
+    "toughness": 2
+  },
+  "94993": {
+    "name": "Brightglass Gearhulk",
+    "scryfall_id": "3dea5b45-925c-4732-8e9d-fa8232792736",
+    "scryfall_uri": "https://scryfall.com/card/dft/191/brightglass-gearhulk?utm_source=api",
+    "type_line": "Artifact Creature — Construct",
+    "cost": "{G}{G}{W}{W}",
+    "power": 4,
+    "toughness": 4
+  },
+  "104902": {
+    "name": "Captain Marvel, Earth's Protector",
+    "scryfall_id": "eb098550-22e6-4079-8c59-ed9ec2f764e3",
+    "scryfall_uri": "https://scryfall.com/card/msh/11/captain-marvel-earths-protector?utm_source=api",
+    "type_line": "Legendary Creature — Human Kree Hero",
+    "cost": "{3}{W}{W}",
+    "power": 5,
+    "toughness": 4
+  },
+  "87435": {
+    "name": "Cavern of Souls",
+    "scryfall_id": "3aad15a2-8a1b-4460-9b06-e85863081878",
+    "scryfall_uri": "https://scryfall.com/card/lci/269/cavern-of-souls?utm_source=api",
+    "type_line": "Land"
+  },
+  "95520": {
+    "name": "Clarion Conqueror",
+    "scryfall_id": "f892d156-371c-4391-8ae6-25513c5032b0",
+    "scryfall_uri": "https://scryfall.com/card/tdm/5/clarion-conqueror?utm_source=api",
+    "type_line": "Creature — Dragon",
+    "cost": "{2}{W}",
+    "power": 3,
+    "toughness": 3
+  },
+  "96625": {
+    "name": "Consult the Star Charts",
+    "scryfall_id": "a16a6555-2e3a-4587-aacd-0307d696b26c",
+    "scryfall_uri": "https://scryfall.com/card/eoe/51/consult-the-star-charts?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "-3": {
+    "name": "Countersculpt",
+    "scryfall_id": "145b928d-a7ff-4fe5-ae4d-bbae7b1d955b",
+    "scryfall_uri": "https://scryfall.com/card/fra/25/countersculpt?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}{U}"
+  },
+  "93853": {
+    "name": "Day of Judgment",
+    "scryfall_id": "96e84bdc-8a9a-4c58-ba8b-9f052fd60069",
+    "scryfall_uri": "https://scryfall.com/card/fdn/140/day-of-judgment?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{W}{W}"
+  },
+  "78629": {
+    "name": "Deserted Beach",
+    "scryfall_id": "38367ee5-154b-44cb-8974-422038d039df",
+    "scryfall_uri": "https://scryfall.com/card/mid/260/deserted-beach?utm_source=api",
+    "type_line": "Land"
+  },
+  "88933": {
+    "name": "Doorkeeper Thrull",
+    "scryfall_id": "80a1cd28-d2a5-4d1a-aa03-a6a5958ae432",
+    "scryfall_uri": "https://scryfall.com/card/mkm/13/doorkeeper-thrull?utm_source=api",
+    "type_line": "Creature — Thrull",
+    "cost": "{1}{W}",
+    "power": 1,
+    "toughness": 2
+  },
+  "102504": {
+    "name": "Emeritus of Ideation // Ancestral Recall",
+    "scryfall_id": "75961d36-acf6-425f-9698-0bf52af74f31",
+    "scryfall_uri": "https://scryfall.com/card/sos/45/emeritus-of-ideation-ancestral-recall?utm_source=api",
+    "type_line": "Creature — Human Wizard // Instant",
+    "cost": "{3}{U}{U} // {U}",
+    "power": 5,
+    "toughness": 5
+  },
+  "102474": {
+    "name": "Erode",
+    "scryfall_id": "32e670da-7563-4f6a-a7db-4c126a440eb8",
+    "scryfall_uri": "https://scryfall.com/card/sos/15/erode?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}"
+  },
+  "94018": {
+    "name": "Flashfreeze",
+    "scryfall_id": "91e37a7e-6093-4ef5-b6e4-4aa800ddfc1b",
+    "scryfall_uri": "https://scryfall.com/card/fdn/590/flashfreeze?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "92359": {
+    "name": "Floodfarm Verge",
+    "scryfall_id": "d53ed0db-1199-44b3-8eda-8189dfcf53d1",
+    "scryfall_uri": "https://scryfall.com/card/dsk/259/floodfarm-verge?utm_source=api",
+    "type_line": "Land"
+  },
+  "103582": {
+    "name": "Forest",
+    "scryfall_id": "c3e84b42-5423-4d4d-b8fc-cfbb2c53a4ca",
+    "scryfall_uri": "https://scryfall.com/card/hob/193/forest?utm_source=api",
+    "type_line": "Basic Land — Forest"
+  },
+  "96760": {
+    "name": "Gene Pollinator",
+    "scryfall_id": "ce7a8eec-a029-4ee1-b2d6-405d903d4640",
+    "scryfall_uri": "https://scryfall.com/card/eoe/186/gene-pollinator?utm_source=api",
+    "type_line": "Artifact Creature — Robot Insect",
+    "cost": "{G}",
+    "power": 1,
+    "toughness": 2
+  },
+  "87145": {
+    "name": "Get Lost",
+    "scryfall_id": "522aa72b-2b8c-484c-872b-f082101cee35",
+    "scryfall_uri": "https://scryfall.com/card/lci/14/get-lost?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{W}"
+  },
+  "-4": {
+    "name": "Guiding Hydra",
+    "scryfall_id": "a53eb840-039d-4c45-b701-d58cb26b1a6c",
+    "scryfall_uri": "https://scryfall.com/card/fra/11/guiding-hydra?utm_source=api",
+    "type_line": "Creature — Hydra Horror",
+    "cost": "{X}{W}",
+    "power": 1,
+    "toughness": 0
+  },
+  "98587": {
+    "name": "Hallowed Fountain",
+    "scryfall_id": "e056b55f-82ed-4fe0-ab0c-bb20fa4a218a",
+    "scryfall_uri": "https://scryfall.com/card/ecl/265/hallowed-fountain?utm_source=api",
+    "type_line": "Land — Plains Island"
+  },
+  "92361": {
+    "name": "Hushwood Verge",
+    "scryfall_id": "ec288d76-c1f5-471b-8a53-504f88469c1b",
+    "scryfall_uri": "https://scryfall.com/card/dsk/261/hushwood-verge?utm_source=api",
+    "type_line": "Land"
+  },
+  "-5": {
+    "name": "Illusion",
+    "scryfall_id": "7bda0b63-fd0f-495d-9eb0-20057571c0ee",
+    "scryfall_uri": "https://scryfall.com/card/tfra/4/illusion?utm_source=api",
+    "type_line": "Token Creature — Illusion",
+    "power": 1,
+    "toughness": 1
+  },
+  "-6": {
+    "name": "Jace",
+    "scryfall_id": "8d1e424f-6407-4f8c-bed2-eaf148237c81",
+    "scryfall_uri": "https://scryfall.com/card/tfra/5/jace?utm_source=api",
+    "type_line": "Token Planeswalker — Jace"
+  },
+  "-7": {
+    "name": "Jace's Machinations",
+    "scryfall_id": "282588b9-3656-453b-aa25-2419e078ddc1",
+    "scryfall_uri": "https://scryfall.com/card/fra/32/jaces-machinations?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{2}{U}"
+  },
+  "100574": {
+    "name": "Leatherhead, Swamp Stalker",
+    "scryfall_id": "b1f6b5b5-12ca-468d-bc53-dd0cde60e7b6",
+    "scryfall_uri": "https://scryfall.com/card/tmt/117/leatherhead-swamp-stalker?utm_source=api",
+    "type_line": "Legendary Creature — Crocodile Mutant Rogue",
+    "cost": "{2}{G}{G}",
+    "power": 5,
+    "toughness": 4
+  },
+  "93940": {
+    "name": "Llanowar Elves",
+    "scryfall_id": "6a0b230b-d391-4998-a3f7-7b158a0ec2cd",
+    "scryfall_uri": "https://scryfall.com/card/fdn/227/llanowar-elves?utm_source=api",
+    "type_line": "Creature — Elf Druid",
+    "cost": "{G}",
+    "power": 1,
+    "toughness": 1
+  },
+  "-8": {
+    "name": "Map",
+    "scryfall_id": "91613970-c25c-4959-b5b0-b6e2a7657634",
+    "scryfall_uri": "https://scryfall.com/card/tfrc/14/map?utm_source=api",
+    "type_line": "Token Artifact — Map"
+  },
+  "96773": {
+    "name": "Meltstrider's Resolve",
+    "scryfall_id": "53c08af4-b975-4d9d-baba-73e6727f2778",
+    "scryfall_uri": "https://scryfall.com/card/eoe/199/meltstriders-resolve?utm_source=api",
+    "type_line": "Enchantment — Aura",
+    "cost": "{G}"
+  },
+  "89186": {
+    "name": "Meticulous Archive",
+    "scryfall_id": "652236c2-84ef-45e4-b5fc-ed6170bc3d6c",
+    "scryfall_uri": "https://scryfall.com/card/mkm/264/meticulous-archive?utm_source=api",
+    "type_line": "Land — Plains Island"
+  },
+  "100578": {
+    "name": "Michelangelo, Weirdness to 11",
+    "scryfall_id": "18477047-218d-4b2a-a086-37431b6a3025",
+    "scryfall_uri": "https://scryfall.com/card/tmt/121/michelangelo-weirdness-to-11?utm_source=api",
+    "type_line": "Legendary Creature — Mutant Ninja Turtle",
+    "cost": "{1}{G}",
+    "power": 1,
+    "toughness": 1
+  },
+  "97998": {
+    "name": "Multiversal Passage",
+    "scryfall_id": "f5fb426a-5618-4dd4-9c51-0cc847be8c1d",
+    "scryfall_uri": "https://scryfall.com/card/spm/180/multiversal-passage?utm_source=api",
+    "type_line": "Land"
+  },
+  "-9": {
+    "name": "Mutagen",
+    "scryfall_id": "6559c423-449c-4e8e-8384-3ce78183e317",
+    "scryfall_uri": "https://scryfall.com/card/ttmt/9/mutagen?utm_source=api",
+    "type_line": "Token Artifact — Mutagen"
+  },
+  "89134": {
+    "name": "No More Lies",
+    "scryfall_id": "1e0c695d-62f9-4805-9e2f-7032e8464136",
+    "scryfall_uri": "https://scryfall.com/card/mkm/221/no-more-lies?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}{U}"
+  },
+  "96775": {
+    "name": "Ouroboroid",
+    "scryfall_id": "209c591a-4ab2-4e89-9523-a7b766cf4e51",
+    "scryfall_uri": "https://scryfall.com/card/eoe/201/ouroboroid?utm_source=api",
+    "type_line": "Creature — Plant Wurm",
+    "cost": "{2}{G}{G}",
+    "power": 1,
+    "toughness": 3
+  },
+  "91723": {
+    "name": "Pawpatch Recruit",
+    "scryfall_id": "7d4d88ba-0ee4-4f66-995b-2e50614f50ee",
+    "scryfall_uri": "https://scryfall.com/card/blb/187/pawpatch-recruit?utm_source=api",
+    "type_line": "Creature — Rabbit Warrior",
+    "cost": "{G}",
+    "power": 2,
+    "toughness": 1
+  },
+  "102718": {
+    "name": "Petrified Hamlet",
+    "scryfall_id": "355dd460-b0e9-41f2-a058-b7f7e39ac387",
+    "scryfall_uri": "https://scryfall.com/card/sos/259/petrified-hamlet?utm_source=api",
+    "type_line": "Land"
+  },
+  "96601": {
+    "name": "Pinnacle Starcage",
+    "scryfall_id": "b1f40c4c-a955-4d9c-8225-251fa4159124",
+    "scryfall_uri": "https://scryfall.com/card/eoe/27/pinnacle-starcage?utm_source=api",
+    "type_line": "Artifact",
+    "cost": "{1}{W}{W}"
+  },
+  "103578": {
+    "name": "Plains",
+    "scryfall_id": "7b7c408b-8660-4db5-9a16-5003c11b4ac1",
+    "scryfall_uri": "https://scryfall.com/card/hob/189/plains?utm_source=api",
+    "type_line": "Basic Land — Plains"
+  },
+  "102484": {
+    "name": "Practiced Offense",
+    "scryfall_id": "79c7cf94-c0a1-432d-90d7-7f0599c2e7a8",
+    "scryfall_uri": "https://scryfall.com/card/sos/25/practiced-offense?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{W}"
+  },
+  "90665": {
+    "name": "Rest in Peace",
+    "scryfall_id": "d108c2b1-236e-4b8d-8445-d9749ccc4fea",
+    "scryfall_uri": "https://scryfall.com/card/big/4/rest-in-peace?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{1}{W}"
+  },
+  "87446": {
+    "name": "Restless Anchorage",
+    "scryfall_id": "e3cab352-734e-454b-8b58-733165f4b3b3",
+    "scryfall_uri": "https://scryfall.com/card/lci/280/restless-anchorage?utm_source=api",
+    "type_line": "Land"
+  },
+  "96608": {
+    "name": "Seam Rip",
+    "scryfall_id": "9d298847-2d02-4593-b4d3-c5b722edac1e",
+    "scryfall_uri": "https://scryfall.com/card/eoe/34/seam-rip?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{W}"
+  },
+  "92090": {
+    "name": "Sheltered by Ghosts",
+    "scryfall_id": "389f3f7b-be40-4a2d-b5cc-28471a577981",
+    "scryfall_uri": "https://scryfall.com/card/dsk/30/sheltered-by-ghosts?utm_source=api",
+    "type_line": "Enchantment — Aura",
+    "cost": "{1}{W}"
+  },
+  "100635": {
+    "name": "Skateboard",
+    "scryfall_id": "deadb6d8-3eea-4261-a07c-8536df89e85c",
+    "scryfall_uri": "https://scryfall.com/card/tmt/178/skateboard?utm_source=api",
+    "type_line": "Artifact — Equipment",
+    "cost": "{1}"
+  },
+  "98389": {
+    "name": "Spell Snare",
+    "scryfall_id": "b7551b61-656e-4f37-b9da-73174db983b7",
+    "scryfall_uri": "https://scryfall.com/card/ecl/71/spell-snare?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}"
+  },
+  "-10": {
+    "name": "Sphinx of False Conclusions",
+    "scryfall_id": "08ffbd51-2bd3-4262-8809-09576ce2b6f5",
+    "scryfall_uri": "https://scryfall.com/card/fra/40/sphinx-of-false-conclusions?utm_source=api",
+    "type_line": "Creature — Sphinx Illusion",
+    "cost": "{2}{U}{U}",
+    "power": 4,
+    "toughness": 2
+  },
+  "96172": {
+    "name": "Starting Town",
+    "scryfall_id": "fc7d1912-7e27-49ef-bd98-375d975a42b0",
+    "scryfall_uri": "https://scryfall.com/card/fin/289/starting-town?utm_source=api",
+    "type_line": "Land — Town"
+  },
+  "95684": {
+    "name": "Surrak, Elusive Hunter",
+    "scryfall_id": "e4775a26-0b66-40e9-8f64-41d9308ca032",
+    "scryfall_uri": "https://scryfall.com/card/tdm/161/surrak-elusive-hunter?utm_source=api",
+    "type_line": "Legendary Creature — Human Warrior",
+    "cost": "{2}{G}",
+    "power": 4,
+    "toughness": 3
+  },
+  "98590": {
+    "name": "Temple Garden",
+    "scryfall_id": "6cdd2a74-63b3-4ff2-9c5a-a85dee63c3c9",
+    "scryfall_uri": "https://scryfall.com/card/ecl/268/temple-garden?utm_source=api",
+    "type_line": "Land — Forest Plains"
+  },
+  "-11": {
+    "name": "The Theorist, Jace Beleren",
+    "scryfall_id": "20bb8c55-4b0b-425f-8201-b54fa2fdde86",
+    "scryfall_uri": "https://scryfall.com/card/fra/43/the-theorist-jace-beleren?utm_source=api",
+    "type_line": "Legendary Planeswalker — Jace",
+    "cost": "{2}{U}{U}"
+  },
+  "-12": {
+    "name": "Theorist's Sanctum",
+    "scryfall_id": "22db5bba-46c9-4a26-821d-303ddb386ea4",
+    "scryfall_uri": "https://scryfall.com/card/fra/191/theorists-sanctum?utm_source=api",
+    "type_line": "Land — Island"
+  },
+  "95549": {
+    "name": "Voice of Victory",
+    "scryfall_id": "ec3de5f4-bb55-4ab9-995f-f3e0dc22c1bb",
+    "scryfall_uri": "https://scryfall.com/card/tdm/33/voice-of-victory?utm_source=api",
+    "type_line": "Creature — Human Bard",
+    "cost": "{1}{W}",
+    "power": 1,
+    "toughness": 3
+  },
+  "97353": {
+    "name": "Wan Shi Tong, Librarian",
+    "scryfall_id": "e20da6b5-1057-4a28-9e85-07de714e262f",
+    "scryfall_uri": "https://scryfall.com/card/tla/78/wan-shi-tong-librarian?utm_source=api",
+    "type_line": "Legendary Creature — Bird Spirit",
+    "cost": "{X}{U}{U}",
+    "power": 1,
+    "toughness": 1
+  },
+  "73284": {
+    "name": "Agadeem's Awakening // Agadeem, the Undercrypt",
+    "scryfall_id": "67f4c93b-080c-4196-b095-6a120a221988",
+    "scryfall_uri": "https://scryfall.com/card/znr/90/agadeems-awakening-agadeem-the-undercrypt?utm_source=api",
+    "type_line": "Sorcery // Land"
+  },
+  "75298": {
+    "name": "Barkchannel Pathway // Tidechannel Pathway",
+    "scryfall_id": "b6de14ae-0132-4261-af00-630bf15918cd",
+    "scryfall_uri": "https://scryfall.com/card/khm/251/barkchannel-pathway-tidechannel-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "70262": {
+    "name": "Bonecrusher Giant // Stomp",
+    "scryfall_id": "09fd2d9c-1793-4beb-a3fb-7a869f660cd4",
+    "scryfall_uri": "https://scryfall.com/card/eld/115/bonecrusher-giant-stomp?utm_source=api",
+    "type_line": "Creature — Giant // Instant — Adventure",
+    "cost": "{2}{R} // {1}{R}",
+    "power": 4,
+    "toughness": 3
+  },
+  "70186": {
+    "name": "Brazen Borrower // Petty Theft",
+    "scryfall_id": "c2089ec9-0665-448f-bfe9-d181de127814",
+    "scryfall_uri": "https://scryfall.com/card/eld/39/brazen-borrower-petty-theft?utm_source=api",
+    "type_line": "Creature — Faerie Rogue // Instant — Adventure",
+    "cost": "{1}{U}{U} // {1}{U}",
+    "power": 3,
+    "toughness": 1
+  },
+  "70388": {
+    "name": "Castle Locthwain",
+    "scryfall_id": "195383c1-4723-40b0-ba53-298dfd8e30d0",
+    "scryfall_uri": "https://scryfall.com/card/eld/241/castle-locthwain?utm_source=api",
+    "type_line": "Land"
+  },
+  "73474": {
+    "name": "Clearwater Pathway // Murkwater Pathway",
+    "scryfall_id": "b4b99ebb-0d54-4fe5-a495-979aaa564aa8",
+    "scryfall_uri": "https://scryfall.com/card/znr/260/clearwater-pathway-murkwater-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "70598": {
+    "name": "Cling to Dust",
+    "scryfall_id": "52c2de5f-e486-4cfe-9fb6-be0078ce5f93",
+    "scryfall_uri": "https://scryfall.com/card/thb/87/cling-to-dust?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{B}"
+  },
+  "73476": {
+    "name": "Cragcrown Pathway // Timbercrown Pathway",
+    "scryfall_id": "da57eb54-5199-4a56-95f7-f6ac432876b1",
+    "scryfall_uri": "https://scryfall.com/card/znr/261/cragcrown-pathway-timbercrown-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "75121": {
+    "name": "Crippling Fear",
+    "scryfall_id": "7d9bd181-b99f-477e-bcfb-9b78cbf51224",
+    "scryfall_uri": "https://scryfall.com/card/khm/82/crippling-fear?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{B}{B}"
+  },
+  "75171": {
+    "name": "Crush the Weak",
+    "scryfall_id": "875a20c2-1d17-46ea-b4d2-3e70bc05aae3",
+    "scryfall_uri": "https://scryfall.com/card/khm/128/crush-the-weak?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{R}"
+  },
+  "87243": {
+    "name": "Dead Weight",
+    "scryfall_id": "82e6b971-3f5b-47e7-8209-98d72ee781fc",
+    "scryfall_uri": "https://scryfall.com/card/lci/99/dead-weight?utm_source=api",
+    "type_line": "Enchantment — Aura",
+    "cost": "{B}"
+  },
+  "70189": {
+    "name": "Didn't Say Please",
+    "scryfall_id": "77500b53-0852-4d6a-bfe3-b1e8ef5a12cd",
+    "scryfall_uri": "https://scryfall.com/card/eld/42/didnt-say-please?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}{U}"
+  },
+  "70335": {
+    "name": "Drown in the Loch",
+    "scryfall_id": "8bf5df5b-164d-4ec2-a5e6-bbaea152e271",
+    "scryfall_uri": "https://scryfall.com/card/eld/188/drown-in-the-loch?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}{B}"
+  },
+  "70298": {
+    "name": "Edgewall Innkeeper",
+    "scryfall_id": "7c5d0560-f9e6-4c70-8cce-cae61e4e74bc",
+    "scryfall_uri": "https://scryfall.com/card/eld/151/edgewall-innkeeper?utm_source=api",
+    "type_line": "Creature — Human Peasant",
+    "cost": "{G}",
+    "power": 1,
+    "toughness": 1
+  },
+  "71879": {
+    "name": "Eliminate",
+    "scryfall_id": "f8eb4087-3a4c-4de8-8e29-f4cd71acb180",
+    "scryfall_uri": "https://scryfall.com/card/m21/97/eliminate?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{B}"
+  },
+  "102506": {
+    "name": "Essence Scatter",
+    "scryfall_id": "32840097-0531-4c43-b6a8-e76c17420b04",
+    "scryfall_uri": "https://scryfall.com/card/sos/47/essence-scatter?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}"
+  },
+  "91788": {
+    "name": "Fabled Passage",
+    "scryfall_id": "8809830f-d8e1-4603-9652-0ad8b00234e9",
+    "scryfall_uri": "https://scryfall.com/card/blb/252/fabled-passage?utm_source=api",
+    "type_line": "Land"
+  },
+  "75182": {
+    "name": "Goldspan Dragon",
+    "scryfall_id": "9d914868-9000-4df2-a818-0ef8a7f636ae",
+    "scryfall_uri": "https://scryfall.com/card/khm/139/goldspan-dragon?utm_source=api",
+    "type_line": "Creature — Dragon",
+    "cost": "{3}{R}{R}",
+    "power": 4,
+    "toughness": 4
+  },
+  "97378": {
+    "name": "Heartless Act",
+    "scryfall_id": "b57c57a8-d72b-4c6c-a2db-a7ef61190f42",
+    "scryfall_uri": "https://scryfall.com/card/tla/103/heartless-act?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{B}"
+  },
+  "70197": {
+    "name": "Into the Story",
+    "scryfall_id": "c838f08e-7fb6-46e7-83bb-dce8877d6c87",
+    "scryfall_uri": "https://scryfall.com/card/eld/50/into-the-story?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{5}{U}{U}"
+  },
+  "75223": {
+    "name": "Jaspera Sentinel",
+    "scryfall_id": "1a68615d-9808-479d-aa80-50651246954e",
+    "scryfall_uri": "https://scryfall.com/card/khm/178/jaspera-sentinel?utm_source=api",
+    "type_line": "Creature — Elf Rogue",
+    "cost": "{G}",
+    "power": 1,
+    "toughness": 2
+  },
+  "73396": {
+    "name": "Kazandu Mammoth // Kazandu Valley",
+    "scryfall_id": "2f632537-63bf-4490-86e6-e6067b9c1a3b",
+    "scryfall_uri": "https://scryfall.com/card/znr/189/kazandu-mammoth-kazandu-valley?utm_source=api",
+    "type_line": "Creature — Elephant // Land"
+  },
+  "71317": {
+    "name": "Ketria Triome",
+    "scryfall_id": "a249b1f4-2b22-4b67-a207-e0c4ae95d2e1",
+    "scryfall_uri": "https://scryfall.com/card/iko/250/ketria-triome?utm_source=api",
+    "type_line": "Land — Forest Island Mountain"
+  },
+  "70731": {
+    "name": "Klothys, God of Destiny",
+    "scryfall_id": "5b3c393c-3596-4bd9-a553-e0b03c2eb950",
+    "scryfall_uri": "https://scryfall.com/card/thb/220/klothys-god-of-destiny?utm_source=api",
+    "type_line": "Legendary Enchantment Creature — God",
+    "cost": "{1}{R}{G}",
+    "power": 4,
+    "toughness": 5
+  },
+  "70312": {
+    "name": "Lovestruck Beast // Heart's Desire",
+    "scryfall_id": "4ccdef9c-1e85-4358-8059-8972479f7556",
+    "scryfall_uri": "https://scryfall.com/card/eld/165/lovestruck-beast-hearts-desire?utm_source=api",
+    "type_line": "Creature — Beast Noble // Sorcery — Adventure",
+    "cost": "{2}{G} // {G}",
+    "power": 5,
+    "toughness": 5
+  },
+  "71293": {
+    "name": "Lurrus of the Dream-Den",
+    "scryfall_id": "5ad36fb2-c44e-4085-ba0d-54277841ad3a",
+    "scryfall_uri": "https://scryfall.com/card/iko/226/lurrus-of-the-dream-den?utm_source=api",
+    "type_line": "Legendary Creature — Cat Nightmare",
+    "cost": "{1}{W/B}{W/B}",
+    "power": 3,
+    "toughness": 2
+  },
+  "73261": {
+    "name": "Merfolk Windrobber",
+    "scryfall_id": "112077b8-1514-4320-a70f-b23f3c7ce18a",
+    "scryfall_uri": "https://scryfall.com/card/znr/70/merfolk-windrobber?utm_source=api",
+    "type_line": "Creature — Merfolk Rogue",
+    "cost": "{U}",
+    "power": 1,
+    "toughness": 1
+  },
+  "71295": {
+    "name": "Obosh, the Preypiercer",
+    "scryfall_id": "451507de-9c42-43ee-b9ba-1f69e9aa29d2",
+    "scryfall_uri": "https://scryfall.com/card/iko/228/obosh-the-preypiercer?utm_source=api",
+    "type_line": "Legendary Creature — Hellion Horror",
+    "cost": "{3}{B/R}{B/R}",
+    "power": 3,
+    "toughness": 5
+  },
+  "71127": {
+    "name": "Of One Mind",
+    "scryfall_id": "c95fb136-f21d-4f3a-82b7-bcf490b7e90c",
+    "scryfall_uri": "https://scryfall.com/card/iko/60/of-one-mind?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{U}"
+  },
+  "70658": {
+    "name": "Ox of Agonas",
+    "scryfall_id": "75caefa7-94d5-472e-a540-daad3ee69899",
+    "scryfall_uri": "https://scryfall.com/card/thb/147/ox-of-agonas?utm_source=api",
+    "type_line": "Creature — Ox",
+    "cost": "{3}{R}{R}",
+    "power": 4,
+    "toughness": 2
+  },
+  "70282": {
+    "name": "Redcap Melee",
+    "scryfall_id": "6bd1dd34-d480-4dfd-9f82-73c4e24a11fc",
+    "scryfall_uri": "https://scryfall.com/card/eld/135/redcap-melee?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "73266": {
+    "name": "Ruin Crab",
+    "scryfall_id": "738ce273-c938-42d2-83b2-c4f5f4000b0b",
+    "scryfall_uri": "https://scryfall.com/card/znr/75/ruin-crab?utm_source=api",
+    "type_line": "Creature — Crab",
+    "cost": "{U}",
+    "power": 0,
+    "toughness": 3
+  },
+  "71983": {
+    "name": "Run Afoul",
+    "scryfall_id": "bd328139-0dc1-403b-ad79-b1cf3479ac33",
+    "scryfall_uri": "https://scryfall.com/card/m21/201/run-afoul?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{G}"
+  },
+  "75115": {
+    "name": "Saw It Coming",
+    "scryfall_id": "877a1bb9-5eae-453a-bec0-a9de20ea6815",
+    "scryfall_uri": "https://scryfall.com/card/khm/76/saw-it-coming?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{U}{U}"
+  },
+  "70747": {
+    "name": "Shadowspear",
+    "scryfall_id": "939c6e19-4b27-4023-bb9c-ae440f91e21c",
+    "scryfall_uri": "https://scryfall.com/card/thb/236/shadowspear?utm_source=api",
+    "type_line": "Legendary Artifact — Equipment",
+    "cost": "{1}"
+  },
+  "73324": {
+    "name": "Skyclave Shade",
+    "scryfall_id": "50bbc0e7-48ce-41e2-a014-1f2eb0427550",
+    "scryfall_uri": "https://scryfall.com/card/znr/125/skyclave-shade?utm_source=api",
+    "type_line": "Creature — Shade",
+    "cost": "{1}{B}",
+    "power": 3,
+    "toughness": 1
+  },
+  "73448": {
+    "name": "Soaring Thought-Thief",
+    "scryfall_id": "0d73c9c4-8955-499f-8f87-6500b35b4977",
+    "scryfall_uri": "https://scryfall.com/card/znr/236/soaring-thought-thief?utm_source=api",
+    "type_line": "Creature — Human Rogue",
+    "cost": "{U}{B}",
+    "power": 1,
+    "toughness": 3
+  },
+  "93425": {
+    "name": "Soul Sear",
+    "scryfall_id": "21c65893-3dad-4630-9741-931e3a3a4089",
+    "scryfall_uri": "https://scryfall.com/card/j25/599/soul-sear?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{2}{R}"
+  },
+  "103580": {
+    "name": "Swamp",
+    "scryfall_id": "4031e5e4-e573-4130-8d20-4a606edef0a0",
+    "scryfall_uri": "https://scryfall.com/card/hob/191/swamp?utm_source=api",
+    "type_line": "Basic Land — Swamp"
+  },
+  "94125": {
+    "name": "Temple of Deceit",
+    "scryfall_id": "e18748ce-e52e-4cd1-89d4-cd2578a0d574",
+    "scryfall_uri": "https://scryfall.com/card/fdn/697/temple-of-deceit?utm_source=api",
+    "type_line": "Land"
+  },
+  "70308": {
+    "name": "The Great Henge",
+    "scryfall_id": "af915ed2-1f34-43f6-85f5-2430325b720f",
+    "scryfall_uri": "https://scryfall.com/card/eld/161/the-great-henge?utm_source=api",
+    "type_line": "Legendary Artifact",
+    "cost": "{7}{G}{G}"
+  },
+  "93044": {
+    "name": "Thieves' Guild Enforcer",
+    "scryfall_id": "331a66e3-301c-4f91-9076-46f7634419c0",
+    "scryfall_uri": "https://scryfall.com/card/j25/493/thieves-guild-enforcer?utm_source=api",
+    "type_line": "Creature — Human Rogue",
+    "cost": "{B}",
+    "power": 1,
+    "toughness": 1
+  },
+  "71326": {
+    "name": "Zagoth Triome",
+    "scryfall_id": "cc520518-2063-4b57-a0d4-10cf62a7175e",
+    "scryfall_uri": "https://scryfall.com/card/iko/259/zagoth-triome?utm_source=api",
+    "type_line": "Land — Swamp Forest Island"
+  },
+  "93901": {
+    "name": "Abrade",
+    "scryfall_id": "548947dc-a5ca-43b5-9531-bcef20fa4ae5",
+    "scryfall_uri": "https://scryfall.com/card/fdn/188/abrade?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "75857": {
+    "name": "Aether Hub",
+    "scryfall_id": "5e407b9e-068d-4f7d-9e68-5386ddb857de",
+    "scryfall_uri": "https://scryfall.com/card/klr/279/aether-hub?utm_source=api",
+    "type_line": "Land"
+  },
+  "75796": {
+    "name": "Aethersphere Harvester",
+    "scryfall_id": "d8143abc-f003-4d2a-84b8-ac78223a4fa9",
+    "scryfall_uri": "https://scryfall.com/card/klr/218/aethersphere-harvester?utm_source=api",
+    "type_line": "Artifact — Vehicle",
+    "cost": "{3}",
+    "power": 3,
+    "toughness": 5
+  },
+  "93340": {
+    "name": "Ahn-Crop Crasher",
+    "scryfall_id": "cdf2b221-b94c-43b6-9a26-2ad737b00263",
+    "scryfall_uri": "https://scryfall.com/card/j25/514/ahn-crop-crasher?utm_source=api",
+    "type_line": "Creature — Minotaur Warrior",
+    "cost": "{2}{R}",
+    "power": 3,
+    "toughness": 2
+  },
+  "75729": {
+    "name": "Appetite for the Unnatural",
+    "scryfall_id": "0b5033df-56d9-413b-bb5f-e84ffaab7b60",
+    "scryfall_uri": "https://scryfall.com/card/klr/151/appetite-for-the-unnatural?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{2}{G}"
+  },
+  "75732": {
+    "name": "Attune with Aether",
+    "scryfall_id": "3e2aaea8-7168-4f3a-8a90-37a463a8ccce",
+    "scryfall_uri": "https://scryfall.com/card/klr/154/attune-with-aether?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{G}"
+  },
+  "75802": {
+    "name": "Bomat Courier",
+    "scryfall_id": "e7fb3cd7-cec6-4c93-8de6-1b074320052c",
+    "scryfall_uri": "https://scryfall.com/card/klr/225/bomat-courier?utm_source=api",
+    "type_line": "Artifact Creature — Construct",
+    "cost": "{1}",
+    "power": 1,
+    "toughness": 1
+  },
+  "75734": {
+    "name": "Bristling Hydra",
+    "scryfall_id": "b2cf2968-8d21-4b00-a70b-1e1c878ddd70",
+    "scryfall_uri": "https://scryfall.com/card/klr/156/bristling-hydra?utm_source=api",
+    "type_line": "Creature — Hydra",
+    "cost": "{2}{G}{G}",
+    "power": 4,
+    "toughness": 3
+  },
+  "73925": {
+    "name": "Chandra's Defeat",
+    "scryfall_id": "f218e595-4943-42b1-a136-f7483df103a6",
+    "scryfall_uri": "https://scryfall.com/card/akr/147/chandras-defeat?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "75695": {
+    "name": "Chandra, Torch of Defiance",
+    "scryfall_id": "ee245203-d10a-493b-841c-66c1eb1f89dc",
+    "scryfall_uri": "https://scryfall.com/card/klr/117/chandra-torch-of-defiance?utm_source=api",
+    "type_line": "Legendary Planeswalker — Chandra",
+    "cost": "{2}{R}{R}"
+  },
+  "73828": {
+    "name": "Commit // Memory",
+    "scryfall_id": "d8a99b6b-0ff6-4921-8ce4-eafe6c3493d0",
+    "scryfall_uri": "https://scryfall.com/card/akr/54/commit-memory?utm_source=api",
+    "type_line": "Instant // Sorcery",
+    "cost": "{3}{U} // {4}{U}{U}"
+  },
+  "75623": {
+    "name": "Confiscation Coup",
+    "scryfall_id": "bba61752-2751-42ff-a776-7e61eb83194e",
+    "scryfall_uri": "https://scryfall.com/card/klr/45/confiscation-coup?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{3}{U}{U}"
+  },
+  "73930": {
+    "name": "Earthshaker Khenra",
+    "scryfall_id": "cd8f78c8-9cb6-464a-ba0e-6a3fa31cfe1d",
+    "scryfall_uri": "https://scryfall.com/card/akr/152/earthshaker-khenra?utm_source=api",
+    "type_line": "Creature — Jackal Warrior",
+    "cost": "{1}{R}",
+    "power": 2,
+    "toughness": 1
+  },
+  "75627": {
+    "name": "Glimmer of Genius",
+    "scryfall_id": "baf28c37-e4bc-4599-9af1-9f1cef280a24",
+    "scryfall_uri": "https://scryfall.com/card/klr/49/glimmer-of-genius?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{3}{U}"
+  },
+  "73935": {
+    "name": "Glorybringer",
+    "scryfall_id": "70d2d673-1478-438f-b9c8-c155fc53c5ec",
+    "scryfall_uri": "https://scryfall.com/card/akr/157/glorybringer?utm_source=api",
+    "type_line": "Creature — Dragon",
+    "cost": "{3}{R}{R}",
+    "power": 4,
+    "toughness": 4
+  },
+  "75705": {
+    "name": "Harnessed Lightning",
+    "scryfall_id": "e36811ab-2ccc-456e-8fea-ca3dd3c1bbd0",
+    "scryfall_uri": "https://scryfall.com/card/klr/127/harnessed-lightning?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "73937": {
+    "name": "Hazoret the Fervent",
+    "scryfall_id": "93442802-dfc2-42f7-9eb2-810e4f5b6285",
+    "scryfall_uri": "https://scryfall.com/card/akr/159/hazoret-the-fervent?utm_source=api",
+    "type_line": "Legendary Creature — God",
+    "cost": "{3}{R}",
+    "power": 5,
+    "toughness": 4
+  },
+  "75711": {
+    "name": "Kari Zev, Skyship Raider",
+    "scryfall_id": "f9b7d945-0c34-4576-abb0-a6e2a816c052",
+    "scryfall_uri": "https://scryfall.com/card/klr/133/kari-zev-skyship-raider?utm_source=api",
+    "type_line": "Legendary Creature — Human Pirate",
+    "cost": "{1}{R}",
+    "power": 1,
+    "toughness": 3
+  },
+  "105037": {
+    "name": "Lightning Strike",
+    "scryfall_id": "88b13bc0-da54-4c3b-917c-7c8345a329f5",
+    "scryfall_uri": "https://scryfall.com/card/msh/142/lightning-strike?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "75745": {
+    "name": "Longtusk Cub",
+    "scryfall_id": "9b23c10f-0a01-4c2c-a5fd-f3d69bf54601",
+    "scryfall_uri": "https://scryfall.com/card/klr/167/longtusk-cub?utm_source=api",
+    "type_line": "Creature — Cat",
+    "cost": "{1}{G}",
+    "power": 2,
+    "toughness": 2
+  },
+  "73944": {
+    "name": "Magma Spray",
+    "scryfall_id": "733c8d27-ce7e-4394-acf7-aaefbe7ead67",
+    "scryfall_uri": "https://scryfall.com/card/akr/164/magma-spray?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "75714": {
+    "name": "Pia Nalaar",
+    "scryfall_id": "ba07c7db-9ec7-47c1-96a4-fa67492870f0",
+    "scryfall_uri": "https://scryfall.com/card/klr/136/pia-nalaar?utm_source=api",
+    "type_line": "Legendary Creature — Human Artificer",
+    "cost": "{2}{R}",
+    "power": 2,
+    "toughness": 2
+  },
+  "-13": {
+    "name": "Ragavan",
+    "scryfall_id": "1ebc91a9-23e0-4ca1-bc6d-e710ad2efb31",
+    "scryfall_uri": "https://scryfall.com/card/taer/2/ragavan?utm_source=api",
+    "type_line": "Token Legendary Creature — Monkey",
+    "power": 2,
+    "toughness": 1
+  },
+  "66273": {
+    "name": "Rampaging Ferocidon",
+    "scryfall_id": "39d3c658-1927-4af3-9077-88c4a669c730",
+    "scryfall_uri": "https://scryfall.com/card/xln/154/rampaging-ferocidon?utm_source=api",
+    "type_line": "Creature — Dinosaur",
+    "cost": "{2}{R}",
+    "power": 3,
+    "toughness": 3
+  },
+  "74148": {
+    "name": "Ramunap Ruins",
+    "scryfall_id": "eea5d6e0-12f4-44db-889d-39e7f0a5af06",
+    "scryfall_uri": "https://scryfall.com/card/akr/326/ramunap-ruins?utm_source=api",
+    "type_line": "Land — Desert"
+  },
+  "75784": {
+    "name": "Rogue Refiner",
+    "scryfall_id": "df4f7518-a04b-48ab-a2e6-3160fd8bf500",
+    "scryfall_uri": "https://scryfall.com/card/klr/206/rogue-refiner?utm_source=api",
+    "type_line": "Creature — Human Rogue",
+    "cost": "{1}{G}{U}",
+    "power": 3,
+    "toughness": 2
+  },
+  "66491": {
+    "name": "Rootbound Crag",
+    "scryfall_id": "b6f59e19-9ac1-4f86-893e-5b3364122fc6",
+    "scryfall_uri": "https://scryfall.com/card/xln/256/rootbound-crag?utm_source=api",
+    "type_line": "Land"
+  },
+  "97136": {
+    "name": "Scavenger Grounds",
+    "scryfall_id": "c287ec37-c54e-4df8-a7be-50d6c4ffc744",
+    "scryfall_uri": "https://scryfall.com/card/eos/37/scavenger-grounds?utm_source=api",
+    "type_line": "Land — Desert"
+  },
+  "75760": {
+    "name": "Servant of the Conduit",
+    "scryfall_id": "94d33649-9532-4820-b057-c7c5fec832dc",
+    "scryfall_uri": "https://scryfall.com/card/klr/182/servant-of-the-conduit?utm_source=api",
+    "type_line": "Creature — Elf Druid",
+    "cost": "{1}{G}",
+    "power": 2,
+    "toughness": 2
+  },
+  "105819": {
+    "name": "Shock",
+    "scryfall_id": "b23900fb-efe9-43ab-9f67-4545dd01fb9c",
+    "scryfall_uri": "https://scryfall.com/card/msc/809/shock?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "73955": {
+    "name": "Soul-Scar Mage",
+    "scryfall_id": "cd925b9d-da4f-4454-a942-43cf06e6e653",
+    "scryfall_uri": "https://scryfall.com/card/akr/175/soul-scar-mage?utm_source=api",
+    "type_line": "Creature — Human Wizard",
+    "cost": "{R}",
+    "power": 1,
+    "toughness": 2
+  },
+  "74153": {
+    "name": "Sunscorched Desert",
+    "scryfall_id": "38ba5598-ca5c-42da-83d7-b22243c8704e",
+    "scryfall_uri": "https://scryfall.com/card/akr/331/sunscorched-desert?utm_source=api",
+    "type_line": "Land — Desert"
+  },
+  "93152": {
+    "name": "Supreme Will",
+    "scryfall_id": "1762732b-5423-40d4-a17e-4f814e27849b",
+    "scryfall_uri": "https://scryfall.com/card/j25/370/supreme-will?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{2}{U}"
+  },
+  "75648": {
+    "name": "Torrential Gearhulk",
+    "scryfall_id": "24ef9c0c-d211-40e6-97c2-efa1e9b689dc",
+    "scryfall_uri": "https://scryfall.com/card/klr/70/torrential-gearhulk?utm_source=api",
+    "type_line": "Artifact Creature — Construct",
+    "cost": "{4}{U}{U}",
+    "power": 5,
+    "toughness": 6
+  },
+  "75793": {
+    "name": "Whirler Virtuoso",
+    "scryfall_id": "634c5d10-f71b-4673-b1d7-059f47717da9",
+    "scryfall_uri": "https://scryfall.com/card/klr/215/whirler-virtuoso?utm_source=api",
+    "type_line": "Creature — Vedalken Artificer",
+    "cost": "{1}{U}{R}",
+    "power": 2,
+    "toughness": 3
   }
 }

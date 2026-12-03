@@ -27,8 +27,9 @@ uv run python -m manabot.pro_games compile --out .runs/pro-games
 uv run python -m manabot.pro_games report
 ```
 
-The [corpus index](../content/pro_games/INDEX.md) links to the reviewed pilot,
-Reid Duke vs. Nathan Steuer in Game 5 of the Pro Tour Phyrexia quarterfinal.
+The [corpus index](../content/pro_games/INDEX.md) links to the reviewed games,
+including the Pro Tour Phyrexia pilot and samples from an Arena broadcast,
+modern tabletop with hand overlays, and classic tabletop.
 The [catalog](../content/pro_games/catalog.json) contains 61 matches across
 21 events, with 136 game ranges and 39 selections covering five or six games
 for each roster player. The catalog comes from a targeted search of official
@@ -55,6 +56,9 @@ the opening through the finish. Use the evidence to write a reviewed
 `GameTrack` JSON with card names, `players` in seat order, `starting_seat`,
 `winner_seat` for a win, `result` (`win_loss` or `draw`), `states`, and
 `plays`. Review the narration against the video before admitting it.
+Use the board and life overlays to place plays in time. Commentary and hand
+overlays can lag the action. Record the number of hidden cards when the footage
+establishes it and leave their identities absent.
 
 ```bash
 uv run python -m manabot.pro_games admit pt-phyrexia-2023/qf/duke-steuer/g5 track.json
@@ -161,7 +165,8 @@ When opening a compiled `.arena.log` in a viewer that displays cards outside
 Arena's catalog, pass `content/pro_games/cards.json` alongside the log so
 negative IDs resolve to card names and metadata. Both registered decklists
 stay in the transcript. The Arena `ConnectResp` carries the primary seat's
-list.
+list. Check the token printing against the effect that created it when several
+tokens share a name.
 
 ### Transcript model (`transcripts/<game_id>.json`)
 

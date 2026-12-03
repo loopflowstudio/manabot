@@ -1,0 +1,78 @@
+# Three-style broadcast review
+
+Pass 4 re-admitted the pilot without changing its Arena log. Pass 5 used the
+same `look` and `admit` commands on three more games. The reviewer started
+with the opening and finish, then used one-second frames from the same VOD
+ranges and checked uncertain sequences against the captions. Two short video
+clips were decoded locally after download. A local text recognition pass
+helped read the modern tabletop hand overlay.
+
+| Broadcast | Reviewed range | States | Plays | Gaps | Review wall time | Separate model spend |
+|---|---:|---:|---:|---:|---:|---:|
+| Kaldheim 2021 upper final, Huschenbeth–Domínguez G1, Arena | 44–399s | 17 | 90 | 0 | ~13 min | $0 |
+| Worlds 2026 quarterfinal, Huschenbeth–Sajgalik G1, tabletop with hand overlays | 76–507s | 19 | 75 | 0 | ~10–11 min | $0 |
+| Worlds 2017 final, Domínguez–Jensen G2, classic tabletop | 33–218s | 15 | 59 | 1 | ~5–6 min | $0 |
+
+Wall time is the approximate elapsed span from the first source check to
+first admission, including retrieval, and overlaps across the three rows.
+The whole pass through correction of the readings took about 20 minutes.
+The session's Codex usage has no itemized dollar receipt. In contrast, the
+previous extraction probes spent $1.626186 on separate model calls and
+produced no admissible candidate. These three games used direct review.
+
+- Arena. Both kept hands were visible. The bottomed Zagoth Triome, second
+  Enforcer trade, two copies of Into the Story, and final concession are
+  visible. Some cards in the fast mill animations went unidentified. The
+  graveyard count is retained where the animations or client display
+  establish it. [Official VOD](https://www.youtube.com/watch?v=MqZT1s-tyuQ&t=32s)
+- Modern tabletop. The opening graphic shows both keeps before the first
+  play. The hand overlay lags the physical moves and drops labels during
+  card close-ups. The transcript counts two unidentified early lands and
+  marks inferences about draw identities and ordering. The finish is a
+  concession to two attacking 12/12 Illusions at 20–15. The initial exact-name
+  Scryfall response was a different 3/3 artifact Illusion. The sidecar now
+  uses the 1/1 Reality Fracture token that Jace creates. [Official VOD](https://www.youtube.com/watch?v=EbJLZGhmmNQ&t=76s) · [Illusion printing](https://scryfall.com/card/tfra/4/illusion)
+- Classic tabletop. The 2016 Braun-Duin–Duke opener first shows a land already
+  down and has repeated side-camera segments. The 2017 final supplies a
+  shorter complete play sequence. The overhead view begins during the first
+  Mountain placement. Opening hand counts come from the visible fans and
+  subsequent moves. The broadcast shows Domínguez's hand briefly and leaves
+  Jensen's card identities unknown. One player close-up hides the turn change
+  at 109s. The game ends after Hazoret's activation puts Jensen at one.
+  [2016 source](https://www.youtube.com/watch?v=39oovVH43Yw&t=73s) · [2017 source](https://www.youtube.com/watch?v=y-qJV5NtaUc&t=33s)
+
+Compiled logs and review evidence are under `.runs/pro-games/`. Named input
+tracks are under `cache/review/`: `MqZT1s-tyuQ.track.json`,
+`EbJLZGhmmNQ.track.json` and `y-qJV5NtaUc.track.json`. Video frames at one
+second intervals are under `cache/dense/`. The transcript and its readable
+version are the durable artifacts. The validator checks narration against
+changes in represented state. Visual completeness and uncertain identities
+still depend on review of the footage.
+
+## Remaining queue
+
+Four of 39 selected games are admitted. Cover the six roster players with
+zero transcripts first. Five candidates cover those six: Karlov quarterfinal
+Depraz–Manfield G4, Karlov final Manfield–Nielsen G4, Final Fantasy final
+Robb–Yukuhiro G1, Worlds 2026 semifinal Drake–Schütz G4, and Neon Dynasty
+upper quarterfinal Davis–Kassis G1. Confirm full source ranges before
+transcribing. Then take head-to-head games that reduce the remaining deficits
+for both players. The transcripts to date cover six of roughly fifty roster
+credits. The 35 remaining queue entries would take roughly three to eight
+hours at the observed spans. These were short, selected games with usable
+camera angles. Older cut-heavy games and longer games can take more time.
+No new paid model runs are needed to use this workflow.
+
+## Verification
+
+All four transcripts validate, compile, and pass the pinned parser. The corpus
+has 77 states, 282 narrated plays and one marked camera gap. The new logs are
+71,098 bytes (Arena), 91,332 bytes (modern tabletop), and 45,435 bytes (classic).
+The pilot remains 105,636 bytes. The Academy companion checkout at `c015d6124`
+persisted all 77 positions with the current sidecar and recovered each
+winner, final turn and both life totals. Browser Watch for the three new logs
+is pending Pass 6. Gaps, editorial notes and unmodeled counters stay in the
+transcript and readable play-by-play.
+
+The 16 focused transcript and Torch-free checks passed. The public API
+snapshot matched. The repository-wide suite is left to CI.
