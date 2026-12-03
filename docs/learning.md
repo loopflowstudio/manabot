@@ -285,22 +285,26 @@ built-in ten-deck set. With `tla-fdn`, filter replay draws each seat's set
 independently with equal TLA and FDN probability, then draws uniformly among
 that set's playable held-out pools. Branch probe alternates sets between games.
 
+The commands below use the TLA/FDN champion's raw update-400 policy. Set
+`CHECKPOINT` to its local path. For another checkpoint, choose a population
+compatible with the checkpoint's recorded deck binding.
+
 ```sh
 # 1. Replay every clock and filter variant on one collected batch
 uv run python scripts/credit_assignment_probe.py filter-replay \
-  --checkpoint out/policies/00000400-raw.safetensors \
-  --population elemental --backend torch --device cpu \
+  --checkpoint "$CHECKPOINT" \
+  --population tla-fdn --backend torch --device cpu \
   --streams 4 --transitions 16 --out-dir /tmp/probe-demo/filter-replay
 ```
 
-A small Elemental test checkpoint produced these rows.
+The 64-row CPU run on the parent produced these rows.
 
 ```text
 | trace | adv_std | advantage_scale | kept_global | kept_decoupled | kept_action_type | kept_within_round |
 | --- | --- | --- | --- | --- | --- | --- |
-| decision-0.50 | 0.0042 | 1.0000 | 0.0312 | 0.0312 | 0.0312 | 0.0312 |
-| own-turn-0.10 | 0.0036 | 1.4737 | 0.0156 | 0.0312 | 0.0156 | 0.0156 |
-| phase-segment-0.70 | 0.0036 | 1.4737 | 0.0156 | 0.0312 | 0.0156 | 0.0156 |
+| decision-0.50 | 0.1103 | 1.0000 | 0.2500 | 0.2500 | 0.2969 | 0.2812 |
+| own-turn-0.10 | 0.1215 | 1.0088 | 0.2500 | 0.2500 | 0.3125 | 0.2812 |
+| phase-segment-0.70 | 0.1321 | 0.9168 | 0.2500 | 0.2500 | 0.3125 | 0.2812 |
 ```
 
 `filter-replay` reports `advantage_std` over the whole batch. The empirical
@@ -322,8 +326,8 @@ uses these ratios to match the actor surrogate's scale across traces.
 ```sh
 # 2. Measure paired cast-vs-pass Q and unbiased per-clock bias/variance/MSE
 uv run python scripts/credit_assignment_probe.py branch-probe \
-  --checkpoint out/policies/00000400-raw.safetensors \
-  --population elemental --backend torch --device cpu \
+  --checkpoint "$CHECKPOINT" \
+  --population tla-fdn --backend torch --device cpu \
   --roots 12 --rollouts 4 --out-dir /tmp/probe-demo/branch-probe
 ```
 

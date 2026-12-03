@@ -26,4 +26,8 @@ the same update. The timing KL curves average by decision across four parent
 self-play legs on each of 16 deals per set. The parent generates the same rows
 for every fork, and `mini-r2` scores their logits in bf16.
 
-No training runs or evaluations have been launched for this declaration.
+Local QA completed one CPU update of `fork-segment-070` and exercised the
+timing callback on one TLA deal. Local `etude smoke` fails to deliver the
+declared R2 checkpoint input. The QA update used `etude train --job` with
+local CPU settings and the pretrained input. The experimental waves and
+`mini-r2` tournaments are pending.
