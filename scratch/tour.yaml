@@ -1,4 +1,4 @@
-at: a91b46b2e9774035c09607668dd337733c130140
+at: e45614ca1b02ca61d29fe5dab65c5431ee4b97d1
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -25,7 +25,9 @@ first:
   - path: managym/src/flow/layers.rs
     why: Counts matching permanents at the current layer
   - path: managym/src/flow/statics.rs
-    why: Exact selector shared by both static count readers
+    why: Off-battlefield power counts matching graveyard cards directly
+  - path: managym/src/flow/zones.rs
+    why: Counts cards using the supplied predicate and asker
   - path: managym/src/flow/game.rs
     why: Tracks damage history alongside other life inputs
   - path: managym/src/flow/damage.rs
@@ -57,7 +59,7 @@ first:
   - path: managym/cards/tests/cards/ktk.rs
     why: Prowess stack order after hybrid announcement
   - path: managym/cards/tests/cards/tla.rs
-    why: Suki tracks creature control and phasing
+    why: Swarm and Suki track power across zones
   - path: tests/academy/test_decision_surface.py
     why: Defender override and historical bytes after reconnect
   - path: tests/academy/test_payment_preview.py

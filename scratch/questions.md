@@ -176,3 +176,7 @@
 - Reused the four release binaries and their timing receipts from the card gate. The only change from its candidate `d2af7dfac` to `6110ce2ed` was in `scratch/plan.md`, and the merge base was still `c3205c05c`.
 
 - For the battlefield-count slice, the scaling witness is `counted-buffs`. Both Tempest Djinn and Blanchwood Armor count lands their controller controls. The curated search exercises Suki's creature count.
+
+- For the graveyard-count slice, the parent binary is the previous pass's measured `a91b46b2e`. The intervening commit changed only scratch notes. Compare with `cargo build --release --locked -p managym` for the same features. The workspace build added `fixtures`, so its timing was excluded. The `herbalist` observation fixture puts Dragonfly Swarm in hand at sizes 4, 8 and 16.
+- Two contended step pairs changed retired instructions by +0.027% and −0.287% against the parent. The parent alone ranged from 36.94 to 37.05 billion instructions before builds cleared. The final pair had 88 and 59 involuntary context switches (parent and candidate) and ran in 2.68 and 2.90 seconds. Use its retired instructions for this slice.
+- The `herbalist` observation receipts matched at each size. Whole-process instruction changes were +23.71%, −4.05% and −2.23% at sizes 4, 8 and 16. These include startup and fixture construction, and give no consistent sizing trend.

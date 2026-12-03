@@ -431,21 +431,10 @@ and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
 
 **Battlefield counts complete in `a91b46b2e`.** Against parent `01a89d5f3`, retired instructions fell from 638,762,993,109 to 636,031,629,976 in curated search (−0.43%), from 10,948,730,058 to 10,810,994,341 in layered search (−1.26%) and from 36,936,017,394 to 36,832,377,191 in steps (−0.28%). All action counts, simulation counts, caps and digests matched. The `counted-buffs` fixture retired 0.62%, 1.31% and 2.53% fewer instructions at sizes 4, 8 and 16 with identical work counters and witnesses. All 195 FRA rows matched the gate and 11 focused debug tests passed. Steps and search are still 2.94% and 3.28% above the recorded gate base. Raw receipts are in `/private/tmp/mtg543-layer-count.9yGAWRim/`.
 
-**Count matching graveyard cards directly for off-battlefield power.** In
-`bench_steps`, 35 of the 51 candidate samples in `off_battlefield_layer_value`
-descended into `effect_value_in`. The base spent 30 of its 52 samples there
-walking zone cards directly. Dragonfly Swarm's power is the curated example.
-Its simple count now constructs an empty resolution frame, collects matching
-object IDs and counts the vector. For the unqualified graveyard count
-(`Objects(ZoneMatching)`, no exclusion or extra filters), sum
-`count_graveyard_matching` over the selected owners with the off-battlefield
-asker. This should remove the frame and temporary selection from a power read.
-Keep the authored `EffectValue` and the in-progress layer view. Check Swarm's
-power in hand and on the battlefield before and after a graveyard change,
-Suki's all-zone power and Tarmogoyf's distinct-type count. Measure steps.
+**Off-battlefield graveyard counts complete in `75b339f25`.** Dragonfly Swarm reads the graveyard directly. In the low-contention pair against `a91b46b2e`, default `bench_steps` retired 36,795,003,684 → 36,740,583,296 instructions (−0.15%, still +2.68% over the gate base). The 512 games took 117,146 steps with the same digest and zero caps. Search retired 636,977,545,746 → 636,465,597,634 instructions (−0.08%, +3.35% over the gate base) under uneven load. All 120 search decisions, score digests, simulation counts, nine `herbalist` observation rows and 195 FRA rows matched. Eight focused debug checks passed. Raw receipts are in `/private/tmp/mtg543-swarm.Yzm011SZ/`.
 
 **Collect public objects once per immutable observation or pin calculation.**
-Pending public objects appeared in 35/3,823 candidate step samples, against
+In `managym/src/agent/observation.rs` and `managym/src/flow/selection_sampling.rs`, pending public objects appeared in 35/3,823 candidate step samples, against
 17/6,067 for the base's public-entry lookup. Of the candidate samples, 15
 came directly from `pinned_objects`, eight from `exposed_library` and seven
 from `exposed_opponent_hand`. Search showed 446 samples in the same public
