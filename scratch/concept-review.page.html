@@ -1,213 +1,156 @@
-<h1>Concept review: MTG-622 as built, one expression for "a number read from the game"</h1>
+<h1>Concept review: MTG-622 at Pass 6, one expression for "a number read from the game"</h1>
 
 <p><strong>Area taken:</strong> every place a card definition states a number the engine reads, and the code that
-answers it: <code>EffectValue</code>, <code>Condition::Compare</code>, <code>StaticAbility::CostsLess</code>, continuous P/T
-values, the one evaluator in <code>flow/value.rs</code> and its two environments. I took the whole built change against
-its stack base <code>7420322e6</code>, not the last pass, because the previous page reviewed only the plan.</p>
+answers it: <code>EffectValue</code>, <code>Condition::Compare</code>, <code>StaticAbility::CostsLess</code>, continuous
+P/T values, <code>ValueNeeds</code>, the evaluator in <code>flow/value.rs</code>, its two environments and the catalog
+guard. I took the whole change against its stack base <code>450b455dd</code>, because Pass 5 changed the rules types
+after the last page (<code>19559915c</code>).</p>
 
-<p><strong>State reviewed:</strong> <code>bea50d3a3</code>. I read the types, the evaluator, both environments, the catalog
-guard and the docs. I ran nothing; test and budget results are the plan's.</p>
+<p><strong>State reviewed:</strong> <code>5035eb902</code>. I read the types, the evaluator, both environments, the
+catalog guard, the evaluation call sites and <code>docs/engine.md</code>. I ran nothing; test and budget results are
+the plan's.</p>
 
 <h2>Verdict</h2>
 
-<p>The number itself now lines up. An author writes one composed value in an effect, a comparison, a cost reduction
-or a layer, and one evaluator gives arithmetic and aggregates one meaning. The four findings from the plan review that
-concerned spelling (conditions, cost reductions, layer values, filtered counts) are built.</p>
+<p>The concepts line up. The three findings of the last review are built as recommended: one exhaustive
+<code>needs()</code> on values, selectors and conditions; creature deaths as a player quantity with both special
+variants gone; one population for filtered and property reads of <code>Moved</code>. The evaluator now refuses a read
+its environment does not bind before it looks at the game.</p>
 
-<p>What does not line up is <em>where</em> a number can be read. That is a real fact about every read, the code keeps
-it in three places that are synced by hand, and one context is in none of them. Finding 1 is this work. Two smaller
-leftovers of the Task's own rule follow.</p>
+<lf-diff path="managym/src/flow/value.rs" lines="34-45"></lf-diff>
+
+<p>Two things remain, both about the second half of that rule, "the site says what it gives". Both are small and
+change no card, token or digest. Neither blocks delivery; I recommend doing both here because they finish the rule
+this Task introduced.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a card author knows</th><th>Code at <code>bea50d3a3</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a card author knows</th><th>Code at <code>5035eb902</code></th><th>Lines up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 16 variants</td><td>yes</td><td></td></tr>
-<tr><td>Half, twice, minus one, no less than 0</td><td><code>Arithmetic { op, left, right }</code>, one <code>arithmetic()</code></td><td>yes</td><td></td></tr>
-<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property { of, property, aggregate }</code>, <code>Objects { of, in_zone }</code>, filters on the selector</td><td>mostly</td><td><code>Moved</code> names a different set of objects depending on how it is read (finding 3).</td></tr>
-<tr><td>"Your life total", "cards you've drawn this turn"</td><td><code>Player { who, quantity }</code></td><td>mostly</td><td>One turn-history count sits outside it (finding 2).</td></tr>
-<tr><td>"If you control three or more…"</td><td><code>Condition::Compare</code> via <code>Condition::at_least</code> (80 card sites)</td><td>yes</td><td>One comparison variant survives beside a value that already answers it (finding 2).</td></tr>
-<tr><td>"Costs {X} less, where X is…"</td><td><code>CostsLess { amount: EffectValue }</code></td><td>yes</td><td></td></tr>
-<tr><td>"Gets +1/+1 for each of its creature types"</td><td><code>Modification&lt;EffectValue&gt;</code> with <code>ObjectSelector::Affected</code></td><td>yes</td><td></td></tr>
-<tr><td>"This number only makes sense while the spell resolves / on this permanent / for the creature it affects"</td><td><code>is_resolution_only</code> and <code>reads_source</code> on three types; <code>None</code> arms in two environments; a JSON walk in the catalog test</td><td><strong>no</strong></td><td>One idea under three names, and <code>Affected</code> under none (finding 1).</td></tr>
+<tr><td>A number: fixed, or read from the game</td><td><code>EffectValue</code>, 15 variants</td><td>yes</td><td></td></tr>
+<tr><td>Half, twice, minus one, no less than 0</td><td><code>Arithmetic { op, left, right }</code>; <code>.floor_at</code>, <code>.non_negative</code>, <code>.at_most</code></td><td>yes</td><td></td></tr>
+<tr><td>"The greatest power among…", "the number of…"</td><td><code>Property</code>, <code>Objects</code>, filters on the selector; <code>Moved</code> reads one population</td><td>yes</td><td></td></tr>
+<tr><td>"Your life total", "creatures that died this turn"</td><td><code>Player { who, quantity }</code>, 11 quantities</td><td>yes</td><td></td></tr>
+<tr><td>"If you control three or more…"</td><td><code>Condition::Compare</code></td><td>yes</td><td></td></tr>
+<tr><td>"Costs {X} less, where X is…", "+1/+1 for each…"</td><td><code>CostsLess { amount }</code>, <code>Modification&lt;EffectValue&gt;</code> with <code>Affected</code></td><td>yes</td><td></td></tr>
+<tr><td>"What this number needs to exist"</td><td><code>ValueNeeds { source, triggering, affected, frame }</code> from exhaustive <code>needs()</code></td><td>yes</td><td></td></tr>
+<tr><td>"What this place on the card can supply"</td><td>a table of JSON key names in <code>cards/tests/cards/definitions.rs</code>; separately, whatever each engine call site builds</td><td><strong>partly</strong></td><td>The guard finds a number by its field's name (finding 1). The engine can claim more than the guard allows (finding 2).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: "where can this number be read" has no single owner</h2>
+<h2>The biggest mismatch: a place that holds a number is known only by its field name</h2>
 
-<p>Walk a mistake. An author gives a cost reduction a number that only a layer can answer:</p>
+<p>Walk the next card batch. An author adds a rules-type field that holds a number under a new name, say
+<code>Effect::Fateseal { depth: EffectValue }</code>, inside a static, and writes
+<code>depth: EffectValue::X</code>.</p>
 
-<pre><code>StaticAbility::costs_less(
-    ObjectSelector::Affected.property(ObjectProperty::ManaValue, Aggregate::Sum))</code></pre>
+<p>The guard reads the definition as JSON and treats a node as a number only when its key is one of seventeen names.
+<code>depth</code> is not one, so the walk steps into the node, finds no named key inside, and returns. Nothing is
+reported.</p>
 
-<p>It compiles. Then three things each get a chance to say no.</p>
+<lf-file path="managym/cards/tests/cards/definitions.rs" lines="84-117"></lf-file>
 
-<p><strong>1. The type's own classification says it is fine.</strong> <code>Affected</code> is listed as not
-resolution-only, and <code>reads_source</code> does not mention it. Both functions end in a wildcard, so a new selector
-or value variant is classified by default, without anyone choosing.</p>
+<p>At <code>HEAD</code> the list is complete: I matched it against every field in <code>managym/state/src</code> typed
+<code>EffectValue</code>, <code>Modification&lt;EffectValue&gt;</code> or <code>CopyException&lt;EffectValue&gt;</code>,
+and each is covered. So no card is wrong today. The gap is that the list is a second copy of the rules types' field
+names, and a missing entry is silent, which is the failure the last review's finding 1 was about.</p>
 
-<lf-file path="managym/state/src/ability.rs" lines="2879-2912"></lf-file>
-
-<p><strong>2. The catalog guard never looks.</strong> It walks the definition's JSON and checks context only where the
-key is <code>Compare</code> (plus a few named conditions). A value inside <code>CostsLess.amount</code>,
-<code>SpellCostReduction.generic</code>, a continuous modification, <code>EntersWithCounters.count</code> or a mana
-output is not checked at all. <code>is_resolution_only</code> on a value has no caller outside the type and two unit
-tests.</p>
-
-<lf-diff path="managym/cards/tests/cards/definitions.rs" lines="62-74"></lf-diff>
-
-<p><strong>3. The environment answers <code>None</code>, and the evaluator turns that into 0.</strong> A debug build
-panics, but only if some test prices that card. A release build, which is what training and Academy run, gives the
-card no reduction and says nothing.</p>
-
-<lf-diff path="managym/src/flow/value.rs" lines="15-33"></lf-diff>
-
-<p>The same walk with <code>costs_less(EffectValue::X)</code> gets one step further (the type says resolution-only)
-and still reaches release as 0, because nothing asks the type. The plan's design choice 5 said
-<code>is_resolution_only</code> would be "tested against the environments (every value the layer env answers is not
-resolution-only and vice versa) rather than trusted as a hand-kept list". What exists is one
-<code>should_panic</code> test for <code>X.plus(1)</code>.</p>
-
-<p><strong>Recovery today:</strong> none in release; the wrong number is a legal number. In debug, a panic naming the
-value but not the card or the site.</p>
+<p><strong>Recovery today:</strong> the debug assertion in <code>evaluate_value</code>, if a test happens to evaluate
+that card at that site. In release, 0.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now: three hand-synced answers</strong></p>
-<pre><code>// managym/state: two booleans, wildcard arms
-value.is_resolution_only()   // _ => false
-selector.is_resolution_only()// _ => true
-value.reads_source()         // _ => false
-
-// flow: each environment's own list
-LayerValueEnv::for_each_object  // _ => return None
-GameValueEnv (frame: None)      // self.frame?
-ObjectSelector::Affected        // None unless a printing is bound
-
-// catalog test: JSON key "Compare" only
-</code></pre>
-<p>A new read is classified three times. Missing one is silent.</p>
+<p><strong>Now: a number is found by its field's name</strong></p>
+<pre><code>"amount" | "count" | "power" | "toughness" | "generic"
+| "division" | "look" | "max" | "max_mana_value"
+| "exact_mana_value" | "max_mv" | "x" | "up_to"
+| "LibraryTop" | "Below" | "TotalAtMost" | "Add" =&gt;
+    from_value::&lt;EffectValue&gt;(field).ok().map(|v| v.needs()),
+_ =&gt; None,   // walk on; an unnamed slot is never checked</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed: the read says what it needs; the site says what it gives</strong></p>
-<pre><code>/// What must be bound for this number to exist.
-pub struct ValueNeeds {
-    pub source: bool,     // This, Attached, source-relative predicates
-    pub triggering: bool, // Triggering, SpellsCastBeforeTriggering
-    pub affected: bool,   // Affected
-    pub frame: bool,      // X, targets, payments, "this way" results
-}
-
-impl EffectValue { pub fn needs(&amp;self) -> ValueNeeds } // exhaustive, no `_`
-impl Condition   { pub fn needs(&amp;self) -> ValueNeeds }
-
-// One catalog test, over every site that holds a value or condition:
-//   CostsLess, spell cost reduction  -> gives { source }
-//   continuous modification          -> gives { source, affected }
-//   intervening_if, state trigger    -> gives { source, triggering }
-//   Effect, Effect::If               -> gives everything but affected
-// One engine test: for each witness value, an environment answers
-// None exactly when value.needs() exceeds what that environment binds.</code></pre>
-<p><code>is_resolution_only()</code> becomes <code>needs().frame</code> and <code>reads_source()</code> becomes
-<code>needs().source || needs().triggering</code>; their callers do not change. No token, serialized form or
-evaluation path changes.</p>
+<p><strong>Proposed: a number met outside a named slot fails the test</strong></p>
+<pre><code>// In the walk's fall-through, before recursing:
+// a node that parses as a composed EffectValue
+// ({"Property"|"Objects"|"Player"|"Arithmetic"|
+//   "SpellsCastBeforeTriggering": …}) under a key the
+// table does not name is reported as
+//   "unclassified value slot: /statics/0/…/depth"
+// The author adds the name; the check then runs.</code></pre>
+<p>Unit reads (<code>"X"</code>, <code>"TargetShare"</code>) serialize as bare strings and cannot be told from
+other enums by shape, so this catches composed values only. One engineered case in the existing
+<code>value_slots_report…</code> test proves it.</p>
 </slot>
 </lf-component>
 
-<p><strong>Checked against three cases.</strong> Normal: Diligent Zookeeper's <code>Affected</code> bonus needs
-<code>{ affected }</code>, a continuous modification gives it, passes. Failure: the cost reduction above needs
-<code>{ affected }</code>, the site gives <code>{ source }</code>, the catalog test fails naming the card and the JSON
-pointer, before any game runs. Recovery: the author moves the read or changes the selector; nothing stored is
-involved. Counterexample I looked for: a read whose availability depends on game state, not on the site. The
-delayed-trigger binding (<code>bind_departed_source</code>) is one, and it stays as it is, since it rewrites the value
-at creation. I found no other.</p>
+<p><strong>Checked against three cases.</strong> Normal: every current slot is named, nothing new is reported.
+Failure: the <code>depth</code> field above with a composed value fails the catalog test with its JSON pointer.
+Recovery: add the key to the list. Counterexample: a non-value node that happens to parse as an
+<code>EffectValue</code>. <code>{"Player": …}</code> is the candidate; it parses only with exactly
+<code>who</code> and <code>quantity</code>, which no other type has.</p>
 
-<p><strong>Passed over:</strong> making an unavailable read a hard error in release. It would turn an authoring
-mistake into a crashed training run; the catalog test catches the same mistake at build time for every authored
-card. Also passed over: an ordered enum (<code>Board &lt; Source &lt; Frame</code>). <code>Affected</code> is not on that
-line: a layer binds it and a resolving effect does not.</p>
+<p><strong>Passed over:</strong> a typed visitor on <code>PrintedCharacteristics</code> that yields every value with
+its site. It would remove the JSON walk, but it is a hand-written traversal of about a hundred <code>Effect</code>
+variants that goes stale the same way, at many times the size.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Give 'what this read needs' one owner and check every site that holds a value" recommendation="Fix here">
-<p>As above: an exhaustive <code>needs()</code> on <code>EffectValue</code>, <code>ObjectSelector</code> and
-<code>Condition</code>; the catalog test extended from <code>Compare</code> conditions to every site that carries a
-value; one engine test that the environments' <code>None</code> agrees with <code>needs()</code> over the existing
-exhaustive witnesses. This is the unbuilt half of the plan's own design choice 5, and the composed form made it
-matter: before this Task a cost reduction could only hold a per-count variant that was valid by construction; now it
-holds any <code>EffectValue</code>.</p>
-<p>Size: one struct, three match rewrites without wildcards, and a test. No card, token or digest changes.</p>
+<lf-component name="decision" id="f1" title="1. Make an unclassified value slot fail the catalog guard" recommendation="Fix here">
+<p>As above. About fifteen lines in one test file and one engineered case. This is the last surface of the Task's
+own rule ("check every site that holds a value") that still depends on someone remembering.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Creatures that died this turn is a player quantity, and its comparison still has its own variant" recommendation="Fix here">
-<p><code>EffectValue::CreaturesDiedThisTurn</code> is a sum of per-player turn history. That is what
-<code>Player { who: EachPlayer, quantity }</code> is, and every other turn-history count already lives in
-<code>PlayerQuantity</code>. Because it is listed among the frame reads, both environments special-case it in
-<code>atom</code>:</p>
-<lf-diff path="managym/src/flow/layers.rs" lines="1819-1824"></lf-diff>
-<p>And <code>Condition::CreatureDiedThisTurn</code> (5 FDN cards) is that value compared with 1, which the acceptance
-check rules out ("no <code>Condition</code> variant whose meaning is a composable number compared").</p>
-<p>Recommended: add <code>PlayerQuantity::CreaturesDiedThisTurn</code>, write both as
-<code>EffectValue::player(EachPlayer, …)</code>, and delete the two variants. <code>atom</code> then means "a read of
-the resolving frame" and the layer environment's is a plain <code>None</code>. Cost: two more retired tokens in
-<code>token_renames.rs</code> and six card sites, in the same retirement round as the rest.</p>
-<p>Not recommended for the same treatment: <code>LandEnteredThisTurn</code>, <code>WarpedThisTurn</code>,
-<code>BentAllFourThisTurn</code>, <code>WasDealtNoncombatDamageThisTurn</code>. The game records those as flags, not
-counts. <code>UnspentManaAtLeast</code>, <code>AnyGraveyardAtLeast</code> and <code>ControlsDistinctNamesAtLeast</code>
-(one card each) were kept on purpose and I agree. See question 1 for <code>AttackedThisTurn</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Moved names a different set of objects depending on how it is read" recommendation="Fix here">
-<p>Three reads, three populations:</p>
-<table>
-<thead><tr><th>Spelling</th><th>Objects read</th></tr></thead>
-<tbody>
-<tr><td><code>Moved.count()</code></td><td>every committed move (<code>frame.moved.len()</code>)</td></tr>
-<tr><td><code>Moved.property(p, agg)</code></td><td>last known information of what departed, plus arrivals still on the battlefield</td></tr>
-<tr><td><code>Moved.matching(pred).count()</code> / <code>.property(…)</code></td><td>only arrivals that still exist, by their current characteristics</td></tr>
-</tbody>
-</table>
-<p>So adding a filter changes which objects are read, not only which pass. Today's four card uses are all card moves
-between zones, where the arrival is the right thing to ask ("for each creature card exiled this way"), and they are
-correct. The counterexample is the next author writing "for each creature sacrificed this way" as
-<code>Moved.matching(creature()).count()</code>: a sacrificed token has no arrival and is not counted, and a
-sacrificed animated land is asked whether its graveyard card is a creature. I did not run this case.</p>
-<p>Recommended: when the base selector is <code>Moved</code>, a <code>Matching</code> filter tests the same population
-the unfiltered property read uses (departed objects by last known information, then live arrivals), in the one arm
-that already builds it. <code>docs/engine.md</code> describes the count split and not the property one; fix it with the
-code. If this is left, the docs should say plainly that a filter over <code>Moved</code> asks the card where it
-arrived.</p>
+<lf-component name="decision" id="f2" title="2. An invented frame tells the evaluator that everything is bound" recommendation="Fix here">
+<p><code>GameValueEnv::bindings()</code> answers "source, triggering and frame" whenever a frame is present. Several
+places that are not resolving anything build an empty frame only to reach the evaluator. The clear case is a damage
+replacement's added amount:</p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="2482-2493"></lf-file>
+<p>The catalog guard says this site supplies the source only (<code>(_, "ModifyDamage") =&gt; Needs::SOURCE</code>).
+The engine says it supplies a full resolution, so <code>X</code> or a target read here would evaluate to 0 with no
+assertion. The two statements of one fact disagree, and the stricter one lives in a test.</p>
+<p>Recommended: evaluate this site with the entry that exists for it,
+<code>self.bound_value(additional, controller, Some(source), None)</code>. Then the guard and the engine say the same
+thing and the debug assertion can fire. Both authored uses (<code>fra.rs:5696</code>, <code>tla.rs:3632</code>) read a
+fixed number or a board property, so behaviour does not change; I did not run them.</p>
+<p>Left as they are, on purpose: <code>announcement_division_total</code> (binds a real X at announcement) and the two
+mana-output previews in <code>statics.rs</code> and <code>mana.rs</code> (they preview an effect that will resolve in a
+frame, and <code>current_mana_output</code> takes one). Those are partial frames standing for a real resolution, not a
+static site.</p>
 </lf-component>
 
 <h3>Small notes, no decision needed</h3>
 <ul>
-<li><code>EffectValue::at_least(n)</code> is a clamp and <code>Condition::at_least(v, n)</code> is a test. No card calls
-the clamp (cards use <code>.non_negative()</code>, 10 sites); its only callers are <code>non_negative</code> itself and two tests. Renaming the clamp
-(<code>.floor_at(n)</code>, or drop it for <code>.non_negative()</code>) removes a name for two ideas at no token
-cost.</li>
-<li><code>Condition::control_count_threshold()</code> recognises the composed form of the old
-<code>ControlsAtLeast</code> for the description and the heuristic. That is the right direction (read the structure,
-do not keep the variant) and needs nothing.</li>
-<li>Still deferred from the plan and unchanged by this review: <code>TargetShare</code> versus
-<code>TargetDivision</code>.</li>
+<li><code>is_resolution_only()</code> and <code>reads_source()</code> survive as one-line readings of
+<code>needs()</code> with three engine callers (<code>statics.rs</code> 1845, 1879; the doc comment on
+<code>Condition</code>). <code>check_source_condition</code> beside them already says
+<code>needs().fits(ValueNeeds::SOURCE)</code>. Converting the other two would leave one spelling; nothing depends on
+it.</li>
+<li><code>ContextRead</code> (<code>SourcePower</code>, <code>TriggeringObject</code>, <code>PaidCost</code>,
+<code>SourceLki</code>, <code>Remembered</code>) is a second walk over the same programs with wildcard arms. It answers
+a different question, what a stack object must keep and show, so it is not a duplicate of <code>ValueNeeds</code>.
+A separate outcome if wanted: make its matches exhaustive the way <code>needs()</code> now is. It would take a pass
+over <code>Effect::reads</code> and its observation and trigger callers; no token changes.</li>
+<li>In release an unavailable read is still 0. That was chosen at the last review and I would not reopen it.</li>
+<li>Still deferred from the plan and unchanged: <code>TargetShare</code> versus <code>TargetDivision</code>, and a
+player aggregate for "a graveyard has N".</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Condition::AttackedThisTurn (14 cards)">
-<p>1. Raid's "if you attacked this turn" is a per-player flag (<code>history.attacked</code>), while
-<code>PlayerQuantity::CreaturesAttackedThisTurn</code> counts the active player's declared attackers and is 0 for
-anyone else. They agree on your own turn. Convert the condition to the count, or keep the flag?</p>
-<button data-value="a">a. Keep the flag (recommended: it is what the game records, and 14 cards read cleanly)</button>
-<button data-value="b">b. Convert to the count compared with 1</button>
+<div data-choice="q1" data-label="1. Findings 1 and 2">
+<p>1. Both findings are test-and-one-call-site sized and change no card, token or digest. Do them before delivery,
+or deliver as built?</p>
+<button data-value="a">a. Both here (recommended)</button>
+<button data-value="b">b. Deliver as built; file them together as one small Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. Where finding 1 lands">
-<p>2. Finding 1 touches no card or token, so it could follow this PR without a second retirement round. Findings 2
-and 3 cannot (2 retires tokens; 3 changes what a spelling means).</p>
-<button data-value="a">a. All three here (recommended)</button>
-<button data-value="b">b. 2 and 3 here, 1 as its own Task right after</button>
+<div data-choice="q2" data-label="2. Who owns the layer-value merge in the stack">
+<p>2. This Task removed <code>LayerValue</code> and <code>LayerCount</code>. MTG-543's plan still lists the same merge
+in its Pass 12. The code is settled here; the open part is striking it from MTG-543's plan so nobody builds it
+twice.</p>
+<button data-value="a">a. MTG-622 owns it; strike it from MTG-543 Pass 12 (recommended)</button>
+<button data-value="b">b. Leave both plans as they are and reconcile at landing</button>
 </div>
 
 <div data-question="q3" data-label="3. Anything this review read wrongly">
