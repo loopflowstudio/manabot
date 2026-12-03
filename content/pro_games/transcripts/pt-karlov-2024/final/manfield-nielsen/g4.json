@@ -1,0 +1,2315 @@
+{
+  "video": {
+    "video": "qa8i8qujJS8",
+    "start_s": 4226,
+    "end_s": 5606
+  },
+  "players": [
+    "manfield",
+    "nielsen"
+  ],
+  "starting_seat": 2,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 4232,
+      "turn": 1,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Mutavault"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            },
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4236,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Mutavault"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            },
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4296,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4315,
+      "turn": 2,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4333,
+      "turn": 3,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Fatal Push"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4460,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 18,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Tenth District Legionnaire",
+              "tapped": true
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Favored Hoplite"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4520,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault",
+              "tapped": true
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Favored Hoplite"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 4576,
+      "turn": 4,
+      "active_seat": 1,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 4,
+              "toughness": 5
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            }
+          ],
+          "count": 1
+        }
+      ],
+      "note": "The fourth land is visible in the overhead, but its identity is unclear."
+    },
+    {
+      "at_s": 4601,
+      "turn": 5,
+      "active_seat": 2,
+      "life": {
+        "1": 18,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/3"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 4,
+              "toughness": 5
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 4666,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 14,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/3"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Cavern of Souls"
+            },
+            {
+              "card": "Vein Ripper"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 4,
+              "toughness": 5
+            },
+            {
+              "card": "Showdown of the Skalds"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Monastery Swiftspear"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 4726,
+      "turn": 6,
+      "active_seat": 2,
+      "life": {
+        "1": 14,
+        "2": 16
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/3"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Vein Ripper"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            },
+            {
+              "card": "Cavern of Souls"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 4,
+              "toughness": 5
+            },
+            {
+              "card": "Showdown of the Skalds"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Monastery Swiftspear"
+            },
+            {
+              "card": "Defiant Strike"
+            }
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "at_s": 5120,
+      "turn": 6,
+      "active_seat": 1,
+      "life": {
+        "1": 2,
+        "2": 16
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/3"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Vein Ripper"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            },
+            {
+              "card": "Cavern of Souls"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 6,
+              "toughness": 7,
+              "tapped": true
+            },
+            {
+              "card": "Showdown of the Skalds"
+            },
+            {
+              "card": "Tenth District Legionnaire",
+              "power": 5,
+              "toughness": 5,
+              "tapped": true
+            },
+            {
+              "card": "Monastery Swiftspear",
+              "tapped": true
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            },
+            {
+              "card": "Defiant Strike"
+            },
+            {
+              "card": "Loran's Escape"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 5315,
+      "turn": 7,
+      "active_seat": 2,
+      "life": {
+        "1": 2,
+        "2": 16
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Blackcleave Cliffs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Sulfurous Springs"
+            },
+            {
+              "card": "Mutavault"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            },
+            {
+              "card": "tneo/3"
+            },
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Vein Ripper",
+              "power": 7,
+              "toughness": 6
+            },
+            {
+              "card": "Sorin, Imperious Bloodlord"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Thoughtseize"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Fatal Push"
+            },
+            {
+              "card": "Rending Volley"
+            },
+            {
+              "card": "Cavern of Souls"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Sacred Foundry"
+            },
+            {
+              "card": "Inspiring Vantage"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Favored Hoplite",
+              "power": 6,
+              "toughness": 7,
+              "tapped": true
+            },
+            {
+              "card": "Showdown of the Skalds"
+            },
+            {
+              "card": "Tenth District Legionnaire",
+              "power": 5,
+              "toughness": 5,
+              "tapped": true
+            },
+            {
+              "card": "Monastery Swiftspear",
+              "tapped": true
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            },
+            {
+              "card": "Needleverge Pathway // Pillarverge Pathway"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Monstrous Rage"
+            },
+            {
+              "card": "Illuminator Virtuoso"
+            },
+            {
+              "card": "Battlefield Forge"
+            },
+            {
+              "card": "Tenth District Legionnaire"
+            },
+            {
+              "card": "Defiant Strike"
+            },
+            {
+              "card": "Defiant Strike"
+            },
+            {
+              "card": "Loran's Escape"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Homestead Courage"
+            }
+          ],
+          "count": 1
+        }
+      ],
+      "note": "Nielsen reveals the top card just before extending his hand."
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 4231,
+      "seat": 2,
+      "kind": "keep",
+      "text": "Nielsen has seven cards as the opening overhead comes in.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 0,
+      "at_s": 4231,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Manfield starts with six cards on the draw.",
+      "evidence": "inferred"
+    },
+    {
+      "after_state": 1,
+      "at_s": 4233,
+      "seat": 2,
+      "kind": "land",
+      "text": "Nielsen starts with Sacred Foundry tapped.",
+      "evidence": "both",
+      "card": "Sacred Foundry"
+    },
+    {
+      "after_state": 2,
+      "at_s": 4238,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Sulfurous Springs.",
+      "evidence": "frame",
+      "card": "Sulfurous Springs"
+    },
+    {
+      "after_state": 2,
+      "at_s": 4241,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield opens on Blackcleave Cliffs.",
+      "evidence": "both",
+      "card": "Blackcleave Cliffs"
+    },
+    {
+      "after_state": 2,
+      "at_s": 4243,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Duress sees the six cards left in Nielsen’s opening hand.",
+      "evidence": "both",
+      "card": "Duress",
+      "targets": [
+        "Tenth District Legionnaire",
+        "Inspiring Vantage",
+        "Homestead Courage",
+        "Needleverge Pathway // Pillarverge Pathway",
+        "Monstrous Rage",
+        "Battlefield Forge"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 2,
+      "at_s": 4293,
+      "seat": 1,
+      "kind": "discard",
+      "text": "Manfield takes Monstrous Rage with Duress.",
+      "evidence": "both",
+      "card": "Monstrous Rage",
+      "target_seat": 2
+    },
+    {
+      "after_state": 3,
+      "at_s": 4298,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Nielsen draws Illuminator Virtuoso.",
+      "evidence": "frame",
+      "card": "Illuminator Virtuoso"
+    },
+    {
+      "after_state": 3,
+      "at_s": 4299,
+      "seat": 2,
+      "kind": "land",
+      "text": "Nielsen plays Inspiring Vantage.",
+      "evidence": "both",
+      "card": "Inspiring Vantage"
+    },
+    {
+      "after_state": 3,
+      "at_s": 4302,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen casts Illuminator Virtuoso.",
+      "evidence": "both",
+      "card": "Illuminator Virtuoso"
+    },
+    {
+      "after_state": 4,
+      "at_s": 4320,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Fatal Push.",
+      "evidence": "frame",
+      "card": "Fatal Push"
+    },
+    {
+      "after_state": 4,
+      "at_s": 4329,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield plays Mutavault and passes with Fatal Push available.",
+      "evidence": "both",
+      "card": "Mutavault"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4336,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Nielsen draws Favored Hoplite.",
+      "evidence": "frame",
+      "card": "Favored Hoplite"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4343,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Homestead Courage targets the Virtuoso and triggers connive.",
+      "evidence": "both",
+      "card": "Homestead Courage",
+      "targets": [
+        "Illuminator Virtuoso"
+      ]
+    },
+    {
+      "after_state": 5,
+      "at_s": 4360,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Manfield responds with Fatal Push. The Virtuoso dies before Homestead Courage resolves.",
+      "evidence": "both",
+      "card": "Fatal Push",
+      "targets": [
+        "Illuminator Virtuoso"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 5,
+      "at_s": 4376,
+      "seat": 2,
+      "kind": "draw",
+      "text": "The Virtuoso’s connive still resolves. Nielsen draws Eiganjo.",
+      "evidence": "frame",
+      "card": "Eiganjo, Seat of the Empire"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4401,
+      "seat": 2,
+      "kind": "discard",
+      "text": "Nielsen discards Battlefield Forge to the connive.",
+      "evidence": "both",
+      "card": "Battlefield Forge"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4435,
+      "seat": 2,
+      "kind": "land",
+      "text": "Nielsen plays the white face, Pillarverge Pathway.",
+      "evidence": "both",
+      "card": "Needleverge Pathway // Pillarverge Pathway"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4449,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen casts Tenth District Legionnaire.",
+      "evidence": "both",
+      "card": "Tenth District Legionnaire"
+    },
+    {
+      "after_state": 5,
+      "at_s": 4454,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The hasty Legionnaire hits Manfield for 2.",
+      "evidence": "both",
+      "card": "Tenth District Legionnaire",
+      "target_seat": 1
+    },
+    {
+      "after_state": 6,
+      "at_s": 4465,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Rending Volley.",
+      "evidence": "frame",
+      "card": "Rending Volley"
+    },
+    {
+      "after_state": 6,
+      "at_s": 4504,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Manfield uses Rending Volley to remove the Legionnaire before combat.",
+      "evidence": "both",
+      "card": "Rending Volley",
+      "targets": [
+        "Tenth District Legionnaire"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 6,
+      "at_s": 4509,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Manfield animates Mutavault.",
+      "evidence": "both",
+      "card": "Mutavault"
+    },
+    {
+      "after_state": 6,
+      "at_s": 4511,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Mutavault hits Nielsen for 2.",
+      "evidence": "both",
+      "card": "Mutavault",
+      "target_seat": 2
+    },
+    {
+      "after_state": 6,
+      "at_s": 4513,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield plays Sulfurous Springs as his third land.",
+      "evidence": "both",
+      "card": "Sulfurous Springs"
+    },
+    {
+      "after_state": 7,
+      "at_s": 4529,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Nielsen draws Defiant Strike.",
+      "evidence": "frame",
+      "card": "Defiant Strike"
+    },
+    {
+      "after_state": 7,
+      "at_s": 4543,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen rebuilds with Favored Hoplite.",
+      "evidence": "both",
+      "card": "Favored Hoplite"
+    },
+    {
+      "after_state": 7,
+      "at_s": 4549,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Defiant Strike targets the Hoplite and triggers heroic.",
+      "evidence": "both",
+      "card": "Defiant Strike",
+      "targets": [
+        "Favored Hoplite"
+      ]
+    },
+    {
+      "after_state": 7,
+      "at_s": 4557,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Defiant Strike draws a land whose name is unclear in the overhead.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 4558,
+      "seat": 2,
+      "kind": "land",
+      "text": "Nielsen plays the land from Defiant Strike as his fourth land.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 4564,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen flashes back Homestead Courage, adding two more counters between heroic and the spell. The Hoplite will remain 4/5.",
+      "evidence": "both",
+      "card": "Homestead Courage",
+      "targets": [
+        "Favored Hoplite"
+      ]
+    },
+    {
+      "after_state": 8,
+      "at_s": 4580,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Mutavault.",
+      "evidence": "frame",
+      "card": "Mutavault"
+    },
+    {
+      "after_state": 8,
+      "at_s": 4585,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield plays a second Mutavault.",
+      "evidence": "both",
+      "card": "Mutavault"
+    },
+    {
+      "after_state": 8,
+      "at_s": 4592,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Manfield casts Fable of the Mirror-Breaker.",
+      "evidence": "both",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 8,
+      "at_s": 4595,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Chapter I creates a 2/2 Goblin Shaman.",
+      "evidence": "both",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "tneo/3"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 4605,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Nielsen draws Showdown of the Skalds.",
+      "evidence": "frame",
+      "card": "Showdown of the Skalds"
+    },
+    {
+      "after_state": 9,
+      "at_s": 4624,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Showdown of the Skalds gives Nielsen four cards to play through next turn.",
+      "evidence": "both",
+      "card": "Showdown of the Skalds"
+    },
+    {
+      "after_state": 9,
+      "at_s": 4628,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Chapter I exiles Tenth District Legionnaire, Monastery Swiftspear, Defiant Strike and a land.",
+      "evidence": "both",
+      "card": "Showdown of the Skalds",
+      "targets": [
+        "Tenth District Legionnaire",
+        "Monastery Swiftspear",
+        "Defiant Strike"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 4655,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Favored Hoplite attacks Manfield for 4.",
+      "evidence": "both",
+      "card": "Favored Hoplite",
+      "target_seat": 1
+    },
+    {
+      "after_state": 9,
+      "at_s": 4662,
+      "seat": 2,
+      "kind": "land",
+      "text": "Nielsen plays the fifth land from the cards exiled by Showdown.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 4670,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Swamp.",
+      "evidence": "frame",
+      "card": "Swamp"
+    },
+    {
+      "after_state": 10,
+      "at_s": 4689,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s second chapter lets Manfield exchange Cavern of Souls for a card.",
+      "evidence": "both",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "Cavern of Souls"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 4694,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Thoughtseize from the Fable chapter.",
+      "evidence": "frame",
+      "card": "Thoughtseize"
+    },
+    {
+      "after_state": 10,
+      "at_s": 4707,
+      "seat": 1,
+      "kind": "attack",
+      "text": "The Goblin Shaman hits Nielsen for 2, after making a Treasure on attack.",
+      "evidence": "both",
+      "card": "tneo/3",
+      "targets": [
+        "ttrk/26"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 10,
+      "at_s": 4714,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield adds Swamp as land five.",
+      "evidence": "both",
+      "card": "Swamp"
+    },
+    {
+      "after_state": 10,
+      "at_s": 4719,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Manfield spends the Treasure and his lands to cast Vein Ripper.",
+      "evidence": "both",
+      "card": "Vein Ripper"
+    },
+    {
+      "after_state": 11,
+      "at_s": 4737,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Nielsen draws Needleverge Pathway // Pillarverge Pathway.",
+      "evidence": "frame",
+      "card": "Needleverge Pathway // Pillarverge Pathway"
+    },
+    {
+      "after_state": 11,
+      "at_s": 4750,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Showdown’s second chapter gives Nielsen a counter each time he casts a spell this turn.",
+      "evidence": "both",
+      "card": "Showdown of the Skalds"
+    },
+    {
+      "after_state": 11,
+      "at_s": 4785,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen casts Tenth District Legionnaire from exile and puts the Showdown counter on Favored Hoplite.",
+      "evidence": "both",
+      "card": "Tenth District Legionnaire",
+      "targets": [
+        "Showdown of the Skalds",
+        "Favored Hoplite"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 4810,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen casts Monastery Swiftspear from exile and puts the Showdown counter on the Legionnaire.",
+      "evidence": "both",
+      "card": "Monastery Swiftspear",
+      "targets": [
+        "Showdown of the Skalds",
+        "Tenth District Legionnaire"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 4830,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen casts the exiled Defiant Strike on the Legionnaire. Heroic and the Showdown trigger add counters and Swiftspear gets prowess.",
+      "evidence": "both",
+      "card": "Defiant Strike",
+      "targets": [
+        "Tenth District Legionnaire",
+        "Showdown of the Skalds",
+        "Monastery Swiftspear"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 4834,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "The Legionnaire’s heroic ability lets Nielsen scry before drawing from Defiant Strike.",
+      "evidence": "both",
+      "card": "Tenth District Legionnaire"
+    },
+    {
+      "after_state": 11,
+      "at_s": 4877,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Defiant Strike draws Loran’s Escape, which Nielsen keeps available in combat.",
+      "evidence": "frame",
+      "card": "Loran's Escape"
+    },
+    {
+      "after_state": 11,
+      "at_s": 4938,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Nielsen attacks with all three creatures.",
+      "evidence": "both",
+      "card": "Favored Hoplite",
+      "targets": [
+        "Tenth District Legionnaire",
+        "Monastery Swiftspear"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 11,
+      "at_s": 4942,
+      "seat": 1,
+      "kind": "block",
+      "text": "Manfield puts Vein Ripper in front of Monastery Swiftspear and leaves the two larger creatures unblocked.",
+      "evidence": "both",
+      "card": "Vein Ripper",
+      "targets": [
+        "Monastery Swiftspear"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 5043,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Nielsen protects Swiftspear with Loran’s Escape. Prowess grows it and the Showdown counter goes on the Hoplite.",
+      "evidence": "both",
+      "card": "Loran's Escape",
+      "targets": [
+        "Monastery Swiftspear",
+        "Showdown of the Skalds",
+        "Favored Hoplite"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 5059,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Nielsen scries from Loran’s Escape.",
+      "evidence": "both",
+      "card": "Loran's Escape"
+    },
+    {
+      "after_state": 11,
+      "at_s": 5113,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The two unblocked attackers deal 12, dropping Manfield to 2. Swiftspear survives combat without dying to Vein Ripper.",
+      "evidence": "both",
+      "card": "Favored Hoplite",
+      "targets": [
+        "Tenth District Legionnaire",
+        "Monastery Swiftspear",
+        "Vein Ripper"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 12,
+      "at_s": 5129,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s third chapter returns it transformed as Reflection of Kiki-Jiki.",
+      "evidence": "both",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 12,
+      "at_s": 5135,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Manfield draws Sorin, Imperious Bloodlord.",
+      "evidence": "frame",
+      "card": "Sorin, Imperious Bloodlord"
+    },
+    {
+      "after_state": 12,
+      "at_s": 5270,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Manfield casts Sorin, Imperious Bloodlord.",
+      "evidence": "both",
+      "card": "Sorin, Imperious Bloodlord"
+    },
+    {
+      "after_state": 12,
+      "at_s": 5303,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Sorin puts a +1/+1 counter on Vein Ripper.",
+      "evidence": "both",
+      "card": "Sorin, Imperious Bloodlord",
+      "targets": [
+        "Vein Ripper"
+      ]
+    },
+    {
+      "after_state": 12,
+      "at_s": 5315,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Nielsen turns over the top card of his library and sees no trample spell.",
+      "evidence": "both"
+    }
+  ],
+  "ending": {
+    "at_s": 5316,
+    "how": "concession",
+    "text": "Nielsen concedes after seeing his top card. Manfield wins the final 3–1.",
+    "evidence": "both"
+  }
+}

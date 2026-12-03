@@ -4,6 +4,7 @@
 |---|---|---:|---:|---:|
 | Kaldheim Championship | Arne Huschenbeth vs. Javier Domínguez | [1](readable/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.md) | 17 | 0 |
 | Pro Tour Final Fantasy | Ken Yukuhiro vs. Ian Robb | [1](readable/pt-final-fantasy-2025/final/robb-yukuhiro/g1.md) | 7 | 0 |
+| Pro Tour Murders at Karlov Manor | Seth Manfield vs. Simon Nielsen | [4](readable/pt-karlov-2024/final/manfield-nielsen/g4.md) | 13 | 0 |
 | Pro Tour Murders at Karlov Manor | Jean-Emmanuel Depraz vs. Seth Manfield | [4](readable/pt-karlov-2024/qf/depraz-manfield/g4.md) | 21 | 0 |
 | Pro Tour Phyrexia | Reid Duke vs. Nathan Steuer | [5](readable/pt-phyrexia-2023/qf/duke-steuer/g5.md) | 26 | 0 |
 | 2017 Magic World Championship | Javier Domínguez vs. William Jensen | [2](readable/worlds-2017/final/dominguez-jensen/g2.md) | 14 | 1 |

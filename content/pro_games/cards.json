@@ -2188,5 +2188,156 @@
     "cost": "{3}{B}{B}{B}",
     "power": 6,
     "toughness": 5
+  },
+  "-22": {
+    "name": "Samurai",
+    "scryfall_id": "f68e5337-6e44-4f8f-a102-2f97b433beea",
+    "scryfall_uri": "https://scryfall.com/card/tneo/3/samurai?utm_source=api",
+    "type_line": "Token Creature — Samurai",
+    "power": 2,
+    "toughness": 2
+  },
+  "82744": {
+    "name": "Battlefield Forge",
+    "scryfall_id": "642584bb-7586-4796-9b94-f01ec5bd9e9f",
+    "scryfall_uri": "https://scryfall.com/card/bro/257/battlefield-forge?utm_source=api",
+    "type_line": "Land"
+  },
+  "93476": {
+    "name": "Defiant Strike",
+    "scryfall_id": "9473c9bc-458e-4879-8abb-9b43be85e4be",
+    "scryfall_uri": "https://scryfall.com/card/j25/187/defiant-strike?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}"
+  },
+  "79708": {
+    "name": "Eiganjo, Seat of the Empire",
+    "scryfall_id": "c375a022-5b57-496d-a802-e4ea8376e9e4",
+    "scryfall_uri": "https://scryfall.com/card/neo/268/eiganjo-seat-of-the-empire?utm_source=api",
+    "type_line": "Legendary Land"
+  },
+  "93485": {
+    "name": "Favored Hoplite",
+    "scryfall_id": "19a43ca9-50ce-41b7-b8ef-8a5810edf254",
+    "scryfall_uri": "https://scryfall.com/card/j25/196/favored-hoplite?utm_source=api",
+    "type_line": "Creature — Human Soldier",
+    "cost": "{W}",
+    "power": 1,
+    "toughness": 2
+  },
+  "78351": {
+    "name": "Homestead Courage",
+    "scryfall_id": "73a9c49f-fcd3-4572-bac7-6eb06fdc0815",
+    "scryfall_uri": "https://scryfall.com/card/mid/24/homestead-courage?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{W}"
+  },
+  "80168": {
+    "name": "Illuminator Virtuoso",
+    "scryfall_id": "52ba20d9-9423-4114-8734-1dac307483c8",
+    "scryfall_uri": "https://scryfall.com/card/snc/17/illuminator-virtuoso?utm_source=api",
+    "type_line": "Creature — Human Rogue",
+    "cost": "{1}{W}",
+    "power": 1,
+    "toughness": 1
+  },
+  "90616": {
+    "name": "Inspiring Vantage",
+    "scryfall_id": "85df6b6a-2dcf-4828-a4a8-e07d52e1fddd",
+    "scryfall_uri": "https://scryfall.com/card/otj/269/inspiring-vantage?utm_source=api",
+    "type_line": "Land"
+  },
+  "82498": {
+    "name": "Loran's Escape",
+    "scryfall_id": "3765610d-a0c1-4de9-a81b-ffa3eb06454b",
+    "scryfall_uri": "https://scryfall.com/card/bro/14/lorans-escape?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}"
+  },
+  "82628": {
+    "name": "Monastery Swiftspear",
+    "scryfall_id": "d6bfa227-4309-40ed-952c-279595eab17e",
+    "scryfall_uri": "https://scryfall.com/card/bro/144/monastery-swiftspear?utm_source=api",
+    "type_line": "Creature — Human Monk",
+    "cost": "{R}",
+    "power": 1,
+    "toughness": 2
+  },
+  "73479": {
+    "name": "Needleverge Pathway // Pillarverge Pathway",
+    "scryfall_id": "6559047e-6ede-4815-a3a0-389062094f9d",
+    "scryfall_uri": "https://scryfall.com/card/znr/263/needleverge-pathway-pillarverge-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "96830": {
+    "name": "Sacred Foundry",
+    "scryfall_id": "8b4e2642-3c87-4708-b9b4-2e7f7359ac7d",
+    "scryfall_uri": "https://scryfall.com/card/eoe/256/sacred-foundry?utm_source=api",
+    "type_line": "Land — Mountain Plains"
+  },
+  "75276": {
+    "name": "Showdown of the Skalds",
+    "scryfall_id": "3d9d840e-1f13-44e3-a4de-903cfa58a346",
+    "scryfall_uri": "https://scryfall.com/card/khm/229/showdown-of-the-skalds?utm_source=api",
+    "type_line": "Enchantment — Saga",
+    "cost": "{2}{R}{W}"
+  },
+  "69671": {
+    "name": "Tenth District Legionnaire",
+    "scryfall_id": "44f3090b-917b-4122-b522-27c30dca8e69",
+    "scryfall_uri": "https://scryfall.com/card/war/222/tenth-district-legionnaire?utm_source=api",
+    "type_line": "Creature — Human Soldier",
+    "cost": "{R}{W}",
+    "power": 2,
+    "toughness": 2
+  },
+  "102565": {
+    "name": "Ancestral Anger",
+    "scryfall_id": "6c5a93d6-d4ab-4062-bb3c-1b5330bf15ad",
+    "scryfall_uri": "https://scryfall.com/card/sos/106/ancestral-anger?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{R}"
+  },
+  "69804": {
+    "name": "Gods Willing",
+    "scryfall_id": "90883bac-bcd8-4fa9-a17c-c2402fb0714e",
+    "scryfall_uri": "https://scryfall.com/card/m20/19/gods-willing?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}"
+  },
+  "71289": {
+    "name": "Jegantha, the Wellspring",
+    "scryfall_id": "1d52e527-3835-4350-8c01-0f2d5d623b9c",
+    "scryfall_uri": "https://scryfall.com/card/iko/222/jegantha-the-wellspring?utm_source=api",
+    "type_line": "Legendary Creature — Elemental Elk",
+    "cost": "{4}{R/G}",
+    "power": 5,
+    "toughness": 5
+  },
+  "93506": {
+    "name": "Light of Hope",
+    "scryfall_id": "5607e6b2-ae16-4783-9054-71adcde71e2e",
+    "scryfall_uri": "https://scryfall.com/card/j25/217/light-of-hope?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}"
+  },
+  "97124": {
+    "name": "Mana Confluence",
+    "scryfall_id": "a374b6ef-bd75-4eae-ac7a-09332b0a653d",
+    "scryfall_uri": "https://scryfall.com/card/eos/25/mana-confluence?utm_source=api",
+    "type_line": "Land"
+  },
+  "66837": {
+    "name": "Reckless Rage",
+    "scryfall_id": "0e4b97a3-8f6f-461e-aa55-ab752752f539",
+    "scryfall_uri": "https://scryfall.com/card/rix/110/reckless-rage?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "73223": {
+    "name": "Sejiri Shelter // Sejiri Glacier",
+    "scryfall_id": "f25d56f9-aa54-4657-9ac9-e93fbba3e715",
+    "scryfall_uri": "https://scryfall.com/card/znr/37/sejiri-shelter-sejiri-glacier?utm_source=api",
+    "type_line": "Instant // Land"
   }
 }
