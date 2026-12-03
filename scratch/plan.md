@@ -25,7 +25,7 @@ uv run --extra mlx python -m experiments.search_sweep demo \
   --probe-worlds 16 --worlds 128 --depth 12 --prior-floor 0.01
 # probe stage: actions, prior, Q ± paired SE, target, elapsed <1 s
 # refined stage: same at 128 worlds, steps/s, phase timings
-# live Env state_digest unchanged; identical result at threads=1 and threads=8
+# live Env state_digest unchanged; exact thread parity checked on CPU
 ```
 
 ## Acceptance check
@@ -101,9 +101,17 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 ## Passes
 
-1. **One rollout loop.** Rust additions; `rollout_values` + staged/floored `search_decision` generator in `managym/search.py`; batched-only `SearchPolicySession`; `BaselineSession` device/precision + identity; precision-aware `(logits, values)` evaluator (`manabot/eval/agent_loader.py` / backends); `LocalUpdateTeacher` compact path and `regularized_update` import moved onto it; searched-action set in receipts; worlds cap lift (Python + TS). Tests: `tests/sim/test_rollout_values.py` (thread identity, float32 parity with the pre-change scalar result on a fixed position, floor, stage + deadline, weights with `hypothesized_worlds`, zero live-env mutation) plus the acceptance list and `SearchControl.svelte.test.ts`. Teaches: real laptop latency for probe/refine.
-2. **Search seats in `play_pairings`.** Batched code-seat hook that pools waiting roots into one `rollout_values` call per ply; replay verification unchanged. Test: G=1 vs G=8 parity on paired deals with full Command replay.
+1. **One rollout loop.** Complete in `c979f8a22`.
+2. **Search seats in `play_pairings`.** Batch waiting search roots by evaluator and depth in `manabot/eval/vector.py` with `manabot/eval/agents.py` and `agent_loader.py`. Reuse `managym.search.rollout_values` and the teacher's world preparation in `manabot/sim/search/local_update.py`. Test one vs eight concurrent legs on paired deals with full Command replay and deterministic CPU inference.
 3. **Sweep and report.** Commit the report's opening (question, prediction, refuting result, cost cap) first; `experiments/search_sweep.py` (`demo`, `throughput`, `record`, `score`, `play`); laptop latency matrix; CUDA throughput on an 8-aligned checkpoint (`tla_aligned_bf16/screen-ep2@40901` or `w384l8`); largest-budget recording + offline prefix scoring; finalists' paired deals on rented GPU; promote winning floor/probe to defaults.
+
+
+### Pass 1 verification
+
+- `verify_plan.py run --base a5579b45f10d391264399b5cae4a2656ce07c321` passed in 277.193 s with 333 Rust and 525 Python tests passing. Two CUDA-dependent Python checks skipped. The two targeted Academy UI files passed 33 tests in 0.64 s. The public API snapshot check passed in 1.10 s.
+- On one turn-three TLA position with four legal actions and two above the floor, the trained w64 checkpoint on M4 Max MLX float32 completed 16 worlds at depth 12 in 0.08–0.10 s and 128 worlds in 0.43–0.48 s with eight native threads. A bounded 128-world run peaked at 803 MB RSS. This is a latency smoke for the planned sweep.
+- Thread counts 1 and 8 produced byte-identical packed observations and the same choices. CPU receipts matched exactly. Repeated MLX float32 forwards on identical packed inputs differed by up to `3.3e-7` in critic values, including two runs at the same thread count. The resulting receipt hashes varied. The sweep should measure accelerator latency and use the CPU reference for exact receipt parity.
+- World and per-offer branch RNGs have separate streams, so changing the prior floor preserves the sampled worlds and the RNGs for retained actions. Pass 2 can pool roots under the same loaded evaluator without creating a parallel arena.
 
 ## Review targets
 
@@ -112,7 +120,7 @@ What the next concept-review must find true:
 2. `search_decision` yields a probe decision then a refined one; a deadline injected after the probe returns the probe's decision, before it raises `mirror_deadline_exceeded`.
 3. A test passes `hypothesized_worlds` worlds and weights into `rollout_values` and checks pooled values equal `weights @ values`.
 4. A `BaselineSession` loaded on MLX bf16 records an identity naming MLX and bf16; a search receipt distinguishes a pruned action from a zero-prior one.
-5. Same seed gives identical decisions at threads=1 and threads=8; `SearchConfig(worlds=1024)` is accepted in Python and TS.
+5. The same seed gives identical packed rows at threads=1 and threads=8, with exact receipt parity on CPU. On MLX, compare choices and record float variation. `SearchConfig(worlds=1024)` is accepted in Python and TS.
 
 ## Deferred findings
 
@@ -125,8 +133,3 @@ None yet; all six concept-review findings (F1–F6) are scheduled above.
 - `manabot/README.md` (`#local-update-search`) — single `managym.search.rollout_values` + `regularized_update` owner, weighted-world `Root` example, `VectorEnv` compact vs `SelectedBranchRuntime` full evidence split, and `cheap_worlds`/`full_probability` distinction from staged probe-then-refine.
 - `docs/engine-python.md` (`#save-and-restore-game-positions`, `#batched-slot-loading-and-snapshots`) — `GameSnapshot.{skip_trivial, decision_memory_enabled, decision_memory_include_own}`, snapshot-only `load_slots_into_buffers` without a prior reset, and `VectorEnv.winner_indices()`.
 - `docs/evaluation.md` (`#in-process-batched-evaluation`) — cross-game root pooling for `local_update` seats in `play_pairings` and the companion precision-aware `(logits, values)` evaluator.
-
-### Design details surfaced by writing docs
-
-1. **`rollout_values` return record:** A bare `list[ndarray[worlds, actions]]` cannot carry `pooled == weights @ values`, per-rollout `(terminal, commands)` needed by `LocalUpdateTeacher` v4 `RolloutReceipt`s, and per-depth leaf values needed for offline prefix scoring. Return a small frozen result record per `Root` (documented in `manabot/README.md` with `.values` and `.pooled`), and restrict/renormalize `base` to `searched_actions` before calling `regularized_update` (whose check requires finite `values[base > 0]` and `base.sum() == 1`).
-2. **`search_decision` vs staged generator:** `PolicyRunner.__call__` and existing tests call `search_decision(...)` expecting a single `SearchDecision`. Decide in Pass 1 whether to expose a staged generator (e.g. `search_decision_stages(...)`) wrapped by `search_decision(...) -> SearchDecision`, or convert `search_decision` itself into a generator and update every call site.

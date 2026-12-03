@@ -1,0 +1,23 @@
+at: f3342fbbc1ddff205330067d6b2faae5ea7e6ad4
+first:
+  - path: docs/academy.md
+    why: Play and Watch search budgets and retained evidence
+  - path: managym/search.py
+    why: Weighted rollout roots, paired plies and staged updates
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Snapshot admission without a fresh deal
+  - path: manabot/sim/search/local_update.py
+    why: Compact receipt production and audited rollout routing
+  - path: manabot/sim/policy_provider.py
+    why: Baseline admission, evaluator identity and viewer reads
+  - path: manabot/backends/inference.py
+    why: Shared device selection and precision-aware host forwards
+  - path: academy/ui/src/lib/board/replay.ts
+    why: Search coverage in retained offer evidence
+  - path: tests/sim/test_rollout_values.py
+    why: Thread parity, scalar reference and weighted deck worlds
+  - path: tests/semantic/test_policy_search.py
+    why: Floor, stage timeout and live authority checks
+hide:
+  - path: tests/public_api.json
+    why: Generated snapshot of four additive native bindings
