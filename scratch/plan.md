@@ -554,6 +554,27 @@ The matched search produced 768 simulations, zero cap hits and the recorded `144
 
 Forty directed debug tests covering payment and layer-cache oracles passed in 64.97 s including compilation. The four debug `bench_states` self-tests passed in 49.79 s. The pass verifier against `bdc85bd32` passed in 278.588 s at engine commit `c23e62239` (2,386 Rust and 218 Python tests). Full debug, CI Engine Budget and Academy end-to-end checks remain with CI.
 
+#### Performance review after Slice 12 — iterate
+
+The preceding pass tested whether each Food's reserved fixed sources could produce its own first payment witness before forking. At 64 Foods the pass reduced casting from 15.09M to 5.70M retired instructions and selection from 13.04M to 3.45M. The stock driver reproduced the payment and entry digests across all 68 rows, plus the five-size Feed digest. At 64 it still requested 68 cast witnesses and 66 selection witnesses, with their recorded ordered digests. The pass's fork comparison covered physical aliases, observations and decision captures for every Food and immediate reply. A fresh instruction reading around the native step gave 2.84M / 5.67M for casting and 1.55M / 3.45M for selection at 32 / 64 Foods. Selection still grew 2.22× on the last doubling. At 64 Foods, 64 of 143 selection samples included `forage_objects` and one included board construction.
+
+**Wolfrider.** Opening the shortfall payment at 8 / 16 / 32 Clones took 3.11M / 7.48M / 23.89M instructions. Tapping the first Swamp rose from 7.53M to 23.48M on the last doubling. A separate CPU profile sampled only the opening native step, repeated 450 times from independent forks at 32. Of 691 running-thread samples, 449 included `fund_upfront`, 302 included `pure_payment_model`, and 298 of those model samples came through `CoupledSearch::visit`. These counts overlap. The profiled driver reproduced the stock opening witness digest `3770223806587116205`, 34 board rebuilds and combined digest `dd70b5bc…`. In `CoupledSearch::expand`, source preparation precedes the suspended-decision match. A mana output choice uses the pool and obligations directly. When no counted taps remain and the pool covers the fee, the search can try native completion before inspecting sources.
+
+**Curated controls.** Stack parent `fe619c490` and candidate `1f7606f99` ran on the same M4 Max with rustc 1.98.1, independent default-feature release builds and identical curated example sources. Candidate engine tree `3c51be5ab` matches Slice 12 at `c23e62239`. A shared Cargo target initially reused the parent executable. The measurements below come from distinct binaries built in separate targets. Each full run reproduced its revision's four recorded digests. The changed full trajectories limit per-workload comparisons to the matched rows.
+
+| Workload | Parent / candidate, billion retired instructions | Change | Parent / candidate wall, s |
+|---|---:|---:|---:|
+| 499 matched games | 35.147 / 35.302 | +0.44% | 2.12 / 2.31 |
+| Four matched search decisions | 29.890 / 30.862 | +3.25% | 1.76 / 2.00 |
+| All 512 games | 36.134 / 36.153 | +0.05% | 2.19 / 2.66 |
+| All 120 search decisions | 631.232 / 683.418 | +8.27% | 47.72 / 52.28 |
+
+The matched games reproduced 114,052 steps and digest `13008220047611024992`. Reversing run order put the matched search at +3.01% instructions. Both orders and both CPU profiles reproduced 768 simulations, zero cap hits and score digest `1444c945…`. Equal outer scores leave the internal rollout paths unverified. Board construction appeared in 45/310 parent and 59/296 candidate samples, including 23 and 27 under `sync_day_night`. Neither profile sampled forage or `fund_upfront`. The matched search cost persists; the profiles do not isolate its cause. General layer evaluation and priority enumeration remain `engine-performance` follow-ups.
+
+**Next pass.** In `managym/src/flow/mana/coupled.rs`, test moving source preparation below the suspended decisions that can finish without reading sources. Retain the reserved model for counted taps, unfunded fees and any failed fee completion that can still be funded another way. Measure opening Wolfrider and tapping the first Swamp with `wolfrider-shortfall` in `managym/examples/bench_states.rs` at 8 / 16 / 32 Clones. Compare the full offers, ordered witnesses, observations and snapshot continuations, including all legal mana colors and the negative graveyard shortfall. Recheck the matched search separately. The expected saving is local to payment search.
+
+Directed debug checks passed for 26 coupled-board tests, three Feed tests, two Wolfrider tests, ten night-entry and related VOW tests, and four benchmark self-tests. Full debug, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
