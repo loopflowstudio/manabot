@@ -12,9 +12,9 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
 3. MTG-539's typed state record: taken — build on plain dicts now, `lf sync` once it lands on main.
 4. Will Academy ever take log uploads from anyone but the person running it? Assumed no; if yes, the dropped hardening (finding 7) returns.
 5. Bottom seat of a broadcast (both-hands) log: defaults to seat 1.
-6. Reopening a log with a different card table gets a separate recording id.
-   A repeated import with the same table reuses the id. The local face table
-   uses the latest import for non-engine names.
+6. Reopening a log with different card rows used by that game gets a separate
+   recording id. Unused rows can grow without changing it. The local face
+   table uses the latest import for non-engine names.
 7. History keeps a multi-game log in the browser until a game is chosen.
    Opening the selection sends the log again, so listing games creates no
    recording and the server has no pending upload to clean up.
@@ -23,3 +23,5 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
    older builds cannot open. 17Lands' "Opponent" and Arena's Sparky also read Human.
 9. Merging `arena_log_reader.py` with MTG-539's `arena_log.py` and settling
    `ArenaLogGame`/`ArenaGame` names: whichever Task lands second.
+   MTG-665's `tests/eval/seventeenlands/test_seventeenlands_gather.py` should
+   switch its `state_messages` import to `read_arena_games` on sync.

@@ -129,10 +129,7 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
 2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
 3. **Browser and docs.** Complete in `bfbbc9a9f`: import Arena logs with optional card tables from History, select individual games, and verify the client, 17Lands, and final Duke–Steuer fixtures in Chromium.
-4. **Fit the edges (from the as-built concept review, 2026-12-02).** One
-   30–50 minute pass over `managym/academy/arena_watch.py`, the History row and
-   the reader module; targets below. Teaches whether `human` rows touch any
-   Play path the review only read (`server.py` ~1707, `_recorded_mirrors`).
+4. **Fit the edges.** Complete in `24559f7a7`. History names Arena logs and their players, growing card tables retain recording IDs, card identity lives in `managym`, and Watch distinguishes counters and unobserved zones.
 
 ## Review targets
 
@@ -222,6 +219,21 @@ by start time and last turn; C read who was on the play for History's
   passed 61, with one skip, in 153.73s.
 - The diff verifier from `f16b29c8c` selected broad Rust checks on the
   fixture updates and was stopped without a receipt. Those checks go to CI.
+- Pass 4 started at `e6cd606feabaca90c2bc80440ecebbba7d719008`. The diff
+  verifier selected broad Rust suites for the top-level Python files and
+  was stopped during compilation with no receipt. The refreshed dev
+  extension built in 5m 55s. Sixteen focused Python checks passed in 46.65s,
+  covering import, export, Play resume, and package boundaries. Frontend
+  checking passed in 22.25s, 40 frontend unit tests passed, and all seven
+  Watch Chromium tests passed in 32.6s. Duke–Steuer showed a blank library
+  count and a recorded graveyard count of zero at 1280×800. History showed
+  both names as Human, the Arena origin, and no bot filter entry.
+- The CLI confirmed the companion checkout's 17Lands and Duke–Steuer logs
+  at 231 positions in 1.81s and 26 positions in 1.08s, including startup.
+  The retained-attempt lookup uses the SQLite primary-key covering index.
+  The 17Lands state 332 names Dauthi Voidwalker as the source of GRE counter
+  156 on the exiled Malcolm, establishing the Void label.
+  [Modern Horizons 2 release notes](https://magic.wizards.com/en/news/feature/modern-horizons-2-release-notes-2021-06-04)
 
 ## Done when
 
