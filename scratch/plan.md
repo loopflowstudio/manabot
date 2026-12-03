@@ -1,5 +1,11 @@
 # MTG-690 isolated step measurements
 
+## Performance review decision
+
+Advance. On the same M4 Max, isolated stepping dropped from 45.914 to 36.090 billion retired instructions for the same 117,146 decisions. The remaining gap to the candidate strict writer was about 72 instructions per decision. A separate 1 ms CPU profile of the candidate found no frame construction, fingerprinting or frame serialization in 802 main-thread samples. Scalar stepping and search each retired fewer instructions than either base run. The scalar elapsed time fell within the base repeat range. The search score digests, legal action counts, simulations and cap hits matched.
+
+The first candidate run showed a greater-than-twofold saddle step time from size 4 to 8 (11.8 to 26.8 µs). Across nine further runs, the median saddle times were 11.0, 13.6 and 18.3 µs at sizes 4, 8 and 16. None of the 15 vector checkpoints doubled in median time at either size doubling. All nine runs matched the base observation and vector work rows. The initial large-board slowdown did not reproduce consistently under contention. Unjournaled fixtures still pay for one snapshot after an edit, and recovering a failed slot still replays its committed actions from the retained boundary. Failure latency and end-to-end training throughput were unmeasured. The debug oracles below verified the pre-action frame on failure and zero frame projections on success. No measured per-step diagnostic bottleneck remains.
+
 ## Implemented and measured
 
 Pass start `fc8149af4644`. Commit `01de86e19` defers the entire diagnostic frame until an isolated slot fails. A dealt game marks the length of its existing action journal. A loaded game retains its shared source snapshot and restore options, then replays only the committed suffix. An unjournaled scenario takes one snapshot at its first isolated action after an edit. A recoverable writer overflow uses the same pre-action boundary even at terminal.
