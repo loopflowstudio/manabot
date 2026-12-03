@@ -1,0 +1,17 @@
+at: a4799047199f89fc56f600fb8e5bdfb94f7b09b6
+first:
+  - path: docs/development.md
+    why: How contributors discover and verify the guides
+  - path: AGENTS.md
+    why: Repository guidance and routes into subsystems
+  - path: managym/AGENTS.md
+    why: Engine rules condensed to fit the byte limit
+  - path: experiments/AGENTS.md
+    why: Boundaries for experiment authors
+  - path: .lf/skills/reflect.md
+    why: Where to put rules learned during a Task
+  - path: scripts/verify_plan.py
+    why: Guide edits select a check without native rebuilds
+  - path: tests/infra/test_context_docs.py
+    why: Byte limits, routing, symlinks and heading checks
+hide: []
