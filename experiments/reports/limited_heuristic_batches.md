@@ -18,3 +18,39 @@ Favor an arm for adoption if its fresh-deal 95% interval clears even against v4 
 - **B, plan and scarce resource.** At first-main priority compare the current attack (including a held trick) with available preparation: equip, remove or tap a blocker, grant evasion or add haste. Compare the attack's damage clock, favorable trades and lethal swing back. Re-evaluate after the real play. At 4 life with a ready Hill Giant, a spare Giant, four Mountains and Rogue's Passage facing Highborn Vampire, Passage wins when the opponent has 3 life. At 4 it leaves a lethal return attack; favor the line that survives. Record the actual first action and result in both fixtures.
 - **C, mana lines.** At empty-stack main priority compare productive casts and nonmana activations, legal repetitions and pass. Reprice after each play and commit only the first. Rank by total paid mana, mana paid into spells, then descending individual payments. At five mana, three plus a Clue beats four alone. With equal spell spend, four beats two plus two. Include three-action lines, a creature unlocking an Aura, pump or sacrifice, an exhausted shared source and a target that disappears. Retain a decisive lethal/save exception. Record next-turn curve as a diagnostic, and report where B's combat objective disagrees with C's spending rule. Instant-removal timing belongs to MTG-672.
 - For each position class give eligible decisions, disagreements with v4, resulting game scores among affected games and replay addresses. Those outcomes condition on reaching the position. The paired game results above measure playing strength. Report search limits, planning coverage and any unsupported positions. Exclude replay checks and shadow decisions from live selector latency.
+
+## Implementation and checks before the holdout
+
+The wide implementations play the screen. A compares the legal casts and nonmana activations after two candidate land drops. Its fast version estimates spell affordability from visible sources. B tries up to 12 first actions and 96 native decisions per combat line (fast version 4 and 48). Each preparation competes with passing into combat. B considers v4's attack and an all-out attack, uses v4 blocks, and recomputes at the actual attacker prompt. It ranks terminal outcomes, survival of the estimated return swing, the next two attacks' clocks, then damage and creature trades. A greedy blocker assignment approximates the future clocks. The current combat uses the engine's legal offers.
+
+C tests up to 96 cast or activation continuations to depth five (fast version 20 to depth three). Spell cost comes from the engine's cumulative paid-mana counter after casting. A paid activation uses the exact payment preview. The branch resolves targets and costs, then asks the engine for legal follow-ups. It stops at a draw or a private library choice. The score credits visible development, damage, draw, life gain, removal and combat improvements. An unpriced v4 activation retains v4's choice. Other activations without an exact preview are outside the inventory. The log keeps the spend-only first action, the action after the lethal/save test, and the best next-turn spell cost visible among the compared lines. That last estimate uses lands and cards already in hand. Future draws, opponent replies from an unknown hand, and targets v4 would never select remain sources of uncertainty. For closed decks the branch fills unknown opposing slots with Plains, preserves known cards, and resamples the hidden zones. The real game always uses both original decks. All cells expose forced prompts with `skip_trivial=False` so an automatic pass cannot advance a simulated last spell past its phase before the planner reads the cost and board. Sole offers execute directly in real games and consume no checkpoint sampling randomness. Throughput includes those steps. Selector timings cover discretionary choices.
+
+| Constructed position | Wide-arm choice |
+| --- | --- |
+| Initial seven at seed 23, 18 Mountains and 22 Glory Seekers in the deck | A mulligans. Replacing the Mountains with Plains changes it to a keep. |
+| Plains or Azorius Guildgate, with Glory Seeker or Savannah Lions | A plays the Guildgate with Seeker and Plains with Lions. |
+| Turtle-Seals or Highborn Vampire facing two Fire Nation Soldiers | A casts Turtle-Seals. Replacing both attackers with Wind Drakes returns it to v4's Vampire. |
+| Hill Giant and Rogue's Passage, opposing life 3 or 4 | B chooses Passage at 3 and the spare Giant at 4. C's spend-only rule chooses the spell at both totals. Its lethal exception chooses Passage at 3. |
+| Hill Giant, Gray Ogre and a Clue | C chooses Ogre plus Clue with five Mountains, and Giant with four. |
+| Four Mountains, Hill Giant, Capital Guard and Swab Goblin | C chooses the four-drop over two two-drops. |
+| Three Plains and two Forests with Savannah Lions, Glory Seeker and Runeclaw Bear | C finds three casts and spends 2 + 1 + 2. |
+| Runeclaw Bear and Ordeal of Nylea on an empty board | With four Forests C casts Bear, unlocking the Aura. With two it projects only Bear. |
+| Ready Shivan Dragon, three untapped Mountains, empty hand | C finds three successive one-mana activations of the same ability. |
+
+The report's prediction was committed at `15dc72237`. The directed fixtures and a training-pair replay check exercised the code before the holdout. The preferred checkpoint's 228,506,002 bytes matched the stored SHA-256 and produced finite policy logits. Etude also admitted and replayed a full training-pair block with the checkpoint on MLX. These checks establish behavior and replayability.
+
+After the screen, the confirmation schedule includes both budgets for A, B and C on identical fresh deals, plus the shared v4 checkpoint baseline. It has 1,824 games. On each wide-arm replay, the other budget chooses at the same eligible positions. Calculate agreement both over those positions and over decisions where the wide arm changed v4. Use the fresh-deal difference (fast minus wide) to report strength retained. Report the gain ratio only when the wider arm improved on v4 and the denominator is distinguishable from zero.
+
+## Running locally
+
+Fetch the published pool files into their manifest paths and the checkpoint into the experiment's local cache. From the frozen checkout with MLX, evaluation, reports and artifact extras installed, run the screen with:
+
+```sh
+doppler run -p manabot -c prd -- .venv/bin/python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+doppler run -p manabot -c prd -- .venv/bin/python -m manabot.data fetch experiments/data/mtg540/pools-v1/corpus.json
+doppler run -p manabot -c prd -- .venv/bin/etude fetch 'l4_depth_stabilizers/w512l12-qk@40902' policies/00000400-raw.safetensors .runs/mtg673/checkpoint
+mkdir -p .runs/mtg673/store
+ETUDE_TRACK_DIR="$PWD/.runs/mtg673/store" .venv/bin/etude eval experiments/limited_heuristic_batches.py --source .runs/mtg673/store
+```
+
+The same command resumes undelivered matches. Set `MANABOT_HEURISTIC_STAGE=confirmation` for the fresh deals once the screen meets the expansion rule. Use the same stage and store with `etude report`. The `outcomes` table carries game scores, invalid counts, live timing and the evidence blob address. The `decisions` table links tactical choices to the native action ordinal. Each blob contains the deal, leg, complete attempted action sequence, both timing samples and the replay diagnostics.
