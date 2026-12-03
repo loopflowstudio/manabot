@@ -42,7 +42,7 @@ use crate::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
         effect::{Affected, Modification},
-        game_object::{Object, ObjectId, PlayerId, Target},
+        game_object::{Object, ObjectId, ObjectKind, PlayerId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -509,18 +509,24 @@ impl Projection<'_> {
             _ => None,
         };
         let opening = game.state.opening();
+        let active = game.active_player();
         for seat in seats {
             let player = &game.state.players[seat.0];
             let node = self.node(
                 NodeData::Player(Player {
                     life: player.life,
                     is_viewer: (seat == self.viewer).into(),
-                    active: (seat == game.active_player()).into(),
+                    active: (seat == active).into(),
                     payer: (payer == Some(seat)).into(),
                     library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
                     hand_count: game.state.zones.size(ZoneType::Hand, seat) as i32,
                     mulligans: opening.map_or(0, |o| o.mulligans[seat.0].into()),
                     kept_opening_hand: opening.is_some_and(|o| o.kept[seat.0]).into(),
+                    lands_played_this_turn: if seat == active {
+                        game.state.turn.lands_played as i32
+                    } else {
+                        0
+                    },
                 }),
                 None,
                 program(player.mana_pool.mana())?,
@@ -541,6 +547,7 @@ impl Projection<'_> {
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
         for (id, view) in game.characteristics_many(permanents) {
             let perm = game.state.permanents[id].as_ref().unwrap();
+            let object = &game.state[perm.object];
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
@@ -551,9 +558,14 @@ impl Projection<'_> {
                     attacking: perm.attacking.into(),
                     blocking: blockers.contains(&id).into(),
                     blocked: blocked.contains(&id).into(),
-                    viewer_owns: (game.state[perm.object].owner == self.viewer).into(),
+                    viewer_owns: (object.owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),
-                    face_down: game.state[perm.object].is_face_down().into(),
+                    face_down: object.is_face_down().into(),
+                    summoning_sick: (perm.summoning_sick
+                        && view.restricted_by_summoning_sickness())
+                    .into(),
+                    is_token: (object.kind() == ObjectKind::Token).into(),
+                    exhausted_abilities: view.exhausted_abilities(perm),
                     ..ObjectNode::default()
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
@@ -562,6 +574,11 @@ impl Projection<'_> {
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
             }
+            // The layer view starts from the showing face, including the public
+            // nameless face of a concealed permanent.
+            let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
+            characteristics.extend(program(&(&view.types.types, view.keywords))?);
+            self.nodes[node].programs.push(characteristics);
             if let Some(choice) = perm.chosen.as_deref() {
                 self.entry_answer(node, choice)?;
             }
@@ -961,7 +978,6 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
         remaining: 0,
     };
     view.turn = view.node(NodeData::Turn(turn), None, Vec::new());
-    view.nodes[view.turn].programs = RULEBOOK.iter().map(|term| vec![term.word()]).collect();
     view.decision(space.kind, actions)?;
     let holder = view.holder.unwrap_or(view.turn);
     let span = if let Some(span) = view.ask_span.take() {
@@ -1092,18 +1108,6 @@ fn stack_objects(game: &Game, view: &mut Scene, objects: HashMap<ObjectId, usize
         edge.target = indexes[edge.target];
     }
 }
-
-const RULEBOOK: &[AskTerm] = &[
-    AskTerm::Priority,
-    AskTerm::Attackers,
-    AskTerm::Blockers,
-    AskTerm::CombatDamage,
-    AskTerm::Triggers,
-    AskTerm::Replacements,
-    AskTerm::LegendRule,
-    AskTerm::Mulligan,
-    AskTerm::CleanupDiscard,
-];
 
 fn literal(term: Option<Word>, text: Program) -> Program {
     match term {

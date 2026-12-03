@@ -69,10 +69,22 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
     columns = catalog["columns"]
-    catalog["columns"] = columns[:-1]
+    board_facts = {
+        "lands_played_this_turn",
+        "summoning_sick",
+        "is_token",
+        "exhausted_abilities",
+    }
+    catalog["columns"] = [
+        (kind, [column for column in fields if column[0] not in board_facts])
+        for kind, fields in columns
+    ]
     metadata["writer_catalog"] = json.dumps(catalog)
+    metadata["source"] = json.dumps({"commit": "92e9f4464"})
     write_safetensors(path, arrays, metadata)
-    with pytest.raises(UnsupportedPolicy, match="different node layout"):
+    with pytest.raises(
+        UnsupportedPolicy, match="different node layout.*written at revision 92e9f4464"
+    ):
         BACKEND.load_policy(path)
 
     catalog["columns"] = columns

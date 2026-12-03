@@ -109,7 +109,11 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
         name = printing(names, scene, source)
         if name == "Fated Firepower":
             assert variant("DamageTransform::Add") in rule.text
-            (counters,) = scene.nodes[source].programs
+            (counters,) = [
+                text
+                for text in scene.nodes[source].programs
+                if variant("CounterKind::fire") in text
+            ]
             assert (
                 variant("CounterKind::fire") in counters
                 and (TOKEN_KINDS["integer"], 1) in counters

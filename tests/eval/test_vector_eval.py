@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from copy import deepcopy
+from dataclasses import replace
 import json
 from pathlib import Path
 from threading import Event, Thread
@@ -27,9 +28,9 @@ import numpy as np
 import pytest
 import torch
 
+from experiments import tla_frontier
 from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents as agent_module, vector as vector_runner
@@ -44,6 +45,8 @@ from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.prepare import Prepared
+from manabot.scene.checkpoint import training_input
+from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
@@ -55,6 +58,9 @@ from manabot.sim.replay import (
     replay_failure,
     replay_game,
 )
+from manabot.training.loops.self_play import fresh_iteration
+from manabot.training.state.run_record import training_admission
+from manabot.training.state.training_setup import resume_setup
 import managym
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
@@ -258,20 +264,48 @@ def test_scene_and_v11_share_paired_tla_games(
     matchup = _allies_lessons_matchup()
     config = ObservationConfig(max_actions=64, action_overflow="first-legal")
     v11 = _fixture_checkpoint(tmp_path, 609, ObservationSpace(config))
-    scene_path = tmp_path / "scene.safetensors"
-    scene_space = SceneSpace.from_config(config)
-    BACKEND.save_policy(
-        ScenePolicy(16, 2, depth=1, space=scene_space),
-        scene_space,
-        scene_path,
-        player_configs=None,
+    settings = tla_frontier.settings(
+        tla_frontier.FrontierConfig(
+            size=tla_frontier.SMALL,
+            device="cpu",
+            streams=2,
+            workers=2,
+            updates=1,
+            policy_input="scene",
+            checkpoint_weights="raw",
+        )
     )
+    out = tmp_path / "train"
+    trained = fresh_iteration(settings, backend=BACKEND, seed=50902, out=out)
+    assert trained.counts.updates == 1
+    scene_path = trained.checkpoint
+    admission = training_admission(out)
+    assert admission is not None and settings.scene is not None
+    inputs = admission.inputs
+    assert "policy_input" in inputs
+    space = SceneSpace.from_config(settings.observation)
+    resume_setup(inputs, inputs, space)
+    vocabulary = program_vocabulary()
+    printing, *other_printings = vocabulary.printed
+    changed = replace(vocabulary, printed=(printing * 2, *other_printings))
+    with pytest.raises(ValueError, match="resumed Scene architecture or input"):
+        resume_setup(
+            inputs,
+            {
+                **inputs,
+                "policy_input": {
+                    **inputs["policy_input"],
+                    "scene": training_input(settings.scene, changed),
+                },
+            },
+            space,
+        )
     scene = CheckpointRef(
         experiment="fixture",
         job="scene",
         seed=609,
         name="fixture-609",
-        at={"updates": 0},
+        at={"updates": trained.counts.updates},
         artifact=ArtifactRef(
             uri=scene_path.as_uri(),
             sha256=file_sha256(scene_path),
@@ -347,6 +381,7 @@ def test_scene_and_v11_share_paired_tla_games(
         assert [_canonical_game_summary(game) for game in a] == [
             _canonical_game_summary(game) for game in b
         ]
+        assert all(replay_game(game)[0].passed for game in [*a, *b])
 
         # The ordinary registered checkpoint path opens both families in a child.
         admitted = admit_pairing(match, spec, output_dir=tmp_path / "child")
@@ -387,6 +422,7 @@ def test_scene_and_v11_share_paired_tla_games(
             keep_completed=True,
         )
         assert game["terminated"] and not game["failure"], game["failure"]
+        assert replay_game(game)[0].passed
         assert {row["player_id"] for row in game["decisions"]} == {
             "candidate",
             "opponent",
@@ -790,13 +826,12 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
         env: vector_runner.CodeDecisionEnv,
         *,
         seed: int,
-        space: ObservationSpace,
     ) -> tuple[int, float]:
         nonlocal failing_slot
         if failing_slot is None:
             failing_slot = env.slot
             env._engine.step(999_999)
-        return choose(choice, env, seed=seed, space=space)
+        return choose(choice, env, seed=seed)
 
     monkeypatch.setattr(vector_runner, "choose_code_action", fail_one_code_choice)
     failure_root = tmp_path / "code-failure"
@@ -839,7 +874,6 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
         env: vector_runner.CodeDecisionEnv,
         *,
         seed: int,
-        space: ObservationSpace,
     ) -> tuple[int, float]:
         raise RuntimeError("broken code player")
 

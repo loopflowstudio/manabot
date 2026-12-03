@@ -11,6 +11,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // Scene projects remembered cards as zone objects with count and rank.
     (Variant, "Scene::PlayerFact::KnownHand", None),
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
+    // Cleanup is already represented by the Scene Turn step.
+    (Variant, "Rule::CleanupDiscard", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),

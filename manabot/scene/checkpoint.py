@@ -115,7 +115,9 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         vocabulary.columns
         != SceneVocabulary.from_vocabulary(program_vocabulary()).columns
     ):
-        raise UnsupportedPolicy("Scene checkpoint uses a different node layout")
+        raise UnsupportedPolicy(
+            f"Scene checkpoint uses a different node layout; {written_at(record)}"
+        )
     if len(set(vocabulary.words)) != len(vocabulary.words):
         raise ValueError("duplicate learned row key in Scene checkpoint")
     if record.get("bc", {}).get("value_semantic", "signed_outcome") != "signed_outcome":

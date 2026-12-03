@@ -2202,12 +2202,12 @@ Player nodes carry life, zone counts, opening-hand progress, floating mana,
 and how many lands the active player has played this turn (zero for the
 non-active player; lands put onto the battlefield by effects do not count).
 Objects cover visible card occurrences across zones, including cards on the
-stack. Battlefield objects carry viewer-safe effective characteristics and
-state, including effective types and evergreen keywords (so an animated or
+stack. Battlefield objects carry a program with their effective types and
+keywords (so an animated or
 earthbent land reads as a creature with its granted keywords such as haste),
-summoning-sickness readiness from the shared engine predicate, token status,
-and spent exhaust abilities. Concealed face-down permanents expose only their
-viewer-safe characteristics. Effects hold text for abilities, continuous
+and columns for summoning sickness from the shared engine predicate, token
+status, and spent exhaust abilities. The program describes the public face
+of a concealed permanent. Effects hold text for abilities, continuous
 rules, and resolving instructions. The turn node holds the game clock (turn,
 phase, step, step after passes, and remaining count).
 
@@ -2247,9 +2247,8 @@ ReLU layer to a scalar logit. The value head computes a count-weighted mean
 over live nodes (after a ReLU hidden projection, accumulated in fp32 so
 stacked copies match their unstacked expansion), concatenates it with the
 chooser's player node and the turn node, and maps that through a hidden ReLU
-layer to a scalar value. Private Scene checkpoints written before this parity
-layout (including earlier checkpoints with learned card identity) are refused
-on load with an error naming their writing revision.
+layer to a scalar value. Private Scene checkpoints with an earlier architecture
+or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded solely from its public printed program. When a printed or

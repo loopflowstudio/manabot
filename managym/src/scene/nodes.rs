@@ -80,7 +80,8 @@ columns!(Player {
     library_count: COUNT,
     hand_count: COUNT,
     mulligans: COUNT,
-    kept_opening_hand: FLAG
+    kept_opening_hand: FLAG,
+    lands_played_this_turn: COUNT
 });
 columns!(ObjectNode {
     zone: ZONE,
@@ -99,7 +100,10 @@ columns!(ObjectNode {
     is_copy: FLAG,
     from_prepared: FLAG,
     kicked: FLAG,
-    x: COUNT
+    x: COUNT,
+    summoning_sick: FLAG,
+    is_token: FLAG,
+    exhausted_abilities: COUNT
 });
 columns!(EffectNode {
     viewer_controls: FLAG,

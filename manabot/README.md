@@ -1366,10 +1366,9 @@ layout (with the printed-content digest on training saves); collection and
 learner forwards reproduce the same legal log-probabilities and values at
 fixed weights and precision. All-Scene game receipts store the shared decision
 settings. Scene training records unreadable decisions in the
-[game failure ledger](../docs/training.md#game-failures). Scene checkpoints
-written before this parity layout (including earlier checkpoints with learned
-card identity or predating typed edge labels) are refused on load with an
-error naming their writing revision.
+[game failure ledger](../docs/training.md#game-failures). Loading a Scene
+checkpoint made with an earlier architecture or node layout reports its
+writing revision.
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

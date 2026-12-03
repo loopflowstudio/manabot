@@ -34,6 +34,57 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
     &scene.nodes[ask.holder].programs[ask.span.text][ask.span.start..ask.span.end]
 }
 
+#[test]
+fn concealed_manifest_has_the_same_scene_for_different_printings() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let deck = BTreeMap::from([("Forest".into(), 20), ("Youthful Knight".into(), 20)]);
+    let mut root = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("viewer", deck),
+        ],
+        609,
+        false,
+    );
+    root.keep_opening_hands();
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    root.scenario_clear_hand(owner);
+    let views = ["Forest", "Youthful Knight"].map(|name| {
+        let mut game = root.clone();
+        let object = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .iter()
+            .copied()
+            .find(|object| game.state[*object].name == name)
+            .unwrap();
+        game.manifest(object, owner);
+        game.publish_action_space(game.priority_action_space(viewer));
+        let scene = project(&game).unwrap();
+        let [face] = scene
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(data) if data.face_down == 1))
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected one face-down permanent");
+        };
+        assert_eq!(face.definition, None);
+        let [characteristics] = face.programs.as_slice() else {
+            panic!("expected the public characteristics program");
+        };
+        assert!(characteristics.contains(&variant("CardType::Creature")));
+        assert!(!characteristics.contains(&variant("CardType::Land")));
+        assert!(!characteristics.contains(&variant("Keyword::first_strike")));
+        scene
+    });
+    assert_eq!(views[0], views[1]);
+}
+
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     let ordering = ask_text(scene) == [variant("Rule::Triggers")];
     let occurrences: Vec<_> = if ordering {

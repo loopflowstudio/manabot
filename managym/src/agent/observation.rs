@@ -1891,16 +1891,7 @@ impl Observation {
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
             dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
-            exhausted_abilities: permanent
-                .spent_abilities
-                .iter()
-                .filter(|index| {
-                    characteristics
-                        .activated_abilities
-                        .get(**index)
-                        .is_some_and(|ability| ability.restrictions.exhaust)
-                })
-                .count() as i32,
+            exhausted_abilities: characteristics.exhausted_abilities(permanent),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game.state.turn.used_trigger_grants.count(permanent.object)

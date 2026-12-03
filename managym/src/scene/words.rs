@@ -95,7 +95,6 @@ scene_words!(AskTerm {
     EntersAsCopy => variant("ReplacementEffect::EntersAsCopy"),
     Attackers => variant("Rule::Attackers"),
     Blockers => variant("Rule::Blockers"),
-    CleanupDiscard => variant("Rule::CleanupDiscard"),
     CombatDamage => variant("Rule::CombatDamage"),
     LegendRule => variant("Rule::LegendRule"),
     Mulligan => variant("Rule::Mulligan"),
@@ -109,6 +108,7 @@ scene_words!(AskTerm {
 scene_words!(TextTerm {
     AnswerTerm => field("answer_term"),
     CountersOnDecline => field("counters_on_decline"),
+    EffectiveCharacteristics => field("effective_characteristics"),
     Face => field("face"),
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),
