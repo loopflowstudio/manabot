@@ -436,3 +436,12 @@ Slice 7 tested at the `EntersTapped` fold commit (dev extension built by verify_
 - `scripts/verify_plan.py run --base 26e0455b9`: every check passed (~24 min: conformance 3/3, engine 291/291, card roots 2076/2076, engine lib 57/57 + 38/38, Python 259 passed); the receipt was refused only because `scratch/questions.md` was edited mid-run.
 - `tests/model/test_pinned_pilot.py` 1/1 (3 s); vow/fin/h_l/tla/a_c directed 197/197; observability 119/119; token_renames tests 4/4; heuristic 42/42 + Katilda test; schema tests 4/4; `view.test.ts` 330/330; `svelte-check` 0 errors.
 - Not run: browser look at the enchanting mark (deferred to review); Academy fixtures need no refresh (offers unchanged).
+
+Slice 8 passed `uv run --no-sync python scripts/verify_plan.py run --base
+50595e8ec42f942c82d44db3e44a7ff62e97571d` at `fb479e377` in 581.402 s.
+The verifier ran 4 benchmark self-tests, 3 conformance tests, 293 rules
+tests, 2,082 card tests (including the two-seat Haunting threshold and
+intervening ability loss), 38 vector tests, and 218 Python tests. Two
+rules tests were skipped. The two directed payment-cache tests also passed
+in 0.069 s (83.98 s including build). The next Graph step is engine
+performance review.
