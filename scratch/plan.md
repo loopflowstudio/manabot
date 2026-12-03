@@ -128,6 +128,14 @@ In `.runs/search-profile/performance.json`, evaluation occupied 81.4%, 79.2% and
 
 Etude's per-game rows gave 34/48 and 30/48 wins against the raw update-1000 policy on the same 12 held-out deals, each crossed over seats and decks. The paired deal bootstrap gave +8.3 percentage points for beta 0.02, with a 95% interval of −6.25 to +25.0. These results cover one checkpoint and Quick's search budget. The sweep has no direct beta-versus-beta or heuristic matches, larger-budget strength scores, independent training seeds or equal-wall-time comparison. Wider bf16 measurements await MTG-681.
 
+### Performance review decision, pass 2
+
+Advance to ship-review after compression and publication. The preceding pass changed the Quick fixture's finalist selection in `tests/eval/test_vector_eval.py`. It now selects the unique full Quick configuration independent of declaration order. All nine Quick, rollout and sweep checks passed again on this checkout. The CPU test compared world digests, branch seeds, weights, retained offers, sampled action and live-state digest exactly, with the original absolute target tolerance of `1e-7`.
+
+The depth-12 profile records 12 forward calls per decision at 16 and 128 worlds, with 32–64 and 256–512 rows per call respectively. At 512 worlds the three positions required 12–24 calls, averaging 768–1,024 rows per call. The interleaved softmax arms matched frontier shapes and Command counts on all 27 timing pairs. The nine trace comparisons matched and the largest leaf difference was `4.77e-7`. The retained softmax and beta 1 remain justified by the timing spread and paired interval above. These are fixed-checkpoint inference runs, with no learner or training-update timing.
+
+For reproduction, Etude's match-table run key is `ataraxos-search-sweep-7f32b71805e9`. Its 24 completed matches yielded four valid games per arm on each deal 40900–40911. The score query reproduced the 34 and 30 wins and the paired interval above. Ship-review should use `experiments/reports/search_sweep.md` with those limits. The laptop profile and softmax comparison remain checkout-local under `.runs/search-profile/`.
+
 ## Deferred findings
 
 - **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.
