@@ -301,8 +301,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   combobox is the second `getByRole('combobox', {name: /search$/i})`. In
   MTG-677 QA at load ~60, Quick searches took ≤0.29 s and Thorough a median
   0.61 s (max 0.78 s); about 70% of bot decisions were settled by the 0.01
-  prior floor with zero rollouts. A ≤30 s ceiling cannot be set in the UI;
-  exercise the probe-stands / retry deadline rule with
+  prior floor with zero rollouts. The UI uses a 30-second ceiling. Exercise
+  the completed-probe and retry paths with
   `managym.search.search_decision` on a position from
   `experiments.search_sweep.positions` and a small `decision_seconds`.
   For a custom checkpoint, `uv run etude train manabot/recipes/local.py`
@@ -312,13 +312,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   without a browser, drive `create_watch`/`step_watch` in-process as
   `tests/academy/test_search_baseline.py` does. Retained evidence is in
   the attempts table's `trace_json`
-  (`events[].bot_decision.mirror`, with `searched_actions` from MTG-677 on);
+  (`events[].bot_decision.mirror`, including `searched_actions`);
   a finished game's `/replay?trace=<id>` shows it under each bot choice's
-  **Search detail**. To probe reconnect, click an offer that hands
-  priority to the bot and reload while the table shows
-  `Search W×D· N s` (Quick and Thorough finish in under a second, so use
-  a larger Custom budget); the game must stay
-  `active` and resume at the committed state.
+  **Search detail**. To probe reconnect, set a larger Custom budget, click an
+  offer that hands priority to the bot, and reload while the table says the
+  bot is searching. The game must stay `active` and resume at the committed state.
 - Live Academy QA without fixtures: build first, then start the ordinary
   `managym.academy.server:app` with `ACADEMY_TRACES_DIR` pointing into an ignored
   `.runs/` directory and `ACADEMY_PLAY_RECORD_ORIGIN=automated_validation`.
