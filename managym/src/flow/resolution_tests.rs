@@ -683,8 +683,8 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
     }
 }
 
-/// Effect::CounterSpell counters spells only: given an ability as its
-/// object (a trigger context), it leaves the ability on the stack.
+/// Effect::Counter reaches an ability only as the clause's chosen target:
+/// given one as a trigger context, it leaves the ability on the stack.
 #[test]
 fn counter_spell_cannot_affect_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -724,7 +724,7 @@ fn counter_spell_cannot_affect_an_ability() {
         player: None,
         chosen_modes: Vec::new(),
         intervening_if: None,
-        inline_effects: Some(vec![Effect::CounterSpell {
+        inline_effects: Some(vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: false,
         }]),
@@ -737,7 +737,7 @@ fn counter_spell_cannot_affect_an_ability() {
     assert_eq!(game.state.stack_objects[0].id(), ability);
 }
 
-/// Effect::CounterStackObject removes a targeted ability from the stack and
+/// Effect::Counter removes a targeted ability from the stack and
 /// announces GameEvent::AbilityCountered; it offers no spell as a target.
 #[test]
 fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
@@ -760,8 +760,9 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         &mut game,
         Entry::Spell,
         PlayerId(0),
-        vec![Effect::CounterStackObject {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
+            exile: false,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -784,8 +785,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
     )));
 }
 
-/// Effect::CounterSpell cannot target an ability: no ability is offered or
-/// legal for its spell target.
+/// A spell target spec offers no ability: none is legal for `TargetSpec::Spell`.
 #[test]
 fn counter_spell_cannot_target_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -1585,8 +1585,9 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         &mut game,
         Entry::Spell,
         PlayerId(1),
-        vec![Effect::CounterStackObject {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Ability),
+            exile: false,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],

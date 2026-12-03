@@ -204,7 +204,7 @@ fn voracious_greatshark() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::CounterSpell {
+                vec![Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::SpellMatching {
                         predicate: CardPredicate {
                             card_types_any: vec![CardType::Artifact, CardType::Creature],

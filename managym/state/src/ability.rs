@@ -2706,21 +2706,17 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         by: Option<ObjectSelector>,
     },
-    /// Counter each spell `what` names (CR 701.6a); abilities are not
-    /// affected.
-    CounterSpell {
+    /// Counter each spell or ability `what` names (CR 701.6): a countered
+    /// spell goes to its owner's graveyard (or exile); a countered ability
+    /// leaves the stack and does nothing (CR 701.6b). A stack ability is no
+    /// card object, so it is reached only as the clause's chosen target; the
+    /// target spec says what may be countered.
+    Counter {
         what: ObjectSelector,
         /// "If that spell is countered this way, exile it instead of
         /// putting it into its owner's graveyard."
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         exile: bool,
-    },
-    /// "Counter target spell, activated ability, or triggered ability"
-    /// (CR 701.6): a countered spell goes to its owner's graveyard; a
-    /// countered ability leaves the stack and does nothing. A stack ability
-    /// is no card object, so the clause's chosen target is read directly.
-    CounterStackObject {
-        what: ObjectSelector,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
     DrawCards {
@@ -3598,8 +3594,7 @@ impl Effect {
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ControlPlayer { what: selector, .. }
-            | Effect::CounterSpell { what: selector, .. }
-            | Effect::CounterStackObject { what: selector }
+            | Effect::Counter { what: selector, .. }
             | Effect::AttachSourceTo { what: selector }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
@@ -3780,8 +3775,7 @@ impl Effect {
             | Effect::Airbend { .. }
             | Effect::GainControl { .. }
             | Effect::DealDamage { .. }
-            | Effect::CounterSpell { .. }
-            | Effect::CounterStackObject { .. }
+            | Effect::Counter { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
             | Effect::DiscardAtRandom

@@ -933,7 +933,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::If { .. } => "Effect::If",
         Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
-        Effect::CounterSpell { .. } => "Effect::CounterSpell",
+        Effect::Counter { .. } => "Effect::Counter",
         Effect::DrawCards { .. } => "Effect::DrawCards",
         Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
         Effect::ChooseValue { .. } => "Effect::ChooseValue",
@@ -1000,7 +1000,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
-        Effect::CounterStackObject { .. } => "Effect::CounterStackObject",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
@@ -1010,7 +1009,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1126,7 +1125,7 @@ fn effect_witnesses() -> Vec<Effect> {
             otherwise: vec![],
         },
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
-        Effect::CounterSpell {
+        Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: true,
         },
@@ -1422,9 +1421,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ChangeTarget {
             may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
-        },
-        Effect::CounterStackObject {
-            what: ObjectSelector::Target(TargetSpec::Ability),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,

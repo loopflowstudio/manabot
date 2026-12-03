@@ -28,9 +28,6 @@ pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
     pub has_exiled_name: Option<&'a dyn Fn(&str) -> bool>,
-    /// Whether the asking ability's controller controls a land with this
-    /// land type.
-    pub you_control_land_type: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 impl SourceRelation {
@@ -52,13 +49,10 @@ impl SourceRelation {
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
             }
-            Self::SharesNoLandTypeWithYourLands => {
-                source.you_control_land_type.is_some_and(|yours| {
-                    !crate::subtype::land_type_names()
-                        .iter()
-                        .any(|land_type| has_subtype(land_type) && yours(land_type))
-                })
-            }
+            // Resolution replaces this relation with the land types the
+            // resolving player controls before any candidate is read
+            // (`Game::captured_selection_predicate`); it never reaches a match.
+            Self::SharesNoLandTypeWithYourLands => false,
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
             }
@@ -499,7 +493,6 @@ mod tests {
             name: "",
             chosen: None,
             has_exiled_name: None,
-            you_control_land_type: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =

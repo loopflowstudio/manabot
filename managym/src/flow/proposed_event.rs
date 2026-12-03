@@ -1411,7 +1411,9 @@ impl Game {
         let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
-        let mut removed_this_way: Vec<(&PreventedCounterRemoval, i32)> = Vec::new();
+        // Each trigger's controller is the prevented permanent's controller
+        // as its counters come off, read before this batch's deaths.
+        let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
@@ -1466,12 +1468,13 @@ impl Game {
             ) = (&pending.counter_removal, event)
             {
                 let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
-                if removed > 0 {
-                    match removed_this_way.iter_mut().find(|(seen, _)| {
+                let controller = self.source_controller(*object);
+                if let (true, Some(controller)) = (removed > 0, controller) {
+                    match removed_this_way.iter_mut().find(|(seen, ..)| {
                         seen.source == removal.source && seen.then == removal.then
                     }) {
-                        Some((_, total)) => *total += removed,
-                        None => removed_this_way.push((removal, removed)),
+                        Some((.., total)) => *total += removed,
+                        None => removed_this_way.push((removal, controller, removed)),
                     }
                 }
             }
@@ -1706,10 +1709,7 @@ impl Game {
         }
         // One "when one or more counters are removed this way" trigger per
         // source for the whole simultaneous event, X the counters removed.
-        for (removal, removed) in removed_this_way {
-            let controller = self
-                .source_controller(removal.source)
-                .unwrap_or(PlayerId(0));
+        for (removal, controller, removed) in removed_this_way {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(removal.source),
                 controller,

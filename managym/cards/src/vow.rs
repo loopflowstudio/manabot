@@ -1701,8 +1701,9 @@ fn overcharged_amalgam() -> CardDefinition {
         &[Keyword::Flash, Keyword::Flying],
         vec![Ability::when_exploits(vec![Effect::TargetClause {
             requirement: TargetRequirement::one(TargetSpec::SpellOrAbility),
-            effects: vec![Effect::CounterStackObject {
+            effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellOrAbility),
+                exile: false,
             }],
         }])],
         format!("Flash\nFlying\n{EXPLOIT}\nWhen this creature exploits a creature, counter target spell, activated ability, or triggered ability."),
@@ -3090,7 +3091,7 @@ fn syphon_essence() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::SpellMatching {
                         predicate: CardPredicate::creature_or_planeswalker(),
                     }),

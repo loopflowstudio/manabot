@@ -1297,10 +1297,10 @@ impl Game {
         }
     }
 
-    /// A zone selection's predicate as a sampling commitment, readable
-    /// without its source: "doesn't share a land type with a land you
-    /// control" becomes the land types the resolving player controls as
-    /// the selection is made (CR 205.3i).
+    /// A selection's predicate as it is read when the selection is made, so
+    /// the candidates and the stored sampling commitment are one value:
+    /// "doesn't share a land type with a land you control" becomes the land
+    /// types the resolving player controls now (CR 205.3i).
     fn captured_selection_predicate(
         &self,
         predicate: &CardPredicate,
@@ -1938,6 +1938,9 @@ impl Game {
                 effects,
                 if_declined,
             } => {
+                // One predicate, read once, both offers the candidates and
+                // is stored as the selection's sampling commitment.
+                let predicate = &self.captured_selection_predicate(predicate, frame.controller);
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors
                 // name objects: "create a token, then attach this to it" selects
@@ -2041,7 +2044,7 @@ impl Game {
                                         .into_iter()
                                         .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
                                         .min(),
-                                    ..self.captured_selection_predicate(predicate, frame.controller)
+                                    ..predicate.clone()
                                 },
                             })
                         }),
@@ -2733,8 +2736,13 @@ impl Game {
                 }
                 None
             }
-            Effect::CounterSpell { what, exile } => {
-                // Spells only: countering an ability is a different effect.
+            Effect::Counter { what, exile } => {
+                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
+                    (what, self.present_primary_target(frame))
+                {
+                    self.counter_ability(ability, frame.source());
+                    return None;
+                }
                 let to = if *exile {
                     ZoneType::Exile
                 } else {
@@ -2742,24 +2750,6 @@ impl Game {
                 };
                 frame.batch =
                     Some(self.counter_spells(self.select(what, frame), frame.source(), to));
-                None
-            }
-            Effect::CounterStackObject { what } => {
-                debug_assert!(
-                    matches!(what, ObjectSelector::Target(_)),
-                    "a stack object is reached only as the clause's target"
-                );
-                match self.present_primary_target(frame)? {
-                    Target::StackAbility(ability) => self.counter_ability(ability, frame.source()),
-                    Target::StackSpell(_) => {
-                        frame.batch = Some(self.counter_spells(
-                            self.select(what, frame),
-                            frame.source(),
-                            ZoneType::Graveyard,
-                        ));
-                    }
-                    _ => {}
-                }
                 None
             }
             Effect::BecomeCopy {
@@ -2774,12 +2764,9 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let copied = match (of, frame.context) {
-                    (ObjectSelector::Paid(how), _) => frame.spent.paid_as(*how).next(),
-                    (ObjectSelector::Triggering, Some(Target::Permanent(id))) => self
-                        .permanent_object(id)
-                        .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object)),
-                    _ => self.select(of, frame).into_iter().next(),
+                let copied = match of {
+                    ObjectSelector::Paid(how) => frame.spent.paid_as(*how).next(),
+                    _ => self.select_one_or_lki(of, frame),
                 }?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
@@ -2835,12 +2822,7 @@ impl Game {
                     }],
                     // The permanent that triggered the ability, or what it
                     // last was if it has left (CR 608.2h, 707.2).
-                    ObjectSelector::Triggering => match frame.context {
-                        Some(Target::Permanent(id)) => vec![self
-                            .permanent_object(id)
-                            .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object))?],
-                        _ => self.select(of, frame),
-                    },
+                    ObjectSelector::Triggering => vec![self.select_one_or_lki(of, frame)?],
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {
@@ -3818,15 +3800,22 @@ impl Game {
     /// explicit source can use last known information for a departed
     /// triggering permanent (CR 608.2h).
     fn damage_source(&self, by: Option<&ObjectSelector>, frame: &EffectFrame) -> Option<ObjectId> {
-        let Some(by) = by else {
-            return frame.source_ref();
-        };
-        if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (by, frame.context) {
+        match by {
+            Some(by) => self.select_one_or_lki(by, frame),
+            None => frame.source_ref(),
+        }
+    }
+
+    /// The first object `what` names. A triggering permanent that has left
+    /// is read as it last existed (CR 608.2h), for verbs that use its
+    /// characteristics: a copy's values, a damage source.
+    fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+        if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
         }
-        self.select(by, frame).into_iter().next()
+        self.select(what, frame).into_iter().next()
     }
 
     /// The objects a selector names as the instruction resolves. A `Chosen`

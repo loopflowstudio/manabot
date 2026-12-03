@@ -8563,7 +8563,7 @@ fn sokka_s_haiku() -> CardDefinition {
             spell_effects: vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::Spell),
-                    effects: vec![Effect::CounterSpell {
+                    effects: vec![Effect::Counter {
                         what: ObjectSelector::Target(TargetSpec::Spell),
                         exile: false,
                     }],

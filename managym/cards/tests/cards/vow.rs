@@ -2066,6 +2066,20 @@ fn magma_pummeler_prevents_all_damage_and_deals_the_counters_it_lost() {
     assert_eq!(s.life(1), 18, "it deals 2, not 3");
 }
 
+/// The reflexive trigger belongs to the prevented creature's controller,
+/// read as its counters come off, even after the 0/0 dies (CR 603.12).
+#[test]
+fn magma_pummeler_reflexive_trigger_belongs_to_its_controller() {
+    let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+    let pummeler = pummeler(&mut s, 1, 2);
+    bolt(&mut s, pummeler);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    drive(&mut s, Target::Player(PlayerId(0)));
+    assert!(s.game().state.permanents[pummeler].is_none());
+    assert_eq!(s.life(0), 18);
+}
+
 /// The prevention applies only while it has a +1/+1 counter.
 #[test]
 fn magma_pummeler_without_counters_takes_damage() {

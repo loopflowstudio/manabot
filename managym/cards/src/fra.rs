@@ -3512,7 +3512,7 @@ fn countersculpt() -> CardDefinition {
                 behold_jace(),
                 PaymentCost::Mana(ManaCost::parse("{1}")),
             ]))],
-            spell_effects: [Effect::CounterSpell {
+            spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Spell),
                 exile: false,
             }]
@@ -7616,7 +7616,7 @@ fn precise_redaction() -> CardDefinition {
             name: "Precise Redaction".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellMatching {
                     predicate: CardPredicate {
                         colors_any: vec![Color::White, Color::Black],

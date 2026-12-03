@@ -1564,7 +1564,6 @@ impl Game {
                 name: &face.name,
                 chosen: None,
                 has_exiled_name: None,
-                you_control_land_type: None,
             });
         }
         let object = asker.object()?;
@@ -1587,7 +1586,6 @@ impl Game {
             name,
             chosen,
             has_exiled_name: None,
-            you_control_land_type: None,
         })
     }
 
@@ -1616,20 +1614,8 @@ impl Game {
                 })
             })
         };
-        // "A land you control" names the resolving player's lands.
-        let you = match asker {
-            Asker::Frame(frame) => Some(frame.controller),
-            _ => asker
-                .object()
-                .and_then(|object| self.state.permanent_of(object))
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .map(|permanent| permanent.controller),
-        };
-        let you_control_land_type =
-            |land_type: &str| you.is_some_and(|you| self.controls_land_type(you, land_type));
         matches(source.map(|source| PredicateSource {
             has_exiled_name: Some(&has_exiled_name),
-            you_control_land_type: Some(&you_control_land_type),
             ..source
         }))
     }

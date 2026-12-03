@@ -2809,7 +2809,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 name: &self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
                 has_exiled_name: None,
-                you_control_land_type: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
