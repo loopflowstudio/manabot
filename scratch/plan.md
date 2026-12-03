@@ -28,6 +28,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
 - **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
 - **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
+- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, train-mode forwards agree before and after Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity).
 
 Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
 
@@ -112,8 +113,8 @@ plays beside v11:
 
 - One row per visible thing (players, cards, permanents, pending items,
   continuous effects, one prompt) in **one shared attention stream**, linked by
-  typed arrows, with **one program-token encoder and one card embedding** shared
-  by printed text, runtime programs, arrows, badges and choice offers.
+  typed arrows. **One program-token encoder** serves printings, runtime
+  programs, arrows, badges and choice offers.
 - Every legal offer carries the public meaning of *its own* choice; every
   target carries the instruction that will use it; every pending item reaches
   the decision at priority.
@@ -429,11 +430,6 @@ Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimen
   u300); this realign could not reach RunPod (no DNS from the sandbox). R12c
   must confirm its deletion and record R11's settled spend once before any
   new launch.
-- **R12a — model parity (Python, one pass).** M1 host-side reference closure and
-  identity deletion, M2 critic, M3 actor, M4 projection/stream norms, M7 GRU
-  default; new private architecture receipt that detects R11 receipts first;
-  rollout-parity test. Delivers targets 1–3. Teaches whether parity costs
-  speed (per-row timing on the existing CPU fixtures).
 - **R12b — board facts and smoke (Rust + Python, one pass).** M5 deletion, M6
   facts through the shared characteristics/readiness authorities with their
   paired fixtures and observability guard rows; rebuild the extension; CPU

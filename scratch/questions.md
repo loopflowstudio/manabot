@@ -963,3 +963,50 @@ diagnostics arrived, and confirmed the pod was absent. The evidence is in
 - Took M5 (delete the nine constant Turn rulebook words); alternative: keep them.
 - R12c reuses the R11 v11 u400 arm rather than retraining it (~USD 9 saved); alternative: retrain v11 beside Scene for same-window timing.
 - Could not confirm deletion of Scene 40903 rental `mtg344-l4-0e2ac84c8169` (no network from this run); R12c checks it first.
+
+## R12a model parity
+
+The preceding pass documented R12 at `b3f4564d34908323c9006ec0a8658301d61ea3e3`.
+At that revision collection and learner still drew separate card-identity
+masks. At `92e9f4464` the same packed CPU fp32 rows agree in training mode
+before and after an Adam step (absolute tolerance 2e-6). The test uses the
+collection cache and differentiable learner path. One complete-game TLA
+update also passed with the unreadable-game replacement and replay fixture.
+The old-architecture receipt is rejected before the model settings are
+parsed, with the checkpoint's source revision in the error.
+
+Moved one narrow native change into this pass so card naming keeps public
+text for Bear Cub and Runeclaw Bear even when their rule programs match.
+Host expansion preserves the native span boundaries and stops cycles at the
+generic reference marker. The printed and live text norms omit their bias
+so a missing stream stays zero through training.
+
+CPU fixture timings are median µs per row, one Torch thread, width 64,
+four heads, two blocks, 20 measured 16-row batches after two warmups.
+Each batch repeats the same four priority boards with Opt/Unsummon,
+Sublime Epiphany, Disenchant/Brought Back and Forest.
+
+| Encoder | Version | Collection prepare | Collection forward | Learner prepare | Learner forward/backward |
+| --- | --- | ---: | ---: | ---: | ---: |
+| GRU | Before | 152 | 373 | 177 | 2455 |
+| GRU | R12a | 146 | 405 | 168 | 2528 |
+| Transformer | Before | 133 | 399 | 140 | 1473 |
+| Transformer | R12a | 124 | 414 | 130 | 1524 |
+
+Fresh seed 609 on those four boards, each row ordered by the boards above.
+The legal counts are 4, 3, 4, 2 in both families. Entropy and legal-logit
+range are in nats. CUDA timing and BF16 rollout agreement are pending R12c.
+
+| Family | Entropy | Logit range |
+| --- | --- | --- |
+| Scene GRU | 1.386294, 1.098612, 1.386294, 0.693147 | 0.002016, 0.000932, 0.002045, 0.001119 |
+| TLA v11 SMALL | 1.386292, 1.098608, 1.386292, 0.693146 | 0.005502, 0.005951, 0.005894, 0.003064 |
+
+The verification runner from the native naming commit `0eb1967bf` rebuilt
+and installed the dev extension and passed 273 checks in 15.623 s. Directed
+Scene, pinned pilot and package boundaries passed 83 in 19.36 s with one
+MLX-only skip. Retarget and target shares passed six in 1.45 s. The
+one-update GRU mode fixture finished in 0.73 s. The public API check, Ruff,
+and formatting on the changed Rust files passed. Workspace Rust formatting
+reported existing differences outside the changed files. The full Rust
+and card checks selected for the native commit are left to CI.

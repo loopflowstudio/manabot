@@ -1,9 +1,15 @@
-at: 256cd61df1c6ab4571a8629df4fe3f392ad61fa8
+at: 92e9f44641beb8ef76e2adbe9e6587752eee2daa
 first:
-  - path: experiments/reports/tla-scene-v11-medium-rerun.md
-    why: States the prediction, training budget and scoring schedule
-  - path: experiments/tla_frontier.py
-    why: Declares paired jobs and scores checkpoints against fixed anchors
-  - path: tests/eval/test_experiment_files.py
-    why: Exercises independent checkpoint arrival and fixed anchor identity
+  - path: docs/engine.md
+    why: Describes what Scene reads and how it scores
+  - path: manabot/scene/input.py
+    why: Expands printed references and preserves native spans
+  - path: managym/src/scene/replacements.rs
+    why: Keeps public names distinct from their printed programs
+  - path: manabot/backends/torch/scene_policy.py
+    why: Projects node streams and scores choices and value
+  - path: manabot/scene/checkpoint.py
+    why: Binds the architecture, columns and learned words
+  - path: tests/training/test_scene_self_play.py
+    why: Compares collection and learner before and after Adam
 hide: []
