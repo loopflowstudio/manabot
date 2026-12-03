@@ -69,7 +69,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of spells you cast before the triggering spell this turn";
         Objects { .. } => Objects { of: Box::new(Moved), in_zone: Some(ZoneType::Graveyard) },
             "the number of cards put into a graveyard this way";
-        Property { .. } => This.property(ObjectProperty::Power, Aggregate::Sum), "the power of this";
+        Property { .. } => This.property(ObjectProperty::Power, Aggregate::Sum), "this permanent's power";
         Arithmetic { .. } => X.negated(), "minus the announced value of X";
         Player { .. } => EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
             "the number of cards in your hand";
@@ -132,6 +132,8 @@ fn every_object_property_reaches_tokens_and_description() {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if property == ManaSpent {
             format!("the {noun} this")
+        } else if matches!(property, Power | Toughness) {
+            format!("this permanent's {noun}")
         } else {
             format!("the {noun} of this")
         };
@@ -182,7 +184,16 @@ fn every_player_quantity_reaches_tokens_and_description() {
 fn nested_value_preserves_grouping_and_selector_in_both_outputs() {
     let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
     let value = power.plus(3).times(2);
-    assert_eq!(describe_value(&value), "(the power of this plus 3) times 2");
+    assert_eq!(
+        describe_value(&value),
+        "(this permanent's power plus 3) times 2"
+    );
+    assert_eq!(
+        describe_value(
+            &ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum)
+        ),
+        "that creature's toughness"
+    );
     let variants: Vec<_> = tokens(&value)
         .into_iter()
         .filter_map(|(kind, value)| (kind == TokenKind::Variant as u16).then_some(value))

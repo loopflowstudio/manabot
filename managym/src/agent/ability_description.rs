@@ -1574,6 +1574,25 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Aggregate::Sum if *property == ObjectProperty::ManaSpent => {
                     format!("the mana spent to cast {objects}")
                 }
+                // "this permanent's power": power and toughness belong to one
+                // creature, so the single-object reads take a possessive.
+                Aggregate::Sum
+                    if matches!(property, ObjectProperty::Power | ObjectProperty::Toughness)
+                        && matches!(
+                            of.as_ref(),
+                            ObjectSelector::This
+                                | ObjectSelector::Target(_)
+                                | ObjectSelector::Triggering
+                                | ObjectSelector::Attached
+                        ) =>
+                {
+                    let owner = match of.as_ref() {
+                        ObjectSelector::This => "this permanent".into(),
+                        ObjectSelector::Triggering => "that creature".into(),
+                        _ => objects,
+                    };
+                    format!("{owner}'s {noun}")
+                }
                 Aggregate::Sum
                     if matches!(
                         of.as_ref(),
