@@ -49,7 +49,7 @@ version are the durable artifacts. The validator checks narration against
 changes in represented state. Visual completeness and uncertain identities
 still depend on review of the footage.
 
-## Remaining queue
+## Queue after Pass 5
 
 Four of 39 selected games are admitted. Cover the six roster players with
 zero transcripts first. Five candidates cover those six: Karlov quarterfinal
@@ -128,13 +128,58 @@ Place each state at the start of the next player's turn and set its
 `turn`/`active_seat` to that player. `readable.py` lists the plays leading
 to a state under the previous state's heading.
 
-Worlds 2026 SF G4 runs 2358s to about 3165s, a 13-minute game. Its
-overlay spotlights the last cast card instead of listing hands. Only
-opening hand sizes are shown: Drake 6 on the play, Schütz 7. Hands must be
-counted, as in the classic game, and card identities need full-resolution
-crops. The 720p clip is `.runs/pro-games/pass8/dudq-g4.mp4`. One-second
-frames are in `cache/dense/dudq18qZa0E`, and spotlight OCR is in
-`pass8/sf-labels.tsv`. The reconstruction through Drake's Harmonizer turn
-(about 2545s) is in the Pass 8 builder notes. The remaining three games
-are 19–23-minute Pro Tour games and an unchaptered 20-minute Arena game.
-At this rate, the four games need about 2–3 hours of review.
+Worlds 2026 SF G4 runs 2358–3168s. The side panel spotlights spells, and
+the overhead view and captions supply the sequence. The game has 17 states,
+110 plays, and no camera gap. The opening graphic gives Drake six on the play
+and Schütz seven. Drake's kept fan shows Mightform Harmonizer, and plays and
+draws establish the later hand counts. One late spell that grows the Army
+to 11/11 has an unreadable name. The final frames show Drake blocking the
+13/13 Army and falling to 16 from Noisemaker before conceding. The clip and
+reviewed builder are `pass8/dudq-g4.mp4` and `pass8/games/sf_g4.py`
+under `.runs/pro-games/`. [Official VOD](https://www.youtube.com/watch?v=dudq18qZa0E&t=2358s) · [Official decklists](https://magic.gg/news/magic-world-championship-32-top-8-players-and-decks)
+
+The pinned 17Lands parser submits a result only after seeing at least
+one named object in a hand. It returned zero results when all hands in the
+Worlds semifinal were represented as counts. The opening overhead frame
+supplies the Harmonizer with five other cards counted as backs, and both
+the parser and the transcript's compiled-position check pass.
+
+Academy History at `67db43774` opened Final Fantasy G1 and Worlds SF G4
+with their compiled logs and the corpus card table. All 7 and 17 positions
+respectively matched the transcript turns. Final Fantasy ended 19–4 for
+Yukuhiro, and Worlds ended 8–16 for Schütz, in their transcript seat orders.
+The Worlds opening displayed seven card backs for Schütz, five backs and
+the Harmonizer for Drake. Chromium reported zero page and console errors.
+The review screenshots are in `.runs/pro-games/watch-qa/pass8/`.
+
+Karlov quarterfinal G4 reaches concession at 3697s and has 21 states,
+69 plays, and no camera gap. The broadcast shows both opening hands.
+The physical showcase printing identifies Manfield's first land as Hive of
+the Eye Tyrant where the broadcast list briefly says Sulfurous Springs.
+The two identical Hives produce one ambiguous copy join when the first
+one dies. Three Treasure Cruises stay in Depraz's hand under Leyline of the
+Void. His final Opt finds Steam Vents. Academy History displayed all 21
+positions and the 3–13 finish for Manfield with zero page and console errors.
+The reviewed builder is `pass8/games/karlov_qf_g4.py` under
+`.runs/pro-games/`. [Official VOD](https://www.youtube.com/watch?v=EC3crsMZR-g&t=2756s)
+
+The focused Markdown, pinned-parser, and spotlight-combat tests pass. The
+corpus has seven distinct games, covering eight of the ten players.
+
+The last two reviews have footage and captions cached under
+`.runs/pro-games/pass8/`. The Karlov final clip `qa8i8qujJS8-review.mp4`
+starts at VOD second 4219. The chapter starts at 4226, the overhead is in
+place by 4232, and the last game life totals shown are Nielsen 16 and
+Manfield 2 at 5316, before the overlay resets. The Neon Dynasty clip
+`IYd1YUPVONk-review.mp4` starts at VOD second zero. Both Arena opening hands
+are on screen by 44s, Davis is on the play, and the finish is visible
+between 1155s and 1161s. Check the last attack and damage in that interval.
+Opening and ending frame sheets are `karlov-final-anchors.jpg` and
+`neon-anchors.jpg`. [Karlov final VOD](https://www.youtube.com/watch?v=qa8i8qujJS8&t=4226s) · [Neon Dynasty VOD](https://www.youtube.com/watch?v=IYd1YUPVONk&t=44s)
+
+The Neon opening frame at 49s shows the rebalanced Alchemy versions of
+Triumphant Adventurer and Precipitous Drop. Scryfall exact-name and
+rebalanced searches returned only the paper identities or no match.
+Resolve the historical Arena printings before admitting this game. The
+official January 2022 rebalancing announcement confirms both versions
+were in use. [Alchemy rebalancing announcement](https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022)

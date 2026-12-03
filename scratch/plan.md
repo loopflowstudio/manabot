@@ -81,7 +81,7 @@ Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
 
 ### Pass 8 — In progress: five games covering the six roster players at zero
 
-Admitted: Final Fantasy final Robb–Yukuhiro G1 (`674fb700b`, 7 states, 29 plays; broadcast joins on Yukuhiro's turn 2, concession at 443s). Remaining: Worlds 2026 SF Drake–Schütz G4, Karlov QF Depraz–Manfield G4, Karlov final Manfield–Nielsen G4, Neon Dynasty upper QF Davis–Kassis G1. Write named transcripts directly; compile, pinned parser, open each in Academy History. [Findings so far](broadcast-review.md#pass-8)
+Admitted and verified in Academy History: Final Fantasy final Robb–Yukuhiro G1 (`674fb700b`), Worlds 2026 SF Drake–Schütz G4 (`d7bd799d9`) and Karlov QF Depraz–Manfield G4 (`f7cceee34`). Of the ten players, Nielsen and Kassis still have zero admitted games. Finish Karlov final Manfield–Nielsen G4 and Neon Dynasty upper QF Davis–Kassis G1 from the downloaded clips and frame caches. Admit the named transcripts, compile the logs, check the pinned parser and open both games in Academy History. [Verification and source anchors](broadcast-review.md#pass-8)
 
 ## Done when
 

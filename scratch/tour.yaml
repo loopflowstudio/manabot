@@ -1,17 +1,19 @@
-at: ed689b1752ac88186618dc6f59f4335b90194bce
+at: f7cceee34ece52472784b20526711dd32f1928c2
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
-    why: Four timed play-by-plays across three broadcast styles
+    why: Timed play-by-plays across three broadcast styles
   - path: scratch/broadcast-review.md
     why: Log comparisons, browser results and remaining games
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklist links, discussion and selections
   - path: manabot/pro_games/schema.py
     why: Named observations, plays, seats and game endings
-  - path: content/pro_games/transcripts/worlds-2026/qf/huschenbeth-sajgalik/g1.json
-    why: Reviewed source with an explicit Illusion printing
+  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
+    why: Card spotlights, counted hands and observed Army size
+  - path: content/pro_games/transcripts/pt-karlov-2024/qf/depraz-manfield/g4.json
+    why: Hand overlays, Leyline exile and lethal Hive attack
   - path: manabot/pro_games/admit.py
     why: Check reviewed files and refresh readable output
   - path: manabot/pro_games/cards.py
