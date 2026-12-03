@@ -3,8 +3,8 @@ use managym_state::{
     ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
-        DamageSource, DamageTransform, Keyword, Keywords, LayerCount, LayerValue,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+        DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -96,6 +96,7 @@ fn duress() -> CardDefinition {
                     ],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Duress".into(),
             types: CardTypes::new([CardType::Sorcery]),
@@ -109,7 +110,7 @@ fn duress() -> CardDefinition {
 
 fn blanchwood_armor() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control.";
-    let bonus = LayerValue::count(LayerCount::YouControl(CardPredicate::subtype("Forest")));
+    let bonus = ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count();
     CardDefinition {
         key: "usg.blanchwood_armor",
         scryfall_id: "9b5f3776-74f4-4626-833b-e1b0921d3cbc",

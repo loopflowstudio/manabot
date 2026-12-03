@@ -3,6 +3,8 @@
 //! (CR 613.7), each duration ends at its boundary (CR 514.2, CR 400.7), and
 //! the records are hashed and forked like the rest of the match state.
 
+use managym::state::ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector};
+use managym::state::{ability::PaymentCost, payment::How};
 use std::sync::Arc;
 
 use managym::{
@@ -426,7 +428,7 @@ fn layer_fixture(
 
 fn continuous(
     scope: managym::state::card::StaticScope,
-    modifications: Vec<Modification<managym::state::card::LayerValue>>,
+    modifications: Vec<Modification<managym::state::ability::EffectValue>>,
 ) -> managym::state::card::StaticAbility {
     use managym::state::card::{StaticAbility, StaticContinuous};
     StaticAbility::Continuous(StaticContinuous {
@@ -442,8 +444,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
     use managym::state::{
         ability::Condition,
         card::{
-            CardType, CardTypes, LayerValue, PrintedCharacteristics, StaticAbility, StaticLandType,
-            StaticScope,
+            CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticLandType, StaticScope,
         },
         predicate::CardPredicate,
     };
@@ -513,8 +514,14 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -556,8 +563,64 @@ fn witness(
 }
 
 #[test]
+fn graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = Scenario::new(
+        deck(&[
+            ("Mountain", 12),
+            ("Gray Ogre", 8),
+            ("Runeclaw Bear", 8),
+            ("Dragonfly Swarm", 4),
+            ("Lightning Bolt", 8),
+        ]),
+        deck(&[("Plains", 40)]),
+        613_543,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let filter = CardPredicate {
+        any_of: vec![CardPredicate {
+            min_mana_value: Some(3),
+            min_power: Some(2),
+            from_battlefield_this_turn: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let counter = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Graveyard witness",
+            &[CardType::Creature],
+            "{3}",
+            vec![continuous(
+                StaticScope::This,
+                vec![Modification::SetBasePt {
+                    power: Some(ObjectSelector::graveyard(Actor::You, filter).count()),
+                    toughness: Some(EffectValue::Fixed(1)),
+                }],
+            )],
+        ),
+    );
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    for name in ["Runeclaw Bear", "Dragonfly Swarm"] {
+        let permanent = s.force_permanent_on_battlefield(0, name);
+        let object = card_of(&s, permanent);
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 0);
+    // Only the Swarm now has sufficient power, mana value and a battlefield departure.
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(counter).power, 1);
+}
+
+#[test]
 fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
-    use managym::state::card::{CardType, LayerValue, StaticScope};
+    use managym::state::card::{CardType, StaticScope};
     use managym::state::predicate::CardPredicate;
     for humility_first in [false, true] {
         let (mut s, _) = ogre_scenario();
@@ -570,8 +633,8 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 vec![
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],
@@ -588,8 +651,14 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -619,8 +688,15 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 condition: None,
                 characteristic_defining: true,
                 modifications: vec![Modification::SetBasePt {
-                    power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-                    toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+                    power: Some(
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                    ),
+                    toughness: Some(EffectValue::Sum(vec![
+                        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                        EffectValue::Fixed(1),
+                    ])),
                 }],
             },
         )],
@@ -655,14 +731,17 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         mana::{Color, ManaCost},
+        payment::How,
         predicate::CardPredicate,
     };
     for aura_first in [false, true] {
         let (mut s, ogre) = ogre_scenario();
         let food = ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{2}"),
-            tap_source: true,
-            sacrifice_source: true,
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
             effects: vec![Effect::gain_life(3)],
             ..Default::default()
         };
@@ -695,7 +774,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
                     },
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("C"))],
                         ..Default::default()
                     })),
@@ -722,7 +801,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         let other = s.game().characteristics(ogre);
         assert!(other.has_subtype("Food") && other.types.is_artifact());
         assert_eq!(other.activated_abilities.len(), 1);
-        assert!(other.activated_abilities[0].sacrifice_source);
+        assert!(other.activated_abilities[0].sacrifices_source());
     }
     let (mut s, ogre) = ogre_scenario();
     let mut painter = witness(
@@ -832,9 +911,9 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     saga.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     }];
     let u = layer_fixture(&mut s, "Mountain", saga);
     indefinitely(&mut s, m, Modification::LoseAllAbilities);
@@ -844,7 +923,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &mut s,
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         })),
@@ -854,7 +933,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             mana_cost: managym::state::mana::ManaCost::parse("{2}"),
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
             effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)],
@@ -879,7 +958,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         ability::{
             Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
         },
-        card::{CardType, LayerValue, StaticScope},
+        card::{CardType, StaticScope},
         predicate::CardPredicate,
     };
     let (mut s, _) = ogre_scenario();
@@ -898,8 +977,14 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::ManaValue),
-                        toughness: Some(LayerValue::ManaValue),
+                        power: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
+                        toughness: Some(
+                            ObjectSelector::Affected
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        ),
                     },
                 ],
             )],
@@ -920,9 +1005,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 subject: TriggerSubject::This,
             },
             intervening_if: None,
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         },
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -953,8 +1036,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
     use managym::state::{
         ability::{Condition, Effect},
         card::{
-            ActivatedAbilityDefinition, CardType, LayerValue, StaticAbility, StaticContinuous,
-            StaticScope,
+            ActivatedAbilityDefinition, CardType, StaticAbility, StaticContinuous, StaticScope,
         },
         mana::Mana,
         predicate::CardPredicate,
@@ -970,13 +1052,13 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             condition: Some(Condition::SourceTapped),
             characteristic_defining: false,
             modifications: vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(2),
-                toughness: LayerValue::Fixed(2),
+                power: EffectValue::Fixed(2),
+                toughness: EffectValue::Fixed(2),
             }],
         })],
     );
     definition.activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("C"))],
         ..Default::default()
     }];
@@ -1104,12 +1186,12 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     let (mut s, _) = ogre_scenario();
     let grants = [
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse("{2}"),
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
@@ -1141,9 +1223,9 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities.push(Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     });
     let old = layer_fixture(&mut s, "Mountain", saga);
     let object = card_of(&s, old);
@@ -1210,14 +1292,18 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
             observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
-        state::{ability::Effect, card::ActivatedAbilityDefinition},
+        state::{
+            ability::{Effect, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            payment::How,
+        },
     };
     let (mut s, source) = ogre_scenario();
     indefinitely(
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),
@@ -1256,7 +1342,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
 #[test]
 fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
     use managym::state::{
-        card::{CardType, LayerValue, Restriction, StaticAbility, StaticRestriction, StaticScope},
+        card::{CardType, Restriction, StaticAbility, StaticRestriction, StaticScope},
         predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
@@ -1275,8 +1361,8 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
                 continuous(
                     scope.clone(),
                     vec![Modification::ModifyPt {
-                        power: LayerValue::Fixed(2),
-                        toughness: LayerValue::Fixed(2),
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
                     }],
                 ),
                 StaticAbility::Restriction(StaticRestriction {
@@ -1347,7 +1433,7 @@ fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
 
 #[test]
 fn cr_613_copiable_definition_changes_detach_warmed_forks() {
-    use managym::state::card::{LayerValue, StaticScope};
+    use managym::state::card::StaticScope;
 
     let (s, ogre) = ogre_scenario();
     let object = card_of(&s, ogre);
@@ -1360,8 +1446,8 @@ fn cr_613_copiable_definition_changes_detach_warmed_forks() {
     branch.state[object].statics.push(continuous(
         StaticScope::This,
         vec![Modification::ModifyPt {
-            power: LayerValue::Fixed(2),
-            toughness: LayerValue::Fixed(3),
+            power: EffectValue::Fixed(2),
+            toughness: EffectValue::Fixed(3),
         }],
     ));
     assert_eq!(branch.characteristics(ogre).pt(), (9, 5));
@@ -1770,7 +1856,7 @@ fn layer_aura(
     s: &mut Scenario,
     target: PermanentId,
     title: &str,
-    change: Modification<managym::state::card::LayerValue>,
+    change: Modification<managym::state::ability::EffectValue>,
 ) {
     use managym::state::card::{CardType, StaticScope};
     let mut aura = witness(

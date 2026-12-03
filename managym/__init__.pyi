@@ -1041,6 +1041,7 @@ class EventEntityKindEnum(IntEnum):
 
 class ManaCost:
     hybrid: List[tuple[int, int]]
+    monocolored_hybrid: list[int]
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1076,6 +1077,9 @@ class Keywords:
     hexproof: bool
     indestructible: bool
     changeling: bool
+    split_second: bool
+    daybound: bool
+    nightbound: bool
 
 class Player:
     player_index: int
@@ -1141,6 +1145,7 @@ class PlayerTurnHistory:
     cards_from_library_to_graveyard: int
     scried: bool
     surveilled: bool
+    proliferated: bool
     searched_library: bool
     noncombat_damage_taken: int
     life_lost: int
@@ -1345,6 +1350,8 @@ class Permanent:
 
 class Turn:
     creature_died_this_turn: bool
+    # "day", "night", or None while it is neither (CR 732.1).
+    day_night: str | None
     turn_number: int
     phase: PhaseEnum
     step: StepEnum

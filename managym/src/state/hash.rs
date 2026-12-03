@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 40;
+pub const MATCH_STATE_HASH_VERSION: u32 = 41;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -115,6 +115,8 @@ struct CanonicalTurn<'a> {
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    day_night: Option<crate::state::ability::DayNight>,
     current_phase: usize,
     current_step: usize,
     step_initialized: bool,
@@ -150,6 +152,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
+            day_night: turn.day_night,
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,

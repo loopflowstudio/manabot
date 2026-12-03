@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::{
     flow::turn::StepKind,
     state::{
+        ability::DayNight,
         card::CardDefId,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         permanent::CounterKind,
@@ -168,6 +169,12 @@ pub enum GameEvent {
     PermanentUntapped {
         permanent: PermanentId,
     },
+    /// It became day or night (CR 732.2); `from` is absent when it was
+    /// neither, which is no change of day to night or night to day.
+    DayNightChanged {
+        from: Option<DayNight>,
+        to: DayNight,
+    },
     /// A permanent became the target of a spell or ability (ward, CR
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
@@ -226,6 +233,10 @@ pub enum GameEvent {
     Scried {
         player: PlayerId,
     },
+    /// A player proliferated.
+    Proliferated {
+        player: PlayerId,
+    },
     /// A player finished surveilling, even with an empty library (CR 701.25).
     Surveilled {
         player: PlayerId,
@@ -249,6 +260,22 @@ pub enum GameEvent {
         /// All of it was combat damage: one combat damage step's batch.
         #[serde(skip)]
         combat: bool,
+    },
+    /// Trigger occurrence for one permanent dealt damage in a damage batch,
+    /// summed across its sources (CR 510.2).
+    PermanentDealtDamage {
+        object: ObjectId,
+        amount: i32,
+        /// All of it was combat damage: one combat damage step's batch.
+        #[serde(skip)]
+        combat: bool,
+    },
+    /// A player played a land or cast a spell from exile; `exiled` is the
+    /// card's exile appearance, which linked abilities name (CR 607.2a).
+    /// Trigger-only (`Game::emit_trigger_event`).
+    ExiledCardPlayed {
+        player: PlayerId,
+        exiled: ObjectId,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
@@ -324,14 +351,18 @@ pub enum EventKind {
     TurnStarted,
     StepStarted,
     Surveilled,
+    Proliferated,
     CardsLeftGraveyard,
     SourceDealtDamage,
+    PermanentDealtDamage,
+    ExiledCardPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
+    DayNightChanged,
     Crews,
 }
 
@@ -353,6 +384,8 @@ impl GameEvent {
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
+            GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
+            GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
@@ -364,6 +397,8 @@ impl GameEvent {
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
+            GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
+            GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
@@ -375,12 +410,12 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
             GameEvent::Crews { .. } => EventKind::Crews,
-            GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

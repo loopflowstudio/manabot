@@ -110,6 +110,7 @@ _STAGES = frozenset(
         "priority",
         "targets",
         "target_shares",
+        "divide",
         "announcement",
         "additional_cost",
         "payment",
@@ -143,14 +144,20 @@ _STAGES = frozenset(
         "trigger_targets",
         "trigger_mode",
         "revealed_hand",
+        "choose_revealed",
         "split_revealed",
         "partition_piles",
         "choose_pile",
         "free_cast",
+        "behold",
+        "proliferate",
+        "attach_on_entry",
+        "each_player_may",
         "linked_exile",
         "distribute_counters",
         "keep_creatures",
         "keep_permanents",
+        "each_player_chooses",
         "retarget",
         "resolution_cast",
         "surveil",
@@ -255,6 +262,12 @@ _OBLIGATIONS = (
     "choose a pile",
     "choose what an entering attacker attacks",
     "order spell copies",
+    "announce hybrid mana",
+    "proliferate",
+    "each player may",
+    "attach as it enters",
+    "each player chooses",
+    "behold",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -274,11 +287,12 @@ _DELAYED_EVENTS = (
     "the upkeep",
     "its controller's end step",
     "creatures to attack",
+    "its controller to tap a matching permanent for mana",
 )
 
 
 def _frame_decision(kind: int, decision: int) -> str:
-    if kind == 6:
+    if kind in (4, 6):
         return _enum(_OBLIGATIONS, decision)
     if kind in (7, 8):
         return _enum(_TRIGGER_CLASSES, decision)
@@ -378,7 +392,9 @@ def _turn_history(player: managym.Player) -> str:
     if history.warped_this_turn:
         parts.append("cast a spell for warp")
     if count := history.exhaust_abilities_activated:
-        parts.append(f"began {count} exhaust {'activation' if count == 1 else 'activations'}")
+        parts.append(
+            f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
+        )
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -391,6 +407,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("scried")
     if history.surveilled:
         parts.append("surveilled")
+    if history.proliferated:
+        parts.append("proliferated")
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
@@ -431,7 +449,12 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
     generic = (
         cost.cost[6]
         if len(cost.cost) == 7
-        else cost.mana_value - sum(cost.cost) - len(cost.hybrid)
+        else (
+            cost.mana_value
+            - sum(cost.cost)
+            - len(cost.hybrid)
+            - 2 * len(cost.monocolored_hybrid)
+        )
     )
     if generic < 0:
         raise TextEncodingError("inconsistent mana value")
@@ -453,13 +476,15 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
             strict=True,
         )
     }
+    for color in cost.monocolored_hybrid:
+        symbols += "{2/" + _enum(tuple("WUBRGC"), color) + "}"
     for pair in cost.hybrid:
         if len(pair) != 2:
             raise TextEncodingError("unsupported hybrid cost")
         symbols += (
             "{"
             + "/".join(
-                _enum(tuple("WUBRGC"), value)
+                _enum(tuple("WUBRGC2"), value)
                 if isinstance(value, int)
                 else colors[value]
                 for value in pair
@@ -1009,7 +1034,9 @@ class _Renderer:
             if history := _turn_history(player):
                 lines.append(f"This turn: {history}.")
             if count := player.spells_cast_last_turn:
-                lines.append(f"Last turn: cast {count} spell{'' if count == 1 else 's'}.")
+                lines.append(
+                    f"Last turn: cast {count} spell{'' if count == 1 else 's'}."
+                )
             if player.extra_turns:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
@@ -1307,6 +1334,7 @@ class _Renderer:
             "EndOfTurn": "until end of turn: ",
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
+            "UntilSourceCastFromExile": "until its source card is cast from exile: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
@@ -1421,6 +1449,7 @@ class _Renderer:
                 if state.turn.creature_died_this_turn
                 else []
             ),
+            *([f"It is {state.turn.day_night}."] if state.turn.day_night else []),
             f"Turn {state.turn.turn_number}. Phase: {_enum(_PHASES, int(state.turn.phase))}. Step: {_enum(_STEPS, int(state.turn.step))}.",
             f"Active player: {self.name(state.turn.active_player_id)}. Acting player: {self.name(state.turn.agent_player_id)}.",
             *(
@@ -1440,7 +1469,7 @@ class _Renderer:
             "Visible cards outside the battlefield and stack (separate aliases for separate copies):",
         ]
         lines.extend(self._cards_lines())
-        lines += ["", "Owned outside-game candidates:"]
+        lines += ["", "Visible outside-game candidates:"]
         for card in state.agent_sideboard:
             lines.append(
                 f"{self.name(card.candidate_id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}. Rules: {card.text_box or '(empty)'}"

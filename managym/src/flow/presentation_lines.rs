@@ -488,10 +488,12 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Scry,
             },
+            Proliferated { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,
                 turn_number,

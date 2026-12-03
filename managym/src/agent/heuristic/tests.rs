@@ -1,4 +1,5 @@
 use super::{knowledge::profile, *};
+use crate::state::card::Keyword;
 use crate::{
     agent::{
         action::ActionSpaceKind as Space,
@@ -198,7 +199,7 @@ fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
     let mut obs = board(Space::Modal);
     obs.turn.step = StepKind::CombatDamage;
     let mut attacker = creature(101, 10, 5, 5);
-    attacker.characteristics.keywords.trample = true;
+    attacker.characteristics.keywords.0.insert(Keyword::Trample);
     obs.agent_permanents = vec![attacker];
     for id in [102, 103] {
         let mut blocker = creature(id, 20, 2, 2);
@@ -494,7 +495,7 @@ fn heuristic_double_blocks_menace_before_declining_identical_copies() {
     obs.turn.active_player_id = 20;
     let mut enemy = creature(40, 20, 4, 2);
     enemy.attacking = true;
-    enemy.keywords.menace = true;
+    enemy.keywords.0.insert(Keyword::Menace);
     obs.opponent_permanents.push(enemy);
     // The search may use any two. Prompt the copy that it did not plan first.
     obs.agent_permanents = [1, 2, 3].map(|id| creature(id, 10, 1, 1)).to_vec();
@@ -535,7 +536,10 @@ fn heuristic_attacks_for_lethal_and_respects_a_lethal_return_swing() {
     obs.agent.life = 2;
     attack(&mut obs, 1);
     assert_eq!(choose(&obs), 1);
-    obs.agent_permanents[0].keywords.vigilance = true;
+    obs.agent_permanents[0]
+        .keywords
+        .0
+        .insert(Keyword::Vigilance);
     assert_eq!(choose(&obs), 0);
 }
 
@@ -548,15 +552,18 @@ fn heuristic_takes_a_profitable_first_strike_deathtouch_block() {
     attacker.attacking = true;
     obs.opponent_permanents.push(attacker);
     let mut blocker = creature(1, 10, 1, 1);
-    blocker.keywords.first_strike = true;
-    blocker.keywords.deathtouch = true;
+    blocker.keywords.0.insert(Keyword::FirstStrike);
+    blocker.keywords.0.insert(Keyword::Deathtouch);
     obs.agent_permanents.push(blocker);
     obs.action_space.actions = vec![
         offer(Action::DeclareBlocker, &[1, 2], Some(true)),
         offer(Action::DeclareBlocker, &[1], Some(false)),
     ];
     assert_eq!(choose(&obs), 0);
-    obs.agent_permanents[0].keywords.deathtouch = false;
+    obs.agent_permanents[0]
+        .keywords
+        .0
+        .remove(Keyword::Deathtouch);
     assert_eq!(choose(&obs), 1);
 }
 
@@ -933,6 +940,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
         (Effect::Prepare { what: what.clone() }, 2),
         (
             Effect::Sacrifice {
+                who: crate::state::ability::PlayerSelector::You,
                 what,
                 optional: false,
             },

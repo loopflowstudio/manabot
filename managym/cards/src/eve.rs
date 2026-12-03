@@ -1,5 +1,7 @@
 //! Eventide.
 
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::Effect,
     card::{
@@ -27,7 +29,7 @@ fn bloom_tender() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddManaPerColor {
                     predicate: CardPredicate::default(),
                 }],

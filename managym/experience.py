@@ -412,6 +412,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
+    proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
     noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -732,6 +733,9 @@ class LegacyPlayerView(ProtocolModel):
 class LegacyTurnView(ProtocolModel):
     creature_died_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
+    )
+    day_night: Literal["day", "night"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
     turn_number: UInt32
     phase: str
@@ -1058,6 +1062,11 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class DayNightPresentation(ProtocolModel):
+    kind: Literal["day_night"]
+    to: Literal["day", "night"]
+
+
 class TokenCreatedPresentation(ProtocolModel):
     kind: Literal["token_created"]
     objects: list[ObjectRenderId]
@@ -1104,6 +1113,7 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation
     | ControlChangedPresentation,

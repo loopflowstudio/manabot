@@ -178,9 +178,7 @@ fn inspiring_call() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: countered().count(),
-                },
+                Effect::draw_cards(countered().count()),
                 Effect::until_end_of_turn(
                     countered(),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),

@@ -11,14 +11,16 @@ use crate::{
         proposed_event::{
             EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
         },
-        statics::Asker,
+        statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        card::{CardDefId, PrintedCharacteristics, StaticAbility},
+        ability::DayNight,
+        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            TransformingFaces,
         },
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
@@ -39,14 +41,14 @@ static MANIFESTED: std::sync::LazyLock<std::sync::Arc<PrintedCharacteristics>> =
         })
     });
 
-/// A change of the face a battlefield object shows that keeps the object
-/// (CR 701.27a, 708.8).
+/// What makes a permanent transform (CR 701.27). Daybound and nightbound
+/// permanents transform only with day and night (CR 702.145).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FormTransition {
-    /// Turn a transforming object over (CR 701.27a).
-    Transform,
-    /// Turn a face-down object face up (CR 708.8).
-    TurnFaceUp,
+pub enum TransformCause {
+    /// A spell, ability or test instruction: "transform this".
+    Instruction,
+    /// Day becoming night or night becoming day.
+    DayNight,
 }
 
 impl Game {
@@ -273,18 +275,6 @@ impl Game {
         }
     }
 
-    /// Reveal one card without moving it (CR 701.20b–c). Repeated reveals
-    /// still happen, but do not increase the minimum number of known copies.
-    pub(super) fn reveal_card_in_hand(&mut self, owner: PlayerId, object: ObjectId) {
-        let definition = self.state[object].definition_id;
-        self.remember_decklist(owner, &[object]);
-        self.state
-            .known_hand_mut(owner)
-            .entry(definition)
-            .or_insert(1);
-        self.emit(GameEvent::CardRevealed { owner, definition });
-    }
-
     /// `player` reveals their hand: every card in it becomes public
     /// definition knowledge, as with a card revealed into hand.
     pub(crate) fn reveal_hand(&mut self, player: PlayerId) {
@@ -300,6 +290,25 @@ impl Game {
             });
         }
         self.remember_hand(player);
+    }
+
+    /// Reveal chosen hand cards and retain their public definition minima.
+    pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        let mut counts = std::collections::BTreeMap::new();
+        for &object in objects {
+            let definition = self.state[object].definition_id;
+            *counts.entry(definition).or_insert(0_u32) += 1;
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+        let known = self.state.known_hand_mut(player);
+        for (definition, count) in counts {
+            let minimum = known.entry(definition).or_default();
+            *minimum = (*minimum).max(count);
+        }
+        self.remember_decklist(player, objects);
     }
 
     /// In a two-player game, inspecting the opponent's hand establishes the
@@ -561,18 +570,19 @@ impl Game {
         self.state.zones.allocate()
     }
 
-    /// A spell copy starts on the stack at incarnation zero. Capture its
+    /// A spell copy starts in its creation zone at incarnation zero. Capture its
     /// creation without emitting a rules zone-change event.
     pub(crate) fn create_spell_copy(
         &mut self,
         source: Object,
         id: PublicId,
         controller: PlayerId,
+        zone: ZoneType,
     ) -> ObjectId {
         let copy = Object::spell_copy(source, id, controller);
         let object = self.add_object(copy);
-        self.state.place_object(object, controller, ZoneType::Stack);
-        self.capture_object_move(object, None, Some(ZoneType::Stack), controller);
+        self.state.place_object(object, controller, zone);
+        self.capture_object_move(object, None, Some(zone), controller);
         object
     }
 
@@ -604,7 +614,8 @@ impl Game {
 
     pub(super) fn prepare_inset(&mut self, source: ObjectId) {
         use crate::{flow::cast_permission::PlayGrant, state::card::InsetSpell};
-        let Some(InsetSpell::Prepared(program)) = &self.state[source].inset else {
+        let face = self.copiable_object(source);
+        let Some(InsetSpell::Prepared(program)) = &face.inset else {
             return;
         };
         if self.prepared_copy(source).is_some() {
@@ -615,11 +626,12 @@ impl Game {
         };
         let controller = self.state.permanents[id].as_ref().unwrap().controller;
         let program = program.clone();
+        let definition = face.definition_id;
         let id = self.state.id_gen.next_id();
         let copy = Object::from_definition(
             id,
             controller,
-            self.state[source].definition_id,
+            definition,
             program,
             crate::state::game_object::ObjectKind::Card,
         );
@@ -690,6 +702,9 @@ impl Game {
             GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
             GameEvent::Surveilled { player } => {
                 self.state.turn_history_mut(*player).surveilled = true;
+            }
+            GameEvent::Proliferated { player } => {
+                self.state.turn_history_mut(*player).proliferated = true;
             }
             GameEvent::LibrarySearched { player } => {
                 self.state.turn_history_mut(*player).searched_library = true;
@@ -937,15 +952,19 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> ProposedEvent {
+        let mut entry = entry.for_zone(to_zone);
+        if to_zone == ZoneType::Battlefield {
+            entry.face = self.night_entry_face(object_id, entry.face);
+        }
         ProposedEvent::ZoneMove {
             object_id,
             from: self.state.zones.zone_of(object_id),
             to: to_zone,
-            entry: entry.for_zone(to_zone),
+            entry,
         }
     }
 
-    /// The face that would enter (CR 712.14). A missing face or an instant
+    /// The face that would enter. A missing face or an instant
     /// or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
     pub(super) fn battlefield_entry_face(
         &self,
@@ -1126,8 +1145,7 @@ impl Game {
                     lki.copiable = Some(std::sync::Arc::new(
                         crate::state::stack_object::CopiableSpell {
                             spell: spell.clone(),
-                            values: default_content_pack()
-                                .copiable_values(&self.state[spell.object]),
+                            values: self.copiable_values(spell.object),
                         },
                     ));
                 }
@@ -1335,49 +1353,64 @@ impl Game {
         self.state[object].show_transforming_face(faces.turned_over());
     }
 
-    /// Transform a double-faced permanent (CR 701.27a): it turns over and
-    /// stays the same object, keeping its counters, damage, attachments and
-    /// combat status (CR 701.27a). Anything else can't transform and stays as
-    /// it is (CR 701.27c).
-    pub fn transform_permanent(&mut self, permanent: PermanentId) {
-        let Some(object) = self.state.permanents[permanent].as_ref().map(|p| p.object) else {
-            return;
+    /// Whether this cause can turn the permanent's physical faces over
+    /// under its current abilities (CR 701.27, 702.145).
+    pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
+        self.with_layer_board(|board| self.transformed_faces(board, permanent, cause).is_some())
+    }
+
+    /// The faces as they would be shown after a legal transform. A copy can
+    /// override both physical faces. Otherwise an instant or sorcery face
+    /// cannot turn up on the battlefield (CR 701.27e).
+    pub(super) fn transformed_faces(
+        &self,
+        board: &LayerBoard,
+        permanent: PermanentId,
+        cause: TransformCause,
+    ) -> Option<TransformingFaces> {
+        let object = &self.state[self.permanent_object(permanent)?];
+        let mut faces = default_content_pack().transforming_faces(object)?;
+        faces.back_up = !faces.back_up;
+        if !object.copy_overrides_faces() && faces.shown().1.types.is_instant_or_sorcery() {
+            return None;
+        }
+        let keywords = board.view(permanent).keywords;
+        let daybound = keywords.has(Keyword::Daybound);
+        let nightbound = keywords.has(Keyword::Nightbound);
+        // Each bound keyword forbids transforms caused by any other ability.
+        let allowed = match cause {
+            TransformCause::Instruction => !daybound && !nightbound,
+            TransformCause::DayNight => match self.state.turn.day_night {
+                Some(DayNight::Night) => faces.back_up && daybound && !nightbound,
+                Some(DayNight::Day) => !faces.back_up && nightbound && !daybound,
+                None => false,
+            },
         };
-        if self.turn_over(object, FormTransition::Transform) {
-            self.state.permanents[permanent]
-                .as_mut()
-                .unwrap()
-                .transforms += 1;
-            self.refresh_control();
-            self.emit(GameEvent::PermanentTransformed { permanent });
-            // Match on the resulting face while it is still showing.
+        allowed.then_some(faces)
+    }
+
+    /// Transform in place and match triggers before the next instruction
+    /// can change the permanent's abilities (CR 603.2, 701.27f).
+    pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
+        let faces = self.with_layer_board(|board| self.transformed_faces(board, permanent, cause));
+        if let Some(faces) = faces {
+            self.commit_transforms(&[(permanent, faces)]);
             self.process_game_events();
         }
     }
 
-    /// Change the face a battlefield object shows without making a new
-    /// object; false when it cannot. Transformability comes from its physical
-    /// backing (CR 712.9, 712.10), and an instant or sorcery face is never
-    /// turned up on the battlefield. Copy exceptions apply once to the raw
-    /// face shown (CR 707.9b).
-    pub(crate) fn turn_over(&mut self, object: ObjectId, transition: FormTransition) -> bool {
-        match transition {
-            FormTransition::Transform => {
-                let Some(faces) = default_content_pack()
-                    .transforming_faces(&self.state[object])
-                    .map(|faces| faces.turned_over())
-                else {
-                    return false;
-                };
-                if !self.state[object].copy_overrides_faces()
-                    && faces.shown().1.types.is_instant_or_sorcery()
-                {
-                    return false;
-                }
-                self.state[object].show_transforming_face(faces);
-                true
-            }
-            FormTransition::TurnFaceUp => self.state[object].turn_face_up(),
+    /// Install the faces chosen from one layer view. Determine control from
+    /// the completed board before emitting events in their original order.
+    pub(super) fn commit_transforms(&mut self, transforms: &[(PermanentId, TransformingFaces)]) {
+        for (id, faces) in transforms {
+            let permanent = self.state.permanents[*id].as_mut().unwrap();
+            permanent.transforms += 1;
+            let object = permanent.object;
+            self.state[object].show_transforming_face(faces.clone());
+        }
+        self.refresh_control();
+        for &(permanent, _) in transforms {
+            self.emit(GameEvent::PermanentTransformed { permanent });
         }
     }
 
@@ -1437,7 +1470,7 @@ impl Game {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         lki.copiable =
-            default_content_pack().retain_copiable_values(self.state.entry_object(lki.object));
+            default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);

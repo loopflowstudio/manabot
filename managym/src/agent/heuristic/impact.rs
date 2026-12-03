@@ -18,6 +18,7 @@ use crate::{
         ability::{EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         mana::ManaCost,
+        payment::Toward,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -374,7 +375,7 @@ impl EffectContext<'_, '_> {
                 + board
                     .creatures(false)
                     .take(12)
-                    .filter(|p| !p.keywords.hexproof)
+                    .filter(|p| !p.keywords.has(Keyword::Hexproof))
                     .map(|enemy| {
                         board
                             .creatures(true)
@@ -385,9 +386,9 @@ impl EffectContext<'_, '_> {
                     .fold(0.0, f32::max);
         }
         if effects.bite_sources > 0 {
-            let viable = board
-                .creatures(false)
-                .filter(|p| !p.keywords.hexproof && !p.keywords.indestructible);
+            let viable = board.creatures(false).filter(|p| {
+                !p.keywords.has(Keyword::Hexproof) && !p.keywords.has(Keyword::Indestructible)
+            });
             return base
                 + viable
                     .map(|enemy| self.bite_gain(effects, enemy, &[], None))
@@ -405,7 +406,8 @@ impl EffectContext<'_, '_> {
                 .filter(|p| {
                     accepts(spec, p, beneficial)
                         && (beneficial
-                            || (!p.keywords.hexproof && p.ward_life < board.raw.agent.life))
+                            || (!p.keywords.has(Keyword::Hexproof)
+                                && p.ward_life < board.raw.agent.life))
                 })
                 .map(|p| {
                     if beneficial {
@@ -519,14 +521,14 @@ impl EffectContext<'_, '_> {
                 .and_then(|id| board.permanent(id));
             impact -= current.map_or(0.0, |p| self.benefit(attach, p) + 1.0);
         }
-        if let Some(crew) = a.crew {
+        if let Some((crew, Toward::Crew)) = a.tap_power() {
             let Some(vehicle) = self.source.filter(|p| !value::is_creature(p) && !p.tapped) else {
                 return 0.0;
             };
             let taking_turn = board.own_turn();
             if taking_turn
                 && (board.raw.turn.step != StepKind::BeginningOfCombat
-                    || vehicle.entered_this_turn && !vehicle.keywords.haste)
+                    || vehicle.entered_this_turn && !vehicle.keywords.has(Keyword::Haste))
                 || !taking_turn
                     && (board.raw.turn.step != StepKind::DeclareAttackers
                         || !board.creatures(false).any(|p| p.attacking))
@@ -546,18 +548,18 @@ impl EffectContext<'_, '_> {
                 0.0
             };
         }
-        if a.saddle.is_some() || a.station {
+        if a.tap_power().is_some() || a.stations() {
             return 0.0;
         }
         let draw_sink = self.source.is_some_and(|p| {
             p.is_token
                 && p.card_types.is_artifact
-                && a.sacrifice_source
+                && a.sacrifices_source()
                 && effects.parts().any(|e| e.cards > 0.0)
                 && !effects.parts().any(|e| e.fetch)
         });
         if let Some(p) = self.source {
-            if a.sacrifice_source || a.exile_source || a.return_source {
+            if a.source_leaves() {
                 impact -= if p.card_types.is_land {
                     if board.lands() >= 7 {
                         0.65
@@ -574,7 +576,7 @@ impl EffectContext<'_, '_> {
                     0.55
                 };
             }
-            if a.tap_source
+            if a.taps_source()
                 && value::is_creature(p)
                 && (board.precombat_main() || board.in_combat())
                 && !p.is_summoning_sick
@@ -582,14 +584,18 @@ impl EffectContext<'_, '_> {
                 impact -= 0.5 * p.power as f32;
             }
         }
-        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
+        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty_cost() {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discard_source || a.discard_card.is_some() || a.sacrifice.is_some() {
+        if a.discards_source()
+            || a.discards_card()
+            || a.sacrifice().is_some()
+            || a.has_graveyard_exile_cost()
+        {
             impact -= 1.25;
         }
-        if a.life_cost > 0 {
-            impact -= value::life_loss(board.raw.agent.life, a.life_cost as i32);
+        if a.life_cost() > 0 {
+            impact -= value::life_loss(board.raw.agent.life, a.life_cost() as i32);
         }
         if !self.playable_now(effects) {
             return 0.0;
@@ -600,7 +606,7 @@ impl EffectContext<'_, '_> {
                     .actions
                     .iter()
                     .any(|a| a.action_type == Action::PriorityCastSpell))
-            && a.loyalty.is_none()
+            && a.loyalty_cost().is_none()
             && !effects
                 .parts()
                 .any(|e| e.attach || e.lasting || e.fight || e.bite)
@@ -619,8 +625,11 @@ impl EffectContext<'_, '_> {
         let shrinks = effects.pump.power < 0 || effects.pump.toughness < 0;
         let kills = value::is_creature(p)
             && (p.toughness + effects.pump.toughness <= 0
-                || !p.keywords.indestructible && damage > 0 && damage >= p.toughness - p.damage)
-            || matches!(effects.removal, Some(Removal::Destroy)) && !p.keywords.indestructible
+                || !p.keywords.has(Keyword::Indestructible)
+                    && damage > 0
+                    && damage >= p.toughness - p.damage)
+            || matches!(effects.removal, Some(Removal::Destroy))
+                && !p.keywords.has(Keyword::Indestructible)
             || matches!(effects.removal, Some(Removal::Exile));
         let live = matches!(
             board.raw.turn.step,
@@ -838,7 +847,7 @@ impl EffectContext<'_, '_> {
             return if active == 0 && board.own(p) {
                 board
                     .creatures(false)
-                    .filter(|enemy| !enemy.keywords.hexproof)
+                    .filter(|enemy| !enemy.keywords.has(Keyword::Hexproof))
                     .map(|enemy| self.bite_gain(effects, enemy, &chosen, Some(p)))
                     .fold(0.0, f32::max)
             } else if !board.own(p) && !chosen.is_empty() {
@@ -936,7 +945,7 @@ impl EffectContext<'_, '_> {
         chosen: &[&PermanentData],
         fighter: Option<&PermanentData>,
     ) -> f32 {
-        if enemy.keywords.indestructible {
+        if enemy.keywords.has(Keyword::Indestructible) {
             return 0.0;
         }
         let committed: i32 = chosen.iter().map(|p| combat::bite_damage(p, enemy)).sum();
@@ -1105,6 +1114,7 @@ fn observed_predicate_atoms(
         min_power,
         min_toughness,
         max_toughness,
+        attacked_this_turn,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1130,6 +1140,7 @@ fn observed_predicate_atoms(
             && !in_combat
             && !token
             && !attacking
+            && !attacked_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1165,8 +1176,9 @@ fn observed_predicate_atoms(
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
+        || (*attacked_this_turn && !p.attacked_this_turn)
         || (*in_combat && !p.attacking && p.blocking.is_none())
-        || (*keyword == Some(Keyword::Flying) && !p.keywords.flying)
+        || (*keyword == Some(Keyword::Flying) && !p.keywords.has(Keyword::Flying))
         || (*token && !p.is_token)
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn

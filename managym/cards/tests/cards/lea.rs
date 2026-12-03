@@ -2,7 +2,10 @@
 
 use crate::support::{
     game::{deck, deck_of, five_color_setup, move_card, ready, Scenario},
-    inspect::{card_of, current_object, library_card, now, permanent_named, permanent_of, zone_of},
+    inspect::{
+        card_of, current_object, library_card, now, offered_targets, permanent_named, permanent_of,
+        zone_of,
+    },
     play::{
         activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, resolve_top,
         settle, spend_colorless,
@@ -23,7 +26,7 @@ use managym::{
 
 /// CR 121.1 — Resolving a draw spell moves cards from library to hand.
 #[test]
-fn ancestral_recall_draws_three() {
+fn ancestral_recall_draws_three_for_the_target_player() {
     let mut s = Scenario::new(
         deck_of("Island", "Ancestral Recall"),
         deck(&[("Island", 40)]),
@@ -35,18 +38,23 @@ fn ancestral_recall_draws_three() {
     s.force_card_in_hand(0, "Ancestral Recall");
     assert!(s.take_action_by_type(ActionType::PriorityPlayLand));
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
 
-    // Spell is on the stack; snapshot zone sizes before resolution.
     s.assert_zone_size(0, ZoneType::Stack, 1);
-    let hand_before = s.zone_size(0, ZoneType::Hand);
-    let library_before = s.zone_size(0, ZoneType::Library);
+    let caster_hand = s.zone_size(0, ZoneType::Hand);
+    let hand_before = s.zone_size(1, ZoneType::Hand);
+    let library_before = s.zone_size(1, ZoneType::Library);
 
     s.pass_priority();
     s.pass_priority();
 
     s.assert_zone_size(0, ZoneType::Stack, 0);
-    s.assert_zone_size(0, ZoneType::Hand, hand_before + 3);
-    s.assert_zone_size(0, ZoneType::Library, library_before - 3);
+    s.assert_zone_size(0, ZoneType::Hand, caster_hand);
+    s.assert_zone_size(1, ZoneType::Hand, hand_before + 3);
+    s.assert_zone_size(1, ZoneType::Library, library_before - 3);
     // The spell itself goes to the graveyard.
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
@@ -80,6 +88,7 @@ fn ancestral_recall_decking_loses_game() {
     }
 
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     s.pass_priority();
     s.pass_priority();
 
@@ -105,6 +114,7 @@ fn counterspell_counters_ancestral_recall() {
     s.force_card_in_hand(1, "Counterspell");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     let hand_before = s.zone_size(0, ZoneType::Hand);
     let library_before = s.zone_size(0, ZoneType::Library);
     s.pass_priority();
@@ -176,9 +186,10 @@ fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
 #[test]
 fn an_announced_tap_cannot_be_used_to_fund_itself() {
     use managym::state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::ActivatedAbilityDefinition,
         mana::ManaCost,
+        payment::How,
     };
 
     for tap_source in [false, true] {
@@ -190,11 +201,14 @@ fn an_announced_tap_cannot_be_used_to_fund_itself() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("1"),
-                tap_source,
-                sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                costs: [
+                    tap_source.then_some(PaymentCost::source(How::Tapped)),
+                    Some(PaymentCost::source(How::Sacrificed)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             });
         s.set_player_mana_pool(0, "0");
@@ -506,7 +520,8 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
         .transforming_faces(&s.game().state[card_of(&s, aang)])
         .is_some());
     assert!(pack.transforming_faces(&s.game().state[token]).is_none());
-    s.game_mut().transform_permanent(copy);
+    s.game_mut()
+        .transform_permanent(copy, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[token].name, "Aang, Swift Savior");
 }
 

@@ -281,7 +281,7 @@ impl serde::Serialize for PermanentDamageHistory {
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<std::sync::Arc<EntryChoice>>,
-    /// Number of transformations of this incarnation (CR 701.27f).
+    /// Number of transformations of this incarnation (CR 701.27g).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub transforms: u32,
     /// Entered by manifest: the permanent's public id stays its viewer id
@@ -351,14 +351,14 @@ impl Permanent {
         ability: &ActivatedAbilityDefinition,
         loyalty_adjustment: i32,
     ) -> bool {
-        if let Some((kind, count)) = ability.remove_counters {
-            if (kind != CounterKind::Loyalty || ability.loyalty.is_none())
+        if let Some((kind, count)) = ability.remove_counters() {
+            if (kind != CounterKind::Loyalty || ability.loyalty_cost().is_none())
                 && self.counter_count(kind) < i32::from(count)
             {
                 return false;
             }
         }
-        ability.loyalty.is_none_or(|loyalty| {
+        ability.loyalty_cost().is_none_or(|loyalty| {
             let removed =
                 -(loyalty.counter_change(i32::from(ability.x_min)) + loyalty_adjustment).min(0);
             self.counter_count(CounterKind::Loyalty) >= removed
@@ -374,21 +374,23 @@ impl Permanent {
         ability: &ActivatedAbilityDefinition,
         reuse_exhaust: bool,
     ) -> bool {
-        (self.loyalty_activated_this_turn && ability.loyalty.is_some())
-            || ((ability.once_only || ability.power_up || (ability.exhaust && !reuse_exhaust))
+        (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
+            || ((ability.restrictions.once_only
+                || ability.restrictions.power_up
+                || (ability.restrictions.exhaust && !reuse_exhaust))
                 && self.spent_abilities.contains(&index))
-            || (ability.once_each_turn && self.activated_this_turn.contains(&index))
+            || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
-        self.loyalty_activated_this_turn |= ability.loyalty.is_some();
-        if ability.once_per_object() && !self.spent_abilities.contains(&index) {
+        self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
+        if ability.restrictions.once_per_object() && !self.spent_abilities.contains(&index) {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
             self.spent_abilities = spent.into_boxed_slice();
         }
-        if ability.once_each_turn {
+        if ability.restrictions.once_each_turn {
             self.activated_this_turn.push(index);
         }
     }

@@ -1,14 +1,16 @@
 //! Wilds of Eldraine.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+    ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -65,7 +67,7 @@ fn scarecrow_guide() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Reach]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                once_each_turn: true,
+                restrictions: ActivationRestrictions::once_each_turn(),
                 mana_cost: ManaCost::parse("1"),
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
@@ -172,7 +174,7 @@ fn ruby_daring_tracker() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                 ..Default::default()
             }],
@@ -192,7 +194,7 @@ fn quick_study() -> CardDefinition {
             name: "Quick Study".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            spell_effects: vec![Effect::draw_cards(2.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

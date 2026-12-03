@@ -11,11 +11,12 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         play::CastAuthority,
+        selection_sampling::VisibleObjects,
         statics::{Asker, Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{ContextRead, Effect, PaymentCost},
+        ability::{ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -32,6 +33,9 @@ use std::collections::{BTreeMap, HashSet};
 pub struct TurnData {
     #[serde(default)]
     pub creature_died_this_turn: bool,
+    /// Day, night, or neither (CR 732.1).
+    #[serde(default, deserialize_with = "super::observation_json::day_night")]
+    pub day_night: Option<DayNight>,
     pub turn_number: u32,
     #[serde(deserialize_with = "super::observation_json::phase")]
     pub phase: PhaseKind,
@@ -397,8 +401,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
 }
 
-/// An owned outside-game copy. The candidate is private to this viewer and
-/// binds action focus; it is not an in-game object reference or a zone.
+/// A visible outside-game copy, owned by the viewer or revealed for a choice.
+/// The candidate binds action focus without assigning a game zone.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SideboardCardData {
@@ -409,87 +413,92 @@ pub struct SideboardCardData {
     pub text_box: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct KeywordData {
-    pub flying: bool,
-    pub reach: bool,
-    pub haste: bool,
-    pub flash: bool,
-    pub vigilance: bool,
-    pub trample: bool,
-    pub first_strike: bool,
-    pub double_strike: bool,
-    pub deathtouch: bool,
-    pub lifelink: bool,
-    pub defender: bool,
-    pub menace: bool,
-    pub hexproof: bool,
-    pub indestructible: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub changeling: bool,
-}
+/// A keyword set as observations carry it. JSON is an object keyed by
+/// [`Keyword::name`]: the evergreen keywords are always present and required,
+/// the rest appear only when held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeywordData(pub Keywords);
 
-/// Number of evergreen keyword columns in each policy keyword block.
+/// Number of evergreen keyword columns in each policy keyword block: the
+/// first entries of [`Keyword::ALL`].
 pub const KEYWORD_COUNT: usize = 14;
 
 impl KeywordData {
-    /// Evergreen flags in policy column order.
-    pub fn flags(&self) -> [bool; KEYWORD_COUNT] {
-        let Self {
-            flying,
-            reach,
-            haste,
-            flash,
-            vigilance,
-            trample,
-            first_strike,
-            double_strike,
-            deathtouch,
-            lifelink,
-            defender,
-            menace,
-            hexproof,
-            indestructible,
-            changeling: _, // Open keyword fact.
-        } = *self;
-        [
-            flying,
-            reach,
-            haste,
-            flash,
-            vigilance,
-            trample,
-            first_strike,
-            double_strike,
-            deathtouch,
-            lifelink,
-            defender,
-            menace,
-            hexproof,
-            indestructible,
-        ]
+    pub fn from_keywords(keywords: &Keywords) -> Self {
+        Self(*keywords)
     }
 
-    /// Evergreen keywords have fixed columns. Other keywords use fact rows.
-    pub fn from_keywords(keywords: &Keywords) -> Self {
-        Self {
-            flying: keywords.has(Keyword::Flying),
-            reach: keywords.has(Keyword::Reach),
-            haste: keywords.has(Keyword::Haste),
-            flash: keywords.has(Keyword::Flash),
-            vigilance: keywords.has(Keyword::Vigilance),
-            trample: keywords.has(Keyword::Trample),
-            first_strike: keywords.has(Keyword::FirstStrike),
-            double_strike: keywords.has(Keyword::DoubleStrike),
-            deathtouch: keywords.has(Keyword::Deathtouch),
-            lifelink: keywords.has(Keyword::Lifelink),
-            defender: keywords.has(Keyword::Defender),
-            menace: keywords.has(Keyword::Menace),
-            hexproof: keywords.has(Keyword::Hexproof),
-            indestructible: keywords.has(Keyword::Indestructible),
-            changeling: keywords.has(Keyword::Changeling),
+    pub fn has(self, keyword: Keyword) -> bool {
+        self.0.has(keyword)
+    }
+
+    /// Evergreen flags in policy column order.
+    pub fn flags(&self) -> [bool; KEYWORD_COUNT] {
+        std::array::from_fn(|column| self.0.has(Keyword::ALL[column]))
+    }
+
+    /// The keywords without a fixed column, which the policy reads as
+    /// `FactKind::Keyword` rows.
+    pub fn open_keywords(&self) -> impl Iterator<Item = &'static str> {
+        let keywords = self.0;
+        Keyword::ALL[KEYWORD_COUNT..]
+            .iter()
+            .filter(move |keyword| keywords.has(**keyword))
+            .map(|keyword| keyword.name())
+    }
+}
+
+impl serde::Serialize for KeywordData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for (index, keyword) in Keyword::ALL.into_iter().enumerate() {
+            let held = self.0.has(keyword);
+            if index < KEYWORD_COUNT || held {
+                map.serialize_entry(keyword.name(), &held)?;
+            }
         }
+        map.end()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for KeywordData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = KeywordData;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a map of keyword names to flags")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<KeywordData, A::Error> {
+                let mut keywords = Keywords::default();
+                let mut seen = Keywords::default();
+                while let Some(name) = map.next_key::<String>()? {
+                    let keyword = Keyword::named(&name)
+                        .ok_or_else(|| serde::de::Error::unknown_field(&name, Keyword::NAMES))?;
+                    if seen.has(keyword) {
+                        return Err(serde::de::Error::duplicate_field(keyword.name()));
+                    }
+                    seen.insert(keyword);
+                    if map.next_value::<bool>()? {
+                        keywords.insert(keyword);
+                    }
+                }
+                if let Some(missing) = Keyword::ALL[..KEYWORD_COUNT]
+                    .iter()
+                    .find(|keyword| !seen.has(**keyword))
+                {
+                    return Err(serde::de::Error::missing_field(missing.name()));
+                }
+                Ok(KeywordData(keywords))
+            }
+        }
+        deserializer.deserialize_map(Visitor)
     }
 }
 
@@ -682,7 +691,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 45] = [
+pub const MODIFICATION_NAMES: [&str; 47] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -728,6 +737,8 @@ pub const MODIFICATION_NAMES: [&str; 45] = [
     "AllCreatureTypes",
     "LoyaltyAtInstantSpeed",
     "CantBeCountered",
+    "Copy",
+    "StateBasedActionDoesntApply",
 ];
 
 impl ContinuousEffectData {
@@ -772,6 +783,18 @@ impl ContinuousEffectData {
             ..Default::default()
         };
         let name = match modification {
+            Modification::Copy(values) => {
+                data.description = Some(format!("Copy of {}", values.definition.name));
+                "Copy"
+            }
+            Modification::StateBasedActionDoesntApply(action) => {
+                data.description = Some(format!(
+                    "{action:?} does not apply to permanents you control"
+                ));
+                data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
+                    .expect("SBA token program");
+                "StateBasedActionDoesntApply"
+            }
             Modification::SetCreatureTypes(subtypes) => {
                 data.subtypes = subtypes.clone();
                 "SetCreatureTypes"
@@ -1250,6 +1273,7 @@ impl Observation {
     fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
         TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
+            day_night: game.state.turn.day_night,
             turn_number: game.state.turn.turn_number,
             phase: game.state.turn.current_phase_kind(),
             step: Self::step(game),
@@ -1407,8 +1431,9 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let agent = Self::player_data(game, agent_player, agent_player, Some(agent_player));
-        let opponent = Self::player_data(game, opponent_player, agent_player, Some(agent_player));
+        let visible = game.visible_objects(agent_player);
+        let agent = Self::player_data(game, agent_player, agent_player, Some(&visible));
+        let opponent = Self::player_data(game, opponent_player, agent_player, Some(&visible));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1434,7 +1459,7 @@ impl Observation {
                 .collect(),
         };
 
-        obs.populate_cards(game, agent_player);
+        obs.populate_cards(game, &visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
         obs
@@ -1473,8 +1498,13 @@ impl Observation {
     }
 
     /// Counts by printing across the owner's cards still hidden from this viewer.
-    fn unseen_counts(game: &Game, player: PlayerId, viewer: PlayerId) -> BTreeMap<u32, u32> {
-        let unseen = game.unseen_objects(player, viewer);
+    fn unseen_counts(
+        game: &Game,
+        player: PlayerId,
+        visible: &VisibleObjects<'_>,
+    ) -> BTreeMap<u32, u32> {
+        let viewer = visible.viewer;
+        let unseen = visible.unseen_objects(player);
         let mut counts = Self::definition_counts(unseen.iter().map(|object| {
             let (printing, _) = game.state[*object].retained_base();
             printing.0
@@ -1513,8 +1543,9 @@ impl Observation {
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
-        viewer: Option<PlayerId>,
+        visible: Option<&VisibleObjects<'_>>,
     ) -> PlayerData {
+        let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
         let mut zone_counts = [0_i32; 7];
         for (zone_index, count) in zone_counts.iter_mut().enumerate() {
@@ -1527,7 +1558,9 @@ impl Observation {
         // V16 roster counts used the current row's face for in-game cards.
         // Preserve that viewer projection separately from immutable Card identity.
         let (main_counts, unseen_counts, sideboard_counts, remaining_sideboard_counts) =
-            if let Some(viewer) = viewer.filter(|viewer| game.decklist_known(player, *viewer)) {
+            if let Some(visible) =
+                visible.filter(|objects| game.decklist_known(player, objects.viewer))
+            {
                 let roster_definition = |card| {
                     let (face, _) = game.state.source_base(game.state.object_of(card));
                     face.catalog_id()
@@ -1544,7 +1577,7 @@ impl Observation {
                     Some(Self::definition_counts(
                         p.deck.iter().copied().map(roster_definition),
                     )),
-                    Some(Self::unseen_counts(game, player, viewer)),
+                    Some(Self::unseen_counts(game, player, visible)),
                     Some(Self::definition_counts(
                         p.sideboard.iter().copied().map(roster_definition),
                     )),
@@ -1704,24 +1737,34 @@ impl Observation {
         }
     }
 
-    fn populate_cards(&mut self, game: &Game, agent_player: PlayerId) {
-        for card in &game.state.players[agent_player.0].sideboard {
+    fn populate_cards(&mut self, game: &Game, visible: &VisibleObjects<'_>) {
+        let agent_player = visible.viewer;
+        let revealed = game
+            .revealed_outside_game()
+            .into_iter()
+            .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
+        for card in game.state.players[agent_player.0]
+            .sideboard
+            .iter()
+            .copied()
+            .chain(revealed)
+        {
             if game
                 .state
                 .zones
-                .zone_of(game.state.object_of(*card))
+                .zone_of(game.state.object_of(card))
                 .is_none()
             {
                 let record = game
                     .state
                     .objects
-                    .retained_base(game.state.object_of(*card))
+                    .retained_base(game.state.object_of(card))
                     .expect("roster printing")
                     .1;
                 self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[*card].public_id.0 as i32,
-                    owner_id: self.agent.id,
-                    registry_key: game.state.cards[*card].definition.0 as i32,
+                    candidate_id: game.state.cards[card].public_id.0 as i32,
+                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                    registry_key: game.state.cards[card].definition.0 as i32,
                     name: record.name.clone(),
                     text_box: record.text_box.clone(),
                 });
@@ -1731,17 +1774,15 @@ impl Observation {
         let other = PlayerId(1 - agent_player.0);
         let perspectives = [agent_player, other];
         let top_access = game.library_top_access();
-        let public_entries = game.pending_public_entries();
-        let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
+        let needs_dedup = !visible.public().is_empty() || game.state.suspended_decision.is_some();
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
             + game.emblems().count();
-        let opponent_hand = game.exposed_opponent_hand(agent_player);
         let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other)
-            + opponent_hand.len();
+            + visible.opponent_hand().len();
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
@@ -1756,9 +1797,9 @@ impl Observation {
             }
         };
 
-        // A replacement question identifies prospective battlefield entrants
-        // publicly before their retained zone moves commit.
-        for object in public_entries {
+        // Prospective battlefield entrants and cards a pending decision
+        // revealed to all are public before their retained zone moves commit.
+        for &object in visible.public() {
             if let Some(zone) = game.state.zones.zone_of(object) {
                 add_object(object, zone);
             }
@@ -1783,7 +1824,7 @@ impl Observation {
                     add_object(object, ZoneType::Hand);
                 }
             } else {
-                for &object in &opponent_hand {
+                for &object in visible.opponent_hand() {
                     add_object(object, ZoneType::Hand);
                 }
             }
@@ -1837,14 +1878,15 @@ impl Observation {
                         inspected: true,
                         ..
                     } => pool.clone(),
-                    decision @ Decision::SearchDistinctNames { selected, .. } => {
-                        let mut objects = selected.clone();
-                        objects.extend(game.distinct_name_search_objects(decision));
-                        objects
+                    decision @ Decision::DiscardFromRevealedHand { .. } => {
+                        game.revealed_hand_objects(decision)
                     }
                     decision => decision.revealed_objects().to_vec(),
                 };
                 for object_id in objects {
+                    if game.state.zones.zone_of(object_id).is_none() {
+                        continue; // Revealed outside-game choices are projected with their owner.
+                    }
                     let zone = game
                         .state
                         .zones
@@ -1952,13 +1994,14 @@ impl Observation {
         characteristics: &Characteristics,
         viewer: Option<PlayerId>,
     ) {
-        let object = &game.state[permanent.object];
+        let face_down = game.state[permanent.object].is_face_down();
+        let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
             chosen: permanent.chosen.as_deref().cloned(),
             back_face_up: default_content_pack()
-                .transforming_faces(object)
+                .transforming_faces(&object)
                 .map(|faces| faces.back_up),
             front_mana_value: (object.front_face_mana_cost_applies()
                 || game.state.zones.melded_card(permanent.object).is_some())
@@ -2011,7 +2054,7 @@ impl Observation {
                     characteristics
                         .activated_abilities
                         .get(**index)
-                        .is_some_and(|ability| ability.exhaust)
+                        .is_some_and(|ability| ability.restrictions.exhaust)
                 })
                 .count() as i32,
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
@@ -2099,7 +2142,7 @@ impl Observation {
                 })
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
-            face_down: object.is_face_down(),
+            face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
@@ -2148,17 +2191,18 @@ impl Observation {
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
-            copy: (viewer.is_some() || !object.is_face_down())
+            copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
                 .flatten()
-                .map(|copy| CopyData::new(copy, permanent.timestamp.0 as i32)),
+                .map(|copy| {
+                    CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
+                }),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
                 .id
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
             characteristics: {
-                let object = &game.state[permanent.object];
                 CharacteristicsData {
                     name: characteristics.name.clone(),
                     text_box: object.text_box.clone(),
@@ -2678,21 +2722,25 @@ impl Observation {
             | GameEvent::LoyaltyAbilityActivated { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
+            | GameEvent::PermanentTransformed { .. }
+            | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
+            | GameEvent::PermanentDealtDamage { .. }
+            | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
             | GameEvent::Scried { .. }
+            | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
-            | GameEvent::PermanentTransformed { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }
@@ -2894,7 +2942,12 @@ impl Observation {
                                 ..
                             },
                         ),
-                    ) => return vec![game.state.entry_object(question.object).id],
+                    ) => {
+                        return question
+                            .object
+                            .map(|object| vec![game.state.entry_object(object).id])
+                            .unwrap_or_default()
+                    }
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderEntryChoices { questions, .. }),
@@ -2938,6 +2991,14 @@ impl Observation {
                             ..
                         }) => game.target_object(spell.targets[spell.target_shares.len()]),
                         Some(crate::flow::game::PendingChoice::SpellMode {
+                            object: object_id,
+                            ..
+                        })
+                        | Some(crate::flow::game::PendingChoice::AnnounceHybrid {
+                            object: object_id,
+                            ..
+                        })
+                        | Some(crate::flow::game::PendingChoice::AdditionalCost {
                             object: object_id,
                             ..
                         })
@@ -3074,7 +3135,7 @@ impl Observation {
             return false;
         }
         for object in &self.agent_sideboard {
-            if object.owner_id != self.agent.id {
+            if object.owner_id != self.agent.id && object.owner_id != self.opponent.id {
                 return false;
             }
         }
@@ -3129,7 +3190,7 @@ fn ward_life(cost: Option<&PaymentCost>) -> i32 {
 /// ward and for a ward whose price is its mana value.
 fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
     match cost {
-        Some(cost @ (PaymentCost::Life(_) | PaymentCost::Discard | PaymentCost::All(_))) => {
+        Some(cost) if !matches!(cost, PaymentCost::Mana(_) | PaymentCost::Waterbend { .. }) => {
             crate::cards::tokens::rules_tokens(cost, default_content_pack())
                 .expect("registered rules payload")
         }
@@ -3426,5 +3487,41 @@ mod characteristics_tests {
         assert!(!json.contains("\"is_mana_ability\""));
         let parsed = crate::agent::observation_json::parse(&json).unwrap();
         assert_eq!(parsed.to_json(), json);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KeywordData, KEYWORD_COUNT};
+    use crate::state::card::{Keyword, Keywords};
+    use serde_json::json;
+
+    #[test]
+    fn keyword_data_writes_every_evergreen_flag_and_held_open_keywords() {
+        let data = KeywordData(Keywords::of(&[Keyword::Flying, Keyword::Daybound]));
+        let value = serde_json::to_value(data).unwrap();
+        let map = value.as_object().unwrap();
+        assert_eq!(map.len(), KEYWORD_COUNT + 1);
+        assert_eq!(map["flying"], json!(true));
+        assert_eq!(map["first_strike"], json!(false));
+        assert_eq!(map["daybound"], json!(true));
+        assert!(!map.contains_key("nightbound"));
+        assert_eq!(serde_json::from_value::<KeywordData>(value).unwrap(), data);
+        assert_eq!(
+            data.open_keywords().collect::<Vec<_>>(),
+            ["daybound"],
+            "open keywords are the ones past the fixed columns"
+        );
+        assert!(data.flags()[0] && !data.flags()[1..].contains(&true));
+    }
+
+    #[test]
+    fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
+        let mut value = serde_json::to_value(KeywordData::default()).unwrap();
+        value["wither"] = json!(true);
+        assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
+        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("hexproof");
+        assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }
 }

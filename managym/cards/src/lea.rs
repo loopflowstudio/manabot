@@ -1,7 +1,9 @@
 //! Limited Edition Alpha.
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::{
-    ability::{CopyTargets, Effect, EffectValue, ObjectSelector, Scope, TargetSpec},
+    ability::{
+        CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -101,7 +103,8 @@ fn ancestral_recall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(3),
+                who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                count: 3.into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -633,9 +636,7 @@ fn howling_mine() -> CardDefinition {
                 intervening_if: Some(Condition::Not(Box::new(Condition::SourceTapped))),
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
             }],
             text_box: text_box.into(),

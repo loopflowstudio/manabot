@@ -101,7 +101,7 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
             assert_eq!(second.turn.step, StepKind::CombatDamage);
             let participant = second.agent_permanents.iter().find(|p| p.id == id).unwrap();
             assert!(participant.first_strike_participant);
-            assert!(!participant.keywords.double_strike);
+            assert!(!participant.keywords.has(Keyword::DoubleStrike));
             assert_eq!(changed.life(1), 17);
             let object = card_of(&removed, reaver);
             move_card(&mut removed, object, ZoneType::Graveyard);
@@ -196,7 +196,15 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert!(split_casts.choose_target(Target::Player(PlayerId(0))));
     settle(&mut split_casts);
     split_casts.advance_to_active_step(1, StepKind::Upkeep);
-    let casts = &split_casts.game().state.turn.casts.previous.as_ref().unwrap().casts;
+    let casts = &split_casts
+        .game()
+        .state
+        .turn
+        .casts
+        .previous
+        .as_ref()
+        .unwrap()
+        .casts;
     assert_eq!(casts.each_ref().map(Vec::len), [1, 1]);
     settle(&mut split_casts);
     assert_eq!(
@@ -300,9 +308,11 @@ fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
     let object = card_of(&s, token);
     assert!(!s.game().state[object].is_card());
     assert!(s.game().state[object].is_transformed());
-    s.game_mut().transform_permanent(token);
+    s.game_mut()
+        .transform_permanent(token, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(card_of(&s, token), object);
     assert_eq!(s.game().state[object].name, "Afflicted Deserter");
-    s.game_mut().transform_permanent(token);
+    s.game_mut()
+        .transform_permanent(token, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[object].name, "Werewolf Ransacker");
 }

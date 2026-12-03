@@ -38,12 +38,7 @@ fn pyroclasm() -> CardDefinition {
 fn mystic_remora() -> CardDefinition {
     let text_box = "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.";
     let you_may_draw = Effect::Modal {
-        modes: vec![
-            vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
-            vec![],
-        ],
+        modes: vec![vec![Effect::draw_cards(EffectValue::Fixed(1))], vec![]],
     };
     CardDefinition {
         key: "ice.mystic_remora",
@@ -93,17 +88,15 @@ fn mystic_remora() -> CardDefinition {
 
 fn lost_order_of_jarkeld() -> CardDefinition {
     use managym_state::{
-        card::{
-            EntryChoiceKind, LayerCount, LayerValue, ReplacementEffect, StaticAbility,
-            StaticContinuous, StaticScope,
-        },
+        ability::{EffectValue, ObjectSelector, Scope},
+        card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
     };
 
-    let size = LayerValue::count(LayerCount::ChosenPlayerControls {
-        base: 1,
-        predicate: CardPredicate::creature(),
-    });
+    let size = EffectValue::Sum(vec![
+        1.into(),
+        ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature()).count(),
+    ]);
     let text_box = "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.";
     CardDefinition {
         key: "ice.lost_order_of_jarkeld",

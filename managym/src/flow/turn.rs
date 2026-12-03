@@ -1,7 +1,9 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
-    ability::{Actor, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount},
+    ability::{
+        Actor, DayNight, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount,
+    },
     game_object::{ObjectId, PlayerId},
     predicate::CardPredicate,
 };
@@ -194,6 +196,8 @@ pub struct PlayerTurnHistory {
     /// Applied noncombat damage, including damage when life totals cannot change.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub noncombat_damage_taken: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proliferated: bool,
 }
 
 impl PlayerTurnHistory {
@@ -216,6 +220,7 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
+            KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
             KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,
@@ -465,6 +470,10 @@ pub struct TurnState {
     /// cloned game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combat_attackers: Option<Box<CardPredicate>>,
+    /// Day, night, or neither (CR 732.1). Unlike the rest of the turn state
+    /// it persists across turns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day_night: Option<DayNight>,
     pub current_phase: usize,
     pub current_step: usize,
     pub step_initialized: bool,
@@ -578,6 +587,7 @@ impl TurnState {
             resume_with: None,
             additional_combats: Vec::new(),
             combat_attackers: None,
+            day_night: None,
             current_phase: 0,
             current_step: 0,
             step_initialized: false,

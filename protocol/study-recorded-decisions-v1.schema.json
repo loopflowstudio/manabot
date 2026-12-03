@@ -2064,6 +2064,17 @@
         "creature_died_this_turn": {
           "type": "boolean"
         },
+        "day_night": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
+          ]
+        },
         "last_turn_player_id": {
           "type": [
             "integer",
@@ -2316,6 +2327,9 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "proliferated": {
+          "type": "boolean"
         },
         "scried": {
           "type": "boolean"
@@ -2992,7 +3006,7 @@
           ]
         },
         {
-          "description": "Permanents a player sacrificed (CR 701.17a).",
+          "description": "Permanents a player sacrificed (CR 701.21a).",
           "type": "object",
           "properties": {
             "kind": {
@@ -3090,6 +3104,28 @@
           "required": [
             "kind",
             "objects"
+          ]
+        },
+        {
+          "description": "It became day or night (CR 732.2).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "day_night"
+            },
+            "to": {
+              "type": "string",
+              "enum": [
+                "day",
+                "night"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "to"
           ]
         },
         {
