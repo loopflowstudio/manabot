@@ -1,9 +1,9 @@
-at: fa10a14087731f95c33461eb52d008405a8385ff
+at: b6ad083e77ded49ba598d55cd7faad3fe5392478
 first:
   - path: experiments/reports/instant_removal_timing.md
-    why: Frozen prediction and replay-verified training smoke
+    why: Frozen rule, held-out results and matching replay evidence
   - path: docs/engine.md
-    why: Draft user-facing timing behavior
+    why: Draft timing behavior pending cleanup
   - path: managym/src/agent/heuristic/impact.rs
     why: One removal window for cast and target choices
   - path: managym/src/agent/heuristic/combat.rs

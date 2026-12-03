@@ -1,8 +1,14 @@
-# Plan: Instant-Removal Timing for the Native Heuristic (`native-v5`)
+# Plan: Instant-Removal Timing for the Native Heuristic
+
+## Decision
+
+The held-out comparison rejected both timing policies under the frozen rule.
+Keep `native-v4`. Pass 3 removes the experimental runtime paths and draft
+`native-v5` documentation, with reproduction pinned to the scoring revision.
 
 ## Direction
 
-Teach the native heuristic (`managym/src/agent/heuristic/`) to time instant creature removal like a player and ship the verified winner as `native-v5`, preserving historical `native-v4` comparisons and archive entries.
+The comparison asked whether the native heuristic (`managym/src/agent/heuristic/`) should time instant creature removal like a player. The frozen rule allowed a passing timing policy to ship as `native-v5` and preserved all historical comparison identities.
 
 Before shipping `native-v5`, compare two instant-removal timing policies head-to-head against `native-v4` on matched held-out TLA deals with deck/seat swaps, a common opponent (`tla_trophies_colab_500k_v2/w160l8@40902` u2000, float32 on MLX), and identical fixed sampling seeds:
 
@@ -16,18 +22,17 @@ Before shipping `native-v5`, compare two instant-removal timing policies head-to
 
 - `experiments/reports/instant_removal_timing.md` has its opening paragraph (question, numeric prediction, refuting result, shipping decision rule, USD 0 local cost cap) frozen in a commit prior to held-out scoring, followed by the completed 160-deal (640 games/arm, 1,920 total) replay-verified comparison reporting paired score deltas and 95% deal-bootstrap intervals (`A − v4`, `B − v4`, `B − A`), observed instant-removal timing breakdowns, concrete divergent replay examples, and selector latency cost.
 - Every comparison game passes replay verification (0 invalid, 0 divergent) and uses identical per-`(deal, leg)` sampling seeds for `w160l8@40902-u2000` across `v4`, `A`, and `B`.
-- Unless both A and B are refuted (paired 95% CI strictly below `native-v4`), the winning policy ships as the single steady-state implementation of `managym::agent::heuristic` with `HEURISTIC_VERSION = "native-v5"` and `HEURISTIC_COMPUTE_CLASS = "heuristic-cpu-v5"`, selector mean latency < 50 µs, max CPU latency < 1 ms, and 128 self-play games < 5 s on M4 Max.
-- Historical `native-v4` and `native-v3` entries in `HEURISTIC_ARCHIVE` (`manabot/recipes/tla_trophy_cohort.py`) and `manabot/recipes/tla_trophy.md` remain untouched on their recorded versions; `require_heuristic_version` rejects `"native-v4"` with `"Use a new tournament"`, and `tla_control` omits incompatible `native-v4` overlays from new `native-v5` reports.
-- `managym/__init__.pyi` and `tests/public_api.json` remain unchanged (`uv run python scripts/public_api.py check` passes), and all Rust and Python heuristic/evaluation/cohort/boundary tests pass.
+- The benchmark, Rust timing tests, and comparison code are reproducible at `fa10a1408`. Each optimized arm met the selector and self-play budgets on the M4 Max.
+- On the final branch, the native selector and arena keep their `native-v4` runtime and registration contract. Historical `native-v4` and `native-v3` entries in `HEURISTIC_ARCHIVE` and `manabot/recipes/tla_trophy.md` retain their recorded identities.
+- `managym/__init__.pyi` and `tests/public_api.json` match the existing contract (`uv run python scripts/public_api.py check` passes), and the directed Rust and Python heuristic and evaluation contract checks pass.
 
 ## User-visible outcome
 
-- Anyone running the built-in heuristic (`managym.Heuristic`, `player_policies=("agent", "heuristic")`, `HeuristicPlayer`, Academy's "Heuristic · scripted", or new Etude tournaments on `native-v5`) gets a native opponent that holds instant creature removal out of its own main phase and plays it in combat or at the opponent's end step (plus the verified player exceptions if Policy B wins).
-- Existing `native-v4` tournaments stay immutable and refuse accidental resumption on `native-v5`; new tournaments register under `version="native-v5"` / `heuristic-cpu-v5`.
+- The built-in heuristic keeps its current choices, registration identity, and compatibility with recorded `native-v4` tournaments. The experiment report gives the measured timing and strength differences.
 
 ## Acceptance check & Demo
 
-1. **Directed Rust unit suite:**
+1. **Directed Rust unit suite at the scoring revision:**
    ```bash
    cargo test --manifest-path managym/Cargo.toml --lib agent::heuristic
    ```
@@ -41,7 +46,7 @@ Before shipping `native-v5`, compare two instant-removal timing policies head-to
      --output-dir .runs/mtg672/held-out-160
    ```
    Expected: exits 0 with 640 valid replay-verified games per arm (`unscored_games == 0`, `divergent == 0`), identical `w160l8` sampling seeds across arms, paired score deltas + 95% deal-bootstrap CIs, observed timing table showing own-main instant removal dropping near zero while opp-combat / opp-end-step casts rise, divergent replay examples, and selector latency within budget.
-3. **Shipped `native-v5` contract & boundary checks:**
+3. **Retained `native-v4` contract and boundary checks:**
    ```bash
    uv run pytest tests/sim/test_heuristic.py tests/eval/test_tla_report.py \
      tests/training/test_tla_trophy_cohort.py tests/eval/test_vector_eval.py \
@@ -50,7 +55,7 @@ Before shipping `native-v5`, compare two instant-removal timing policies head-to
    uv run python scripts/public_api.py check
    ```
    Expected: all tests pass; `public_api.py check` exits 0 with no changes to `tests/public_api.json`.
-4. **Demo:** run the 4-deal comparison smoke (`--split held_out --deals 4 --timing-deals 4`) at the frozen scoring commit to print a side-by-side timing breakdown and concrete replay divergence between `native-v4`, Policy A, and Policy B on identical deals; after Pass 3, run a 32-deal `native-v5` self-play latency check and confirm `register_anchor(..., "heuristic")` produces `version="native-v5"` and `compute_class_id="heuristic-cpu-v5"`.
+4. **Demo:** Open the matched replay examples in the report at the frozen scoring commit. After cleanup, confirm `register_anchor(..., "heuristic")` still produces `version="native-v4"` and `compute_class_id="heuristic-cpu-v4"`.
 
 ## Source of truth
 
@@ -128,14 +133,12 @@ Combat tricks, counterspells, instant draw, `Removal::Tap|Freeze|CantBlock`, fla
 
 Pass 1 completed at `fa10a1408`. The frozen report records 48 replay-verified games, equal sampling seeds, 15 opponent end-step casts in hold, and 2 of 4,370 baseline choices changed by blocker valuation. The 45 directed Rust tests passed (0.72 s test time), the public API matched its snapshot, and `verify_plan.py run --base fd282d90a` passed in 90.849 s (331 Rust and 255 Python tests).
 
-### Pass 2: held-out comparison and report
-- Score with the frozen code at `fa10a1408` using `experiments/instant_removal_timing.py --split held_out --deals 160 --timing-deals 32 --device mlx`. The corpus is available via `ETUDE_INPUTS_DIR=$PWD/.runs/mtg672/inputs`. Use the checkpoint in the acceptance command and retain the outputs at `.runs/mtg672/held-out-160`.
-- Fill `experiments/reports/instant_removal_timing.md` with the three paired deltas and intervals, timing census, divergent replays, latency, and reproduction commands. The immediate arm is v4 with the shared attack-trigger and blocker fixes.
+Pass 2 completed at `b6ad083e7`. The held-out report records 1,920 replay-verified games, matching checkpoint seeds, both hold arms 2.50 points below the immediate arm with 95% upper bounds below zero, and all optimized latency budgets met. Receipts are in `.runs/mtg672/held-out-160/`. `verify_plan.py run --base 0dd942648` passed in 9.000 s with 218 Python tests.
 
-### Pass 3: ship `native-v5`
-- Collapse to the winner, delete `RemovalTiming` and the temporary suffix/field; fold the tapper wait into `window` if choices reproduce.
-- Check throughput on the selected policy. The dev repeat met the selector mean target, exceeded the 1 ms CPU maximum for both hold arms, and missed the self-play throughput target even in the immediate arm.
-- Bump `HEURISTIC_VERSION`/`HEURISTIC_COMPUTE_CLASS`; reconcile `docs/engine.md` with the winning policy (and add the Pass 2 held-out result/report link; revert the `native-v5` doc updates in `docs/engine.md`, `docs/evaluation.md`, `docs/experiments.md`, and `manabot/recipes/tla_trophy.md` if both arms are refuted), update tests, rebuild, and run acceptance checks plus a 32-deal latency check.
+### Pass 3: retain `native-v4` and close the comparison
+- Reverse the comparison's runtime changes from `fa10a1408` in the selector, Python bindings, native player-policy parser and arena adapter. This drops both timing arms and their diagnostics, including the shared changes to this comparison's immediate arm. Retain the frozen `fa10a1408` reproduction path in the report and remove the comparison command from the current checkout with the temporary bindings it requires.
+- Reverse the `native-v5` draft documentation changes from `957b4df85` in `docs/engine.md`, `docs/evaluation.md`, `docs/experiments.md`, and `manabot/recipes/tla_trophy.md`. Preserve unrelated sync changes and recorded archive entries.
+- Verify the retained selector and anchor identity through the directed heuristic and evaluation contracts and the public API check. The optimized comparison already measured selector cost for each arm.
 
 ## Deferred findings
 
