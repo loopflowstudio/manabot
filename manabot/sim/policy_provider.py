@@ -32,6 +32,7 @@ from manabot.backends.inference import (
     resolve_eval_precision,
     select_device,
 )
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -238,18 +239,31 @@ class AnchorSession:
 class BaselineSession:
     """One placed checkpoint with independent decision sampling."""
 
-    def __init__(self, spec: PolicySpec, *, seed: int) -> None:
+    def __init__(
+        self,
+        spec: PolicySpec,
+        *,
+        seed: int,
+        profiler: Profiler | None = None,
+        metrics: ForwardMetrics | None = None,
+    ) -> None:
         from manabot.backends import resolve
 
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
+        self.profiler = profiler
+        self.forward_metrics = metrics
         checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
         self.runner_identity = runner_identity(device, precision)
         self.evaluator: PolicyEvaluator | None = load_evaluator(
-            checkpoint, precision, device=device
+            checkpoint,
+            precision,
+            device=device,
+            profiler=profiler,
+            metrics=metrics,
         )
 
     def observe(self, view: PolicyView) -> None:
@@ -287,7 +301,11 @@ class BaselineSession:
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        prepared = self.evaluator.policy.prepare(batch, inference=True)
+        if self.profiler is not None and self.profiler.enabled:
+            with self.profiler.track("prepare"):
+                prepared = self.evaluator.policy.prepare(batch, inference=True)
+        else:
+            prepared = self.evaluator.policy.prepare(batch, inference=True)
         logits, values = self.evaluator.forward(prepared)
         if not np.isfinite(values).all():
             raise ValueError("Policy returned a nonfinite value estimate.")

@@ -9,13 +9,14 @@ support and records the completed search with the ordinary bound decision.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, replace
 import hashlib
 from itertools import islice
 import json
 from pathlib import Path
 import time
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -278,6 +279,19 @@ class RolloutSlots:
     active: list[bool]
 
 
+class PhaseTimer(Protocol):
+    """Minimal nested timer interface compatible with `manabot.infra.profiler.Profiler`."""
+
+    def track(self, label: str) -> AbstractContextManager[object]: ...
+    def record(self, label: str, seconds: float) -> None: ...
+
+
+def _phase(
+    profiler: PhaseTimer | None, label: str
+) -> AbstractContextManager[object]:
+    return profiler.track(label) if profiler is not None else nullcontext()
+
+
 @dataclass
 class RolloutTimings:
     """Cumulative native timings across the rollout's snapshot loads and steps."""
@@ -296,6 +310,7 @@ def rollout_values(
     action_overflow: str = "error",
     check: Callable[[], None],
     timings: RolloutTimings | None = None,
+    profiler: PhaseTimer | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
@@ -354,26 +369,27 @@ def rollout_values(
         spans.append(slice(start, len(choices)))
 
     pools = []
-    for (skip_trivial, include_own), group in grouped.items():
-        check()
-        indices, loads = zip(*group, strict=True)
-        count = len(indices)
-        outcomes = {
-            "rewards": np.zeros(count, dtype=np.float64),
-            "terminated": np.zeros(count, dtype=np.uint8),
-            "truncated": np.zeros(count, dtype=np.uint8),
-        }
-        vector = managym.VectorEnv(
-            count,
-            skip_trivial=skip_trivial,
-            decision_memory_include_own=include_own,
-            decision_events=layout.policy_history,
-            threads=min(threads, count),
-        )
-        vector.set_observation_layout(outcomes, layout, action_overflow)
-        vector.load_slots_into_buffers(loads)
-        pools.append(RolloutSlots(list(indices), vector, outcomes, [True] * count))
-        check()
+    with _phase(profiler, "load"):
+        for (skip_trivial, include_own), group in grouped.items():
+            check()
+            indices, loads = zip(*group, strict=True)
+            count = len(indices)
+            outcomes = {
+                "rewards": np.zeros(count, dtype=np.float64),
+                "terminated": np.zeros(count, dtype=np.uint8),
+                "truncated": np.zeros(count, dtype=np.uint8),
+            }
+            vector = managym.VectorEnv(
+                count,
+                skip_trivial=skip_trivial,
+                decision_memory_include_own=include_own,
+                decision_events=layout.policy_history,
+                threads=min(threads, count),
+            )
+            vector.set_observation_layout(outcomes, layout, action_overflow)
+            vector.load_slots_into_buffers(loads)
+            pools.append(RolloutSlots(list(indices), vector, outcomes, [True] * count))
+            check()
 
     commands = np.zeros(len(choices), dtype=np.int64)
     terminal = np.zeros(len(choices), dtype=np.bool_)
@@ -386,9 +402,15 @@ def rollout_values(
             if not any(pool.active):
                 continue
             check()
+            if profiler is not None:
+                step_before, encode_before = pool.vector.buffered_call_timings()
             pool.vector.step_into_buffers(
                 [choices[index] for index in pool.indices], pool.active
             )
+            if profiler is not None:
+                step_after, encode_after = pool.vector.buffered_call_timings()
+                profiler.record("step", step_after - step_before)
+                profiler.record("encode", encode_after - encode_before)
             check()
             if pool.outcomes["truncated"].any():
                 raise SearchError(
@@ -417,30 +439,32 @@ def rollout_values(
 
         for start in range(0, len(rows), FORWARD_ROWS):
             check()
-            chunk = rows[start : start + FORWARD_ROWS]
-            batch = chunk[0][0]
-            # Vector writes already share one packed allocation and row order.
-            # Gather only when finished rows, mixed slot layouts or chunking
-            # make the frontier a proper selection.
-            if batch.batch_size != len(chunk) or any(
-                source is not batch or row != at
-                for at, (source, row) in enumerate(chunk)
-            ):
-                batch = batch.gather(chunk)
+            with _phase(profiler, "gather"):
+                chunk = rows[start : start + FORWARD_ROWS]
+                batch = chunk[0][0]
+                # Vector writes already share one packed allocation and row order.
+                # Gather only when finished rows, mixed slot layouts or chunking
+                # make the frontier a proper selection.
+                if batch.batch_size != len(chunk) or any(
+                    source is not batch or row != at
+                    for at, (source, row) in enumerate(chunk)
+                ):
+                    batch = batch.gather(chunk)
             logits, estimates = evaluate(batch)
             check()
             if estimates.shape != (len(chunk),) or not np.isfinite(estimates).all():
                 raise SearchError("mirror_numerical_failure", "Invalid rollout values.")
-            probabilities = policy_probabilities(logits, batch.action_counts)
-            for (index, actor), p, estimate in zip(
-                pending[start : start + FORWARD_ROWS],
-                probabilities,
-                estimates,
-                strict=True,
-            ):
-                values[index] = estimate if actor == viewers[index] else -estimate
-                if ply + 1 < depth:
-                    choices[index] = int(rngs[index].choice(len(p), p=p))
+            with _phase(profiler, "sample"):
+                probabilities = policy_probabilities(logits, batch.action_counts)
+                for (index, actor), p, estimate in zip(
+                    pending[start : start + FORWARD_ROWS],
+                    probabilities,
+                    estimates,
+                    strict=True,
+                ):
+                    values[index] = estimate if actor == viewers[index] else -estimate
+                    if ply + 1 < depth:
+                        choices[index] = int(rngs[index].choice(len(p), p=p))
 
         by_depth[ply] = values
         if not pending:

@@ -13,6 +13,7 @@ import numpy as np
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
@@ -170,7 +171,12 @@ class PolicyEvaluator:
 
 
 def load_evaluator(
-    path: Path | PolicyCheckpoint, precision: EvalPrecision, *, device: EvalTarget
+    path: Path | PolicyCheckpoint,
+    precision: EvalPrecision,
+    *,
+    device: EvalTarget,
+    profiler: Profiler | None = None,
+    metrics: ForwardMetrics | None = None,
 ) -> PolicyEvaluator:
     """Return masked host logits and critic values in one precision-aware forward."""
     validate_eval_precision(device, precision)
@@ -186,10 +192,18 @@ def load_evaluator(
     else:
         from manabot.backends.torch import placement
 
-        model, logits, forward = placement.load_forward(path, precision, device)
+        model, logits, forward = placement.load_forward(
+            path, precision, device, profiler=profiler, metrics=metrics
+        )
 
     def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        scores, values = forward(batch)
-        return np.where(batch.legal, scores, -np.inf), values
+        if profiler is None or not profiler.enabled:
+            scores, values = forward(batch)
+            return np.where(batch.legal, scores, -np.inf), values
+        with profiler.track("forward"):
+            scores, values = forward(batch)
+            with profiler.track("mask"):
+                masked = np.where(batch.legal, scores, -np.inf)
+            return masked, values
 
     return PolicyEvaluator(model, logits, evaluate)
