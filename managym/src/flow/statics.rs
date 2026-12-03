@@ -18,7 +18,7 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
-            StaticScope,
+            StaticScope, ToughnessUse,
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
@@ -30,6 +30,7 @@ use crate::{
     },
 };
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -43,6 +44,9 @@ pub(crate) enum Asker<'a> {
     Linked(LinkedAbilitySource),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a EntryChoice),
+    /// A spell copy choosing targets before it has an appearance.
+    /// A chosen-type check fails until that choice exists on the copy.
+    PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a EffectFrame),
     /// An ability predicate evaluated without a retained source.
@@ -64,7 +68,7 @@ impl Asker<'_> {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
             Self::Frame(frame) => frame.source(),
             Self::Linked(linked) => Some(linked.creator),
-            Self::SourceNotKept | Self::Rules => None,
+            Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
 }
@@ -389,11 +393,14 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     pub loyalty_adjustment: i32,
     pub free_from_hand: bool,
     pub cast_only_from_hand: bool,
     has_activated_cost_reduction: bool,
+    reuse_exhaust: bool,
+    toughness_rules: Vec<(ToughnessUse, CardPredicate, ObjectId)>,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<(ObjectId, CardPredicate)>,
     pub flash_spells: Vec<(ObjectId, CardPredicate)>,
@@ -665,6 +672,9 @@ impl Game {
                         StaticAbility::RevealLibraryTop => {
                             permissions.library_top = LibraryTopAccess::Public;
                         }
+                        StaticAbility::OpponentsRevealHands => {
+                            permissions.reveals_opponents_hands = true;
+                        }
                         StaticAbility::CantCast { who, spells } => {
                             for (seat, rules) in play_rules.iter_mut().enumerate() {
                                 if who.includes(controller, PlayerId(seat)) {
@@ -693,6 +703,14 @@ impl Game {
                         StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
                             .flash_spells
                             .push((object_id, predicate.clone())),
+                        StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                        StaticAbility::UseToughnessIfGreater { affected, use_for } => {
+                            permissions.toughness_rules.push((
+                                *use_for,
+                                affected.clone(),
+                                object_id,
+                            ));
+                        }
                         StaticAbility::ActivatedAbilitiesCostLess { .. } => {
                             permissions.has_activated_cost_reduction = true;
                         }
@@ -803,20 +821,25 @@ impl Game {
         })
     }
 
+    pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
+        self.with_layer_board(|board| board.play_rules[viewer.0].reveals_opponents_hands)
+    }
+
     /// Skip layer evaluation at instruction boundaries in games with no
-    /// possible top-access source. The board remains the authority for grants.
-    pub(super) fn may_look_at_library_top(&self) -> bool {
+    /// potential visibility grant. The board still decides which grants apply.
+    pub(super) fn may_have_visibility_statics(&self) -> bool {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
             if let Some(board) = &derived.board {
-                return board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden);
+                return board.play_rules.iter().any(|p| {
+                    p.library_top != LibraryTopAccess::Hidden || p.reveals_opponents_hands
+                });
             }
         }
         let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::LookAtLibraryTop
+            | StaticAbility::RevealLibraryTop
+            | StaticAbility::OpponentsRevealHands => true,
             StaticAbility::Continuous(effect) => effect
                 .modifications
                 .iter()
@@ -1368,10 +1391,17 @@ impl Game {
         predicate: &CardPredicate,
         view: impl FnOnce(PermanentId) -> Option<&'a Characteristics>,
     ) -> Option<PredicateSource<'a>> {
-        let object = asker.object()?;
         if !predicate.reads_source() {
             return None;
         }
+        if let Asker::PendingSpell(face) = asker {
+            return Some(PredicateSource {
+                name: &face.name,
+                chosen: None,
+                has_exiled_name: None,
+            });
+        }
+        let object = asker.object()?;
         let permanent = self.state.permanent_of(object);
         let name = permanent
             .and_then(view)
@@ -1453,6 +1483,85 @@ impl Game {
             self.graveyard_arrival(object_id, predicate),
             source,
         )
+    }
+
+    pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
+        self.active_player() == player
+            && self.state.turn.history[player.0].exhaust_abilities_activated == 0
+            && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+    }
+
+    /// Read the amount assigned without changing the creature's own power.
+    pub(super) fn power_for(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        use_for: ToughnessUse,
+    ) -> i32 {
+        let view = board.view(id);
+        let controller = self.live_permanent(id).controller;
+        self.power_or_toughness(
+            board,
+            controller,
+            view.pt(),
+            use_for,
+            |predicate, source| {
+                let source = self.object_predicate_source(Asker::Source(source), predicate, |id| {
+                    Some(board.view(id))
+                });
+                matches_view(self, id, predicate, view, source)
+            },
+        )
+    }
+
+    fn power_or_toughness(
+        &self,
+        board: &LayerBoard,
+        controller: PlayerId,
+        (power, toughness): (i32, i32),
+        use_for: ToughnessUse,
+        matches: impl Fn(&CardPredicate, ObjectId) -> bool,
+    ) -> i32 {
+        if toughness > power
+            && board.play_rules[controller.0]
+                .toughness_rules
+                .iter()
+                .any(|(kind, predicate, source)| *kind == use_for && matches(predicate, *source))
+        {
+            toughness
+        } else {
+            power.max(0)
+        }
+    }
+
+    /// Station reads the paid creature as it is or last existed (CR 608.2h),
+    /// with the statics that are functioning when the amount is read.
+    pub(super) fn station_amount(&self, object: ObjectId) -> i32 {
+        self.with_layer_board(|board| {
+            if let Some(id) = self.state.permanent_of(object) {
+                return self.power_for(board, id, ToughnessUse::Station);
+            }
+            self.object_lki(object).map_or(0, |lki| {
+                self.power_or_toughness(
+                    board,
+                    lki.controller,
+                    (lki.power, lki.toughness),
+                    ToughnessUse::Station,
+                    |predicate, source| {
+                        let source =
+                            self.object_predicate_source(Asker::Source(source), predicate, |id| {
+                                Some(board.view(id))
+                            });
+                        super::layers::matches_departure(
+                            lki,
+                            predicate,
+                            source,
+                            self.state.turn.turn_number,
+                        )
+                    },
+                )
+            })
+        })
     }
 
     pub(super) fn lki_matches_predicate(
@@ -1619,9 +1728,13 @@ impl Game {
         } else {
             row.kind()
         };
+        let mut face = Cow::Borrowed(face);
+        if let Some(grant) = entry.type_grant {
+            face.to_mut().types.types.insert(grant.card_type);
+        }
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printing_with_source(
-                face,
+                &face,
                 kind,
                 mana_value,
                 power,
@@ -1641,7 +1754,7 @@ impl Game {
 
     /// Power as printed, with a characteristic-defining ability evaluated
     /// for `you` (CR 604.3) instead of the printed star's placeholder.
-    fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
+    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
         printing.pt_cda().and_then(|(power, _)| power).map_or_else(
             || printing.power.unwrap_or(0),
             |value| self.off_battlefield_layer_value(value, printing, you),
@@ -1675,6 +1788,7 @@ impl Game {
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::ChosenPlayerControls { base, .. } => *base,
                 LayerCount::CardsInHand => self.hand_size(controller),
                 LayerCount::YouControl(predicate) => {
                     self.count_battlefield_matching(controller, predicate, asker) as i32
@@ -2080,7 +2194,7 @@ impl Game {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
-            Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
+            Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
@@ -2166,16 +2280,23 @@ impl Game {
                         .map(|lki| lki.counters.get(*kind))
                 })
                 .is_some_and(|n| n >= *count),
+            Condition::AttachedMatches(predicate) => source_id()
+                .and_then(|id| self.attached_permanent(id))
+                .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
-            Condition::AttachedMatches(predicate) => source_id()
-                .and_then(|id| self.attached_permanent(id))
-                .is_some_and(|attached| self.permanent_matches_predicate(attached, predicate, asker)),
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
             }
-            Condition::SourceTapped => source_permanent().is_some_and(|permanent| permanent.tapped),
+            Condition::SourceTapped => source_permanent()
+                .map(|permanent| permanent.tapped)
+                .or_else(|| {
+                    source
+                        .and_then(|object| self.object_lki(object))
+                        .map(|lki| lki.battlefield.tapped)
+                })
+                .unwrap_or(false),
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),

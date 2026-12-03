@@ -56,6 +56,7 @@ pub enum CounterKind {
     Wish,
     Divinity,
     Fellowship,
+    Manifestation,
     /// No rules meaning of its own; cards count it (Edgar Markov's Coffin).
     Bloodline,
 }
@@ -84,6 +85,7 @@ impl CounterKind {
             CounterKind::Wish => "wish",
             CounterKind::Divinity => "divinity",
             CounterKind::Fellowship => "fellowship",
+            CounterKind::Manifestation => "manifestation",
             CounterKind::Incubation => "incubation",
             CounterKind::Page => "page",
             CounterKind::Soul => "soul",
@@ -102,7 +104,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 27] = [
+    pub const ALL: [CounterKind; 28] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -129,6 +131,7 @@ impl CounterKind {
         CounterKind::Wish,
         CounterKind::Divinity,
         CounterKind::Fellowship,
+        CounterKind::Manifestation,
         CounterKind::Bloodline,
     ];
 }
@@ -227,6 +230,7 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    Opponent(PlayerId),
 }
 
 /// Damage that still matters after marked damage is removed.
@@ -368,16 +372,22 @@ impl Permanent {
     /// Whether this object has used up the ability: a once-per-object
     /// ability ever (CR 702.177a, 602.5b), "once each turn" already this
     /// turn (CR 602.5b).
-    pub fn activation_used(&self, index: usize, ability: &ActivatedAbilityDefinition) -> bool {
+    pub fn activation_used(
+        &self,
+        index: usize,
+        ability: &ActivatedAbilityDefinition,
+        reuse_exhaust: bool,
+    ) -> bool {
         (self.loyalty_activated_this_turn && ability.loyalty.is_some())
-            || (ability.once_per_object() && self.spent_abilities.contains(&index))
+            || ((ability.once_only || ability.power_up || (ability.exhaust && !reuse_exhaust))
+                && self.spent_abilities.contains(&index))
             || (ability.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty.is_some();
-        if ability.once_per_object() {
+        if ability.once_per_object() && !self.spent_abilities.contains(&index) {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
             self.spent_abilities = spent.into_boxed_slice();

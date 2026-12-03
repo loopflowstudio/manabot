@@ -284,6 +284,8 @@ impl Batch<'_> {
         let focus_mask = out.float("focus_mask", &[k, f], 0.0);
         let continuation = schema.field("continuation");
         let candidate = &self.plan.schema["name_candidates"];
+        let artifact_only = candidate.fields.get("artifact_only").copied();
+        let mut artifact_names = None;
         let names =
             ["name", "group_first", "group_last", "definition"].map(|name| candidate.field(name));
         let relation_count = self.capacity("relations");
@@ -320,11 +322,27 @@ impl Batch<'_> {
                 let [n, start, end, id] = names.map(|field| field.integer(name));
                 out.indexes[name_rows + i] = i64::from(n);
                 out.floats[name_mask + i] = f32::from(n > 0);
-                out.indexes[first + i] = (i64::from(start) - 1).max(0);
-                out.indexes[last + i] = i64::from(end);
+                let (lower, upper) = match artifact_only.map_or(0, |field| field.integer(name)) {
+                    0 => ((i64::from(start) - 1).max(0), i64::from(end)),
+                    1 if n == 0 && start > 0 && end >= start => {
+                        let vocabulary = artifact_names.get_or_insert_with(|| {
+                            crate::cards::content_pack::default_content_pack().name_candidates()
+                        });
+                        let artifact_rows = vocabulary.artifact_rows();
+                        let find = |row: i32| {
+                            artifact_rows
+                                .binary_search(&((row - 1) as usize))
+                                .map(|index| (vocabulary.len() + index) as i64)
+                                .map_err(|_| "artifact group bounds must name printed artifacts")
+                        };
+                        (find(start)?, find(end)? + 1)
+                    }
+                    _ => return Err("invalid artifact naming group".into()),
+                };
+                out.indexes[first + i] = lower;
+                out.indexes[last + i] = upper;
                 out.floats[group_mask + i] = f32::from(start > 0);
-                out.floats[group_counts + i] =
-                    (i64::from(end) - i64::from(start) + 1).max(1) as f32;
+                out.floats[group_counts + i] = (upper - lower).max(1) as f32;
                 out.indexes[definitions + i] = self.definition(id)?;
                 for at in 0..f {
                     let id = read_i32(focus, at * 4);
@@ -333,6 +351,15 @@ impl Batch<'_> {
                 }
                 i += 1;
             }
+        }
+        // Unrestricted groups use the dense prefix. Scoped groups use the
+        // appended artifact subsequence of the same global embedding table.
+        let artifact_rows = artifact_names
+            .as_ref()
+            .map_or(&[][..], |names| names.artifact_rows());
+        let suffix = out.index("artifact_name_rows", &[artifact_rows.len()], 0);
+        for (index, &row) in artifact_rows.iter().enumerate() {
+            out.indexes[suffix + index] = row as i64 + 1;
         }
         Ok(())
     }

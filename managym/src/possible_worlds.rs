@@ -643,7 +643,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            if source.inspects_zone(self.viewer, opponent, ZoneType::Hand) {
+            if source.sees_entire_hand(self.viewer, opponent) {
                 new_hand = source
                     .state
                     .zones

@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
 import type { ExperienceFrame } from '$lib/types';
-import { committed, offerChoiceLabel, primaryLabel, promptHint, promptLine } from './prompt';
+import { offerChoiceLabel, primaryLabel, promptHint, promptLine } from './prompt';
 import { boardView } from './view';
+import Rail from './Rail.svelte';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
@@ -66,13 +68,11 @@ describe('promptLine', () => {
     expect(promptHint(pay!, view)).toMatch(/^Space pays automatically/);
   });
 
-  it('lists what is committed to the cost, in order, apart from the line', () => {
+  it('keeps committed costs out of the payment prompt', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!;
     const paying = { ...pay, projection: { ...pay.projection, decision_context: { ...pay.projection.decision_context!,
       paid: [{ phrase: 'Gray Ogre, sacrificed when the payment completes' }, { phrase: 'tapped Hill Giant to crew' }] } } };
-    expect(committed(paying)).toEqual(['Gray Ogre, sacrificed when the payment completes', 'tapped Hill Giant to crew']);
     expect(promptLine(paying, boardView(paying, PLAYERS))).toBe(promptLine(pay, boardView(pay, PLAYERS)));
-    expect(committed(pay)).toEqual([]);
   });
 
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {
@@ -99,6 +99,21 @@ describe('promptLine', () => {
     frame.projection.stack_objects = [];
     frame.projection.turn.active_player_id = frame.projection.opponent.id;
     expect(promptLine(frame, boardView(frame, PLAYERS))).not.toMatch(/Play a land/);
+  });
+
+  it('asks about the original stack entry or the pending copy', () => {
+    const frame = structuredClone(frames.find(candidate => candidate.action_space === 'CHOOSE_TARGET')!);
+    const context = frame.projection.decision_context!;
+    const line = (): string => promptLine(frame, boardView(frame, PLAYERS));
+    context.retarget = { subject: { kind: 'stack', label: 'Arc Trail', id: 291 }, chosen: [null] };
+    expect(line()).toBe('Choose target 2 for Arc Trail · #291');
+    frame.projection.stack_objects = [213, 214].map(id => ({
+      id, kind: 'activated_ability', controller: 0, label: 'Deal 2 damage to target any target',
+    }));
+    context.retarget = { subject: { kind: 'stack', label: 'Ability of Weaponize the Monsters', id: 213 }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for Ability of Weaponize the Monsters · #213');
+    context.retarget = { subject: { kind: 'copy', label: 'Lightning Bolt' }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for a copy of Lightning Bolt');
   });
 });
 
@@ -260,4 +275,35 @@ describe('offerChoiceLabel', () => {
     expect(offerChoiceLabel(handList[0], handList, base.projection)).toBe('Play Island');
     expect(offerChoiceLabel(handList[1], handList, base.projection)).toBe('Play Island');
   });
+});
+
+it('inspects the exact same-name creature reserved to crew', () => {
+  const frame = structuredClone(frames.find(candidate =>
+    candidate.projection.decision_context && candidate.projection.agent.battlefield.length > 0
+  )!);
+  const layer = frame.projection.agent.battlefield;
+  const first = { ...layer[0], name: 'Hill Giant' };
+  const second = { ...first, id: 99_002 };
+  frame.projection.agent.battlefield = [first, second];
+  const noop = (): void => {};
+  for (const giant of [first, second]) {
+    const phrase = `Hill Giant · #${giant.id} will tap when you finish`;
+    frame.projection.decision_context!.paid = [{
+      phrase,
+      object: {
+        label: 'Hill Giant', display_id: giant.id, entity_id: giant.id,
+        subject: { kind: 'object', id: { entity: giant.id, incarnation: 0 } },
+      },
+    }];
+    const { body } = render(Rail, { props: {
+      frame, view: boardView(frame, PLAYERS), line: 'Choose a creature to crew', hint: null,
+      live: true, primaryText: null, status: '', whose: 'Your choice', thinking: null,
+      opponentChoosing: false, workStarted: null, interrupted: false, canPassTurn: false,
+      history: [], opponentName: PLAYERS.opponent, onact: noop, onpassturn: noop, onstack: noop,
+      oninspect: noop, onpointoffer: noop, paymentNote: null,
+    } });
+    expect(body).toContain(`data-inspect-permanent="${giant.id}"`);
+    expect(body).toContain(phrase);
+    expect(body).not.toContain(`data-inspect-permanent="${giant.id === first.id ? second.id : first.id}"`);
+  }
 });

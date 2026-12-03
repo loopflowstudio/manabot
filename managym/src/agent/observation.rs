@@ -39,6 +39,8 @@ pub struct TurnData {
     pub step: StepKind,
     pub active_player_id: i32,
     pub agent_player_id: i32,
+    #[serde(default)]
+    pub last_turn_player_id: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -118,9 +120,12 @@ pub struct PlayerData {
     pub turn_history: PlayerTurnHistory,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub noncombat_damage_taken_last_turn: u32,
-    /// Spells this player cast this turn (`TurnState::spells_cast`).
+    /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast during the preceding turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_last_turn: u32,
     /// Extra turns this player will take after this one (CR 500.7).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
@@ -890,6 +895,8 @@ pub struct PermanentData {
     pub chosen: Option<crate::state::permanent::EntryChoice>,
     /// Mana value from the front of a transformed permanent (CR 202.3b).
     pub front_mana_value: Option<u8>,
+    /// Which physical face is up, when the object shows one of two faces.
+    pub back_face_up: Option<bool>,
     pub characteristics: CharacteristicsData,
     /// Underlying object identity; absent only during historical decoding.
     pub object_id: Option<i32>,
@@ -924,8 +931,7 @@ pub struct PermanentData {
     pub entry_controller_id: Option<i32>,
     pub first_strike_participant: bool,
     pub dealt_combat_damage: bool,
-    /// Exhaust abilities this object has activated; each can never be
-    /// activated again by this object (CR 702.177a).
+    /// Exhaust abilities this object has activated at least once.
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
@@ -1050,10 +1056,12 @@ pub struct ActionOption {
     /// Vocabulary row, independent of executable definitions and physical objects.
     #[serde(default)]
     pub name_index: Option<usize>,
-    /// First and last vocabulary rows of a naming group choice. Rows are sorted
-    /// public names, so the pair identifies every member without hidden state.
+    /// Inclusive catalog bounds of a naming group, in sorted name order.
     #[serde(default)]
     pub name_group: Option<[usize; 2]>,
+    /// Within the bounds, only printed artifact names belong to this group.
+    #[serde(default)]
+    pub name_group_artifact_only: bool,
     pub ability_index: Option<usize>,
     /// Decision-local continuation frame; occurrence IDs never enter policy features.
     pub continuation_index: Option<usize>,
@@ -1247,6 +1255,11 @@ impl Observation {
             step: Self::step(game),
             active_player_id: game.state.players[game.active_player().0].id.0 as i32,
             agent_player_id: game.state.players[agent_player.0].id.0 as i32,
+            last_turn_player_id: game
+                .state
+                .turn
+                .last_turn_player()
+                .map(|player| game.state.players[player.0].id.0 as i32),
         }
     }
 
@@ -1277,16 +1290,16 @@ impl Observation {
                         .actions
                         .iter()
                         .map(|action| {
-                            let (name_index, name_definition, name_group) = match (
+                            let (name_index, name_definition, name_group, name_group_artifact_only) = match (
                                 action,
                                 game.state.suspended_decision.as_ref().map(|s| &s.decision),
                             ) {
                                 (
                                     Action::ChooseMode { mode, .. },
                                     Some(Decision::NameCard { names, scope, .. }),
-                                ) => match scope.option(*mode) {
+                                ) => match names.option(*scope, *mode) {
                                     Some(NameOption::Group(group)) => {
-                                        (None, None, Some([group.start, group.end - 1]))
+                                        (None, None, Some(names.bounds(group)), group.artifact_only)
                                     }
                                     Some(NameOption::Name(row)) => (
                                         Some(row),
@@ -1295,10 +1308,11 @@ impl Observation {
                                             .and_then(|candidate| candidate.definition)
                                             .map(|id| id.0),
                                         None,
+                                        false,
                                     ),
-                                    None => (None, None, None),
+                                    None => (None, None, None, false),
                                 },
-                                _ => (None, None, None),
+                                _ => (None, None, None, false),
                             };
                             let profile = action.spell_profile();
                             let route = game.resolved_play_route(action);
@@ -1366,6 +1380,7 @@ impl Observation {
                                 name_index,
                                 name_definition,
                                 name_group,
+                                name_group_artifact_only,
                                 mode_index,
                                 ability_index: match action {
                                     Action::ActivateAbility { ability_index, .. }
@@ -1667,7 +1682,12 @@ impl Observation {
                 .state
                 .turn
                 .noncombat_damage_taken_last_turn(player),
-            spells_cast: game.state.turn.spells_cast[player.0].len() as u32,
+            spells_cast: game.state.turn.casts.this_turn[player.0].len() as u32,
+            spells_cast_last_turn: game
+                .state
+                .turn
+                .casts_for(player, crate::state::ability::HistoryTurn::LastTurn)
+                .len() as u32,
             extra_turns: game
                 .state
                 .turn
@@ -1718,11 +1738,10 @@ impl Observation {
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
             + game.emblems().count();
-        let mut opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
-            + game.state.zones.size(ZoneType::Exile, other);
-        if game.shares_information(agent_player, other) {
-            opp_cap += game.state.zones.size(ZoneType::Hand, other);
-        }
+        let opponent_hand = game.exposed_opponent_hand(agent_player);
+        let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
+            + game.state.zones.size(ZoneType::Exile, other)
+            + opponent_hand.len();
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
@@ -1754,16 +1773,31 @@ impl Observation {
                     add_object(object, ZoneType::Library);
                 }
             }
+            if perspective == agent_player {
+                for &object in game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, perspective)
+                    .iter()
+                {
+                    add_object(object, ZoneType::Hand);
+                }
+            } else {
+                for &object in &opponent_hand {
+                    add_object(object, ZoneType::Hand);
+                }
+            }
+            if let Some(suspended) = &game.state.suspended_decision {
+                for object in suspended
+                    .decisions()
+                    .flat_map(|decision| decision.public_pile_objects())
+                    .filter(|&&object| game.state[object].owner == perspective)
+                {
+                    add_object(*object, ZoneType::Library);
+                }
+            }
             if !game.shares_information(agent_player, perspective) {
                 continue;
-            }
-            for object_id in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, perspective)
-                .iter()
-            {
-                add_object(*object_id, ZoneType::Hand);
             }
             if access == LibraryTopAccess::Controller {
                 if let Some(object) = top() {
@@ -1793,8 +1827,6 @@ impl Observation {
                         .named_search_objects(*owner)
                         .filter(|object_id| {
                             game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
-                                || (game.state.zones.zone_of(*object_id) == Some(ZoneType::Hand)
-                                    && game.state[*object_id].owner != perspective)
                         })
                         .collect(),
                     Decision::SelectCards {
@@ -1805,9 +1837,6 @@ impl Observation {
                         inspected: true,
                         ..
                     } => pool.clone(),
-                    decision @ Decision::DiscardFromRevealedHand { .. } => {
-                        game.revealed_hand_objects(decision)
-                    }
                     decision @ Decision::SearchDistinctNames { selected, .. } => {
                         let mut objects = selected.clone();
                         objects.extend(game.distinct_name_search_objects(decision));
@@ -1821,7 +1850,9 @@ impl Observation {
                         .zones
                         .zone_of(object_id)
                         .unwrap_or(ZoneType::Library);
-                    add_object(object_id, zone);
+                    if zone != ZoneType::Hand {
+                        add_object(object_id, zone);
+                    }
                 }
             }
         }
@@ -1926,9 +1957,10 @@ impl Observation {
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
             chosen: permanent.chosen.as_deref().cloned(),
-            front_mana_value: (object
-                .form_faces()
-                .is_some_and(|faces| faces.back_up && !faces.front.1.modal_back)
+            back_face_up: default_content_pack()
+                .transforming_faces(object)
+                .map(|faces| faces.back_up),
+            front_mana_value: (object.front_face_mana_cost_applies()
                 || game.state.zones.melded_card(permanent.object).is_some())
             .then(|| game.object_mana_value(permanent.object)),
             colors: (Color::bits(&characteristics.colors) != object.color_bits()).then(|| {
@@ -2110,7 +2142,7 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| permanent.activation_used(*index, ability))
+                .filter(|(index, ability)| permanent.activation_used(*index, ability, false))
                 .map(|(index, _)| index)
                 .collect(),
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
@@ -2646,7 +2678,6 @@ impl Observation {
             | GameEvent::LoyaltyAbilityActivated { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
-            | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsDiscarded { .. }
@@ -2660,6 +2691,8 @@ impl Observation {
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
+            | GameEvent::Crews { .. }
+            | GameEvent::PermanentTransformed { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }
@@ -3276,6 +3309,7 @@ mod characteristics_tests {
             name_definition: None,
             name_index: None,
             name_group: None,
+            name_group_artifact_only: false,
             ability_index: None,
             continuation_index: None,
             pays_directly: false,

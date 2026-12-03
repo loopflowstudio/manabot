@@ -45,6 +45,7 @@ fn bribery() -> CardDefinition {
                         attacking: false,
                         under: Some(PlayerSelector::You),
                         with_counter: None,
+                        add_type: None,
                         linked: None,
                     },
                     they_shuffle(),

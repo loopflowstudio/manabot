@@ -56,6 +56,13 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
     case 'CHOOSE_TARGET':
+      if (context?.retarget) {
+        const { subject, chosen } = context.retarget;
+        const label = subject.kind === 'stack'
+          ? `${subject.label} · #${subject.id}`
+          : `a copy of ${subject.label}${subject.original == null ? '' : ` · #${subject.original}`}`;
+        return `Choose target ${chosen.length + 1} for ${label}`;
+      }
       return `Choose a target${source ? ` for ${source}` : ''}`;
     case 'DECLARE_ATTACKER':
       return creature ? `Attack with ${creature}?` : 'Choose attackers';
@@ -104,14 +111,6 @@ export function promptHint(frame: ExperienceFrame, view: BoardView): string | nu
   if (frame.action_space !== 'PAY_OR_NOT' || !frame.projection.decision_context?.mana_cost) return null;
   if (!view.primary) return 'Click lands to tap them yourself';
   return 'Space pays automatically, or click lands to tap them yourself';
-}
-
-/**
- * What is committed to the cost being paid, in the engine's words and order:
- * a chosen sacrifice has not left yet.
- */
-export function committed(frame: ExperienceFrame): string[] {
-  return (frame.projection.decision_context?.paid ?? []).map(entry => entry.phrase);
 }
 
 /** Where passing priority on an empty stack leads: the next step, in words. */

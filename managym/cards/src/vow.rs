@@ -297,6 +297,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             attacking: true,
                             under: None,
                             with_counter: None,
+                            add_type: None,
                             linked: None,
                         },
                         // A state trigger (CR 603.8) the returned creature
@@ -481,6 +482,8 @@ fn alluring_suitor() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Transforms {
                     subject: TriggerSubject::This,
+                    into: None,
+                    or_enters: false,
                 },
                 intervening_if: None,
                 effects: vec![Effect::add_mana(
@@ -718,6 +721,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
+                    add_type: None,
                     linked: None,
                 }],
             }],

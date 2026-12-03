@@ -26,6 +26,7 @@ use crate::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ReplacementCandidate, ZoneEntry,
         },
+        retarget::Retargeted,
         sba::SbaProgress,
         statics::Asker,
         turn::OnceEachTurnKey,
@@ -33,6 +34,7 @@ use crate::{
     state::{
         ability::{DistinctSearchEnd, Effect, LibraryEnd, LinkedGrant},
         card::{ActivatedAbilityDefinition, TapCost},
+        effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
@@ -186,6 +188,8 @@ pub struct EffectFrame {
     /// Original dynamically granted program, retained across branch selection.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<Effect>,
+    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<Arc<CopyException>>,
     /// The current instruction owns this batch through replacement and child choices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<EventBatch>,
@@ -359,6 +363,7 @@ impl EffectFrame {
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
         Self {
             program: Vec::new(),
+            copiable_ability: None,
             batch: None,
             iteration: None,
             remembered: Vec::new(),
@@ -402,6 +407,7 @@ impl EffectFrame {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
+            copiable_ability: self.copiable_ability.clone(),
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
@@ -612,7 +618,8 @@ pub enum SelectionOrigin {
 #[serde(untagged)]
 pub enum AfterNaming {
     Exile {
-        count: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        count: Option<usize>,
     },
     Entry {
         question: super::proposed_event::EntryQuestion,
@@ -626,6 +633,17 @@ pub enum KeepLimit {
         predicate: Box<CardPredicate>,
         count: usize,
     },
+}
+
+pub(crate) fn pile_members<'a>(
+    looked: &'a [ObjectId],
+    first: &'a [ObjectId],
+    mode: usize,
+) -> impl Iterator<Item = ObjectId> + 'a {
+    looked
+        .iter()
+        .copied()
+        .filter(move |object| first.contains(object) == (mode == 0))
 }
 
 impl KeepLimit {
@@ -677,6 +695,8 @@ pub enum Decision {
         #[serde(rename = "card")]
         object_id: ObjectId,
         candidates: Vec<PermanentId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        replacement_index: usize,
     },
     /// CR 508.4: choose the defender of one entering creature before the simultaneous entries.
     EnterAttacking {
@@ -701,14 +721,16 @@ pub enum Decision {
         player: PlayerId,
         if_paid: Vec<Effect>,
     },
-    /// Privately search the owner's graveyard, hand and library for up to
-    /// `remaining` cards of a named identity. Every pick is an exact card;
-    /// stopping or reaching the bound shuffles the searched library.
+    /// Search for a named identity, with an optional bound. Public matches
+    /// are mandatory when the instruction searches for all copies (CR 701.23b).
+    /// Stopping or reaching the bound shuffles the library.
     SearchNamed {
         player: PlayerId,
         owner: PlayerId,
-        name: String,
-        remaining: usize,
+        name: Option<String>,
+        remaining: Option<usize>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        any_number: bool,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -831,6 +853,15 @@ pub enum Decision {
         next: usize,
         end: LibraryEnd,
     },
+    /// Each recipient gets a copy (CR 707.10d). The prefix is the chosen
+    /// resolution order. The copies enter the stack after the last choice.
+    OrderSpellCopies {
+        player: PlayerId,
+        spell: Target,
+        exceptions: Vec<CopyException>,
+        recipients: Vec<ObjectId>,
+        next: usize,
+    },
     /// Search for up to `remaining` more [predicate] cards with names
     /// different from every one already `selected`, revealing each. The
     /// revealed cards stay in the library until `end` places them; an
@@ -850,19 +881,24 @@ pub enum Decision {
         owner: PlayerId,
         predicate: CardPredicate,
     },
-    /// During the private split, the next unanswered card is looked[next].
+    /// The next unanswered card is looked[next]. The owner splits private
+    /// piles, and the owner's opponent splits public piles.
     PartitionPiles {
         player: PlayerId,
         looked: Vec<ObjectId>,
         next: usize,
         face_up: Vec<ObjectId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
     },
-    /// The owner knows the inspected prefix. The chooser sees only face_up.
+    /// The owner knows the whole prefix; a private-pile chooser sees face_up.
     ChoosePile {
         player: PlayerId,
         owner: PlayerId,
         looked: Vec<ObjectId>,
         face_up: Vec<ObjectId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
     },
     /// An opponent chooses `remaining` more of `owner`'s `revealed` library
     /// cards for the graveyard; the rest enter tapped, then `owner` shuffles.
@@ -928,14 +964,11 @@ pub enum Decision {
         limit: KeepLimit,
         kept: Vec<PermanentId>,
     },
-    /// `player` chooses a new target for the next slot of the stack object
-    /// (CR 115.7), after the targets `chosen` for the earlier slots, or
-    /// keeps the current one when `may_keep` ("you may choose new targets
-    /// for the copy"); later slots follow. The object's targets change only
-    /// once every slot is decided.
+    /// Choose the next target of a live stack object (CR 115.7) or a pending
+    /// copy (CR 707.10c). The full assignment commits after the last slot.
     Retarget {
         player: PlayerId,
-        object: Target,
+        object: Retargeted,
         chosen: Vec<Target>,
         may_keep: bool,
     },
@@ -1032,6 +1065,7 @@ impl Decision {
             | Decision::ManifestDread { player, .. }
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
+            | Decision::OrderSpellCopies { player, .. }
             | Decision::LookAndSelect { player, .. }
             | Decision::Modal { player, .. }
             | Decision::Learn { player }
@@ -1040,10 +1074,32 @@ impl Decision {
         }
     }
 
+    pub(crate) fn public_pile_objects(&self) -> &[ObjectId] {
+        match self {
+            Self::PartitionPiles {
+                looked,
+                public: true,
+                ..
+            }
+            | Self::ChoosePile {
+                looked,
+                public: true,
+                ..
+            } => looked,
+            _ => &[],
+        }
+    }
+
     /// Private inspection domains that survive library resampling. Search
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
         match self {
+            Self::PartitionPiles {
+                player,
+                looked,
+                public: true,
+                ..
+            } => Some((PlayerId(1 - player.0), looked)),
             Self::PartitionPiles { player, looked, .. }
             | Self::ChoosePile {
                 owner: player,
@@ -1083,6 +1139,7 @@ impl Decision {
             | Self::SearchDistinctNames { .. }
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
+            | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
             | Self::EnterAttacking { .. }
@@ -1104,7 +1161,11 @@ impl Decision {
     /// but the opponent choosing between them sees only the face-up cards.
     pub fn revealed_objects(&self) -> &[ObjectId] {
         match self {
-            Self::ChoosePile { face_up, .. } => face_up,
+            Self::ChoosePile {
+                face_up,
+                public: false,
+                ..
+            } => face_up,
             Self::SearchDistinctNames { selected, .. } => selected,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
             _ => self
@@ -1429,9 +1490,25 @@ impl Game {
             .flat_map(move |zone| self.state.zones.zone_objects(zone, owner).iter().copied())
     }
 
-    pub(crate) fn named_search_cards(&self, owner: PlayerId) -> impl Iterator<Item = CardId> + '_ {
-        self.named_search_objects(owner)
-            .filter_map(|object| self.state.card_of(object))
+    pub(crate) fn can_stop_named_search(
+        &self,
+        owner: PlayerId,
+        name: Option<&str>,
+        remaining: Option<usize>,
+        any_number: bool,
+    ) -> bool {
+        any_number
+            || remaining.is_some()
+            || !self
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, owner)
+                .iter()
+                .any(|&object| self.named_search_match(object, name))
+    }
+
+    fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
+        self.state.card_of(object).is_some() && name == Some(self.state[object].name.as_str())
     }
 
     fn object_focus(&self, ids: &[ObjectId]) -> Vec<PublicId> {
@@ -1523,7 +1600,7 @@ impl Game {
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
             if let Some(mut batch) = frame.batch.take() {
                 let actor = batch.binding.actor().unwrap_or(frame.controller);
                 match self.advance_event_batch(&mut batch, Some(actor)) {
@@ -1537,7 +1614,7 @@ impl Game {
                     }
                     BatchProgress::Complete { results, followups } => {
                         self.bind_event_results(&mut frame, &batch, &results);
-                        self.refresh_visible_library_tops();
+                        self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
@@ -1664,6 +1741,14 @@ impl Game {
                             object: ability.source_object,
                             player: controller,
                         });
+                        if let Some(vehicle) = self.state.permanent_of(ability.source_object) {
+                            use crate::state::payment::{How, Toward};
+                            for object in ability.paid.contributed(How::Tapped, Toward::Crew) {
+                                if let Some(creature) = self.state.permanent_of(object) {
+                                    self.emit_trigger_event(GameEvent::Crews { creature, vehicle });
+                                }
+                            }
+                        }
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
                         self.presentation_activated(&ability);
@@ -1877,7 +1962,7 @@ impl Game {
                     .next_back()
                     .unwrap_or(0);
             }
-            EventBinding::Moved { shuffle, .. } => {
+            EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
                     frame.this_way = results
@@ -1886,19 +1971,6 @@ impl Game {
                         .filter(|(_, event)| is_discard(event))
                         .flat_map(|(result, _)| result.arrivals())
                         .collect();
-                }
-                let mut owners = Vec::new();
-                for &object_id in &frame.moved {
-                    let owner = self.state[object_id].owner;
-                    if shuffle
-                        && self.state.zones.zone_of(object_id) == Some(ZoneType::Library)
-                        && !owners.contains(&owner)
-                    {
-                        owners.push(owner);
-                    }
-                }
-                for owner in owners {
-                    self.shuffle_library(owner);
                 }
             }
             EventBinding::ThisWay => frame.this_way = moved.collect(),
@@ -2003,6 +2075,7 @@ impl Game {
                 player,
                 object_id,
                 candidates,
+                replacement_index: _,
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::ChooseTarget,
@@ -2036,15 +2109,16 @@ impl Game {
                 owner,
                 name,
                 remaining,
+                any_number,
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
-                    self.card_objects(self.named_search_cards(*owner).filter(|card| {
-                        self.state[self.state.object_of(*card)].name == *name && *remaining > 0
-                    })),
-                    true,
+                    self.named_search_objects(*owner).filter(|&object| {
+                        *remaining != Some(0) && self.named_search_match(object, name.as_deref())
+                    }),
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number),
                 ),
                 focus: source_focus,
             },
@@ -2187,7 +2261,7 @@ impl Game {
                 chosen,
                 may_keep,
             } => {
-                let (changes, keep) = self.retarget_offer(*object, chosen, *may_keep);
+                let (changes, keep) = self.retarget_offer(object, chosen, *may_keep);
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::ChooseTarget,
@@ -2327,6 +2401,12 @@ impl Game {
             Decision::OrderLibrary {
                 player,
                 object_ids,
+                next,
+                ..
+            }
+            | Decision::OrderSpellCopies {
+                player,
+                recipients: object_ids,
                 next,
                 ..
             } => ActionSpace {
@@ -2731,7 +2811,14 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::EnterAsCopy { candidates, .. }, choice) => {
+            (
+                Decision::EnterAsCopy {
+                    candidates,
+                    replacement_index,
+                    ..
+                },
+                choice,
+            ) => {
                 let of = match choice {
                     Action::ChooseTarget {
                         target: Target::Permanent(id),
@@ -2744,7 +2831,7 @@ impl Game {
                     }
                 };
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");
-                self.choose_entry_copy(&mut batch, of);
+                self.choose_entry_copy(&mut batch, *replacement_index, of);
                 suspended.frame.batch = Some(batch);
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -2795,7 +2882,9 @@ impl Game {
             }
             (
                 Decision::ChooseEntryValue {
-                    question, scope, ..
+                    player,
+                    question,
+                    scope,
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
@@ -2811,6 +2900,9 @@ impl Game {
                     Some(NameOption::Name(row)) => {
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
+                            EntryChoiceKind::Opponent => {
+                                EntryChoice::Opponent(self.next_player(*player))
+                            }
                             EntryChoiceKind::CreatureType => {
                                 EntryChoice::CreatureType(creature_type_names()[row].into())
                             }
@@ -2869,9 +2961,9 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                if *remaining == 0
+                if *remaining == Some(0)
                     || self.state[*object_id].owner != *owner
-                    || self.state[*object_id].name != *name
+                    || !self.named_search_match(*object_id, name.as_deref())
                     || !matches!(
                         self.state.zones.zone_of(*object_id),
                         Some(ZoneType::Hand | ZoneType::Library | ZoneType::Graveyard)
@@ -2881,8 +2973,10 @@ impl Game {
                     return Err(AgentError("illegal named-search card".into()));
                 }
                 self.move_object(*object_id, ZoneType::Exile);
-                *remaining -= 1;
-                if *remaining == 0 {
+                if let Some(remaining) = remaining {
+                    *remaining -= 1;
+                }
+                if *remaining == Some(0) {
                     self.shuffle_library(*owner);
                     self.run_frame(suspended.frame);
                 } else {
@@ -2890,7 +2984,16 @@ impl Game {
                 }
                 Ok(())
             }
-            (Decision::SearchNamed { owner, .. }, Action::Decline { .. }) => {
+            (
+                Decision::SearchNamed {
+                    owner,
+                    name,
+                    remaining,
+                    any_number,
+                    ..
+                },
+                Action::Decline { .. },
+            ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
                 self.shuffle_library(*owner);
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -3118,43 +3221,37 @@ impl Game {
             }
             (
                 Decision::Retarget {
-                    player,
                     object,
                     chosen,
                     may_keep,
+                    ..
                 },
-                Action::ChooseTarget { target, .. },
+                Action::ChooseTarget { .. } | Action::Decline { .. },
             ) => {
-                let (player, object, may_keep) = (*player, *object, *may_keep);
-                if !self.retarget_accepts(object, chosen, *target, may_keep) {
+                let target = match action {
+                    Action::ChooseTarget { target, .. }
+                        if self.retarget_accepts(object, chosen, *target, *may_keep) =>
+                    {
+                        Some(*target)
+                    }
+                    Action::Decline { .. } if *may_keep => self.retarget_keep(object, chosen),
+                    _ => None,
+                };
+                let Some(target) = target else {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("illegal new target".into()));
-                }
-                let mut chosen = std::mem::take(chosen);
-                chosen.push(*target);
-                let next = self.retarget_after(player, object, chosen, may_keep);
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
-                Decision::Retarget {
+                    return Err(AgentError("illegal target choice".into()));
+                };
+                let Decision::Retarget {
                     player,
                     object,
-                    chosen,
-                    may_keep: true,
-                },
-                Action::Decline { .. },
-            ) => {
-                let (player, object) = (*player, *object);
-                if !self.retarget_may_keep(object, chosen) {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("this target cannot stay".into()));
-                }
-                let mut chosen = std::mem::take(chosen);
-                let kept = self.state.stack_objects[self.stack_index_of(object).expect("retarget")]
-                    .targets()[chosen.len()];
-                chosen.push(kept);
-                let next = self.retarget_after(player, object, chosen, true);
+                    mut chosen,
+                    may_keep,
+                } = suspended.decision
+                else {
+                    unreachable!()
+                };
+                chosen.push(target);
+                let next = self.next_retarget(player, object, chosen, may_keep);
                 self.continue_resolution(suspended.frame, next);
                 Ok(())
             }
@@ -3436,6 +3533,36 @@ impl Game {
                 Ok(())
             }
             (
+                Decision::OrderSpellCopies {
+                    player,
+                    spell,
+                    exceptions,
+                    recipients,
+                    next,
+                },
+                Action::SelectCard { object, .. },
+            ) => {
+                let Some(offset) = recipients[*next..].iter().position(|id| id == object) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("card is not a remaining copy recipient".into()));
+                };
+                recipients[*next..=*next + offset].rotate_right(1);
+                *next += 1;
+                if *next == recipients.len() {
+                    let targets: Vec<_> = recipients
+                        .iter()
+                        .rev()
+                        .filter_map(|object| self.state.permanent_of(*object))
+                        .map(Target::Permanent)
+                        .collect();
+                    self.publish_spell_copies(*spell, *player, exceptions, targets);
+                    self.run_frame(suspended.frame);
+                } else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                }
+                Ok(())
+            }
+            (
                 Decision::SearchDistinctNames { .. },
                 Action::SelectCard {
                     object: object_id, ..
@@ -3601,6 +3728,7 @@ impl Game {
                     looked,
                     next,
                     face_up,
+                    public,
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -3609,19 +3737,17 @@ impl Game {
                 }
                 *next += 1;
                 if *next == looked.len() {
-                    let owner = *player;
-                    // The choice reveals membership, never the original library order.
+                    let chooser = self.next_player(*player);
+                    let owner = if *public { chooser } else { *player };
+                    // A private split reveals membership without revealing library order.
                     face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
-                    self.remember_decklist(owner, face_up);
-                    for object in face_up.iter() {
-                        self.emit(GameEvent::CardRevealed {
-                            owner,
-                            definition: self.state[*object].definition_id,
-                        });
+                    if !*public {
+                        self.reveal_cards(face_up);
                     }
                     suspended.decision = Decision::ChoosePile {
-                        player: self.next_player(owner),
+                        player: chooser,
                         owner,
+                        public: *public,
                         looked: std::mem::take(looked),
                         face_up: std::mem::take(face_up),
                     };
@@ -3631,7 +3757,10 @@ impl Game {
             }
             (
                 Decision::ChoosePile {
-                    looked, face_up, ..
+                    looked,
+                    face_up,
+                    public,
+                    ..
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -3656,7 +3785,7 @@ impl Game {
                         linked: None,
                         shuffle: false,
                         library_end: None,
-                        reveal: take_face_up,
+                        reveal: !*public && take_face_up,
                         attacking: false,
                     },
                     events,
@@ -3775,7 +3904,7 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let candidate = match scope.option(*mode) {
+                let candidate = match names.option(*scope, *mode) {
                     Some(NameOption::Group(child)) => {
                         // Group navigation narrows the pending prompt only.
                         *scope = child;

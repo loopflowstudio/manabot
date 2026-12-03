@@ -106,3 +106,11 @@ Realign after concept review 3 (decision pass 3):
   reversed as M1: one prospective view serves all replacement filters.
   If the clone is too costly on `bench_steps`, swap it for a hypothetical
   installed-row layer evaluation rather than splitting off a Task.
+
+Sync onto main at `04607e84c`:
+
+- Deadly Dancer uses main's `Transforms` condition on its back face with no
+  extra face predicate. Main processes the transform before another
+  instruction can change the face again.
+- Kept main's Academy fixture Commands and re-recorded their derived fields.
+  The combined conformance receipts use the `cr-effects-fra-vow-blood` suffix.

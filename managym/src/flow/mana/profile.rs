@@ -144,7 +144,8 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
-        facts.counters
+        facts.exhaust_closes_reuse
+            || facts.counters
             || facts.unverified_suffix
             || facts.life
                 && (self.reads.life
@@ -164,6 +165,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// This payment step can make previously used exhaust abilities unavailable.
+    pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
