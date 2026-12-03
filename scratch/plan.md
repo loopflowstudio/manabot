@@ -435,23 +435,9 @@ and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
 
 **Visibility reuse complete in `cc499a3a1`.** Both player rows and the card projection share one viewer’s visibility, and each sampler pin calculation reads public objects once. Against `75b339f25`, default steps retired 36,762,894,494 → 36,435,056,980 instructions (−0.89%, now +1.83% over the gate base). Search in the final pair retired 635,936,463,762 → 636,436,593,238 (+0.08%, still +3.35% over base); all three candidate search runs faced higher contention than their parents. Step and search behavior matched throughout, including all 120 search decisions. Fifteen Behold and Extrapolate projections and captures were byte-identical, 195 FRA benchmark rows matched, and 14 focused debug tests passed. Keep the step improvement. Raw receipts are in `/private/tmp/mtg543-visibility.lUgMOmGe/`.
 
-**Borrow selectors in activation-cost queries.** Search recorded 418
-samples in `ObjectSelector` drop glue on the candidate and 27 on base.
-Of these, 341 candidate samples and zero base samples had an
-`ActivatedAbilityDefinition` method on the stack. In `managym/state/src/card.rs` and its caller in `managym/src/flow/payment.rs`, `pays_with` takes
-ownership of `This` or `Grantor` solely to compare it with a cost. Borrow
-the selector and compare the payment kind first to remove temporary selector
-destruction in tap, sacrifice, exile and discard checks. Keep one authored
-payment list. Check simple mana taps, grantor taps, sacrifice-for-mana and
-self-discard activations, plus Loot's variable-mana receipts. Measure search.
+**Activation selectors complete in `db4a42d21`.** Borrowing the selector and checking the payment kind first reduced curated search from 636,330,511,439 to 633,830,650,459 retired instructions (−0.39%, now +2.92% over the gate base). Steps fell from 36,489,799,926 to 36,346,418,482 (−0.39%, +1.58% over base). All 120 search decisions, score digests and the 117,146-step digest matched with zero caps. Loot retained five payment calls and three expanded states at each of sizes 4, 8 and 16. All 195 FRA rows and the aggregate digest matched. Eleven focused debug tests passed, including source and grantor payments, cycling, Loot and the benchmark self-tests. Raw receipts are in `/private/tmp/mtg543-selector.8uyykSiJ/`.
 
-Run each slice separately against its parent. Keep it only when retired
-instructions improve on the targeted workload with matching step and search
-receipts, including every legal-action count, cap and score digest. Rerun
-the touched stress witnesses and debug checks. Preserve offer order, native
-trivial-choice skipping, observation capacities, layer dependencies and debug
-cache recomputation. Stop when both curated workloads are within 2% of the
-gate base, or reprofile if the remaining delta has no supported slice.
+The four profiled slices are complete. Steps pass the 2% gate. At engine performance review, reprofile default `bench_search` against `c3205c05c` to locate the remaining branch-induced cost before choosing further implementation.
 Trigger matching/indexing occupied 23.55% of base search samples and 22.86%
 of candidate samples. Payment-model construction occupied 9.08% and 9.07%.
 Broader work on those existing costs belongs to `engine-performance`.
