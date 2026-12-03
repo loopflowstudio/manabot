@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 
 from manabot.pro_games.schema import (
@@ -11,7 +11,6 @@ from manabot.pro_games.schema import (
     CardMove,
     CardReference,
     CardState,
-    GameTranscript,
     Play,
     SeatNumber,
     TimelineEntry,
@@ -192,15 +191,18 @@ def start_turn(zones: dict[ZoneAddress, ZonePosition], active_seat: ArenaSeat) -
 
 
 def positions(
-    transcript: GameTranscript, card_ids: dict[str, int]
+    timeline: Iterable[TimelineEntry],
+    card_ids: dict[str, int],
+    *,
+    after: Position | None = None,
 ) -> Iterator[Position]:
-    """Yield the known position after each timeline entry, including the prelude."""
-    zones: dict[ZoneAddress, ZonePosition] = {}
-    life: dict[SeatNumber, int] = {}
-    turn: Turn | None = None
-    phase: ArenaPhase | None = None
-    step: ArenaStep | None = None
-    for entry in transcript.timeline:
+    """Walk timeline entries from the opening or a previously observed position."""
+    zones = {zone.address: zone for zone in after.zones} if after else {}
+    life = after.life.copy() if after else {}
+    turn = after.turn if after else None
+    phase = after.phase if after else None
+    step = after.step if after else None
+    for entry in timeline:
         try:
             if isinstance(entry, Turn):
                 turn = entry

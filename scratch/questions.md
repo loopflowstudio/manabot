@@ -130,3 +130,9 @@ that describe the attack and damage together.
 ## Concept review 9 (headless, Q1 (a), Q2 (a))
 
 The report splits erased plays into seen by a look / needed by a later play / unconfirmed; "seen" is a floor. One copy selector for states and moves: `nth` required only when the copies differ. Alternatives for ship-review: one reworded number; keep the stricter state rule; defer both to the 30-game Task.
+
+## Compression after Pass 15
+
+Used the nine compiled logs and the full Pass 15 report as the byte-level
+baseline for simplifying timeline processing. All ten players are represented
+in those nine games. The other 30 selections remain in the transcription queue.

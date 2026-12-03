@@ -462,7 +462,7 @@ know and where the code lives.
 | [development.md](docs/development.md) | Environment, validation by change area, CI, releases, clean-machine play, retained evidence |
 | [academy.md](docs/academy.md) | The browser UI: installing and launching it, playing and replays, launch troubleshooting, the shared decision surface, presentation, trained challengers, the proof gate |
 | [arena-export.md](docs/arena-export.md) | Shared MTG Arena GRE log writer (`managym.arena_log`), engine recording export, card ID conventions, and pinned-reader limits |
-| [pro-games.md](docs/pro-games.md) | Premiere on-camera pro-game catalog, chatter, state-authoritative transcripts, and Arena log compilation (`content/pro_games/`, `manabot.pro_games`) |
+| [pro-games.md](docs/pro-games.md) | Premiere on-camera pro-game catalog, chatter, turn-by-turn transcripts, and Arena log compilation (`content/pro_games/`, `manabot.pro_games`) |
 
 | Path | What it is |
 |---|---|

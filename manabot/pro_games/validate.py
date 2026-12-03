@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from manabot.pro_games.cards import CardTable, read_cards, resolve_cards
 from manabot.pro_games.decks import DeckLists, read_decks
-from manabot.pro_games.positions import TimelineError, positions
+from manabot.pro_games.positions import positions
 from manabot.pro_games.schema import (
     Catalog,
     GameSource,
@@ -31,7 +32,7 @@ def load_catalog(corpus: Path) -> Catalog:
 
 
 def load_transcripts(
-    corpus: Path, game_ids: list[str], *, replacing: str | None = None
+    corpus: Path, game_ids: Sequence[str] = (), *, replacing: str | None = None
 ) -> dict[str, GameTranscript]:
     folder = corpus / "transcripts"
     paths = (
@@ -115,42 +116,7 @@ def validate(
         if not last_play <= transcript.ending.at_s <= video.end_s:
             raise ValueError("ending is outside the narrated game interval")
         card_ids = resolve_cards(transcript.card_references(), cards)
-        for _ in positions(transcript, card_ids):
+        for _ in positions(transcript.timeline, card_ids):
             pass
     except (ValueError, KeyError) as error:
         raise ValueError(f"{game_id}: {error}") from error
-
-
-@dataclass(frozen=True)
-class PlayErasure:
-    play: Play
-    rejected_by: Look | Play | None
-
-
-def play_erasures(
-    transcript: GameTranscript, cards: CardTable
-) -> tuple[PlayErasure, ...]:
-    """Find the first rejection for each erased play in a validated transcript."""
-    card_ids = resolve_cards(transcript.card_references(), cards)
-    erasures = []
-    for index, entry in enumerate(transcript.timeline):
-        if not isinstance(entry, Play) or not (entry.moves or entry.life_change):
-            continue
-        erased = entry.model_copy(update={"moves": (), "cards": (), "life_change": {}})
-        timeline = (
-            *transcript.timeline[:index],
-            erased,
-            *transcript.timeline[index + 1 :],
-        )
-        rejected_by = None
-        try:
-            for _ in positions(
-                transcript.model_copy(update={"timeline": timeline}), card_ids
-            ):
-                pass
-        except TimelineError as error:
-            if not isinstance(error.entry, (Look, Play)):
-                raise
-            rejected_by = error.entry
-        erasures.append(PlayErasure(entry, rejected_by))
-    return tuple(erasures)

@@ -32,7 +32,7 @@ def admit(
         resolve_cards(transcript.card_references(), cards, cache)
         decks = collect_decks(players, decks, cards, cache)
 
-        transcripts = load_transcripts(corpus, [], replacing=game_id)
+        transcripts = load_transcripts(corpus, replacing=game_id)
         transcripts[game_id] = transcript
         # Extending the card table can also make an older bare name ambiguous.
         for identity, game in transcripts.items():

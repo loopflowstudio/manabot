@@ -136,7 +136,7 @@ tracks `systemSeatIds[0]` as its primary seat.
 
 Engine exports retain own deck and hand, public card-zone objects, movement
 turn numbers, opening phase/step and result messages, and contain neither the
-opponent's private cards nor hidden object identities. Neither writer fabricates
+opponent's private cards nor hidden object identities. The writer omits
 Arena mulligan prompts; the pinned reader reports its unavailable count, `-1`.
 `mtga_follower.py` requires more than five state messages; shorter engine
 captures are refused instead of padded.

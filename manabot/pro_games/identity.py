@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict, deque
-from collections.abc import Iterable
+from collections import defaultdict, deque
+from collections.abc import Iterable, Iterator
 
 from manabot.pro_games.positions import Position
 from manabot.pro_games.schema import Look
@@ -14,24 +14,19 @@ type PositionIds = tuple[tuple[int, ...], ...]
 
 def match_objects(
     positions: Iterable[Position], card_ids: dict[str, int]
-) -> tuple[PositionIds, ...]:
+) -> Iterator[tuple[Position, PositionIds]]:
     """Keep same-zone copies first, then link only unique visible zone moves.
 
     Identical cards are interchangeable in a frame. Same-zone ties keep list
     order for a stable view, while a tied move gets fresh IDs.
     Cuts discard all previous links.
     """
-    results: list[PositionIds] = []
-    previous: Position | None = None
     next_id = 1
+    in_zone = defaultdict[tuple[ArenaSeat, str, int], deque[int]](deque)
     for position in positions:
-        in_zone = defaultdict[tuple[ArenaSeat, str, int], deque[int]](deque)
-        cut = isinstance(position.entry, Look) and position.entry.gap_before is not None
-        if previous is not None and not cut:
-            for zone, ids in zip(previous.zones, results[-1], strict=True):
-                for card, identity in zip(zone.cards, ids, strict=True):
-                    in_zone[*zone.address, card_ids[card.card]].append(identity)
-        prior_counts = Counter({key: len(ids) for key, ids in in_zone.items()})
+        if isinstance(position.entry, Look) and position.entry.gap_before is not None:
+            in_zone.clear()
+        duplicates = {key for key, ids in in_zone.items() if len(ids) > 1}
         current: list[list[int]] = []
         arrivals = defaultdict[tuple[ArenaSeat, int], list[tuple[int, int]]](list)
         for i, zone in enumerate(position.zones):
@@ -39,24 +34,28 @@ def match_objects(
             for j, card in enumerate(zone.cards):
                 card_id = card_ids[card.card]
                 remaining = in_zone[*zone.address, card_id]
-                current[i].append(remaining.popleft() if remaining else 0)
-                if not current[i][-1]:
+                if remaining:
+                    current[i].append(remaining.popleft())
+                else:
+                    current[i].append(0)
                     arrivals[zone.address[0], card_id].append((i, j))
         departures = defaultdict[tuple[ArenaSeat, int], list[int]](list)
         tied = set()
         for (seat, kind, card_id), ids in in_zone.items():
             departures[seat, card_id].extend(ids)
-            if ids and prior_counts[seat, kind, card_id] > 1:
+            if ids and (seat, kind, card_id) in duplicates:
                 tied.add((seat, card_id))
-        for key, positions in arrivals.items():
+        for key, slots in arrivals.items():
             prior_ids = departures[key]
-            if len(positions) == len(prior_ids) == 1 and key not in tied:
-                i, j = positions[0]
+            if len(slots) == len(prior_ids) == 1 and key not in tied:
+                i, j = slots[0]
                 current[i][j] = prior_ids[0]
                 continue
-            for i, j in positions:
+            for i, j in slots:
                 current[i][j] = next_id
                 next_id += 1
-        results.append(tuple(tuple(ids) for ids in current))
-        previous = position
-    return tuple(results)
+        in_zone.clear()
+        for zone, ids in zip(position.zones, current, strict=True):
+            for card, identity in zip(zone.cards, ids, strict=True):
+                in_zone[*zone.address, card_ids[card.card]].append(identity)
+        yield position, tuple(tuple(ids) for ids in current)

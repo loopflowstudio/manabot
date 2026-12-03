@@ -14,6 +14,7 @@ from manabot.pro_games.decks import deck_names
 from manabot.pro_games.identity import match_objects
 from manabot.pro_games.positions import ObservedCard, positions
 from manabot.pro_games.readable import play_by_play, render_index
+from manabot.pro_games.report import PlayErasure, play_erasures
 from manabot.pro_games.schema import (
     Card,
     CardMove,
@@ -26,13 +27,7 @@ from manabot.pro_games.schema import (
     ZoneAddress,
     ZoneLook,
 )
-from manabot.pro_games.validate import (
-    PlayErasure,
-    load_catalog,
-    load_corpus,
-    play_erasures,
-    validate,
-)
+from manabot.pro_games.validate import load_catalog, load_corpus, validate
 from managym.arena_log import format_line, write_log
 
 CORPUS = Path(__file__).parents[2] / "content/pro_games"
@@ -135,7 +130,6 @@ def test_rebalanced_printing_requires_provenance(tmp_path: Path) -> None:
 
 
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
-    corpus = load_corpus(CORPUS, [PILOT])
     card = "Treasure"
     hand = ZoneLook(seat=1, kind="Hand", cards=(card, "ttrk/26"), count=2)
     field = ZoneLook(seat=1, kind="Battlefield", cards=(card,), count=1)
@@ -160,11 +154,10 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
             "gap_before": "Camera switched tables.",
         }
     )
-    game = corpus.transcripts[PILOT].model_copy(
-        update={"timeline": (turn, opening, moved, played, cut)}
-    )
+    timeline = (turn, opening, moved, played, cut)
     ids = {"Treasure": -1, "ttrk/26": -1}
-    assert match_objects(positions(game, ids), ids) == (
+    frames = match_objects(positions(timeline, ids), ids)
+    assert tuple(identities for _, identities in frames) == (
         (),
         ((1, 2),),
         ((1,), (3,)),
@@ -174,7 +167,6 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
 
 
 def test_move_selects_a_copy_when_recorded_states_differ() -> None:
-    game = load_corpus(CORPUS, [PILOT]).transcripts[PILOT]
     field: ZoneAddress = (1, "Battlefield")
     graveyard: ZoneAddress = (1, "Graveyard")
     opening = Look(
@@ -189,7 +181,7 @@ def test_move_selects_a_copy_when_recorded_states_differ() -> None:
     )
     ids = {"Treasure": -1, "ttrk/26": -1, "Island": 2}
 
-    def transcript(nth: int | None) -> GameTranscript:
+    def timeline(nth: int | None) -> tuple[Look, Play]:
         play = Play(
             entry="play",
             at_s=6,
@@ -200,14 +192,14 @@ def test_move_selects_a_copy_when_recorded_states_differ() -> None:
                 CardMove(card="ttrk/26", from_zone=field, to_zone=graveyard, nth=nth),
             ),
         )
-        return game.model_copy(update={"timeline": (opening, play)})
+        return opening, play
 
     with pytest.raises(ValueError, match="play at 6s: .*requires nth to select a copy"):
-        tuple(positions(transcript(None), ids))
+        tuple(positions(timeline(None), ids))
     with pytest.raises(ValueError, match="play at 6s: copy 3 of ttrk/26 absent"):
-        tuple(positions(transcript(3), ids))
+        tuple(positions(timeline(3), ids))
 
-    _, after = positions(transcript(2), ids)
+    _, after = positions(timeline(2), ids)
     remaining, arrived = after.zones
     assert remaining.cards == (
         ObservedCard(card="Treasure", tapped=True, power=3),
@@ -283,7 +275,7 @@ def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
         game,
         GameTranscript.model_validate_json(game.model_dump_json(exclude_unset=True)),
     ):
-        _, _, play_frame, look_frame, cut_frame = positions(transcript, ids)
+        _, _, play_frame, look_frame, cut_frame = positions(transcript.timeline, ids)
         assert [card.tapped for card in play_frame.zones[0].cards] == [True, True]
         assert look_frame.zones[0].cards == (
             ObservedCard(card="Island"),
@@ -304,19 +296,13 @@ def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
             }
         )
         with pytest.raises(ValueError, match=f"play at 6s: .*{error}"):
-            tuple(
-                positions(
-                    game.model_copy(update={"timeline": (turn, opening, wrong)}), ids
-                )
-            )
+            tuple(positions((turn, opening, wrong), ids))
 
     identical = opening.model_copy(update={"cards": ()})
     unnumbered = played.model_copy(
         update={"cards": (CardState(card="ttrk/26", zone=address, tapped=True),)}
     )
-    _, _, frame = positions(
-        game.model_copy(update={"timeline": (turn, identical, unnumbered)}), ids
-    )
+    _, _, frame = positions((turn, identical, unnumbered), ids)
     assert frame.zones[0].cards == (
         ObservedCard(card="Treasure", tapped=True),
         ObservedCard(card="Treasure"),
@@ -324,8 +310,6 @@ def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
 
 
 def test_turn_forgets_active_taps_and_every_attack() -> None:
-    corpus = load_corpus(CORPUS, [PILOT])
-    game = corpus.transcripts[PILOT]
     turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
     attacker = ObservedCard(card="Shark", tapped=True, attacking=True, power=1)
     waiting = ObservedCard(card="Thespian's Stage", tapped=True, attacking=True)
@@ -350,9 +334,8 @@ def test_turn_forgets_active_taps_and_every_attack() -> None:
         ),
     )
     next_turn = Turn(entry="turn", at_s=6, turn=2, active_seat=2)
-    game = game.model_copy(update={"timeline": (turn, opening, next_turn)})
     _, before, after = positions(
-        game, {"Shark": -1, "Thespian's Stage": 1, "Island": 2}
+        (turn, opening, next_turn), {"Shark": -1, "Thespian's Stage": 1, "Island": 2}
     )
     assert before.zones[0].cards == (attacker, borrowed)
     assert after.zones[0].cards == (
@@ -904,7 +887,8 @@ def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
     cut = next(
         frame
         for frame in positions(
-            transcript, resolve_cards(transcript.card_references(), corpus.cards)
+            transcript.timeline,
+            resolve_cards(transcript.card_references(), corpus.cards),
         )
         if frame.entry is gap
     )

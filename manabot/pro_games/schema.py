@@ -338,21 +338,20 @@ class GameTranscript(Record):
 
     def card_references(self) -> set[str]:
         references: set[str] = set()
-        cards: list[CardState] = []
         for entry in self.timeline:
+            if isinstance(entry, Turn):
+                continue
             if isinstance(entry, Play):
                 references.update(
                     move.card for move in entry.moves if move.card is not None
                 )
-                cards.extend(entry.cards)
-            elif isinstance(entry, Look):
-                cards.extend(entry.cards)
+            else:
                 for zone in entry.zones:
                     references.update(zone.cards or ())
-        for card in cards:
-            references.add(card.card)
-            if card.copy_of is not None:
-                references.add(card.copy_of)
+            for state in entry.cards:
+                references.add(state.card)
+                if state.copy_of is not None:
+                    references.add(state.copy_of)
         return references
 
 
