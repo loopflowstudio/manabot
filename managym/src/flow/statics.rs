@@ -1808,6 +1808,23 @@ impl Game {
             } if let Some(predicate) = each_you_control(of) => {
                 self.count_battlefield_matching(controller, predicate, asker) as i32
             }
+            EffectValue::Objects {
+                of,
+                predicate: None,
+                in_zone: None,
+            } if let ObjectSelector::ZoneMatching {
+                zone: ZoneType::Graveyard,
+                owner,
+                predicate,
+                except: None,
+            } = of.as_ref() =>
+            {
+                [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter(|&player| owner.includes(controller, player))
+                    .map(|player| self.count_graveyard_matching(player, predicate, asker))
+                    .sum::<usize>() as i32
+            }
             value => self.controller_value(value, controller),
         }
     }
