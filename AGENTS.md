@@ -445,7 +445,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   rows carry learning-token kinds and exact signed i32 values in two 16-bit
   halves; raw storage identities never enter these tokens. A stacked activation
   owns its chosen effects; catalog joins are observation provenance, never
-  resolution lookup authority.
+  resolution lookup authority. Project an effective activated ability with
+  `cards::tokens::public_activation` before encoding its text. Its pricing
+  context belongs to payment, and a grantor paying a cost is an object join.
 - Fact, relation and capacity overflow raise typed capacity errors. Only
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics

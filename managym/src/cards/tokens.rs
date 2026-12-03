@@ -27,7 +27,8 @@ use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
     ability::{Effect, TargetRequirement},
-    card::{CardDefId, ObjectDefinition, PrintedCharacteristics},
+    card::{ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics},
+    mana::SpendingContext,
 };
 
 /// What a token's value means. Numbering is part of the learning schema.
@@ -134,6 +135,19 @@ pub fn definition_tokens(
         .into_iter()
         .map(|(kind, value)| (TokenKind::of(kind), value))
         .collect())
+}
+
+/// The effective cost and instructions in catalog form. Layers stamp payment
+/// context and grant provenance onto a live ability; object references belong
+/// in the viewer's joins, outside its text.
+pub(crate) fn public_activation(
+    ability: &ActivatedAbilityDefinition,
+) -> ActivatedAbilityDefinition {
+    let mut public = ability.clone();
+    public.mana_cost.purpose = SpendingContext::Resolving;
+    public.granted_by = None;
+    public.acquired = None;
+    public
 }
 
 /// Serialize a resolved rules value with the same vocabulary as card programs.

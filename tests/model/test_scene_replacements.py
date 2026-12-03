@@ -12,17 +12,11 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import columns, resolve, word
+from tests.fixtures.scene_rows import columns, printing, resolve, word
 
 
 def variant(name: str) -> tuple[int, int]:
     return TOKEN_KINDS["variant"], managym.catalog_token_value(name)
-
-
-def printing(names: dict[int, str], scene: _Scene, row: int) -> str:
-    definition = scene.rows[row].definition
-    assert definition is not None
-    return names[definition]
 
 
 def source_row(scene: _Scene, role: str) -> int:

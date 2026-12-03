@@ -5,7 +5,10 @@ use super::{
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
-    cards::{content_pack::default_content_pack, tokens::TokenKind},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{public_activation, ProgramKind, TokenKind},
+    },
     flow::{
         combat::AttackTarget,
         decision::{Decision, ResolutionCastOffer, SpendCompletion},
@@ -159,11 +162,21 @@ impl Projection<'_> {
                 ..
             } => {
                 let chars = self.game.characteristics(*permanent);
-                (
-                    OfferRole::Activate,
-                    program(&chars.activated_abilities[*ability_index])?,
-                    vec![self.target(Target::Permanent(*permanent))],
-                )
+                let ability = &chars.activated_abilities[*ability_index];
+                let mut focus = vec![self.target(Target::Permanent(*permanent))];
+                if ability.has_grantor_cost() {
+                    let grant = ability
+                        .granted_by
+                        .ok_or_else(|| AgentError("missing Scene activation grantor".into()))?;
+                    focus.push(self.card(grant.grantor)?);
+                }
+                // Match the complete catalog span so printed and live text intern together.
+                let mut body = program(&public_activation(ability))?;
+                body.insert(
+                    0,
+                    (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
+                );
+                (OfferRole::Activate, body, focus)
             }
             _ => return Err(unsupported(a)),
         };

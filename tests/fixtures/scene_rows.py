@@ -23,6 +23,12 @@ def columns(scene: _Scene, index: int) -> dict[str, int]:
     return dict(zip((field[0] for field in schema), row.values, strict=True))
 
 
+def printing(names: dict[int, str], scene: _Scene, row: int) -> str:
+    definition = scene.rows[row].definition
+    assert definition is not None
+    return names[definition]
+
+
 def resolve(env: managym.Env) -> None:
     pay(env)
     for _ in range(2):

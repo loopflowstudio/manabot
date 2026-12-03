@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
-    cards::tokens::name_value,
+    cards::tokens::{name_value, public_activation},
     flow::game::Game,
     state::{
         game_object::{ObjectId, PlayerId},
@@ -405,15 +405,7 @@ fn snapshot(
         printed.activated_abilities = view
             .activated_abilities
             .iter()
-            .cloned()
-            .map(|mut ability| {
-                // `layers` stamps activation pricing context and grantor storage
-                // provenance onto live battlefield views; printed snapshots carry
-                // neither.
-                ability.mana_cost.purpose = crate::state::mana::SpendingContext::Resolving;
-                ability.granted_by = None;
-                ability
-            })
+            .map(public_activation)
             .collect();
         if !tapped {
             for ability in &view.mana_abilities {

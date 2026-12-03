@@ -1410,6 +1410,16 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
 
+### Activated abilities in Scene
+
+At priority, an activation offer points to the permanent and carries its
+effective cost and instructions. For Forecasting Fortune Teller’s Clue, the
+offer uses the same program as the token’s printed “{2}, Sacrifice this token:
+Draw a card.” The Clue leaves the battlefield when its controller pays. The
+draw ability stays on the stack until both players pass. If an ability also
+taps or exiles the permanent that granted it, the offer points to that
+permanent too.
+
 ### Loyalty abilities
 
 The Theorist, Jace Beleren enters with three loyalty counters. Doubling Season
