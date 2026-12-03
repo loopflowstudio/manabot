@@ -1,5 +1,19 @@
-at: 48e7e595d252ec402c29d4d5d639048d39948db2
+at: 848b39ade7e093c3eb3c93a3d69b9d016e56a71c
 first:
+  - path: docs/engine.md
+    why: Clue costs, search choices and resolution outcomes
+  - path: managym/src/cards/tokens.rs
+    why: Effective activated abilities in printed catalog form
+  - path: managym/src/agent/decision_memory.rs
+    why: Shares the public activation with saved observations
+  - path: managym/src/scene/offers.rs
+    why: Binds activation costs and each search branch
+  - path: managym/src/scene/execution.rs
+    why: Links choice branches to their resolving subjects
+  - path: tests/model/test_scene_activations.py
+    why: Pays for the Clue and the granted activation
+  - path: tests/model/test_scene_library_search.py
+    why: Selects, declines and finishes searches through shuffle
   - path: docs/engine-python.md
     why: Opening choices and private library order through turn one
   - path: managym/src/flow/opening.rs
@@ -8,8 +22,6 @@ first:
     why: Opening prompts, offers and public player counts
   - path: managym/src/scene/mod.rs
     why: Pairs each known library depth with its printing
-  - path: managym/src/scene/offers.rs
-    why: Connects each opening choice to its native action
   - path: tests/model/test_scene_opening.py
     why: Plays swapped private placements through first priority
   - path: managym/README.md
@@ -24,10 +36,6 @@ first:
     why: Swaps earlier amounts and plays the remaining split
   - path: managym/tests/rules/cr_510_combat_damage.rs
     why: Checks all five splits in both blocker orders
-  - path: docs/engine.md
-    why: What Voyage’s target owner sees during resolution
-  - path: managym/src/scene/execution.rs
-    why: Binds remaining instructions, chosen subjects and completion events
   - path: managym/src/flow/resolution_tests.rs
     why: Six retained differences behind identical native offers
   - path: managym/src/scene/tests.rs

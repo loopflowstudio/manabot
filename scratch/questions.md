@@ -155,3 +155,23 @@ I put each remembered library depth and printing together on its owner's player
 row. The engine already records viewer-specific library facts independently of
 card identity. That lets the chooser remember the bottom order through turn one
 without identifying a hidden object or adding an opening-hand row.
+
+## Activation text and library searches
+
+I included the catalog's activated-program kind in each activation offer so
+unchanged abilities share a single encoding with their printing. A granted
+ability names the second permanent when it pays part of the cost. For a
+partially completed library search, Finish carries the successful branch
+because the native decision commits the cards already selected.
+
+The text-observation description for Fishing Pole says to exile the Pole,
+while its native description says to tap it. Playing the ability tapped it
+and put on a bait counter. The grantor-cost label in `manabot/semantic/text_observation.py` is a
+separate correction.
+
+On the two seed-609 decisions that previously stopped projection, median
+native projection / host preparation / forward times in µs were 324 / 2,025 /
+44,833 for Clue (21 rows, two offers, 1,020 packed words) and 138 / 3,477 /
+88,301 for Bushwhack (51 rows, 12 offers, 2,518 packed words). Default
+width 160, eight heads and eight blocks, one CPU thread, 30 timed calls
+after five warmups on the shared machine.
