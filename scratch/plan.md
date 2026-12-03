@@ -202,13 +202,18 @@ The next concept review passes when:
    `w160l8-journal-diagnostics@0` and `w384l8-qk@0` jobs into
    `experiments/reports/offline_hand_belief.md` and score the two heuristic
    controls at a larger sample size. Keep all rental charges under USD 10.
-   Status 2026-12-02 17:45 PST: both jobs still queued behind
-   `w160l8-diagnostics@0`, stuck `stopping` on `mtg213-vast5090-097-99f14d00043f`
-   (worker loops "work delivery: pending after StorageUnavailable"; `etude
-   terminate` refuses while the run is on it). Next: if still stuck, cancel
-   again or fix the Etude stop path, then `etude wait`. Larger controls not yet
-   scored: rerun `bash /tmp/mtg659-control-96-32/run.sh` (96/32 games, 300
-   steps, `--hand-sensitivity`, heuristic then planted, ~400 MB RSS).
+   Status 2026-12-02 ~18:00 PST: the cancelled `w160l8-diagnostics@0` is
+   still `stopping` on `mtg213-vast5090-097-99f14d00043f` (its source fetch
+   404s and the worker loops "work delivery: pending after
+   StorageUnavailable"; rental ends 2026-12-03 03:37 UTC). Raised
+   `etude ondemand max mtg213-vast5090-097` 1 → 3 so the queued runs got
+   their own machines; `etude limits` shows ~$9.96 of $10.00 committed, so the
+   cap still bounds spend. `w160l8-journal-diagnostics@0` is running (2 h
+   limit) and `w384l8-qk@0` is setting up (3 h limit). Next: `etude status`,
+   `etude fetch` each run's `scores.json`, write them into the report, and
+   set the on-demand max back to 1. Larger paired controls: the steer keeps
+   laptop CPU controls at fixture size and the experiment cap is spent, so
+   the 96/32 controls are deferred (need either a cap raise or a remote job).
 5. **Boards.** If diagnostics support a game-specific public-history gain,
    add `BoardSource` and its `ObjectEncoder` hook and score the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
