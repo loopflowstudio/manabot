@@ -1,0 +1,679 @@
+{
+  "video": "y-qJV5NtaUc",
+  "players": [
+    "dominguez",
+    "jensen"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "ending": {
+    "at_s": 218,
+    "how": "concession",
+    "text": "Jensen gathers his cards and Domínguez wins Game 2.",
+    "evidence": "both"
+  },
+  "timeline": [
+    {"entry": "turn", "at_s": 32, "turn": 1, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 32,
+      "seat": 1,
+      "kind": "land",
+      "text": "Domínguez is on the play and opens with a Mountain. He plays no one-drop.",
+      "evidence": "both"
+    },
+    {
+      "entry": "look",
+      "at_s": 33,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {"seat": 1, "kind": "Hand", "count": 6},
+        {"seat": 2, "kind": "Hand", "count": 7},
+        {"seat": 1, "kind": "Battlefield", "cards": ["Mountain"], "count": 1},
+        {"seat": 2, "kind": "Battlefield", "count": 0},
+        {"seat": 1, "kind": "Graveyard", "count": 0},
+        {"seat": 2, "kind": "Graveyard", "count": 0}
+      ],
+      "note": "Coverage first shows the table during the opening land drop. The players appear to have kept seven each from the visible hand counts. No mulligan or opening card identities are recorded."
+    },
+    {"entry": "turn", "at_s": 35, "turn": 2, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 35,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 37,
+      "seat": 2,
+      "kind": "land",
+      "text": "Jensen plays Rootbound Crag tapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Rootbound Crag", "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 38,
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 39, "turn": 3, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 39,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 40,
+      "seat": 1,
+      "kind": "land",
+      "text": "Domínguez plays a second Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 43,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Domínguez casts Kari Zev, Skyship Raider.",
+      "evidence": "both",
+      "moves": [{"card": "Kari Zev, Skyship Raider", "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 43,
+      "unobserved": [[1, "Hand"]],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 44, "turn": 4, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 44,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 52,
+      "seat": 2,
+      "kind": "land",
+      "text": "Jensen plays Aether Hub and gets one energy.",
+      "evidence": "frame",
+      "moves": [{"card": "Aether Hub", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 54,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Jensen casts Longtusk Cub.",
+      "evidence": "both",
+      "moves": [{"card": "Longtusk Cub", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 56,
+      "note": "The hand graphic shows the five observed cards in Domínguez’s hand. Jensen’s hand remains hidden.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Earthshaker Khenra",
+            "Hazoret the Fervent",
+            "Hazoret the Fervent",
+            "Abrade",
+            "Mountain"
+          ],
+          "count": 5
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": null},
+        {"zone": [2, "Battlefield"], "card": "Longtusk Cub", "power": 2, "toughness": 2, "attacking": false, "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 58, "turn": 5, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 58,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 59,
+      "seat": 1,
+      "kind": "land",
+      "text": "Domínguez plays his third Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 60,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Domínguez casts Abrade, targeting Longtusk Cub for three damage.",
+      "evidence": "both",
+      "moves": [{"card": "Abrade", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 62,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Abrade kills Longtusk Cub.",
+      "evidence": "frame",
+      "moves": [{"card": "Longtusk Cub", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 65,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Kari Zev attacks Jensen.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 66,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Kari Zev creates Ragavan tapped and attacking.",
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 67,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": ["Earthshaker Khenra", "Hazoret the Fervent", "Hazoret the Fervent"],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 68,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Kari Zev and Ragavan hit for three. Jensen goes to 17.",
+      "evidence": "both",
+      "life_change": {"2": -3}
+    },
+    {
+      "entry": "play",
+      "at_s": 69,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Kari Zev exiles Ragavan at end of combat.",
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": false}]
+    },
+    {
+      "entry": "look",
+      "at_s": 70,
+      "life": {"2": 17},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 71, "turn": 6, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 71,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 73,
+      "seat": 2,
+      "kind": "land",
+      "text": "Jensen plays Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 78,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Jensen casts Rogue Refiner.",
+      "evidence": "both",
+      "moves": [{"card": "Rogue Refiner", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 79,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Rogue Refiner draws Jensen a card and gives him two energy.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "look",
+      "at_s": 80,
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 81, "turn": 7, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 81,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 83,
+      "seat": 1,
+      "kind": "land",
+      "text": "Domínguez makes his fourth Mountain land drop.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 89,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Domínguez casts Earthshaker Khenra.",
+      "evidence": "frame",
+      "moves": [{"card": "Earthshaker Khenra", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 91,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Domínguez casts a second Earthshaker Khenra.",
+      "evidence": "frame",
+      "moves": [{"card": "Earthshaker Khenra", "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 92,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Kari Zev and both Khenras attack. The attack trigger brings in Ragavan.",
+      "evidence": "both",
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true},
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "nth": 2, "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 94,
+      "seat": 2,
+      "kind": "block",
+      "text": "Rogue Refiner blocks one Khenra.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 97,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Rogue Refiner and the blocked Khenra trade. Kari Zev, Ragavan and the unblocked Khenra hit for five.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Rogue Refiner", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Earthshaker Khenra", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}
+      ],
+      "life_change": {"2": -5}
+    },
+    {
+      "entry": "play",
+      "at_s": 103,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Ragavan is exiled at end of combat.",
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 103,
+      "note": "The players move the traded creatures to the graveyards. The five damage is corroborated by the next life overlay.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": ["Hazoret the Fervent", "Hazoret the Fervent"],
+          "count": 2
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 109, "turn": 8, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 109,
+      "life": {"1": 20, "2": 12},
+      "zones": [
+        {"seat": 2, "kind": "Hand", "count": 6},
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            "Mountain",
+            "Mountain",
+            "Mountain",
+            "Mountain",
+            "Kari Zev, Skyship Raider",
+            "Earthshaker Khenra"
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": ["Rootbound Crag", "Aether Hub", "Spirebluff Canal"],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": ["Abrade", "Earthshaker Khenra"],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": ["Longtusk Cub", "Rogue Refiner"],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": ["Hazoret the Fervent", "Hazoret the Fervent"],
+          "count": 2
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}
+      ],
+      "gap_before": "A close-up hides the table as the turn passes. The overhead view returns to Jensen’s untap with the life overlay at 12–20."
+    },
+    {
+      "entry": "play",
+      "at_s": 111,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 112,
+      "seat": 2,
+      "kind": "land",
+      "text": "Jensen plays a second Aether Hub and gets one energy.",
+      "evidence": "frame",
+      "moves": [{"card": "Aether Hub", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 114,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Jensen casts Bristling Hydra.",
+      "evidence": "both",
+      "moves": [{"card": "Bristling Hydra", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 115,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Bristling Hydra gives Jensen three energy.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "look",
+      "at_s": 117,
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Bristling Hydra", "power": 4, "toughness": 3, "attacking": false, "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 119, "turn": 9, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 119,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Domínguez draws Sunscorched Desert.",
+      "evidence": "frame",
+      "moves": [{"card": "Sunscorched Desert", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 120,
+      "seat": 1,
+      "kind": "land",
+      "text": "Domínguez plays Sunscorched Desert.",
+      "evidence": "both",
+      "moves": [{"card": "Sunscorched Desert", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 121,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Sunscorched Desert deals one to Jensen, putting him at 11.",
+      "evidence": "both",
+      "life_change": {"2": -1}
+    },
+    {
+      "entry": "play",
+      "at_s": 125,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Domínguez casts Hazoret the Fervent. His remaining card is another Hazoret.",
+      "evidence": "both",
+      "moves": [{"card": "Hazoret the Fervent", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 130,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Hazoret, Kari Zev and Earthshaker Khenra attack.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 130,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Kari Zev creates Ragavan tapped and attacking.",
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 134,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {"2": 11},
+      "zones": [
+        {"seat": 1, "kind": "Hand", "cards": ["Hazoret the Fervent"], "count": 1}
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 170,
+      "seat": 2,
+      "kind": "block",
+      "text": "Bristling Hydra blocks Earthshaker Khenra.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 172,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The Hydra kills the Khenra. Hazoret, Kari Zev and Ragavan hit for eight.",
+      "evidence": "both",
+      "moves": [{"card": "Earthshaker Khenra", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}],
+      "life_change": {"2": -8}
+    },
+    {
+      "entry": "play",
+      "at_s": 177,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Ragavan is exiled at end of combat.",
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "attacking": false}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 179,
+      "life": {"2": 3},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 181, "turn": 10, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 181,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Jensen draws an unidentified card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 186,
+      "seat": 2,
+      "kind": "land",
+      "text": "Jensen plays Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 193,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Jensen casts a second Rogue Refiner.",
+      "evidence": "both",
+      "moves": [{"card": "Rogue Refiner", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 194,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Rogue Refiner draws a card and adds two energy.",
+      "evidence": "both"
+    },
+    {
+      "entry": "look",
+      "at_s": 200,
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 204, "turn": 11, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 204,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Domínguez draws an unidentified card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 211,
+      "seat": 1,
+      "kind": "discard",
+      "text": "Domínguez discards the spare Hazoret to pay for the on-board Hazoret’s ability.",
+      "evidence": "both",
+      "moves": [{"card": "Hazoret the Fervent", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 216,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Hazoret deals two damage to Jensen, leaving him at one.",
+      "evidence": "both",
+      "life_change": {"2": -2}
+    },
+    {
+      "entry": "look",
+      "at_s": 216,
+      "life": {"2": 1},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": null}
+      ]
+    }
+  ]
+}

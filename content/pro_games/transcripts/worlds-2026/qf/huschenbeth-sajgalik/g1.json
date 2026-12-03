@@ -1,0 +1,1140 @@
+{
+  "video": "EbJLZGhmmNQ",
+  "players": [
+    "huschenbeth",
+    "sajgalik"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "ending": {
+    "at_s": 507,
+    "how": "concession",
+    "text": "Sajgalik gathers his board with both Illusions still turned sideways. Huschenbeth takes Game 1.",
+    "evidence": "both"
+  },
+  "timeline": [
+    {
+      "entry": "play",
+      "at_s": 76,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Huschenbeth keeps seven and plays first.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 76,
+      "seat": 2,
+      "kind": "mulligan",
+      "text": "Sajgalik mulligans to five. The broadcast begins with the kept hands.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 76,
+      "seat": 2,
+      "kind": "keep",
+      "text": "Sajgalik keeps five.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 76, "turn": 1, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 76,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Hallowed Fountain",
+            "Floodfarm Verge",
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Abandoned Air Temple",
+            "Bejeweled Warg",
+            "Llanowar Elves"
+          ],
+          "count": 5
+        },
+        {"seat": 1, "kind": "Battlefield", "count": 0},
+        {"seat": 2, "kind": "Battlefield", "count": 0},
+        {"seat": 1, "kind": "Graveyard", "count": 0},
+        {"seat": 1, "kind": "Exile", "count": 0},
+        {"seat": 2, "kind": "Graveyard", "count": 0},
+        {"seat": 2, "kind": "Exile", "count": 0}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 83,
+      "seat": 1,
+      "kind": "land",
+      "text": "Huschenbeth plays Hallowed Fountain tapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Hallowed Fountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 84,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Floodfarm Verge",
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 86, "turn": 2, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 86,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 89,
+      "seat": 2,
+      "kind": "land",
+      "text": "Sajgalik plays Abandoned Air Temple tapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Abandoned Air Temple", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 89,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Plains"
+          ],
+          "count": 5
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 91, "turn": 3, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 91,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws Countersculpt.",
+      "evidence": "frame",
+      "moves": [{"card": "Countersculpt", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 92,
+      "seat": 1,
+      "kind": "land",
+      "text": "Huschenbeth plays Floodfarm Verge.",
+      "evidence": "frame",
+      "moves": [{"card": "Floodfarm Verge", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 92,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 94, "turn": 4, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 94,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws Surrak, Elusive Hunter.",
+      "evidence": "frame",
+      "moves": [{"card": "Surrak, Elusive Hunter", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 96,
+      "seat": 2,
+      "kind": "land",
+      "text": "Sajgalik makes his second land drop. The Plains label drops from the hand overlay after a delay.",
+      "evidence": "inferred",
+      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 97,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Surrak, Elusive Hunter",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves"
+          ],
+          "count": 5
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": null}
+      ]
+    },
+    {"entry": "turn", "at_s": 99, "turn": 5, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 99,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 100,
+      "seat": 1,
+      "kind": "land",
+      "text": "Huschenbeth plays his third land. Its name is unreadable in the overhead view.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 103,
+      "note": "The third land is counted. Its printing is unclear in the broadcast."
+    },
+    {"entry": "turn", "at_s": 106, "turn": 6, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 106,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws Gene Pollinator.",
+      "evidence": "frame",
+      "moves": [{"card": "Gene Pollinator", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 107,
+      "note": "Sajgalik has no third land on the table on this turn.",
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Gene Pollinator",
+            "Surrak, Elusive Hunter",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves"
+          ],
+          "count": 6
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 113, "turn": 7, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 113,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 113,
+      "seat": 1,
+      "kind": "land",
+      "text": "Huschenbeth plays Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 114,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts The Theorist, Jace Beleren.",
+      "evidence": "frame",
+      "moves": [{"card": "The Theorist, Jace Beleren", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 119,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Huschenbeth activates Jace to put him at four loyalty and makes a 1/1 Illusion.",
+      "evidence": "frame",
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "power": 1, "toughness": 1, "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 119,
+      "seat": 1,
+      "kind": "draw",
+      "text": "The hand overlay shows Seam Rip following the early land turns.",
+      "evidence": "inferred",
+      "moves": [{"card": "Seam Rip", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 120,
+      "note": "The hand overlay lagged the early physical draws and land drops.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 123, "turn": 8, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 123,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws. Seam Rip appears in the hand overlay during the opening turns.",
+      "evidence": "inferred",
+      "moves": [{"card": "Seam Rip", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 123,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Jace draws Huschenbeth a card on Sajgalik’s draw step.",
+      "evidence": "frame",
+      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 124,
+      "seat": 2,
+      "kind": "land",
+      "text": "Sajgalik plays his third land. The broadcast does not identify it.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 126,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Sajgalik taps three lands for Surrak, Elusive Hunter.",
+      "evidence": "frame",
+      "moves": [{"card": "Surrak, Elusive Hunter", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 130,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Consult the Star Charts",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Gene Pollinator",
+            "Seam Rip"
+          ],
+          "count": 6
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 132, "turn": 9, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 132,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws The Theorist, Jace Beleren.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 153,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Huschenbeth raises Jace to five loyalty and makes a second 1/1 Illusion.",
+      "evidence": "frame",
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 1, "toughness": 1, "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 155,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts Get Lost, targeting Surrak.",
+      "evidence": "both",
+      "moves": [{"card": "Get Lost", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 157,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Surrak’s ability draws Sajgalik a card in response to being targeted.",
+      "evidence": "both",
+      "moves": [{"card": "Starting Town", "to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 158,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Get Lost destroys Surrak and gives Sajgalik two Map tokens.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Map", "to_zone": [2, "Battlefield"]},
+        {"card": "Map", "to_zone": [2, "Battlefield"]},
+        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 159,
+      "seat": 1,
+      "kind": "attack",
+      "text": "The first Illusion attacks Sajgalik.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 162,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The Illusion hits for one, putting Sajgalik at 19.",
+      "evidence": "frame",
+      "life_change": {"2": -1}
+    },
+    {
+      "entry": "look",
+      "at_s": 169,
+      "life": {"2": 19},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "The Theorist, Jace Beleren",
+            "Consult the Star Charts",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Starting Town",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Gene Pollinator",
+            "Seam Rip"
+          ],
+          "count": 7
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 1, "toughness": 1, "tapped": true, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 172, "turn": 10, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 172,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws Temple Garden.",
+      "evidence": "frame",
+      "moves": [{"card": "Temple Garden", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 173,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Jace draws Huschenbeth Day of Judgment on Sajgalik’s draw step.",
+      "evidence": "inferred",
+      "moves": [{"card": "Day of Judgment", "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 178,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Sajgalik casts the second Surrak, Elusive Hunter.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 183,
+      "seat": 2,
+      "kind": "land",
+      "text": "Sajgalik plays Temple Garden untapped, paying two life.",
+      "evidence": "frame",
+      "moves": [{"card": "Temple Garden", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"]}],
+      "life_change": {"2": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Temple Garden", "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 191,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Sajgalik casts Llanowar Elves.",
+      "evidence": "frame",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 201,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts Consult the Star Charts, looking at four cards.",
+      "evidence": "both",
+      "moves": [{"card": "Consult the Star Charts", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 212,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Huschenbeth takes Jace’s Machinations and puts the other cards on the bottom. The commentators report no land among the four.",
+      "evidence": "both",
+      "moves": [{"card": "Jace's Machinations", "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 217,
+      "life": {"2": 17},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Jace's Machinations",
+            "Day of Judgment",
+            "The Theorist, Jace Beleren",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Starting Town",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Gene Pollinator",
+            "Seam Rip"
+          ],
+          "count": 5
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 228, "turn": 11, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 228,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws The Theorist, Jace Beleren.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "The Theorist, Jace Beleren", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 231,
+      "note": "The hand overlay shows eight names and reports nine cards. No More Lies is below its display limit.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "The Theorist, Jace Beleren",
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 9
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 326,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts Seam Rip, targeting Llanowar Elves.",
+      "evidence": "frame",
+      "moves": [{"card": "Seam Rip", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 329,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Surrak draws Sajgalik a card when Seam Rip targets Llanowar Elves. The hand overlay later reveals Multiversal Passage.",
+      "evidence": "inferred",
+      "moves": [{"card": "Multiversal Passage", "to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 330,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Seam Rip exiles Llanowar Elves and stays on the battlefield.",
+      "evidence": "frame",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 333,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Huschenbeth raises Jace to six loyalty and makes a third 1/1 Illusion.",
+      "evidence": "frame",
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 1, "toughness": 1, "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 337,
+      "seat": 1,
+      "kind": "discard",
+      "text": "Huschenbeth discards a spare The Theorist, Jace Beleren at cleanup.",
+      "evidence": "both",
+      "moves": [{"card": "The Theorist, Jace Beleren", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 338,
+      "note": "Huschenbeth misses another land drop.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Multiversal Passage",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 341, "turn": 12, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 341,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Sajgalik draws Michelangelo, Weirdness to 11.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Michelangelo, Weirdness to 11",
+          "to_zone": [2, "Hand"],
+          "from_zone": [2, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 342,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Jace draws Huschenbeth Consult the Star Charts in Sajgalik’s draw step.",
+      "evidence": "frame",
+      "moves": [{"card": "Consult the Star Charts", "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 350,
+      "note": "Multiversal Passage is also visible in the overlay. The hand graphic returns from a close-up after its draw.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Consult the Star Charts",
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Michelangelo, Weirdness to 11",
+            "Multiversal Passage",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
+          ],
+          "count": 7
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 409,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Sajgalik casts Michelangelo, Weirdness to 11.",
+      "evidence": "both",
+      "moves": [
+        {
+          "card": "Michelangelo, Weirdness to 11",
+          "from_zone": [2, "Hand"],
+          "to_zone": [2, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 415,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Michelangelo enters and creates a Mutagen token.",
+      "evidence": "frame",
+      "moves": [{"card": "Mutagen", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 420,
+      "seat": 2,
+      "kind": "land",
+      "text": "Sajgalik plays Multiversal Passage and pays two life to have it enter untapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Multiversal Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "life_change": {"2": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Multiversal Passage", "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 443,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Sajgalik sacrifices one Map to explore with Surrak.",
+      "evidence": "frame",
+      "moves": [{"card": "Map", "from_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 446,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "The explore puts a Forest into Sajgalik’s hand.",
+      "evidence": "inferred",
+      "moves": [{"card": "Forest", "to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 452,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Sajgalik sacrifices the Mutagen targeting Surrak. Michelangelo increases the effect to two +1/+1 counters.",
+      "evidence": "both",
+      "moves": [{"card": "Mutagen", "from_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5}]
+    },
+    {
+      "entry": "play",
+      "at_s": 457,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Sajgalik attacks with the 6/5 Surrak.",
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 460,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "life": {"2": 15},
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Forest",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5, "tapped": true, "attacking": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 463,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts Jace’s Machinations on Sajgalik’s turn. It creates a Jace token with eight loyalty and lets him use his Jaces’ loyalty abilities at instant speed.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Jace's Machinations", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Jace", "to_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 467,
+      "seat": 1,
+      "kind": "activate",
+      "text": "The Jace token uses its −3 to draw a card, leaving five loyalty.",
+      "evidence": "inferred",
+      "moves": [{"card": "Day of Judgment", "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 471,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Huschenbeth uses the original Jace’s −6. He draws three and puts eleven +1/+1 counters on each Illusion. The original Jace leaves the battlefield.",
+      "evidence": "both",
+      "moves": [
+        {
+          "card": "The Theorist, Jace Beleren",
+          "from_zone": [1, "Battlefield"],
+          "to_zone": [1, "Graveyard"]
+        },
+        {"card": "Consult the Star Charts", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]},
+        {"card": "Deserted Beach", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]},
+        {"card": "Jace's Machinations", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]}
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 12, "toughness": 12}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 481,
+      "note": "The life overlay remains 20–15. The second Jace is a token, with five loyalty.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Jace's Machinations",
+            "Consult the Star Charts",
+            "Deserted Beach",
+            "Consult the Star Charts",
+            "The Theorist, Jace Beleren",
+            "Day of Judgment",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
+          ],
+          "count": 11
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 12, "toughness": 12, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 483,
+      "seat": 1,
+      "kind": "block",
+      "text": "Huschenbeth blocks Surrak with an enlarged Illusion.",
+      "evidence": "inferred"
+    },
+    {
+      "entry": "play",
+      "at_s": 484,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Surrak goes to the graveyard. Huschenbeth stays at 20.",
+      "evidence": "frame",
+      "moves": [{"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 486,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Sajgalik casts Seam Rip and targets an Illusion.",
+      "evidence": "both",
+      "moves": [{"card": "Seam Rip", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 492,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Seam Rip exiles one Illusion. Two remain.",
+      "evidence": "both",
+      "moves": [{"card": "tfra/4", "from_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 494,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Forest",
+            "Starting Town",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
+          ],
+          "count": 5
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 497, "turn": 13, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 497,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Huschenbeth draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 501,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Huschenbeth casts his second The Theorist, Jace Beleren.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "The Theorist, Jace Beleren",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 503,
+      "seat": 1,
+      "kind": "activate",
+      "text": "He uses the new Jace to return Michelangelo to Sajgalik’s hand.",
+      "evidence": "both",
+      "moves": [{"card": "Michelangelo, Weirdness to 11", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 504,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Huschenbeth turns both 12/12 Illusions sideways with Sajgalik at 15.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 504,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Deserted Beach",
+            "Jace's Machinations",
+            "Consult the Star Charts",
+            "Consult the Star Charts",
+            "Day of Judgment",
+            "Day of Judgment",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies",
+            "Captain Marvel, Earth's Protector"
+          ],
+          "count": 11
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Forest",
+            "Starting Town",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Michelangelo, Weirdness to 11"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12, "tapped": true, "attacking": true},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12, "tapped": true, "attacking": true}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 507,
+      "note": "Life totals are the last displayed values. The cards being gathered are not a new game position."
+    }
+  ]
+}

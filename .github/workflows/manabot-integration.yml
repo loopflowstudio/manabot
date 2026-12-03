@@ -111,7 +111,7 @@ jobs:
             tests/training/test_adaptive_sampler.py tests/training/test_adaptive_two_seat.py \
             tests/training/test_etude_evaluation.py tests/training/test_head_to_head.py \
             tests/training/test_elemental_uniform.py \
-            tests/eval/ -q \
+            tests/eval/ tests/pro_games/ -q \
             --ignore=tests/eval/test_card_evaluation.py \
             --ignore=tests/eval/test_authored_matchup.py
 

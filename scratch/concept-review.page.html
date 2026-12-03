@@ -1,0 +1,81 @@
+<h1>Concept review 10 — pro-game corpus after the report says what rejected a play (MTG-539)</h1>
+
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>671f22306</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 15 changed what the report claims and how a copy is chosen, so I reread every place a rejection or a copy choice is made, not Pass 15's diff.</p>
+
+<p><strong>Verdict: nothing to change.</strong> Review 9's two findings were built as recommended and hold. Every concept a reviewer works with now has one counterpart in the code, apart from the two left on purpose in reviews 7 and 8. The Task's stated success (games as Arena logs, watched in Academy) is met for nine games covering all ten players; the compiled logs are byte-identical to Pass 14, so nothing the sibling Tasks read moved.</p>
+
+<h2>One interaction, walked</h2>
+
+<p>A reviewer has finished a game and runs <code>report</code> to find where another look would be worth taking.</p>
+
+<ol>
+  <li><strong>Normal path.</strong> Kaldheim upper final G1 prints "Moves or life: 41 seen by a look · 7 needed by a later play · 13 unconfirmed (of 61 plays)", then the 13 by VOD second. The three groups sum to the plays with moves or life, in every game.</li>
+  <li><strong>The case review 9 found.</strong> The 55 s draw of Ketria Triome, needed only by the 57 s land drop, is now counted under "needed by a later play", not as confirmed. The docs say a look is the only confirmation and that "seen by a look" is a floor.</li>
+  <li><strong>A failure.</strong> A new admission rule can no longer inflate "seen": a rejection is attributed to the entry that raised (<code>TimelineError.entry</code>), and only a <code>Look</code> counts as the picture. Pass 15 itself is the test: unifying the copy rule moved one play (Worlds 2017, 97 s) from seen to unconfirmed, because the 103 s look no longer rejects two identical Khenras for want of an ordinal. That is the honest reading; the look said nothing about how many there were.</li>
+  <li><strong>Recovery.</strong> The reviewer takes a look at an unconfirmed second, admits it, and the play moves to "seen". Nothing else is edited.</li>
+  <li><strong>Counterexample tried.</strong> Could erasure now miss a rejection that <code>validate</code> used to supply outside <code>positions</code>? No: the erased play stays in the timeline with its second and text, so order, range, turn and gap checks cannot change; only <code>positions</code> can disagree.</li>
+</ol>
+
+<table>
+  <thead><tr><th>Erasing the play…</th><th>Plays (nine games)</th><th>Report</th></tr></thead>
+  <tbody>
+    <tr><td>is rejected at a look</td><td>200</td><td>seen by a look</td></tr>
+    <tr><td>is rejected at a later play</td><td>153</td><td>needed by a later play</td></tr>
+    <tr><td>is accepted</td><td>172</td><td>unconfirmed, listed by VOD second</td></tr>
+  </tbody>
+</table>
+
+<p>Read from <code>uv run python -m manabot.pro_games report</code> at <code>671f22306</code>; 525 plays with moves or life, 62 state-only plays counted apart.</p>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+  <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
+  <tbody>
+    <tr><td>A game someone played on camera, where to watch it, what they registered</td><td><code>Catalog</code>, <code>GameSource</code>, <code>decks.json</code>, game id from event/round/players</td><td>yes</td><td></td></tr>
+    <tr><td>A card, by the name on it</td><td><code>cards.json</code> keyed by the id in the log; <code>CardReference</code></td><td>yes</td><td></td></tr>
+    <tr><td>A turn begins</td><td><code>Turn</code> entry; <code>start_turn</code> forgets taps and attacks</td><td>yes</td><td></td></tr>
+    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards</code>; matched copies keep their state and order</td><td>yes</td><td></td></tr>
+    <tr><td>"This card looks like this now"</td><td><code>CardState</code> on <code>Play.cards</code> and <code>Look.cards</code></td><td>yes</td><td></td></tr>
+    <tr><td>"<em>That</em> one" among copies of a card</td><td><code>nth</code> on states and moves, resolved by one <code>select_copy</code></td><td>yes</td><td>Was two rules; one since Pass 15. Ordinal needed only when the copies differ.</td></tr>
+    <tr><td>A player does something: a card moves, life changes</td><td><code>Play.moves</code>, <code>Play.life_change</code></td><td>yes</td><td></td></tr>
+    <tr><td>"The picture confirmed this" / "the story needs this" / "nothing checks this"</td><td><code>PlayErasure.rejected_by</code>: <code>Look</code>, <code>Play</code> or <code>None</code></td><td>yes</td><td>Was one name for two ideas; three groups since Pass 15.</td></tr>
+    <tr><td>Combat is over</td><td>A turn entry, or <code>"attacking": false</code> on the next play</td><td>yes, by hand</td><td>No rule, by choice (review 7 finding 4).</td></tr>
+    <tr><td>What kind of play this was, and whose</td><td><code>Play.kind</code>, <code>Play.seat</code>; no reader</td><td>no</td><td>Left on purpose (review 7 Q3 (a)); the 17Lands and Academy siblings are the likely readers.</td></tr>
+    <tr><td>Watch it</td><td><code>compile</code> → <code>managym.arena_log</code> → Academy (MTG-666)</td><td>yes</td><td></td></tr>
+  </tbody>
+</table>
+
+<h2>The former biggest mismatch, as built</h2>
+
+<lf-file path="manabot/pro_games/validate.py" lines="124-156"></lf-file>
+<lf-file path="manabot/pro_games/positions.py" lines="63-88"></lf-file>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>At review 9.</strong></p>
+    <ul>
+      <li>Any <code>ValueError</code> after erasing a play counted as "confirmed": 354 plays, 153 of them never checked by a frame.</li>
+      <li>A card state needed <code>nth</code> among any duplicates; a move only when the copies differed.</li>
+    </ul>
+  </slot>
+  <slot name="after">
+    <p><strong>At <code>671f22306</code>.</strong></p>
+    <ul>
+      <li>The erasure trial records the entry that rejected it; the report prints seen · needed · unconfirmed.</li>
+      <li>One selector for states and moves; no transcript changed and all nine logs compile to the same bytes.</li>
+    </ul>
+  </slot>
+</lf-component>
+
+<h2>Findings</h2>
+
+<ol>
+  <li><strong>No finding for this work.</strong> The record, the copy rule and the report agree with what a reviewer does and sees.</li>
+  <li><strong>What the report now shows (separate outcome, already deferred).</strong> Coverage by looks is uneven: Neon Dynasty upper QF G1 has 17 of 113 plays seen by a look and 68 held up only by later plays; Worlds 2026 SF G4 has 57 of 86 unconfirmed. This is the input the deferred "transcription accuracy across broadcast styles" Task asked for, and a reason for the 30-game Task to take more looks per game than these two did. It would take reviewer time on those VODs, not a design change.</li>
+  <li><strong>Carried, unchanged.</strong> <code>Play.kind</code>/<code>Play.seat</code> without a reader and hand-cleared combat (reviews 7–8); Academy narration and one-choice opening, the exhaustive appearance index, and the remaining 30 games (deferred findings in the plan).</li>
+</ol>
+
+<h2>Questions</h2>
+
+<p>None new. The choices open for ship-review are the ones already listed in <code>scratch/plan.md</code>.</p>

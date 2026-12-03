@@ -88,6 +88,7 @@ def test_export_matches_pinned_parser_fields_without_network(
     assert parsed["on_play"] == (viewer == 0)
     assert parsed["won"] == (viewer == 0)
     assert parsed["win_type"] == "ResultType_WinLoss"
+    assert parsed["game_end_reason"] == "ResultReason_Game"
     assert parsed["history"]["seat_id"] == viewer + 1
     assert Counter(parsed["drawn_cards"]) == {printing: 6 if viewer == 0 else 2}
     # A bounce and tutor appear in parser hand sightings; native GIH excludes them.

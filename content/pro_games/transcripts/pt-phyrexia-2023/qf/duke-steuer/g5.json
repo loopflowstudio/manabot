@@ -1,0 +1,1055 @@
+{
+  "video": "eFBR-fFpV5g",
+  "starting_seat": 2,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "players": [
+    "duke",
+    "steuer"
+  ],
+  "ending": {
+    "at_s": 5534,
+    "how": "concession",
+    "text": "Steuer extends his hand and Duke takes game five and the match.",
+    "evidence": "both"
+  },
+  "timeline": [
+    {
+      "entry": "play",
+      "at_s": 4844,
+      "kind": "mulligan",
+      "seat": 2,
+      "text": "Steuer ships his first hand. The opening seven is not legible in the broadcast.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 4898,
+      "kind": "keep",
+      "seat": 1,
+      "text": "Duke keeps seven.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 4919,
+      "kind": "mulligan",
+      "seat": 2,
+      "text": "Steuer rejects a second seven after looking at Bala Ged Recovery, two Botanical Sanctums, Mastermind’s Acquisition, Otawara and Thespian’s Stage. The overlay shows six identities.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 5038,
+      "kind": "keep",
+      "seat": 2,
+      "text": "Steuer keeps five on the play and bottoms Bala Ged Recovery and Hidden Strings.",
+      "evidence": "both"
+    },
+    {"entry": "turn", "at_s": 5041, "turn": 1, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 5041,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Impulse",
+            "Shark Typhoon",
+            "Mountain",
+            "Riverglide Pathway",
+            "Sokenzan, Crucible of Defiance"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Boseiju, Who Endures",
+            "Breeding Pool",
+            "Sylvan Scrying",
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands"
+          ],
+          "count": 5
+        },
+        {"seat": 1, "kind": "Battlefield", "cards": [], "count": 0},
+        {"seat": 2, "kind": "Battlefield", "cards": [], "count": 0},
+        {"seat": 1, "kind": "Graveyard", "cards": [], "count": 0},
+        {"seat": 2, "kind": "Graveyard", "cards": [], "count": 0},
+        {"seat": 1, "kind": "Stack", "cards": [], "count": 0},
+        {"seat": 2, "kind": "Stack", "cards": [], "count": 0}
+      ],
+      "note": "Kept hands are visible. Library counts and order are off-camera.",
+      "phase": "Phase_Beginning"
+    },
+    {
+      "entry": "play",
+      "at_s": 5043,
+      "kind": "land",
+      "seat": 2,
+      "text": "Steuer plays Breeding Pool tapped and passes.",
+      "evidence": "both",
+      "moves": [{"card": "Breeding Pool", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5047,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Boseiju, Who Endures",
+            "Sylvan Scrying",
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 5051, "turn": 2, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5051,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke draws Steam Vents, identified by the next land drop.",
+      "evidence": "inferred",
+      "moves": [{"card": "Steam Vents", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5055,
+      "kind": "land",
+      "seat": 1,
+      "text": "Duke plays Steam Vents tapped and passes.",
+      "evidence": "both",
+      "moves": [{"card": "Steam Vents", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5058,
+      "note": "Steam Vents is identified by its Return to Ravnica art.",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 5060, "turn": 3, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 5060,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Steuer draws a second Vizier of Tumbling Sands.",
+      "evidence": "frame",
+      "moves": [{"card": "Vizier of Tumbling Sands", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5062,
+      "kind": "land",
+      "seat": 2,
+      "text": "Steuer plays Boseiju, Who Endures.",
+      "evidence": "frame",
+      "moves": [{"card": "Boseiju, Who Endures", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5064,
+      "kind": "cast",
+      "seat": 2,
+      "text": "Steuer casts Sylvan Scrying.",
+      "evidence": "both",
+      "moves": [{"card": "Sylvan Scrying", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5064,
+      "note": "The captioned discussion about Aether Gust here is hypothetical.",
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands"
+          ],
+          "count": 3
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Boseiju, Who Endures", "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5068,
+      "kind": "resolve",
+      "seat": 2,
+      "text": "Sylvan Scrying finds Lotus Field.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Sylvan Scrying", "from_zone": [2, "Stack"], "to_zone": [2, "Graveyard"]},
+        {"card": "Lotus Field", "to_zone": [2, "Hand"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 5070,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Lotus Field"
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 5077, "turn": 4, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5077,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke draws another Shark Typhoon.",
+      "evidence": "frame",
+      "moves": [{"card": "Shark Typhoon", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5079,
+      "kind": "land",
+      "seat": 1,
+      "text": "Duke plays the blue face of Riverglide Pathway and passes.",
+      "evidence": "frame",
+      "moves": [{"card": "Riverglide Pathway", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5086,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Impulse",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon"
+          ],
+          "count": 7
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 5110, "turn": 5, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 5110,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Steuer draws Dragonlord Dromoka.",
+      "evidence": "frame",
+      "moves": [{"card": "Dragonlord Dromoka", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5115,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Lotus Field",
+            "Dragonlord Dromoka"
+          ],
+          "count": 5
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "Boseiju, Who Endures", "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5130,
+      "kind": "land",
+      "seat": 2,
+      "text": "Steuer plays Lotus Field, which enters tapped.",
+      "evidence": "both",
+      "moves": [{"card": "Lotus Field", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5134,
+      "kind": "trigger",
+      "seat": 2,
+      "text": "Lotus Field’s trigger sends Boseiju and Breeding Pool to the graveyard.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Breeding Pool", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Boseiju, Who Endures", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 5158,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Dragonlord Dromoka"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5166,
+      "kind": "cast",
+      "seat": 1,
+      "text": "Duke casts Impulse before his next untap.",
+      "evidence": "both",
+      "moves": [{"card": "Impulse", "from_zone": [1, "Hand"], "to_zone": [1, "Stack"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5167,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5198,
+      "kind": "resolve",
+      "seat": 1,
+      "text": "Duke takes Make Disappear with Impulse.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Impulse", "from_zone": [1, "Stack"], "to_zone": [1, "Graveyard"]},
+        {"card": "Make Disappear", "to_zone": [1, "Hand"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 5198,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear"
+          ],
+          "count": 7
+        }
+      ]
+    },
+    {"entry": "turn", "at_s": 5208, "turn": 6, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5208,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke adds a second Sokenzan to his hand.",
+      "evidence": "frame",
+      "moves": [{"card": "Sokenzan, Crucible of Defiance", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5212,
+      "kind": "land",
+      "seat": 1,
+      "text": "Duke plays Mountain and passes without casting Fable of the Mirror-Breaker, which he saw with Impulse.",
+      "evidence": "both",
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5212,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance"
+          ],
+          "count": 7
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 5216, "turn": 7, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 5216,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Steuer draws Voyaging Satyr.",
+      "evidence": "frame",
+      "moves": [{"card": "Voyaging Satyr", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5233,
+      "kind": "land",
+      "seat": 2,
+      "text": "Steuer plays Thespian’s Stage.",
+      "evidence": "both",
+      "moves": [{"card": "Thespian's Stage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5235,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Dragonlord Dromoka",
+            "Voyaging Satyr"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "Thespian's Stage", "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5248,
+      "kind": "activate",
+      "seat": 2,
+      "text": "Steuer cycles a Vizier of Tumbling Sands and uses its trigger to untap Lotus Field.",
+      "evidence": "both",
+      "moves": [{"card": "Vizier of Tumbling Sands", "to_zone": [2, "Graveyard"], "from_zone": [2, "Hand"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5254,
+      "kind": "activate",
+      "seat": 2,
+      "text": "Steuer repeats with the second Vizier. The two cycles draw Omniscience and Sphinx of the Final Word.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Vizier of Tumbling Sands", "to_zone": [2, "Graveyard"], "from_zone": [2, "Hand"]},
+        {"card": "Omniscience", "from_zone": [2, "Library"], "to_zone": [2, "Hand"]},
+        {"card": "Sphinx of the Final Word", "from_zone": [2, "Library"], "to_zone": [2, "Hand"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5267,
+      "kind": "cast",
+      "seat": 2,
+      "text": "Steuer casts Dragonlord Dromoka.",
+      "evidence": "both",
+      "moves": [{"card": "Dragonlord Dromoka", "to_zone": [2, "Stack"], "from_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5275,
+      "note": "The card popup replaces both hand overlays. The order of Steuer’s cycling draws is uncertain.",
+      "unobserved": [[1, "Hand"], [2, "Hand"]],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Thespian's Stage", "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5280,
+      "kind": "cast",
+      "seat": 1,
+      "text": "Duke casts Aether Gust targeting Dragonlord Dromoka on the stack.",
+      "evidence": "both",
+      "moves": [{"card": "Aether Gust", "to_zone": [1, "Graveyard"], "from_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5288,
+      "kind": "resolve",
+      "seat": 2,
+      "text": "Steuer chooses to put Dromoka back on top of his library.",
+      "evidence": "both",
+      "moves": [{"card": "Dragonlord Dromoka", "from_zone": [2, "Stack"], "to_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5291,
+      "note": "The popup is still up. Steuer redraws Dromoka on his next turn, corroborating the top-of-library choice.",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": true}
+      ]
+    },
+    {"entry": "turn", "at_s": 5307, "turn": 8, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5307,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke draws Spikefield Hazard.",
+      "evidence": "frame",
+      "moves": [{"card": "Spikefield Hazard", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5322,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Spikefield Hazard"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": ["Voyaging Satyr", "Omniscience", "Sphinx of the Final Word"],
+          "count": 3
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5345,
+      "kind": "land",
+      "seat": 1,
+      "text": "Duke plays Spikefield Cave tapped and passes.",
+      "evidence": "both",
+      "moves": [{"card": "Spikefield Hazard", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": true, "face": "back"}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5346,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": true, "face": "back"}
+      ]
+    },
+    {"entry": "turn", "at_s": 5350, "turn": 9, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 5350,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Steuer redraws Dragonlord Dromoka. He passes without a land drop.",
+      "evidence": "both",
+      "moves": [{"card": "Dragonlord Dromoka", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5356,
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Dragonlord Dromoka"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "Thespian's Stage", "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5363,
+      "kind": "activate",
+      "seat": 1,
+      "text": "Duke cycles Shark Typhoon for X=1, making a 1/1 flying Shark and drawing a card.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Shark", "to_zone": [1, "Battlefield"]},
+        {"card": "Shark Typhoon", "to_zone": [1, "Graveyard"], "from_zone": [1, "Hand"]},
+        {"from_zone": [1, "Library"], "to_zone": [1, "Hand"]}
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Shark", "power": 1, "toughness": 1}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5364,
+      "note": "The two subsequent hand sightings identify the cycling draw and turn draw as Big Score and Riverglide Pathway in an uncertain order.",
+      "unobserved": [[1, "Hand"], [2, "Hand"]],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": null},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Shark", "tapped": false, "power": 1, "toughness": 1}
+      ]
+    },
+    {"entry": "turn", "at_s": 5378, "turn": 10, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5378,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke draws for turn. His hand now includes Big Score and another Riverglide Pathway.",
+      "evidence": "both",
+      "moves": [{"from_zone": [1, "Library"], "to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5382,
+      "kind": "attack",
+      "seat": 1,
+      "text": "The 1/1 Shark attacks.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Shark", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5384,
+      "kind": "damage",
+      "seat": 1,
+      "text": "The Shark hits Steuer for one.",
+      "evidence": "frame",
+      "life_change": {"2": -1}
+    },
+    {
+      "entry": "look",
+      "at_s": 5387,
+      "life": {"2": 19},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Big Score",
+            "Riverglide Pathway"
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Dragonlord Dromoka"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": false, "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Shark", "tapped": true, "power": 1, "toughness": 1}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5392,
+      "kind": "land",
+      "seat": 1,
+      "text": "Duke plays a second blue Riverglide Pathway.",
+      "evidence": "frame",
+      "moves": [{"card": "Riverglide Pathway", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Shark", "attacking": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5407,
+      "kind": "activate",
+      "seat": 2,
+      "text": "At Duke’s end step, Thespian’s Stage copies Lotus Field.",
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Thespian's Stage", "copy_of": "Lotus Field", "tapped": true}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5408,
+      "note": "The paper card stays on the battlefield with a Lotus Field label.",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Big Score"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 2, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "Lotus Field", "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Thespian's Stage", "tapped": true, "copy_of": "Lotus Field"}
+      ]
+    },
+    {"entry": "turn", "at_s": 5412, "turn": 11, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 5412,
+      "kind": "draw",
+      "seat": 2,
+      "text": "Steuer draws Arboreal Grazer.",
+      "evidence": "frame",
+      "moves": [{"card": "Arboreal Grazer", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5414,
+      "kind": "cast",
+      "seat": 2,
+      "text": "Steuer casts Dragonlord Dromoka a second time.",
+      "evidence": "both",
+      "moves": [{"card": "Dragonlord Dromoka", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5416,
+      "note": "The hand overlay still lists the Dromoka being cast.",
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Arboreal Grazer"
+          ],
+          "count": 4
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5420,
+      "kind": "cast",
+      "seat": 1,
+      "text": "Duke casts Big Score in response and discards Sokenzan.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Sokenzan, Crucible of Defiance", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Big Score", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5425,
+      "kind": "resolve",
+      "seat": 1,
+      "text": "Big Score makes two Treasures and draws Hall of Storm Giants and Indomitable Creativity.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Hall of Storm Giants", "to_zone": [1, "Hand"]},
+        {"card": "Indomitable Creativity", "to_zone": [1, "Hand"]},
+        {"card": "Treasure", "to_zone": [1, "Battlefield"]},
+        {"card": "Treasure", "to_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5432,
+      "kind": "resolve",
+      "seat": 2,
+      "text": "Dromoka resolves.",
+      "evidence": "both",
+      "moves": [{"card": "Dragonlord Dromoka", "from_zone": [2, "Stack"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5439,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Indomitable Creativity"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 1, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 2, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": true, "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Treasure", "nth": 1, "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Treasure", "nth": 2, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "Dragonlord Dromoka", "tapped": false, "power": 5, "toughness": 7}
+      ]
+    },
+    {"entry": "turn", "at_s": 5460, "turn": 12, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 5460,
+      "kind": "draw",
+      "seat": 1,
+      "text": "Duke draws Negate.",
+      "evidence": "frame",
+      "moves": [{"card": "Negate", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5466,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Indomitable Creativity",
+            "Negate"
+          ],
+          "count": 7
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 1, "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 2, "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": false},
+        {"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": false, "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Shark", "tapped": false, "power": 1, "toughness": 1}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5488,
+      "kind": "cast",
+      "seat": 1,
+      "text": "Duke casts Indomitable Creativity for X=2, targeting both Treasure tokens.",
+      "evidence": "both",
+      "moves": [{"card": "Indomitable Creativity", "from_zone": [1, "Hand"], "to_zone": [1, "Stack"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 5488,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Negate"
+          ],
+          "count": 6
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 1, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Riverglide Pathway", "nth": 2, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Mountain", "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Spikefield Hazard", "tapped": true, "face": "back"}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5523,
+      "kind": "resolve",
+      "seat": 1,
+      "text": "Both Treasures are destroyed. Creativity finds Xenagos, God of Revels and Worldspine Wurm.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Indomitable Creativity", "from_zone": [1, "Stack"], "to_zone": [1, "Graveyard"]},
+        {"card": "Treasure", "from_zone": [1, "Battlefield"]},
+        {"card": "Treasure", "from_zone": [1, "Battlefield"]},
+        {"card": "Xenagos, God of Revels", "to_zone": [1, "Battlefield"]},
+        {"card": "Worldspine Wurm", "to_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 5528,
+      "note": "The Xenagos and Wurm popups replace both hand overlays during resolution.",
+      "unobserved": [[1, "Hand"], [2, "Hand"]],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Xenagos, God of Revels", "tapped": false, "card_types": ["Enchantment"]},
+        {"zone": [1, "Battlefield"], "card": "Worldspine Wurm", "tapped": false, "power": 15, "toughness": 15}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 5530,
+      "kind": "trigger",
+      "seat": 1,
+      "text": "Xenagos gives Worldspine Wurm haste and +15/+15 at the start of combat.",
+      "evidence": "inferred",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Worldspine Wurm", "power": 30, "toughness": 30}]
+    },
+    {
+      "entry": "play",
+      "at_s": 5532,
+      "kind": "attack",
+      "seat": 1,
+      "text": "Duke turns the Wurm and Shark sideways. With Dromoka blocking the Wurm, 23 trample and one flying damage would match Steuer’s 19 life plus five from lifelink.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Worldspine Wurm", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Shark", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 5534,
+      "note": "The broadcast still shows 19–20 at the handshake. No block or combat damage is recorded.",
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Negate"
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Arboreal Grazer"
+          ],
+          "count": 4
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Shark", "tapped": true, "power": 1, "toughness": 1, "attacking": true},
+        {"zone": [1, "Battlefield"], "card": "Worldspine Wurm", "tapped": true, "power": 30, "toughness": 30, "attacking": true}
+      ]
+    }
+  ]
+}

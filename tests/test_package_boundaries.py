@@ -263,6 +263,7 @@ _TORCH_FREE_MODULES = (
     ),
     "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
+    "manabot.pro_games.__main__",
 )
 
 

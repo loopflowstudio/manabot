@@ -1,0 +1,1182 @@
+{
+  "video": "dudq18qZa0E",
+  "players": [
+    "schutz",
+    "drake"
+  ],
+  "starting_seat": 2,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "ending": {
+    "at_s": 3168,
+    "how": "concession",
+    "text": "Drake shows his remaining cards and Schütz takes the game and the semifinal. The final attack is recorded at 16 life for Drake.",
+    "evidence": "both"
+  },
+  "timeline": [
+    {
+      "entry": "play",
+      "at_s": 2364,
+      "seat": 2,
+      "kind": "mulligan",
+      "text": "Drake keeps six cards after a mulligan.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 2364,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Schütz keeps seven cards.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 2368, "turn": 1, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 2368,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {"seat": 1, "kind": "Battlefield", "count": 0},
+        {"seat": 1, "kind": "Hand", "count": 7},
+        {"seat": 1, "kind": "Graveyard"},
+        {"seat": 1, "kind": "Exile", "count": 0},
+        {"seat": 2, "kind": "Battlefield", "count": 0},
+        {"seat": 2, "kind": "Hand", "cards": ["Mightform Harmonizer"], "count": 6},
+        {"seat": 2, "kind": "Graveyard"},
+        {"seat": 2, "kind": "Exile", "count": 0}
+      ],
+      "note": "Game 4 opens before the first land drop. The overhead shows Mightform Harmonizer at the front of Drake’s kept six. The graphic gives both opening sizes. Later spotlights highlight individual cards and the remaining unseen cards are counted from plays and draws."
+    },
+    {
+      "entry": "play",
+      "at_s": 2370,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Forest.",
+      "evidence": "frame",
+      "moves": [{"card": "Forest", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2371,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Llanowar Elves.",
+      "evidence": "both",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2373, "turn": 2, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 2374,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2374,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2377,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Into the Flood Maw without the gift and returns Llanowar Elves to Drake’s hand.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"], "concealed": true},
+        {"card": "Into the Flood Maw", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 2384, "turn": 3, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2385,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2388,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Forest.",
+      "evidence": "frame",
+      "moves": [{"card": "Forest", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2391,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Llanowar Elves.",
+      "evidence": "both",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2393, "turn": 4, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 2395,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2398,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2407, "turn": 5, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2408,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2412,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2417,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Surrak, Elusive Hunter.",
+      "evidence": "both",
+      "moves": [{"card": "Surrak, Elusive Hunter", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2419,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with Llanowar Elves. It gets through for 1, putting Schütz to 19.",
+      "evidence": "both",
+      "life_change": {"1": -1},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Llanowar Elves", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2425,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sear targeting Surrak.",
+      "evidence": "both",
+      "moves": [{"card": "Sear", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Llanowar Elves", "attacking": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2427,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Surrak triggers on being targeted and Drake draws a card.",
+      "evidence": "both",
+      "moves": [{"to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2429,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Sear deals 4 to Surrak and sends it to the graveyard.",
+      "evidence": "both",
+      "moves": [{"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
+    },
+    {"entry": "turn", "at_s": 2436, "turn": 6, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2436,
+      "note": "The booth identifies Drake’s four cards as Mightform Harmonizer, Llanowar Elves and two lands.",
+      "life": {"1": 19},
+      "zones": [{"seat": 2, "kind": "Hand", "count": 4}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2437,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2440,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2469,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Anthropological Mission.",
+      "evidence": "both",
+      "moves": [{"card": "Anthropological Mission", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2481, "turn": 7, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2482,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2489,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Fabled Passage.",
+      "evidence": "frame",
+      "moves": [{"card": "Fabled Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2508,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Drake sacrifices the fetch land, gets a Forest and shuffles.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Fabled Passage", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Forest", "to_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2531,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Mightform Harmonizer.",
+      "evidence": "both",
+      "moves": [{"card": "Mightform Harmonizer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2533,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a second Llanowar Elves.",
+      "evidence": "both",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2538, "turn": 8, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 2540,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2567,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Great Hall of the Biblioplex.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Great Hall of the Biblioplex",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2568,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Bothersome Noisemaker.",
+      "evidence": "both",
+      "moves": [{"card": "Bothersome Noisemaker", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2575, "turn": 9, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2576,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2580,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Escape Tunnel.",
+      "evidence": "frame",
+      "moves": [{"card": "Escape Tunnel", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2586,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Mightform Harmonizer’s landfall doubles the power of one Llanowar Elves for the turn.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 2589,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with the Harmonizer and both Elves.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2616,
+      "seat": 2,
+      "kind": "damage",
+      "text": "All three attackers connect for 7. Schütz goes from 19 to 12.",
+      "evidence": "both",
+      "life_change": {"1": -7}
+    },
+    {
+      "entry": "play",
+      "at_s": 2619,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a third Llanowar Elves after combat.",
+      "evidence": "both",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": false},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": false},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2624,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz counters Llanowar Elves with Long River’s Pull.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Long River's Pull", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Llanowar Elves", "to_zone": [2, "Graveyard"], "from_zone": [2, "Stack"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2628,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 1/1.",
+      "evidence": "frame",
+      "moves": [{"card": "thob/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2628,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission gains a quest counter; Schütz draws and discards Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "to_zone": [1, "Graveyard"]}]
+    },
+    {"entry": "turn", "at_s": 2638, "turn": 10, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2638,
+      "life": {"1": 12},
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            "Forest",
+            "Forest",
+            "Plains",
+            "Forest",
+            "Escape Tunnel",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Mightform Harmonizer"
+          ]
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2639,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2649,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "moves": [{"card": "Sleight of Hand", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2650,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 2/2.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 2, "toughness": 2}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2650,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission gains a quest counter; Schütz draws and discards a card.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 2651,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {"entry": "turn", "at_s": 2689, "turn": 11, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 2689,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 2, "toughness": 2, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2691,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2722,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Escape Tunnel.",
+      "evidence": "frame",
+      "moves": [{"card": "Escape Tunnel", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2730,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "The landfall trigger doubles the power of one Llanowar Elves.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 2734,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with both Llanowar Elves and Mightform Harmonizer.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2767,
+      "seat": 1,
+      "kind": "block",
+      "text": "Schütz assigns Bothersome Noisemaker and the 2/2 Army to block the two Elves.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 2788,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Drake cracks one Escape Tunnel for a Forest after blocks.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Escape Tunnel", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Forest", "to_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2803,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "The Forest doubles the power of the Elf blocked by Noisemaker, threatening a trade.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 2849,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts a second Into the Flood Maw to return the Elf blocked by Noisemaker to Drake’s hand.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Into the Flood Maw", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"], "concealed": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2852,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 3/3.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 3, "toughness": 3}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2852,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2887,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The 3/3 Army kills the other Elf in combat and survives.",
+      "evidence": "both",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2888,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The unblocked Harmonizer hits Schütz for 4. Schütz goes to 8.",
+      "evidence": "both",
+      "life_change": {"1": -4}
+    },
+    {
+      "entry": "play",
+      "at_s": 2889,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake recasts the Elf bounced by Into the Flood Maw.",
+      "evidence": "frame",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": false}]
+    },
+    {"entry": "turn", "at_s": 2891, "turn": 12, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2891,
+      "note": "The booth identifies Schütz’s hand as Spell Snare, Ral, Crackling Wit and a land.",
+      "life": {"1": 8},
+      "zones": [
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            "Forest",
+            "Forest",
+            "Plains",
+            "Forest",
+            "Escape Tunnel",
+            "Forest",
+            "Mightform Harmonizer",
+            "Llanowar Elves"
+          ]
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 3, "toughness": 3, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2893,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws Opt.",
+      "evidence": "both",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2909,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Opt.",
+      "evidence": "both",
+      "moves": [{"card": "Opt", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2910,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 4/4.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 4, "toughness": 4}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2910,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2913,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz scries and draws from Opt.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2923,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "moves": [{"card": "Sleight of Hand", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 5/5.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 5, "toughness": 5}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2925,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2938,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Riverpyre Verge.",
+      "evidence": "frame",
+      "moves": [{"card": "Riverpyre Verge", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2943,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Essence Burn on Mightform Harmonizer.",
+      "evidence": "both",
+      "moves": [{"card": "Essence Burn", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2944,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 6/6.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 6, "toughness": 6}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2944,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2946,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Essence Burn deals 5 to the Harmonizer and exiles it.",
+      "evidence": "both",
+      "moves": [{"card": "Mightform Harmonizer", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2962,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Schütz attacks with Bothersome Noisemaker for 2. Drake goes to 18.",
+      "evidence": "both",
+      "life_change": {"2": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 2966, "turn": 13, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 2966,
+      "life": {"2": 18},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 6, "toughness": 6, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2968,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws Mightform Harmonizer.",
+      "evidence": "both",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2976,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a second Mightform Harmonizer.",
+      "evidence": "both",
+      "moves": [{"card": "Mightform Harmonizer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2982,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Opt before his next turn.",
+      "evidence": "both",
+      "moves": [{"card": "Opt", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2983,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 7/7.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 7, "toughness": 7}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2983,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2985,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz scries and draws from Opt.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {"entry": "turn", "at_s": 2990, "turn": 14, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2990,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 7, "toughness": 7, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2992,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3007,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "moves": [{"card": "Sleight of Hand", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3008,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 8/8.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 8, "toughness": 8}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3008,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3009,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3026,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Island.",
+      "evidence": "frame",
+      "moves": [{"card": "Island", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3030,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "moves": [{"card": "Sleight of Hand", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3031,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 9/9.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 9, "toughness": 9}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3031,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3032,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"]}]
+    },
+    {"entry": "turn", "at_s": 3056, "turn": 15, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 3056,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 9, "toughness": 9, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3057,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3062,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Earthbender Ascension.",
+      "evidence": "both",
+      "moves": [{"card": "Earthbender Ascension", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3066,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz counters Earthbender Ascension with Annul.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Annul", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Earthbender Ascension", "to_zone": [2, "Graveyard"], "from_zone": [2, "Stack"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3067,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 10/10.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 10, "toughness": 10}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3067,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {"entry": "turn", "at_s": 3076, "turn": 16, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 3076,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 10, "toughness": 10, "tapped": false, "attacking": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3077,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts another spell. The card name is obscured.",
+      "evidence": "frame",
+      "moves": [{"from_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 11/11.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 11, "toughness": 11}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3089,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts a second Essence Burn on Mightform Harmonizer.",
+      "evidence": "both",
+      "moves": [{"card": "Essence Burn", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3090,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 12/12.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 12, "toughness": 12}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3090,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3092,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Essence Burn exiles the second Harmonizer.",
+      "evidence": "both",
+      "moves": [{"card": "Mightform Harmonizer", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3106,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Petrified Hamlet.",
+      "evidence": "frame",
+      "moves": [{"card": "Petrified Hamlet", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3112,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz places a written name beside Petrified Hamlet. The booth identifies the chosen name as Ba Sing Se.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 3125,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Ral, Crackling Wit.",
+      "evidence": "both",
+      "moves": [{"card": "Ral, Crackling Wit", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3127,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 13/13.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 13, "toughness": 13}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3127,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3132,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Schütz adds a loyalty counter to Ral and creates a 1/1 Otter with prowess.",
+      "evidence": "both",
+      "moves": [{"card": "tblb/25", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tblb/25", "power": 1, "toughness": 1}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3139,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Schütz attacks with Bothersome Noisemaker and the 13/13 Goblin Army.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "thob/4", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3152,
+      "seat": 2,
+      "kind": "block",
+      "text": "Drake puts his remaining Llanowar Elves in front of the Army.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 3157,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The Army kills Llanowar Elves. Bothersome Noisemaker connects for 2 and Drake goes to 16.",
+      "evidence": "frame",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}],
+      "life_change": {"2": -2}
+    },
+    {
+      "entry": "look",
+      "at_s": 3162,
+      "phase": "Phase_Combat",
+      "step": "Step_CombatDamage",
+      "note": "The overhead view shows a 13/13 Army, Bothersome Noisemaker, Ral and the new Otter. The last displayed life totals are 8–16, in seat order.",
+      "life": {"2": 16},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "tapped": true, "attacking": true, "power": 2, "toughness": 2},
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 13, "toughness": 13, "tapped": true, "attacking": true}
+      ]
+    }
+  ]
+}

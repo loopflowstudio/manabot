@@ -1,0 +1,1634 @@
+{
+  "video": "IYd1YUPVONk",
+  "players": [
+    "jim-davis",
+    "kassis"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 2,
+  "result": "win_loss",
+  "ending": {
+    "at_s": 1160,
+    "how": "lethal_damage",
+    "text": "Both Samurai connect for lethal. Kassis wins Game 1.",
+    "evidence": "frame"
+  },
+  "timeline": [
+    {
+      "entry": "play",
+      "at_s": 59,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Davis keeps seven on the play.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 59,
+      "seat": 2,
+      "kind": "keep",
+      "text": "Kassis keeps seven, including the rebalanced 2/1 Adventurer and the two-mana Drop.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 61, "turn": 1, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 61,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {"seat": 1, "kind": "Battlefield", "count": 0},
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Stormcarved Coast",
+            "Blightstep Pathway // Searstep Pathway",
+            "Hive of the Eye Tyrant",
+            "Kaito Shizuki",
+            "Citystalker Connoisseur",
+            "Flame-Blessed Bolt",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+          ],
+          "count": 7
+        },
+        {"seat": 1, "kind": "Graveyard", "count": 0},
+        {"seat": 1, "kind": "Exile", "count": 0},
+        {"seat": 1, "kind": "Command", "count": 0},
+        {"seat": 2, "kind": "Battlefield", "count": 0},
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Brightclimb Pathway // Grimclimb Pathway",
+            "Shattered Sanctum",
+            "March of Otherworldly Light",
+            "A-Triumphant Adventurer",
+            "Duress",
+            "A-Precipitous Drop",
+            "Hagra Mauling // Hagra Broodpit"
+          ],
+          "count": 7
+        },
+        {"seat": 2, "kind": "Graveyard", "count": 0},
+        {"seat": 2, "kind": "Exile", "count": 0},
+        {"seat": 2, "kind": "Command", "count": 0}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 68,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis starts with a tapped Stormcarved Coast.",
+      "evidence": "frame",
+      "moves": [{"card": "Stormcarved Coast", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Stormcarved Coast", "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 76, "turn": 2, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 76,
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Blightstep Pathway // Searstep Pathway",
+            "Hive of the Eye Tyrant",
+            "Kaito Shizuki",
+            "Citystalker Connoisseur",
+            "Flame-Blessed Bolt",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+          ],
+          "count": 6
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 78,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Forsaken Crossroads.",
+      "evidence": "frame",
+      "moves": [{"card": "Forsaken Crossroads", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 80,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Forsaken Crossroads naming black.",
+      "evidence": "frame",
+      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 84,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "On the draw, Kassis chooses to untap Crossroads instead of scrying.",
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 92,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis uses Duress on the first turn, taking Kaito Shizuki.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Kaito Shizuki", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Duress", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 105, "turn": 3, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 108,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "moves": [{"card": "Bloodtithe Harvester", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 111,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "moves": [{"card": "Hive of the Eye Tyrant", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 113,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Bloodtithe Harvester.",
+      "evidence": "frame",
+      "moves": [{"card": "Bloodtithe Harvester", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 114,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bloodtithe Harvester creates a Blood token.",
+      "evidence": "frame",
+      "moves": [{"card": "tvow/17", "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 117, "turn": 4, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 120,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Forsaken Crossroads.",
+      "evidence": "frame",
+      "moves": [{"card": "Forsaken Crossroads", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 124,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Brightclimb Pathway on its white face.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Brightclimb Pathway // Grimclimb Pathway",
+          "from_zone": [2, "Hand"],
+          "to_zone": [2, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 130,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts the rebalanced Triumphant Adventurer.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Triumphant Adventurer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 136, "turn": 5, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 137,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Power Word Kill.",
+      "evidence": "frame",
+      "moves": [{"card": "Power Word Kill", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 167,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Searstep Pathway on its red face.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Blightstep Pathway // Searstep Pathway",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}]
+    },
+    {
+      "entry": "play",
+      "at_s": 169,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis sacrifices the Harvester to give the Adventurer −2/−2, keeping the Blood token.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Bloodtithe Harvester", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]},
+        {"card": "A-Triumphant Adventurer", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 174,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis follows with Fable of the Mirror-Breaker.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 177,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s first chapter creates a Goblin Shaman.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 179, "turn": 6, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 179,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 181,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 211,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays a second Forsaken Crossroads, this time naming white.",
+      "evidence": "frame",
+      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "nth": 2, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 221,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Kassis chooses to scry and keeps Nadaar, Selfless Paladin on top.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 226, "turn": 7, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 228,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Shipwreck Marsh.",
+      "evidence": "frame",
+      "moves": [{"card": "Shipwreck Marsh", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 241,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s second chapter lets Davis loot. He discards Flame-Blessed Bolt.",
+      "evidence": "frame",
+      "moves": [{"card": "Flame-Blessed Bolt", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 251,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Haunted Ridge from Fable.",
+      "evidence": "frame",
+      "moves": [{"card": "Haunted Ridge", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 260,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis uses March of Otherworldly Light to exile the Goblin Shaman before it attacks.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "March of Otherworldly Light", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]},
+        {"card": "tneo/8", "from_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 267,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Shipwreck Marsh.",
+      "evidence": "frame",
+      "moves": [{"card": "Shipwreck Marsh", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 270,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Citystalker Connoisseur.",
+      "evidence": "frame",
+      "moves": [{"card": "Citystalker Connoisseur", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 273,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Citystalker Connoisseur makes a Blood token and takes Hagra Mauling, the highest-mana-value card in Kassis’s hand.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Hagra Mauling // Hagra Broodpit", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]},
+        {"card": "tvow/17", "to_zone": [1, "Battlefield"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 276, "turn": 8, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 278,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Nadaar, Selfless Paladin.",
+      "evidence": "frame",
+      "moves": [{"card": "Nadaar, Selfless Paladin", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 280,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Shattered Sanctum.",
+      "evidence": "frame",
+      "moves": [{"card": "Shattered Sanctum", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 282,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Nadaar, Selfless Paladin.",
+      "evidence": "frame",
+      "moves": [{"card": "Nadaar, Selfless Paladin", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 288,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Nadaar ventures into Lost Mine of Phandelver. Kassis scries Vanishing Verse to the top.",
+      "evidence": "both",
+      "moves": [{"card": "Lost Mine of Phandelver", "to_zone": [2, "Command"]}]
+    },
+    {"entry": "turn", "at_s": 297, "turn": 9, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 298,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+          "to_zone": [1, "Hand"],
+          "from_zone": [1, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 300,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The first Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
+    },
+    {
+      "entry": "play",
+      "at_s": 325,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis sacrifices a Blood token and discards Haunted Ridge.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Haunted Ridge", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "tvow/17", "from_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 330,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Blood draws a second Fable of the Mirror-Breaker.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "to_zone": [1, "Hand"],
+          "from_zone": [1, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 363,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Citystalker Connoisseur attacks unblocked. Kassis falls to 17.",
+      "evidence": "frame",
+      "life_change": {"2": -3},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 367,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts a second Fable.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 370,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The new Fable creates a Goblin Shaman.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 375, "turn": 10, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 375,
+      "life": {"2": 17},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "nth": 1, "face": "back"}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 377,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Vanishing Verse.",
+      "evidence": "frame",
+      "moves": [{"card": "Vanishing Verse", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 382,
+      "seat": 2,
+      "kind": "cast",
+      "text": "A-Precipitous Drop gives Reflection of Kiki-Jiki −2/−2 and kills it.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Precipitous Drop", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 385,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "The first Fable, which had transformed into Reflection, goes to the graveyard.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "nth": 1,
+          "from_zone": [1, "Battlefield"],
+          "to_zone": [1, "Graveyard"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 393,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Precipitous Drop advances to Goblin Lair, which makes a 1/1 Goblin.",
+      "evidence": "both",
+      "moves": [{"card": "tafr/12", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 407,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Nadaar attacks with vigilance and deals 3. Its venture trigger puts a +1/+1 counter on Kassis’s Goblin.",
+      "evidence": "frame",
+      "life_change": {"1": -3},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Nadaar, Selfless Paladin", "attacking": true, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "tafr/12", "power": 2, "toughness": 2}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 411,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Plains.",
+      "evidence": "frame",
+      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Nadaar, Selfless Paladin", "attacking": false}]
+    },
+    {"entry": "turn", "at_s": 417, "turn": 11, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 417,
+      "life": {"1": 17},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tafr/12", "power": 2, "toughness": 2}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 420,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Voltage Surge.",
+      "evidence": "frame",
+      "moves": [{"card": "Voltage Surge", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 440,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The second Fable lets Davis discard Rahilda and draw.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Graveyard"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 449,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Fable draws a second Stormcarved Coast.",
+      "evidence": "frame",
+      "moves": [{"card": "Stormcarved Coast", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 465,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis sacrifices his other Blood token for Voltage Surge, dealing 4 to Nadaar.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Voltage Surge", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Nadaar, Selfless Paladin", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "tvow/17", "from_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 494,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Power Word Kill removes the 2/2 Goblin.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Power Word Kill", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "tafr/12", "from_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 514,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis exiles Citystalker Connoisseur with Vanishing Verse.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Citystalker Connoisseur", "from_zone": [1, "Battlefield"], "to_zone": [1, "Exile"]},
+        {"card": "Vanishing Verse", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 518,
+      "seat": 1,
+      "kind": "attack",
+      "text": "The Goblin Shaman attacks and makes Treasure. Kassis goes to 15.",
+      "evidence": "frame",
+      "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
+      "life_change": {"2": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 521, "turn": 12, "active_seat": 2},
+    {"entry": "look", "at_s": 521, "life": {"2": 15}},
+    {
+      "entry": "play",
+      "at_s": 523,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Triumphant Adventurer.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Triumphant Adventurer", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 529,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts his second rebalanced Triumphant Adventurer.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Triumphant Adventurer", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 533, "turn": 13, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 534,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 535,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The second Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
+    },
+    {
+      "entry": "play",
+      "at_s": 543,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays his second Stormcarved Coast as land five.",
+      "evidence": "frame",
+      "moves": [{"card": "Stormcarved Coast", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 550,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates Hive of the Eye Tyrant into a 3/3 with menace.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 554,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Davis attacks with the animated Hive and Goblin Shaman.",
+      "evidence": "frame",
+      "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 568,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive’s attack trigger exiles Hagra Mauling from Kassis’s graveyard.",
+      "evidence": "frame",
+      "moves": [{"card": "Hagra Mauling // Hagra Broodpit", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 573,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Hive and the Goblin Shaman deal 5, leaving Kassis at 10. The Shaman’s attack made a second Treasure.",
+      "evidence": "frame",
+      "life_change": {"2": -5}
+    },
+    {"entry": "turn", "at_s": 576, "turn": 14, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 576,
+      "life": {"2": 10},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 578,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Archon of Emeria.",
+      "evidence": "frame",
+      "moves": [{"card": "Archon of Emeria", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 586,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Adventurer attacks and ventures a fourth time.",
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 591,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Temple of Dumathoin completes Lost Mine and draws another Precipitous Drop.",
+      "evidence": "both",
+      "moves": [{"card": "Lost Mine of Phandelver", "from_zone": [2, "Command"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 593,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Precipitous Drop from the temple.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Precipitous Drop", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 595,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The unblocked Adventurer deals 2.",
+      "evidence": "frame",
+      "life_change": {"1": -2}
+    },
+    {
+      "entry": "play",
+      "at_s": 598,
+      "seat": 2,
+      "kind": "cast",
+      "text": "The second Drop kills the second Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "from_zone": [1, "Battlefield"],
+          "to_zone": [1, "Graveyard"]
+        },
+        {"card": "A-Precipitous Drop", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 605,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Kassis starts Lost Mine of Phandelver again and scries Citystalker Connoisseur to the top.",
+      "evidence": "both",
+      "moves": [{"card": "Lost Mine of Phandelver", "to_zone": [2, "Command"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 610,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Archon of Emeria after spending his first spell while it was still in hand.",
+      "evidence": "frame",
+      "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 613, "turn": 15, "active_seat": 1},
+    {"entry": "look", "at_s": 613, "life": {"1": 15}},
+    {
+      "entry": "play",
+      "at_s": 615,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Fable of the Mirror-Breaker // Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "to_zone": [1, "Hand"],
+          "from_zone": [1, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 631,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses his single spell for a third Fable.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 634,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The third Fable makes another Goblin Shaman.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 636, "turn": 16, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 638,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Citystalker Connoisseur.",
+      "evidence": "frame",
+      "moves": [{"card": "Citystalker Connoisseur", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 649,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Adventurer attacks again.",
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 663,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Goblin Lair creates another 1/1 Goblin.",
+      "evidence": "both",
+      "moves": [{"card": "tafr/12", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 669,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The Adventurer deals 2, putting Davis at 13.",
+      "evidence": "frame",
+      "life_change": {"1": -2}
+    },
+    {
+      "entry": "play",
+      "at_s": 671,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Citystalker Connoisseur.",
+      "evidence": "frame",
+      "moves": [{"card": "Citystalker Connoisseur", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 673,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Kassis’s Connoisseur forces Davis to discard his last card, Mountain, and creates a Blood token.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "tvow/17", "to_zone": [2, "Battlefield"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 674, "turn": 17, "active_seat": 1},
+    {"entry": "look", "at_s": 674, "life": {"1": 13}},
+    {
+      "entry": "play",
+      "at_s": 676,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Clearwater Pathway // Murkwater Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Clearwater Pathway // Murkwater Pathway", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 679,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Davis discards Clearwater Pathway to the third Fable’s second chapter.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Clearwater Pathway // Murkwater Pathway",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Graveyard"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 683,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Fable draws another Rahilda.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+          "to_zone": [1, "Hand"],
+          "from_zone": [1, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 698,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 700,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Rahilda makes it day as it enters.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 704, "turn": 18, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 713,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Archon of Emeria.",
+      "evidence": "frame",
+      "moves": [{"card": "Archon of Emeria", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 723,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Kassis attacks with the Adventurer, Archon and Citystalker Connoisseur.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 738,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Storeroom puts a +1/+1 counter on the attacking Archon.",
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "power": 3, "toughness": 4}]
+    },
+    {
+      "entry": "play",
+      "at_s": 768,
+      "seat": 1,
+      "kind": "block",
+      "text": "Rahilda blocks the Adventurer and the two Goblin Shamans double-block Citystalker Connoisseur.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 778,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The Adventurer and Rahilda trade in first-strike damage. The Connoisseur trades with both Shamans, and the 3/4 Archon hits Davis to 10.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+          "from_zone": [1, "Battlefield"],
+          "to_zone": [1, "Graveyard"]
+        },
+        {"card": "A-Triumphant Adventurer", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Citystalker Connoisseur", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "tneo/8", "from_zone": [1, "Battlefield"]},
+        {"card": "tneo/8", "from_zone": [1, "Battlefield"]}
+      ],
+      "life_change": {"1": -3}
+    },
+    {
+      "entry": "play",
+      "at_s": 782,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis adds his second Archon of Emeria.",
+      "evidence": "frame",
+      "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "attacking": false}]
+    },
+    {"entry": "turn", "at_s": 784, "turn": 19, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 784,
+      "life": {"1": 10},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "power": 3, "toughness": 4}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 786,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Power Word Kill.",
+      "evidence": "frame",
+      "moves": [{"card": "Power Word Kill", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 790,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The third Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
+    },
+    {
+      "entry": "play",
+      "at_s": 819,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates the Hive again.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 821,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Hive attacks alone.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 824,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive exiles Duress from Kassis’s graveyard on attacking.",
+      "evidence": "frame",
+      "moves": [{"card": "Duress", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 829,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Hive gets through for 3. Kassis is at 7.",
+      "evidence": "frame",
+      "life_change": {"2": -3}
+    },
+    {"entry": "turn", "at_s": 832, "turn": 20, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 832,
+      "life": {"2": 7},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 836,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Brightclimb Pathway // Grimclimb Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Brightclimb Pathway // Grimclimb Pathway",
+          "to_zone": [2, "Hand"],
+          "from_zone": [2, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 845,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Kassis spends Blood to discard Brightclimb Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Brightclimb Pathway // Grimclimb Pathway",
+          "from_zone": [2, "Hand"],
+          "to_zone": [2, "Graveyard"]
+        },
+        {"card": "tvow/17", "from_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 848,
+      "seat": 2,
+      "kind": "draw",
+      "text": "The Blood activation draws Swamp.",
+      "evidence": "frame",
+      "moves": [{"card": "Swamp", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 857,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses both Treasures to Power Word Kill the 3/4 Archon.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Power Word Kill", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Archon of Emeria", "nth": 1, "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "ttrk/26", "from_zone": [1, "Battlefield"]},
+        {"card": "ttrk/26", "from_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 864,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The other Archon flies over for 2, putting Davis at 8.",
+      "evidence": "frame",
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 866, "turn": 21, "active_seat": 1},
+    {"entry": "look", "at_s": 866, "life": {"1": 8}},
+    {
+      "entry": "play",
+      "at_s": 869,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Abrade.",
+      "evidence": "frame",
+      "moves": [{"card": "Abrade", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 919,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis keeps Abrade in hand and animates Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 922,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Davis attacks with Hive and Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive exiles March of Otherworldly Light from Kassis’s graveyard.",
+      "evidence": "frame",
+      "moves": [{"card": "March of Otherworldly Light", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 930,
+      "seat": 2,
+      "kind": "block",
+      "text": "The 1/1 Goblin blocks Reflection. Hive hits for 3 and drops Kassis to 4.",
+      "evidence": "frame",
+      "moves": [{"card": "tafr/12", "from_zone": [2, "Battlefield"]}],
+      "life_change": {"2": -3}
+    },
+    {"entry": "turn", "at_s": 934, "turn": 22, "active_seat": 2},
+    {"entry": "look", "at_s": 934, "life": {"2": 4}, "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}]},
+    {
+      "entry": "play",
+      "at_s": 938,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Precipitous Drop.",
+      "evidence": "frame",
+      "moves": [{"card": "A-Precipitous Drop", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 941,
+      "seat": 2,
+      "kind": "cast",
+      "text": "A third A-Precipitous Drop removes the last Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "from_zone": [1, "Battlefield"],
+          "to_zone": [1, "Graveyard"]
+        },
+        {"card": "A-Precipitous Drop", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 945,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Temple of Dumathoin completes the second dungeon and draws Eiganjo.",
+      "evidence": "both",
+      "moves": [{"card": "Lost Mine of Phandelver", "from_zone": [2, "Command"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 948,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Eiganjo, Seat of the Empire from the temple.",
+      "evidence": "frame",
+      "moves": [{"card": "Eiganjo, Seat of the Empire", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 951,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Archon attacks, sending Davis from 8 to 6.",
+      "evidence": "frame",
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 953, "turn": 23, "active_seat": 1},
+    {"entry": "look", "at_s": 953, "life": {"1": 6}},
+    {
+      "entry": "play",
+      "at_s": 955,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Clearwater Pathway // Murkwater Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Clearwater Pathway // Murkwater Pathway", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 985,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates Hive while Kassis is at 4.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 993,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Hive attacks again and targets Nadaar in Kassis’s graveyard.",
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 999,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Kassis channels Eiganjo for 4 damage to the attacking Hive.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Hive of the Eye Tyrant", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]},
+        {"card": "Eiganjo, Seat of the Empire", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1005,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Hive’s attack trigger still exiles Nadaar.",
+      "evidence": "frame",
+      "moves": [{"card": "Nadaar, Selfless Paladin", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1019,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays the black face of Clearwater Pathway tapped under the Archon.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Clearwater Pathway // Murkwater Pathway",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Clearwater Pathway // Murkwater Pathway", "face": "back", "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 1026, "turn": 24, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 1026,
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Clearwater Pathway // Murkwater Pathway", "face": "back"}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1028,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws The Wandering Emperor.",
+      "evidence": "frame",
+      "moves": [{"card": "The Wandering Emperor", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1040,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Archon connects again. Davis is at 4 life.",
+      "evidence": "frame",
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 1046, "turn": 25, "active_seat": 1},
+    {"entry": "look", "at_s": 1046, "life": {"1": 4}},
+    {
+      "entry": "play",
+      "at_s": 1048,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Duress.",
+      "evidence": "frame",
+      "moves": [{"card": "Duress", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1076,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Duress, but Kassis responds before his hand is revealed.",
+      "evidence": "frame",
+      "moves": [{"card": "Duress", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1081,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis flashes in The Wandering Emperor in response.",
+      "evidence": "frame",
+      "moves": [{"card": "The Wandering Emperor", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1088,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Duress sees only Swamp and takes nothing. The Archon limits Davis to one spell this turn.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 1092,
+      "seat": 2,
+      "kind": "activate",
+      "text": "The Wandering Emperor makes a 2/2 Samurai with vigilance.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "tneo/3", "power": 2, "toughness": 2}]
+    },
+    {"entry": "turn", "at_s": 1103, "turn": 26, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 1105,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Power Word Kill.",
+      "evidence": "frame",
+      "moves": [{"card": "Power Word Kill", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1109,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Archon and Samurai attack together.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "attacking": true, "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1114,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses Abrade to kill the Archon during Kassis’s turn.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Abrade", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Archon of Emeria", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1119,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The vigilant Samurai deals 2. Davis falls to 2 life.",
+      "evidence": "frame",
+      "life_change": {"1": -2}
+    },
+    {
+      "entry": "play",
+      "at_s": 1124,
+      "seat": 2,
+      "kind": "activate",
+      "text": "The Emperor makes a second Samurai.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "attacking": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 1133, "turn": 27, "active_seat": 1},
+    {"entry": "look", "at_s": 1133, "life": {"1": 2}},
+    {
+      "entry": "play",
+      "at_s": 1137,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Kaito Shizuki.",
+      "evidence": "frame",
+      "moves": [{"card": "Kaito Shizuki", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1140,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Kaito Shizuki.",
+      "evidence": "frame",
+      "moves": [{"card": "Kaito Shizuki", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1145,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Kaito makes a 1/1 Ninja token to block.",
+      "evidence": "frame",
+      "moves": [{"card": "tneo/4", "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1152,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis kills the Ninja with Power Word Kill before his turn.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Power Word Kill", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]},
+        {"card": "tneo/4", "from_zone": [1, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1155,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Kaito phases out at the end of Davis’s turn.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 1156, "turn": 28, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 1156,
+      "note": "Kaito is phased out. Academy shows the recorded card on the battlefield; the narration records its status."
+    },
+    {
+      "entry": "play",
+      "at_s": 1157,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Citystalker Connoisseur.",
+      "evidence": "frame",
+      "moves": [{"card": "Citystalker Connoisseur", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 1158,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Kassis attacks with both vigilant 2/2 Samurai tokens.",
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "attacking": true, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "attacking": true, "tapped": false}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 1160,
+      "seat": 2,
+      "kind": "damage",
+      "text": "Both Samurai hit for 4. Arena displays Davis at −2.",
+      "evidence": "frame",
+      "life_change": {"1": -4}
+    },
+    {
+      "entry": "look",
+      "at_s": 1160,
+      "phase": "Phase_Combat",
+      "step": "Step_CombatDamage",
+      "life": {"1": -2},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "power": 2, "toughness": 2, "attacking": true},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2, "attacking": true}
+      ]
+    }
+  ]
+}

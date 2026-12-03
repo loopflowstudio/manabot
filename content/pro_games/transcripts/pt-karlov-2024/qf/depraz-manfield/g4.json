@@ -1,0 +1,817 @@
+{
+  "video": "EC3crsMZR-g",
+  "players": [
+    "depraz",
+    "manfield"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 2,
+  "result": "win_loss",
+  "ending": {
+    "at_s": 3697,
+    "how": "concession",
+    "text": "Depraz concedes after Opt finds a land. Manfield advances to the semifinal.",
+    "evidence": "both"
+  },
+  "timeline": [
+    {
+      "entry": "play",
+      "at_s": 2771,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Depraz keeps seven cards.",
+      "evidence": "frame"
+    },
+    {
+      "entry": "play",
+      "at_s": 2771,
+      "seat": 2,
+      "kind": "mulligan",
+      "text": "Manfield keeps six cards, including Leyline of the Void.",
+      "evidence": "frame"
+    },
+    {"entry": "turn", "at_s": 2772, "turn": 1, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2772,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {"seat": 1, "kind": "Battlefield", "count": 0},
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            "Consider",
+            "Arclight Phoenix",
+            "Ledger Shredder",
+            "Treasure Cruise",
+            "Crackling Drake",
+            "Spirebluff Canal",
+            "Consider"
+          ],
+          "count": 7
+        },
+        {"seat": 1, "kind": "Graveyard", "count": 0},
+        {"seat": 1, "kind": "Exile", "count": 0},
+        {"seat": 2, "kind": "Battlefield", "count": 0},
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            "Fatal Push",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+            "Hive of the Eye Tyrant",
+            "Thoughtseize",
+            "Sulfurous Springs",
+            "Leyline of the Void"
+          ],
+          "count": 6
+        },
+        {"seat": 2, "kind": "Graveyard", "count": 0},
+        {"seat": 2, "kind": "Exile", "count": 0}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 2775,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Manfield starts the game with Leyline of the Void on the battlefield from his opening hand.",
+      "evidence": "both",
+      "moves": [{"card": "Leyline of the Void", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2782,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2786, "turn": 2, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2787,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Swamp.",
+      "evidence": "frame",
+      "moves": [{"card": "Swamp", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2788,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "moves": [{"card": "Hive of the Eye Tyrant", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2790,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Thoughtseize. Depraz spreads out his six cards; Manfield waits before choosing.",
+      "evidence": "both",
+      "moves": [{"card": "Thoughtseize", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}],
+      "life_change": {"2": -2}
+    },
+    {
+      "entry": "play",
+      "at_s": 2850,
+      "seat": 2,
+      "kind": "discard",
+      "text": "Manfield takes one of the two Considers. Leyline of the Void exiles it.",
+      "evidence": "both",
+      "moves": [{"card": "Consider", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2855,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts the other Consider. Leyline exiles it along with the card he puts away from the top of his library.",
+      "evidence": "both",
+      "moves": [{"card": "Consider", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]}, {"to_zone": [1, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2864,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz finds Steam Vents with Consider.",
+      "evidence": "frame",
+      "moves": [{"card": "Steam Vents", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {"entry": "turn", "at_s": 2869, "turn": 3, "active_seat": 1},
+    {
+      "entry": "look",
+      "at_s": 2869,
+      "note": "The opening overlay labels Manfield’s first land as Sulfurous Springs. The overhead shows the purple showcase printing of Hive of the Eye Tyrant.",
+      "life": {"2": 18}
+    },
+    {
+      "entry": "play",
+      "at_s": 2870,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Negate.",
+      "evidence": "frame",
+      "moves": [{"card": "Negate", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2874,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Steam Vents untapped, paying 2 life.",
+      "evidence": "frame",
+      "moves": [{"card": "Steam Vents", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "life_change": {"1": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": false}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2875,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Ledger Shredder.",
+      "evidence": "both",
+      "moves": [{"card": "Ledger Shredder", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2882, "turn": 4, "active_seat": 2},
+    {"entry": "look", "at_s": 2882, "life": {"1": 18}},
+    {
+      "entry": "play",
+      "at_s": 2883,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "moves": [{"card": "Hive of the Eye Tyrant", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2884,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "moves": [{"card": "Hive of the Eye Tyrant", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2886,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield kills Ledger Shredder with Fatal Push. Leyline sends it to exile.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Ledger Shredder", "from_zone": [1, "Battlefield"], "to_zone": [1, "Exile"]},
+        {"card": "Fatal Push", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 2889, "turn": 5, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 2892,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Spell Pierce.",
+      "evidence": "frame",
+      "moves": [{"card": "Spell Pierce", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {"entry": "turn", "at_s": 2897, "turn": 6, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 2897,
+      "note": "Depraz has two lands and passes without a land drop."
+    },
+    {
+      "entry": "play",
+      "at_s": 2898,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "moves": [{"card": "Bloodtithe Harvester", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2900,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Sulfurous Springs.",
+      "evidence": "frame",
+      "moves": [{"card": "Sulfurous Springs", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2904,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Fable of the Mirror-Breaker, using Sulfurous Springs for red and going to 17.",
+      "evidence": "both",
+      "moves": [{"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}],
+      "life_change": {"2": -1},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Sulfurous Springs", "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2916,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz counters Fable of the Mirror-Breaker with Spell Pierce, keeping Negate in hand.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Spell Pierce", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]},
+        {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "from_zone": [2, "Stack"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 2929, "turn": 7, "active_seat": 1},
+    {"entry": "look", "at_s": 2929, "life": {"2": 17}},
+    {
+      "entry": "play",
+      "at_s": 2932,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Young Pyromancer.",
+      "evidence": "frame",
+      "moves": [{"card": "Young Pyromancer", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2952,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Young Pyromancer.",
+      "evidence": "both",
+      "moves": [{"card": "Young Pyromancer", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 2958, "turn": 8, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 2960,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bitter Triumph.",
+      "evidence": "frame",
+      "moves": [{"card": "Bitter Triumph", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2970,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Swamp.",
+      "evidence": "frame",
+      "moves": [{"card": "Swamp", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2975,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield casts Bloodtithe Harvester.",
+      "evidence": "both",
+      "moves": [{"card": "Bloodtithe Harvester", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2978,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Bloodtithe Harvester creates a Blood token.",
+      "evidence": "both",
+      "moves": [{"card": "tvow/17", "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 2984,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Manfield pays 3 life for Bitter Triumph to kill Young Pyromancer and takes another point from Sulfurous Springs, going to 13. Leyline sends Pyromancer to exile.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Young Pyromancer", "from_zone": [1, "Battlefield"], "to_zone": [1, "Exile"]},
+        {"card": "Bitter Triumph", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
+      ],
+      "life_change": {"2": -4}
+    },
+    {"entry": "turn", "at_s": 2989, "turn": 9, "active_seat": 1},
+    {"entry": "look", "at_s": 2989, "life": {"2": 13}},
+    {
+      "entry": "play",
+      "at_s": 2993,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Treasure Cruise.",
+      "evidence": "frame",
+      "moves": [{"card": "Treasure Cruise", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {"entry": "turn", "at_s": 2997, "turn": 10, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 2997,
+      "note": "Depraz misses a third land again. Leyline has left his two Treasure Cruises without cards in his graveyard to delve."
+    },
+    {
+      "entry": "play",
+      "at_s": 2998,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Thoughtseize.",
+      "evidence": "frame",
+      "moves": [{"card": "Thoughtseize", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3018,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield sacrifices the Blood token and discards Thoughtseize to draw.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Thoughtseize", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]},
+        {"card": "tvow/17", "from_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3020,
+      "seat": 2,
+      "kind": "draw",
+      "text": "The Blood activation draws Cavern of Souls.",
+      "evidence": "frame",
+      "moves": [{"card": "Cavern of Souls", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3028,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Bloodtithe Harvester connects for 3. Depraz goes to 15.",
+      "evidence": "both",
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3081,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Cavern of Souls naming Vampire.",
+      "evidence": "frame",
+      "moves": [{"card": "Cavern of Souls", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": false}]
+    },
+    {"entry": "turn", "at_s": 3086, "turn": 11, "active_seat": 1},
+    {"entry": "look", "at_s": 3086, "life": {"1": 15}},
+    {
+      "entry": "play",
+      "at_s": 3088,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Otawara, Soaring City.",
+      "evidence": "frame",
+      "moves": [{"card": "Otawara, Soaring City", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3092,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Otawara, Soaring City.",
+      "evidence": "frame",
+      "moves": [{"card": "Otawara, Soaring City", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 3097, "turn": 12, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 3100,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blackcleave Cliffs.",
+      "evidence": "frame",
+      "moves": [{"card": "Blackcleave Cliffs", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3109,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant, making it a 3/3 with menace.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3113,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Hive and Bloodtithe Harvester connect for 6. Depraz goes to 9.",
+      "evidence": "both",
+      "life_change": {"1": -6},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": true, "tapped": true}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3123,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Blackcleave Cliffs tapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Blackcleave Cliffs", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Blackcleave Cliffs", "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": false}
+      ]
+    },
+    {"entry": "turn", "at_s": 3131, "turn": 13, "active_seat": 1},
+    {"entry": "look", "at_s": 3131, "life": {"1": 9}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": null, "toughness": null, "card_types": null}]},
+    {
+      "entry": "play",
+      "at_s": 3135,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Riverglide Pathway // Lavaglide Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Riverglide Pathway // Lavaglide Pathway", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3146,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays the blue face, Riverglide Pathway, as his fourth land.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Riverglide Pathway // Lavaglide Pathway",
+          "from_zone": [1, "Hand"],
+          "to_zone": [1, "Battlefield"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3149,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Crackling Drake.",
+      "evidence": "both",
+      "moves": [{"card": "Crackling Drake", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3156,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Crackling Drake enters and draws Spirebluff Canal.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {"entry": "turn", "at_s": 3160, "turn": 14, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 3162,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blood Crypt.",
+      "evidence": "frame",
+      "moves": [{"card": "Blood Crypt", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3190,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant again.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3198,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Hive gets through without Bloodtithe Harvester. Crackling Drake alone cannot block it through menace. Depraz goes to 6.",
+      "evidence": "both",
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 3250, "turn": 15, "active_seat": 1},
+    {"entry": "look", "at_s": 3250, "life": {"1": 6}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": null, "toughness": null, "card_types": null}]},
+    {
+      "entry": "play",
+      "at_s": 3253,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Hall of Storm Giants.",
+      "evidence": "frame",
+      "moves": [{"card": "Hall of Storm Giants", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3258,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays Hall of Storm Giants.",
+      "evidence": "frame",
+      "moves": [{"card": "Hall of Storm Giants", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3262,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz hard-casts Arclight Phoenix as a second blocker.",
+      "evidence": "both",
+      "moves": [{"card": "Arclight Phoenix", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 3267, "turn": 16, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 3272,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Sokenzan, Crucible of Defiance.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Sokenzan, Crucible of Defiance",
+          "to_zone": [2, "Hand"],
+          "from_zone": [2, "Library"]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3313,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates the Hive to attack into the two fliers.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3326,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Hive attacks alone.",
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3331,
+      "seat": 1,
+      "kind": "block",
+      "text": "Depraz double-blocks the Hive with Crackling Drake and Arclight Phoenix. The Hive dies and the Phoenix is exiled by Leyline. Crackling Drake survives.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Arclight Phoenix", "from_zone": [1, "Battlefield"], "to_zone": [1, "Exile"]},
+        {"card": "Hive of the Eye Tyrant", "nth": 1, "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3339,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Blood Crypt tapped.",
+      "evidence": "frame",
+      "moves": [{"card": "Blood Crypt", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Blood Crypt", "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 3344, "turn": 17, "active_seat": 1},
+    {
+      "entry": "play",
+      "at_s": 3353,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Treasure Cruise.",
+      "evidence": "frame",
+      "moves": [{"card": "Treasure Cruise", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3376,
+      "seat": 1,
+      "kind": "land",
+      "text": "Depraz plays his second Spirebluff Canal, reaching six lands.",
+      "evidence": "frame",
+      "moves": [{"card": "Spirebluff Canal", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "turn", "at_s": 3416, "turn": 18, "active_seat": 2},
+    {
+      "entry": "play",
+      "at_s": 3423,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Blightstep Pathway // Searstep Pathway.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Blightstep Pathway // Searstep Pathway", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3466,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates his second Hive of the Eye Tyrant.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3476,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The second Hive hits for 3. Depraz goes to 3.",
+      "evidence": "both",
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
+    },
+    {"entry": "turn", "at_s": 3498, "turn": 19, "active_seat": 1},
+    {"entry": "look", "at_s": 3498, "life": {"1": 3}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}]},
+    {
+      "entry": "play",
+      "at_s": 3505,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Depraz draws Picklock Prankster // Free the Fae.",
+      "evidence": "frame",
+      "moves": [{"card": "Picklock Prankster // Free the Fae", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3524,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts the Adventure, Free the Fae. Leyline sends the four cards to exile before he chooses one.",
+      "evidence": "both",
+      "moves": [{"card": "Picklock Prankster // Free the Fae", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3565,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Depraz takes a second Picklock Prankster from the four cards. The other three stay exiled. The first Prankster remains on Adventure.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Picklock Prankster // Free the Fae", "to_zone": [1, "Hand"]},
+        {"to_zone": [1, "Exile"]},
+        {"to_zone": [1, "Exile"]},
+        {"to_zone": [1, "Exile"]}
+      ]
+    },
+    {"entry": "turn", "at_s": 3617, "turn": 20, "active_seat": 2},
+    {
+      "entry": "look",
+      "at_s": 3617,
+      "note": "Depraz leaves the Pranksters uncast and holds up Free the Fae. One Crackling Drake faces Bloodtithe Harvester and the remaining Hive."
+    },
+    {
+      "entry": "play",
+      "at_s": 3627,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Manfield draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "moves": [{"card": "Bloodtithe Harvester", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3657,
+      "seat": 2,
+      "kind": "land",
+      "text": "Manfield plays Searstep Pathway on its red face.",
+      "evidence": "frame",
+      "moves": [
+        {
+          "card": "Blightstep Pathway // Searstep Pathway",
+          "from_zone": [2, "Hand"],
+          "to_zone": [2, "Battlefield"]
+        }
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3659,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Manfield animates Hive of the Eye Tyrant.",
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3664,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Hive attacks alone for lethal at 3 life.",
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
+    },
+    {
+      "entry": "play",
+      "at_s": 3668,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts his second Free the Fae looking for removal. He chooses Opt from the four cards, and the other three are exiled.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Picklock Prankster // Free the Fae", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]},
+        {"card": "Opt", "to_zone": [1, "Hand"]},
+        {"to_zone": [1, "Exile"]},
+        {"to_zone": [1, "Exile"]},
+        {"to_zone": [1, "Exile"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 3687,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Depraz casts Opt and bottoms the first card. His draw is Steam Vents.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Opt", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]},
+        {"card": "Steam Vents", "to_zone": [1, "Hand"]}
+      ]
+    },
+    {
+      "entry": "look",
+      "at_s": 3696,
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack",
+      "note": "The life overlay stays 3–13 while Depraz reveals the Steam Vents draw and gives up the game. The footage cuts to the results without showing a final damage update.",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "card_types": ["Creature", "Land"], "power": 3, "toughness": 3, "tapped": true, "attacking": true},
+        {"zone": [2, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back", "tapped": true}
+      ]
+    }
+  ]
+}

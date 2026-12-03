@@ -1,41 +1,35 @@
-at: 611b383990fdc50186e6d405fa07b6f0b8701538
+at: 1e184bc617e6974565fb22bb2902482b2369d7cc
 first:
-  - path: docs/evaluation.md
-    why: Scoring commands, admission rules, and calibration
-  - path: manabot/tactics/positions/playing_around/pay_for_the_counter.json
-    why: A lethal spell through a possible counter
-  - path: manabot/tactics/position.py
-    why: Which hands the authored deck can produce
-  - path: manabot/tactics/play.py
-    why: World construction, hand identity, and canonical hero views
-  - path: manabot/tactics/adversary.py
-    why: Forced wins across villain replies and indistinguishable hands
-  - path: manabot/tactics/proof.py
-    why: Authored lines, unlisted moves, and format card substitutions
-  - path: manabot/tactics/validation.py
-    why: Proof and baseline evidence behind each verdict
-  - path: manabot/tactics/admission.py
-    why: Admitted identities and the frozen launch roster
-  - path: manabot/tactics/score.py
-    why: Solver decisions and villain replies across worlds
-  - path: manabot/tactics/run.py
-    why: CPU workers and lost-hand reports
-  - path: manabot/tactics/__main__.py
-    why: Validation, admission recording, scoring, and calibration commands
-  - path: tests/tactics/test_tactics_playing_around.py
-    why: Concealed replies and the Heartless Act counterexample
-  - path: tests/tactics/test_tactics_position_proof.py
-    why: Public wins, refutations, and scoring witnesses
-  - path: tests/tactics/test_tactics_admission.py
-    why: Reproduces proof node counts from stored admissions
-  - path: experiments/reports/tactics_win_or_lose_calibration.md
-    why: Frozen prediction and measured checkpoint results
-  - path: manabot/tactics/CATALOG.md
-    why: Candidate coverage and remaining card dependencies
-  - path: manabot/tactics/admitted.json
-    why: Recorded evidence for all 115 positions
+  - path: docs/pro-games.md
+    why: Review a broadcast and open it in Academy
+  - path: content/pro_games/INDEX.md
+    why: Nine reviewed games and their play-by-play
+  - path: content/pro_games/catalog.json
+    why: Broadcast ranges, decklists, discussion and selections
+  - path: content/pro_games/transcripts/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.json
+    why: The second Enforcer leaves at 314 seconds
+  - path: manabot/pro_games/schema.py
+    why: Turns, plays, looks and card references
+  - path: manabot/pro_games/positions.py
+    why: Apply timeline entries from a known position
+  - path: manabot/pro_games/report.py
+    why: Skip one play and check later evidence
+  - path: manabot/pro_games/validate.py
+    why: Check timeline order and reconcile broadcast observations
+  - path: manabot/pro_games/identity.py
+    why: Match visible card copies between consecutive positions
+  - path: manabot/pro_games/compile.py
+    why: Project each position and its matched cards
+  - path: managym/arena_log.py
+    why: Serialize Arena states for both export paths
+  - path: manabot/pro_games/admit.py
+    why: Validate and preserve reviewed transcripts
+  - path: manabot/pro_games/readable.py
+    why: Render the play-by-play and index
+  - path: tests/pro_games/test_transcript.py
+    why: Copy selection, erasure evidence and pinned parser conformance
+  - path: scratch/broadcast-review.md
+    why: Source anchors and Academy playback checks
 hide:
-  - path: managym/academy/fixtures/
-    why: Regenerated Academy positions replayed through live Commands
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall shells for the ten added printings
+  - path: content/pro_games/readable/
+    why: Generated from reviewed transcripts and checked against them
