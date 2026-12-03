@@ -835,6 +835,7 @@ fn airbender_ascension() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
                                 add_type: None,
@@ -1230,6 +1231,7 @@ fn avatar_destiny() -> CardDefinition {
                             to: ZoneType::Battlefield,
                             tapped: false,
                             transformed: false,
+                            attacking: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
                             add_type: None,
@@ -3434,6 +3436,7 @@ fn ember_island_production() -> CardDefinition {
                 },
                 CopyException::AddSubtypes(vec![subtype.into()]),
             ],
+            tapped_and_attacking: false,
         }]
     };
 
@@ -5102,6 +5105,7 @@ fn honest_work() -> CardDefinition {
                     Effect::tap(ObjectSelector::Attached),
                     Effect::RemoveAllCounters {
                         from: ObjectSelector::Attached,
+                        kind: None,
                     },
                 ],
             }],
@@ -5630,18 +5634,7 @@ fn jet_s_brainwashing() -> CardDefinition {
                 ),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![
-                        Effect::GainControl {
-                            player: PlayerSelector::You,
-                            what: ObjectSelector::Target(TargetSpec::Creature),
-                            duration: EffectDuration::EndOfTurn,
-                        },
-                        Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        ),
-                    ],
+                    then: Effect::gain_control_untap_and_grant_haste(),
                     otherwise: vec![],
                 },
                 Effect::create_tokens("token.clue", 1),
@@ -7612,6 +7605,7 @@ fn ran_and_shaw() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::This,
                         exceptions: vec![CopyException::Nonlegendary],
+                        tapped_and_attacking: false,
                     }],
                 },
             ],
@@ -11223,6 +11217,7 @@ fn wolfbat() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
                         add_type: None,
@@ -11473,6 +11468,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
                                 add_type: None,

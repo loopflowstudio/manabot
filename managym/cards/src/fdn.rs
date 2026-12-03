@@ -630,6 +630,7 @@ fn chandra_flameshaper() -> CardDefinition {
                                 effects: vec![Effect::sacrifice_this()],
                             })),
                         ],
+                        tapped_and_attacking: false,
                     }],
                 ),
                 loyalty(
@@ -3662,6 +3663,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         to: ZoneType::Exile,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
                         add_type: None,
@@ -3886,6 +3888,7 @@ fn electroduplicate() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+                tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3973,6 +3976,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(EntryCounters {
                             kind: CounterKind::Revival,
@@ -5029,6 +5033,7 @@ fn abyssal_harvester() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Target(target),
                         exceptions: vec![CopyException::AddSubtypes(vec!["Nightmare".into()])],
+                        tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {
                         of: Scope::YouControl,

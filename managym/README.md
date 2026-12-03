@@ -741,7 +741,9 @@ field as layered or printed by definition).
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. Trigger kinds follow raw layer dependencies. Immutable
+costs refresh separately. On an unchanged position, Voldaren Estates controlled
+by the same player share one Vampire count. A discount that reads its source
+checks that source separately. Trigger kinds follow raw layer dependencies. Immutable
 scans use `layer_views` (or `characteristics_many` when activation finalization
 is needed), preserving caller order and validating the shared board once in
 debug. Singular reads retain their cache checks. Opt-in `benchmark`
@@ -1109,6 +1111,13 @@ affected player chooses each replacement; applicability is recomputed after ever
 transformation. No member
 commits until the complete batch is ready. Native obligation code 29 names this
 choice, with source-specific labels and focus.
+
+Entry replacement filters apply continuous effects to the proposed permanent
+while battlefield counts still describe the position before the batch.
+With seven Phoenix Fleet Airships already in play, the eighth enters untapped
+under an opponent's Authority of the Consuls. It is a creature on arrival,
+so Authority gains its controller one life. A copy put onto the battlefield
+attacking by Krothuss uses that arrival type to choose its defender.
 
 Mana activation sacrifice effects retain their output and parent payment there
 after upfront mana, tap and life costs commit. Returning from a linked-entry
