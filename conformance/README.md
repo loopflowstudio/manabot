@@ -19,8 +19,8 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The current receipts include the FRA catalog additions and match-state hashes
-that bind both the current and previous turn's history. The authored trace
+The current receipts include the VOW day/night catalog additions and
+match-state hashes that bind day/night, both turns' history and discards. The authored trace
 takes two explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
