@@ -127,12 +127,10 @@ def unchecked_plays(
     catalog: dict[str, GameSource],
     cards: CardTable,
 ) -> tuple[Play, ...]:
-    """Find plays whose recorded position changes can be erased without rejection."""
+    """Find plays with moves or life changes that can be erased without rejection."""
     unchecked = []
     for index, entry in enumerate(transcript.timeline):
-        if not isinstance(entry, Play) or not (
-            entry.moves or entry.cards or entry.life_change
-        ):
+        if not isinstance(entry, Play) or not (entry.moves or entry.life_change):
             continue
         erased = entry.model_copy(update={"moves": (), "cards": (), "life_change": {}})
         timeline = (

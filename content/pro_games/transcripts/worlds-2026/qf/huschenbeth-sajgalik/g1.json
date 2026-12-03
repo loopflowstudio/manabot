@@ -48,13 +48,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Hallowed Fountain"},
-            {"card": "Floodfarm Verge"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Get Lost"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Hallowed Fountain",
+            "Floodfarm Verge",
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 7
         },
@@ -62,11 +62,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Abandoned Air Temple"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"}
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Abandoned Air Temple",
+            "Bejeweled Warg",
+            "Llanowar Elves"
           ],
           "count": 5
         },
@@ -96,12 +96,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Floodfarm Verge"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Get Lost"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Floodfarm Verge",
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 6
         }
@@ -138,11 +138,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"},
-            {"card": "Plains"}
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Plains"
           ],
           "count": 5
         }
@@ -178,12 +178,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Get Lost"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Captain Marvel, Earth's Protector",
+            "The Theorist, Jace Beleren",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 6
         }
@@ -219,11 +219,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"}
+            "Surrak, Elusive Hunter",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves"
           ],
           "count": 5
         }
@@ -274,12 +274,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Gene Pollinator"},
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"}
+            "Gene Pollinator",
+            "Surrak, Elusive Hunter",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves"
           ],
           "count": 6
         }
@@ -341,12 +341,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Seam Rip"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Get Lost"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 6
         }
@@ -400,13 +400,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Consult the Star Charts"},
-            {"card": "Seam Rip"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Get Lost"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Consult the Star Charts",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Get Lost",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 7
         },
@@ -414,12 +414,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"},
-            {"card": "Gene Pollinator"},
-            {"card": "Seam Rip"}
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Gene Pollinator",
+            "Seam Rip"
           ],
           "count": 6
         }
@@ -505,13 +505,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Consult the Star Charts"},
-            {"card": "Seam Rip"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "The Theorist, Jace Beleren",
+            "Consult the Star Charts",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 7
         },
@@ -519,13 +519,13 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Starting Town"},
-            {"card": "Surrak, Elusive Hunter"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Llanowar Elves"},
-            {"card": "Gene Pollinator"},
-            {"card": "Seam Rip"}
+            "Starting Town",
+            "Surrak, Elusive Hunter",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Llanowar Elves",
+            "Gene Pollinator",
+            "Seam Rip"
           ],
           "count": 7
         }
@@ -612,14 +612,14 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Jace's Machinations"},
-            {"card": "Day of Judgment"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Seam Rip"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Jace's Machinations",
+            "Day of Judgment",
+            "The Theorist, Jace Beleren",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 8
         },
@@ -627,11 +627,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Starting Town"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Gene Pollinator"},
-            {"card": "Seam Rip"}
+            "Starting Town",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Gene Pollinator",
+            "Seam Rip"
           ],
           "count": 5
         }
@@ -658,15 +658,15 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Jace's Machinations"},
-            {"card": "Day of Judgment"},
-            {"card": "Seam Rip"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "The Theorist, Jace Beleren",
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Seam Rip",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 9
         }
@@ -730,13 +730,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Jace's Machinations"},
-            {"card": "Day of Judgment"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 7
         },
@@ -744,12 +744,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Multiversal Passage"},
-            {"card": "Starting Town"},
-            {"card": "Seam Rip"},
-            {"card": "Gene Pollinator"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"}
+            "Multiversal Passage",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
           ],
           "count": 6
         }
@@ -792,14 +792,14 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Consult the Star Charts"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Jace's Machinations"},
-            {"card": "Day of Judgment"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Consult the Star Charts",
+            "The Theorist, Jace Beleren",
+            "Jace's Machinations",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 8
         },
@@ -807,13 +807,13 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Michelangelo, Weirdness to 11"},
-            {"card": "Multiversal Passage"},
-            {"card": "Starting Town"},
-            {"card": "Seam Rip"},
-            {"card": "Gene Pollinator"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"}
+            "Michelangelo, Weirdness to 11",
+            "Multiversal Passage",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
           ],
           "count": 7
         }
@@ -902,12 +902,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Forest"},
-            {"card": "Starting Town"},
-            {"card": "Seam Rip"},
-            {"card": "Gene Pollinator"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"}
+            "Forest",
+            "Starting Town",
+            "Seam Rip",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
           ],
           "count": 6
         }
@@ -969,17 +969,17 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Jace's Machinations"},
-            {"card": "Consult the Star Charts"},
-            {"card": "Deserted Beach"},
-            {"card": "Consult the Star Charts"},
-            {"card": "The Theorist, Jace Beleren"},
-            {"card": "Day of Judgment"},
-            {"card": "Day of Judgment"},
-            {"card": "Captain Marvel, Earth's Protector"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"}
+            "Jace's Machinations",
+            "Consult the Star Charts",
+            "Deserted Beach",
+            "Consult the Star Charts",
+            "The Theorist, Jace Beleren",
+            "Day of Judgment",
+            "Day of Judgment",
+            "Captain Marvel, Earth's Protector",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies"
           ],
           "count": 11
         }
@@ -1033,11 +1033,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Forest"},
-            {"card": "Starting Town"},
-            {"card": "Gene Pollinator"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"}
+            "Forest",
+            "Starting Town",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg"
           ],
           "count": 5
         }
@@ -1099,16 +1099,16 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Deserted Beach"},
-            {"card": "Jace's Machinations"},
-            {"card": "Consult the Star Charts"},
-            {"card": "Consult the Star Charts"},
-            {"card": "Day of Judgment"},
-            {"card": "Day of Judgment"},
-            {"card": "Countersculpt"},
-            {"card": "Countersculpt"},
-            {"card": "No More Lies"},
-            {"card": "Captain Marvel, Earth's Protector"}
+            "Deserted Beach",
+            "Jace's Machinations",
+            "Consult the Star Charts",
+            "Consult the Star Charts",
+            "Day of Judgment",
+            "Day of Judgment",
+            "Countersculpt",
+            "Countersculpt",
+            "No More Lies",
+            "Captain Marvel, Earth's Protector"
           ],
           "count": 11
         },
@@ -1116,12 +1116,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Forest"},
-            {"card": "Starting Town"},
-            {"card": "Gene Pollinator"},
-            {"card": "Pawpatch Recruit"},
-            {"card": "Bejeweled Warg"},
-            {"card": "Michelangelo, Weirdness to 11"}
+            "Forest",
+            "Starting Town",
+            "Gene Pollinator",
+            "Pawpatch Recruit",
+            "Bejeweled Warg",
+            "Michelangelo, Weirdness to 11"
           ],
           "count": 6
         }

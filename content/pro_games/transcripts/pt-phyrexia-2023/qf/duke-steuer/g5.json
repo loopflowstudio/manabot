@@ -56,13 +56,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Aether Gust"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Impulse"},
-            {"card": "Shark Typhoon"},
-            {"card": "Mountain"},
-            {"card": "Riverglide Pathway"},
-            {"card": "Sokenzan, Crucible of Defiance"}
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Impulse",
+            "Shark Typhoon",
+            "Mountain",
+            "Riverglide Pathway",
+            "Sokenzan, Crucible of Defiance"
           ],
           "count": 7
         },
@@ -70,11 +70,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Boseiju, Who Endures"},
-            {"card": "Breeding Pool"},
-            {"card": "Sylvan Scrying"},
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"}
+            "Boseiju, Who Endures",
+            "Breeding Pool",
+            "Sylvan Scrying",
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands"
           ],
           "count": 5
         },
@@ -106,10 +106,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Boseiju, Who Endures"},
-            {"card": "Sylvan Scrying"},
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"}
+            "Boseiju, Who Endures",
+            "Sylvan Scrying",
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands"
           ],
           "count": 4
         }
@@ -183,9 +183,9 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Vizier of Tumbling Sands"}
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands"
           ],
           "count": 3
         }
@@ -214,10 +214,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Lotus Field"}
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Lotus Field"
           ],
           "count": 4
         }
@@ -250,13 +250,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Aether Gust"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Impulse"},
-            {"card": "Shark Typhoon"},
-            {"card": "Mountain"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"}
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Impulse",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon"
           ],
           "count": 7
         }
@@ -284,11 +284,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Lotus Field"},
-            {"card": "Dragonlord Dromoka"}
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Lotus Field",
+            "Dragonlord Dromoka"
           ],
           "count": 5
         }
@@ -328,10 +328,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Thespian's Stage"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Dragonlord Dromoka"}
+            "Thespian's Stage",
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Dragonlord Dromoka"
           ],
           "count": 4
         }
@@ -357,12 +357,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Aether Gust"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Mountain"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"}
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon"
           ],
           "count": 6
         }
@@ -392,13 +392,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Aether Gust"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Mountain"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"}
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Mountain",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear"
           ],
           "count": 7
         }
@@ -431,13 +431,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Aether Gust"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"}
+            "Aether Gust",
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance"
           ],
           "count": 7
         }
@@ -475,10 +475,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Vizier of Tumbling Sands"},
-            {"card": "Dragonlord Dromoka"},
-            {"card": "Voyaging Satyr"}
+            "Vizier of Tumbling Sands",
+            "Vizier of Tumbling Sands",
+            "Dragonlord Dromoka",
+            "Voyaging Satyr"
           ],
           "count": 4
         }
@@ -575,20 +575,20 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Spikefield Hazard"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Spikefield Hazard"
           ],
           "count": 7
         },
         {
           "seat": 2,
           "kind": "Hand",
-          "cards": [{"card": "Voyaging Satyr"}, {"card": "Omniscience"}, {"card": "Sphinx of the Final Word"}],
+          "cards": ["Voyaging Satyr", "Omniscience", "Sphinx of the Final Word"],
           "count": 3
         }
       ],
@@ -615,12 +615,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance"
           ],
           "count": 6
         }
@@ -647,10 +647,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Voyaging Satyr"},
-            {"card": "Omniscience"},
-            {"card": "Sphinx of the Final Word"},
-            {"card": "Dragonlord Dromoka"}
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Dragonlord Dromoka"
           ],
           "count": 4
         }
@@ -723,13 +723,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Big Score"},
-            {"card": "Riverglide Pathway"}
+            "Disdainful Stroke",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Big Score",
+            "Riverglide Pathway"
           ],
           "count": 7
         },
@@ -737,10 +737,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Voyaging Satyr"},
-            {"card": "Omniscience"},
-            {"card": "Sphinx of the Final Word"},
-            {"card": "Dragonlord Dromoka"}
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Dragonlord Dromoka"
           ],
           "count": 4
         }
@@ -780,12 +780,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Big Score"}
+            "Disdainful Stroke",
+            "Sokenzan, Crucible of Defiance",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Big Score"
           ],
           "count": 6
         }
@@ -824,10 +824,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Voyaging Satyr"},
-            {"card": "Omniscience"},
-            {"card": "Sphinx of the Final Word"},
-            {"card": "Arboreal Grazer"}
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Arboreal Grazer"
           ],
           "count": 4
         }
@@ -876,12 +876,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Hall of Storm Giants"},
-            {"card": "Indomitable Creativity"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Indomitable Creativity"
           ],
           "count": 6
         }
@@ -914,13 +914,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Hall of Storm Giants"},
-            {"card": "Indomitable Creativity"},
-            {"card": "Negate"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Indomitable Creativity",
+            "Negate"
           ],
           "count": 7
         }
@@ -950,12 +950,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Hall of Storm Giants"},
-            {"card": "Negate"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Negate"
           ],
           "count": 6
         }
@@ -1025,12 +1025,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Shark Typhoon"},
-            {"card": "Make Disappear"},
-            {"card": "Sokenzan, Crucible of Defiance"},
-            {"card": "Hall of Storm Giants"},
-            {"card": "Negate"}
+            "Disdainful Stroke",
+            "Shark Typhoon",
+            "Make Disappear",
+            "Sokenzan, Crucible of Defiance",
+            "Hall of Storm Giants",
+            "Negate"
           ],
           "count": 6
         },
@@ -1038,10 +1038,10 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Voyaging Satyr"},
-            {"card": "Omniscience"},
-            {"card": "Sphinx of the Final Word"},
-            {"card": "Arboreal Grazer"}
+            "Voyaging Satyr",
+            "Omniscience",
+            "Sphinx of the Final Word",
+            "Arboreal Grazer"
           ],
           "count": 4
         }

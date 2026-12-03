@@ -7,14 +7,7 @@ from datetime import date
 from functools import cached_property
 from typing import Annotated, Literal, Self
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    SerializerFunctionWrapHandler,
-    model_serializer,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from managym.arena_log import ArenaPhase, ArenaResult, ArenaSeat, ArenaStep
 from managym.card_capture import Zone
@@ -197,8 +190,7 @@ class Card(Record):
         return tuple(faces)
 
 
-class ObservedCard(Record):
-    card: CardReference
+class CardAttributes(Record):
     tapped: bool | None = None
     controller: ArenaSeat | None = None
     copy_of: CardReference | None = None
@@ -214,20 +206,15 @@ type ZoneCount = Annotated[int, Field(ge=0)]
 type SeatNumber = Annotated[int, Field(ge=1, le=2)]
 
 
-class CardState(ObservedCard):
-    """Attributes of a visible card, with a one-based ordinal for duplicate copies."""
+class CardState(CardAttributes):
+    """Partial attributes of a visible card, with a one-based ordinal for copies.
 
+    Serialize with `exclude_unset=True` to preserve omissions and explicit nulls.
+    """
+
+    card: CardReference
     zone: ZoneAddress
     nth: int | None = Field(default=None, ge=1)
-
-    @model_serializer(mode="wrap")
-    def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        # Missing state carries forward. An explicit null clears a field.
-        return {
-            key: value
-            for key, value in handler(self).items()
-            if key in self.model_fields_set
-        }
 
 
 class ZoneLook(Record):
@@ -235,7 +222,7 @@ class ZoneLook(Record):
 
     seat: ArenaSeat
     kind: Zone
-    cards: tuple[ObservedCard, ...] | None = None
+    cards: tuple[CardReference, ...] | None = None
     count: ZoneCount | None = None
 
     @property
@@ -346,7 +333,7 @@ class GameTranscript(Record):
 
     def card_references(self) -> set[str]:
         references: set[str] = set()
-        cards: list[ObservedCard] = []
+        cards: list[CardState] = []
         for entry in self.timeline:
             if isinstance(entry, Play):
                 references.update(
@@ -356,7 +343,7 @@ class GameTranscript(Record):
             elif isinstance(entry, Look):
                 cards.extend(entry.cards)
                 for zone in entry.zones:
-                    cards.extend(zone.cards or ())
+                    references.update(zone.cards or ())
         for card in cards:
             references.add(card.card)
             if card.copy_of is not None:

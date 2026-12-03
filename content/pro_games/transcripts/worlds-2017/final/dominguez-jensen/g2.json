@@ -30,7 +30,7 @@
       "zones": [
         {"seat": 1, "kind": "Hand", "count": 6},
         {"seat": 2, "kind": "Hand", "count": 7},
-        {"seat": 1, "kind": "Battlefield", "cards": [{"card": "Mountain"}], "count": 1},
+        {"seat": 1, "kind": "Battlefield", "cards": ["Mountain"], "count": 1},
         {"seat": 2, "kind": "Battlefield", "count": 0},
         {"seat": 1, "kind": "Graveyard", "count": 0},
         {"seat": 2, "kind": "Graveyard", "count": 0}
@@ -134,11 +134,11 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Earthshaker Khenra"},
-            {"card": "Hazoret the Fervent"},
-            {"card": "Hazoret the Fervent"},
-            {"card": "Abrade"},
-            {"card": "Mountain"}
+            "Earthshaker Khenra",
+            "Hazoret the Fervent",
+            "Hazoret the Fervent",
+            "Abrade",
+            "Mountain"
           ],
           "count": 5
         }
@@ -213,7 +213,7 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Earthshaker Khenra"}, {"card": "Hazoret the Fervent"}, {"card": "Hazoret the Fervent"}],
+          "cards": ["Earthshaker Khenra", "Hazoret the Fervent", "Hazoret the Fervent"],
           "count": 4
         }
       ],
@@ -380,7 +380,7 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Hazoret the Fervent"}, {"card": "Hazoret the Fervent"}],
+          "cards": ["Hazoret the Fervent", "Hazoret the Fervent"],
           "count": 2
         }
       ],
@@ -399,39 +399,43 @@
           "seat": 1,
           "kind": "Battlefield",
           "cards": [
-            {"card": "Mountain"},
-            {"card": "Mountain"},
-            {"card": "Mountain"},
-            {"card": "Mountain"},
-            {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
-            {"card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}
+            "Mountain",
+            "Mountain",
+            "Mountain",
+            "Mountain",
+            "Kari Zev, Skyship Raider",
+            "Earthshaker Khenra"
           ],
           "count": 6
         },
         {
           "seat": 2,
           "kind": "Battlefield",
-          "cards": [{"card": "Rootbound Crag"}, {"card": "Aether Hub"}, {"card": "Spirebluff Canal"}],
+          "cards": ["Rootbound Crag", "Aether Hub", "Spirebluff Canal"],
           "count": 3
         },
         {
           "seat": 1,
           "kind": "Graveyard",
-          "cards": [{"card": "Abrade"}, {"card": "Earthshaker Khenra"}],
+          "cards": ["Abrade", "Earthshaker Khenra"],
           "count": 2
         },
         {
           "seat": 2,
           "kind": "Graveyard",
-          "cards": [{"card": "Longtusk Cub"}, {"card": "Rogue Refiner"}],
+          "cards": ["Longtusk Cub", "Rogue Refiner"],
           "count": 2
         },
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Hazoret the Fervent"}, {"card": "Hazoret the Fervent"}],
+          "cards": ["Hazoret the Fervent", "Hazoret the Fervent"],
           "count": 2
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}
       ],
       "gap_before": "A close-up hides the table as the turn passes. The overhead view returns to Jensen’s untap with the life overlay at 12–20."
     },
@@ -543,7 +547,7 @@
       "step": "Step_DeclareAttack",
       "life": {"2": 11},
       "zones": [
-        {"seat": 1, "kind": "Hand", "cards": [{"card": "Hazoret the Fervent"}], "count": 1}
+        {"seat": 1, "kind": "Hand", "cards": ["Hazoret the Fervent"], "count": 1}
       ],
       "cards": [
         {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},

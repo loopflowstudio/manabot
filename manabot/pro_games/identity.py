@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterable
 
 from manabot.pro_games.positions import Position
@@ -25,7 +25,7 @@ def match_objects(
     previous: Position | None = None
     next_id = 1
     for position in positions:
-        in_zone = defaultdict[tuple[ArenaSeat, str, int], list[int]](list)
+        in_zone = defaultdict[tuple[ArenaSeat, str, int], deque[int]](deque)
         cut = isinstance(position.entry, Look) and position.entry.gap_before is not None
         if previous is not None and not cut:
             for zone, ids in zip(previous.zones, results[-1], strict=True):
@@ -39,7 +39,7 @@ def match_objects(
             for j, card in enumerate(zone.cards):
                 card_id = card_ids[card.card]
                 remaining = in_zone[*zone.address, card_id]
-                current[i].append(remaining.pop(0) if remaining else 0)
+                current[i].append(remaining.popleft() if remaining else 0)
                 if not current[i][-1]:
                     arrivals[zone.address[0], card_id].append((i, j))
         departures = defaultdict[tuple[ArenaSeat, int], list[int]](list)

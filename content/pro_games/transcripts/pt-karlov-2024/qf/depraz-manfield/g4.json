@@ -41,13 +41,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Consider"},
-            {"card": "Arclight Phoenix"},
-            {"card": "Ledger Shredder"},
-            {"card": "Treasure Cruise"},
-            {"card": "Crackling Drake"},
-            {"card": "Spirebluff Canal"},
-            {"card": "Consider"}
+            "Consider",
+            "Arclight Phoenix",
+            "Ledger Shredder",
+            "Treasure Cruise",
+            "Crackling Drake",
+            "Spirebluff Canal",
+            "Consider"
           ],
           "count": 7
         },
@@ -58,12 +58,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Fatal Push"},
-            {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"},
-            {"card": "Hive of the Eye Tyrant"},
-            {"card": "Thoughtseize"},
-            {"card": "Sulfurous Springs"},
-            {"card": "Leyline of the Void"}
+            "Fatal Push",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+            "Hive of the Eye Tyrant",
+            "Thoughtseize",
+            "Sulfurous Springs",
+            "Leyline of the Void"
           ],
           "count": 6
         },

@@ -41,12 +41,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Cavern of Souls"},
-            {"card": "Vein Ripper"},
-            {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"},
-            {"card": "Blackcleave Cliffs"},
-            {"card": "Duress"},
-            {"card": "Mutavault"}
+            "Cavern of Souls",
+            "Vein Ripper",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+            "Blackcleave Cliffs",
+            "Duress",
+            "Mutavault"
           ],
           "count": 6
         },
@@ -57,13 +57,13 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Sacred Foundry"},
-            {"card": "Tenth District Legionnaire"},
-            {"card": "Inspiring Vantage"},
-            {"card": "Homestead Courage"},
-            {"card": "Needleverge Pathway // Pillarverge Pathway"},
-            {"card": "Monstrous Rage"},
-            {"card": "Battlefield Forge"}
+            "Sacred Foundry",
+            "Tenth District Legionnaire",
+            "Inspiring Vantage",
+            "Homestead Courage",
+            "Needleverge Pathway // Pillarverge Pathway",
+            "Monstrous Rage",
+            "Battlefield Forge"
           ],
           "count": 7
         },

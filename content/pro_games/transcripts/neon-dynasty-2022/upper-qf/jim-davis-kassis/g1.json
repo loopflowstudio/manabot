@@ -41,13 +41,13 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Stormcarved Coast"},
-            {"card": "Blightstep Pathway // Searstep Pathway"},
-            {"card": "Hive of the Eye Tyrant"},
-            {"card": "Kaito Shizuki"},
-            {"card": "Citystalker Connoisseur"},
-            {"card": "Flame-Blessed Bolt"},
-            {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"}
+            "Stormcarved Coast",
+            "Blightstep Pathway // Searstep Pathway",
+            "Hive of the Eye Tyrant",
+            "Kaito Shizuki",
+            "Citystalker Connoisseur",
+            "Flame-Blessed Bolt",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
           ],
           "count": 7
         },
@@ -59,13 +59,13 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Brightclimb Pathway // Grimclimb Pathway"},
-            {"card": "Shattered Sanctum"},
-            {"card": "March of Otherworldly Light"},
-            {"card": "A-Triumphant Adventurer"},
-            {"card": "Duress"},
-            {"card": "A-Precipitous Drop"},
-            {"card": "Hagra Mauling // Hagra Broodpit"}
+            "Brightclimb Pathway // Grimclimb Pathway",
+            "Shattered Sanctum",
+            "March of Otherworldly Light",
+            "A-Triumphant Adventurer",
+            "Duress",
+            "A-Precipitous Drop",
+            "Hagra Mauling // Hagra Broodpit"
           ],
           "count": 7
         },
@@ -93,12 +93,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Blightstep Pathway // Searstep Pathway"},
-            {"card": "Hive of the Eye Tyrant"},
-            {"card": "Kaito Shizuki"},
-            {"card": "Citystalker Connoisseur"},
-            {"card": "Flame-Blessed Bolt"},
-            {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"}
+            "Blightstep Pathway // Searstep Pathway",
+            "Hive of the Eye Tyrant",
+            "Kaito Shizuki",
+            "Citystalker Connoisseur",
+            "Flame-Blessed Bolt",
+            "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
           ],
           "count": 6
         }
@@ -577,7 +577,8 @@
       "kind": "land",
       "text": "Kassis plays Plains.",
       "evidence": "frame",
-      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Plains", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Nadaar, Selfless Paladin", "attacking": false}]
     },
     {"entry": "turn", "at_s": 417, "turn": 11, "active_seat": 1},
     {
@@ -828,7 +829,8 @@
           "to_zone": [1, "Graveyard"]
         },
         {"card": "A-Precipitous Drop", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}
-      ]
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": false}]
     },
     {
       "entry": "play",
@@ -933,7 +935,8 @@
       "kind": "cast",
       "text": "Kassis casts Citystalker Connoisseur.",
       "evidence": "frame",
-      "moves": [{"card": "Citystalker Connoisseur", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Citystalker Connoisseur", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": false}]
     },
     {
       "entry": "play",
@@ -1080,7 +1083,8 @@
       "kind": "cast",
       "text": "Kassis adds his second Archon of Emeria.",
       "evidence": "frame",
-      "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Archon of Emeria", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "attacking": false}]
     },
     {"entry": "turn", "at_s": 784, "turn": 19, "active_seat": 1},
     {
@@ -1524,7 +1528,10 @@
       "text": "The Emperor makes a second Samurai.",
       "evidence": "frame",
       "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}],
-      "cards": [{"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2}]
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "attacking": false}
+      ]
     },
     {"entry": "turn", "at_s": 1133, "turn": 27, "active_seat": 1},
     {"entry": "look", "at_s": 1133, "life": {"1": 2}},

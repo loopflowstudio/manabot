@@ -23,7 +23,7 @@ uv run python -m manabot.pro_games validate
 # Compile Arena GRE logs under .runs/pro-games/
 uv run python -m manabot.pro_games compile --out .runs/pro-games
 
-# Print coverage, gaps, reviewed VOD offsets, and unchecked plays
+# Print coverage, gaps, reviewed VOD offsets, and unconfirmed changes
 uv run python -m manabot.pro_games report
 ```
 
@@ -51,8 +51,9 @@ looks. An attack or a change in power and toughness can appear on the play
 where it happens. Consecutive snapshots of the same position share a timeline
 stop. **Show both hands** reveals the hand identities recorded by the broadcast.
 Cards with unknown identities appear as card backs when the hand count is known.
-The play-by-play lists card moves under each play and marks camera gaps and
-uncertainties. Its timestamps link to the corresponding plays and observations.
+The play-by-play lists card moves and changes to card state under each play.
+It marks camera gaps and uncertainties, with timestamps that link to the
+corresponding plays and observations.
 
 ### Transcribe a cataloged game
 
@@ -99,7 +100,7 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
 | `admit <game_id> [reviewed.json]` | Supplied or already committed transcript | Checks the game, records newly resolved cards and lists, and refreshes the play-by-play and index. |
 | `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
 | `validate [game_id...]` | Offline | Checks catalog and card references, timeline order, turn changes, and agreement with the looks. |
-| `report` | Offline | Counts selections, transcribed games and gaps, compares the first look and ending with the catalog's VOD range, and lists plays whose recorded changes can be erased without failing validation. |
+| `report` | Offline | Counts selections, transcribed games and gaps, compares the first look and ending with the catalog's VOD range, and reports unconfirmed moves or life changes and plays that only record card state. |
 
 ## Roster (2016–2026)
 
@@ -222,12 +223,14 @@ The game catalog supplies the range for the transcript's `video` ID.
   the opening look contribute narration.
 - **`entry: "look"`** records the phase, step, or other facts seen at that time.
   Record the visible starting position on the first look. A later look can
-  check a single life total, a zone `count`, or the zone's visible `cards`. Comparisons use
-  resolved printings and include duplicate copies. Use the same `cards`
-  field as a play to record observed attributes of individual cards. A later
-  look updates those attributes to match the footage. Omitted life and zone
-  facts carry forward from the derived position. Phase and step last until
-  the next look or turn. Use `unobserved` to list zones absent from the view.
+  check a single life total, a zone `count`, or the zone's visible `cards`.
+  A zone listing contains only names or printing references, for example
+  `"cards": ["Island", "Island", "Breeding Pool"]`. Matching copies keep
+  their recorded attributes in visible order by resolved printing. New copies
+  start without recorded attributes. Put observed attributes in the look's
+  own `cards` field, which uses the same format as a play. Omitted life and
+  zone facts carry forward from the derived position. Phase and step last
+  until the next look or turn. Use `unobserved` to list zones absent from the view.
 - **Camera gaps** start with a look containing `gap_before` and the visible
   position after the cut. It starts from the facts on the new frame.
   Use a look's `note` for uncertainty or context.
@@ -240,16 +243,19 @@ Address a card state by `zone` and card name or printing reference. For example,
 records a tap on seat 2's Breeding Pool. For multiple visible copies of the
 same resolved printing, set `nth` to the one-based copy number in the
 zone's visible order. Omitted attributes carry forward. Use `"tapped": null`
-when the tap state is unknown or `"attacking": false` to clear an attack.
+when the tap state is unknown. Record `"attacking": false` when combat ends
+and another play follows in the same turn.
 
 Validation applies the moves and checks the derived positions against
 the facts in each look. A discrepancy identifies the VOD second.
 Compilation opens on the first look and writes a GRE position after each
 subsequent turn, play, and look. It links unique visible copies across positions.
 Use the frame or caption as the source for each check. The erasure report
-identifies plays whose effects could be erased one at a time without a
-validation failure. It erases a play's moves, card states, and life changes
-together. Use it to find places where another look could verify a change.
+lists plays with moves or life changes that can be erased one at a time
+without a validation failure. Each trial also erases that play's card states.
+The report counts plays that only record card state separately because
+looks update those attributes directly. Use the unconfirmed plays to find
+places where another look could verify a change.
 
 ## Sources and boundaries
 

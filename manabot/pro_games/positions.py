@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import defaultdict, deque
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 
 from manabot.pro_games.schema import (
+    CardAttributes,
     CardMove,
+    CardReference,
     CardState,
     GameTranscript,
-    ObservedCard,
     Play,
     SeatNumber,
     TimelineEntry,
@@ -19,6 +20,10 @@ from manabot.pro_games.schema import (
     ZoneLook,
 )
 from managym.arena_log import ArenaPhase, ArenaSeat, ArenaStep
+
+
+class ObservedCard(CardAttributes):
+    card: CardReference
 
 
 @dataclass(frozen=True)
@@ -85,18 +90,24 @@ def check_zone(
             f"{seen.address} count is {seen.count}, expected {prior.count}"
         )
     count = seen.count if seen.count is not None else prior.count
-    cards = prior.cards if seen.cards is None else seen.cards
-    if count is not None and count < len(cards):
-        raise ValueError(f"{seen.address} count is smaller than its known cards")
+    cards = prior.cards
     if seen.cards is not None:
-        expected = Counter(card_ids[card.card] for card in prior.cards)
-        observed = Counter(card_ids[card.card] for card in cards)
-        if expected - observed:
+        by_printing = defaultdict[int, deque[ObservedCard]](deque)
+        for card in prior.cards:
+            by_printing[card_ids[card.card]].append(card)
+        listed = []
+        for reference in seen.cards:
+            copies = by_printing[card_ids[reference]]
+            listed.append(copies.popleft() if copies else ObservedCard(card=reference))
+        if any(by_printing.values()):
             names = ", ".join(card.card for card in prior.cards)
-            observed_names = ", ".join(card.card for card in cards)
+            observed_names = ", ".join(seen.cards)
             raise ValueError(
                 f"{seen.address} showed [{observed_names}], expected [{names}]"
             )
+        cards = tuple(listed)
+    if count is not None and count < len(cards):
+        raise ValueError(f"{seen.address} count is smaller than its known cards")
     return ZonePosition(seen.address, cards, count)
 
 

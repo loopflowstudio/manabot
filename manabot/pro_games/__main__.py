@@ -111,12 +111,15 @@ def main() -> None:
                     f"first look {transcript.looks[0].at_s}s · ending {transcript.ending.at_s}s"
                 )
                 unchecked = unchecked_plays(game_id, transcript, games, cards)
-                changes = sum(
-                    bool(play.moves or play.cards or play.life_change)
-                    for play in transcript.plays
+                plays = transcript.plays
+                changes = sum(bool(play.moves or play.life_change) for play in plays)
+                state_only = sum(
+                    bool(play.cards) and not (play.moves or play.life_change)
+                    for play in plays
                 )
                 print(
-                    f"    Erasure unnoticed: {len(unchecked)}/{changes} plays with position changes"
+                    f"    Unconfirmed moves or life: {len(unchecked)}/{changes} plays"
+                    f" · card state only (never checked): {state_only} plays"
                 )
                 for play in unchecked:
                     print(f"      {play.at_s}s · {play.text}")

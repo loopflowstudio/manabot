@@ -24,11 +24,11 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Emberheart Challenger"},
-            {"card": "Magebane Lizard"},
-            {"card": "Heartfire Hero"},
-            {"card": "Mountain"},
-            {"card": "Mountain"}
+            "Emberheart Challenger",
+            "Magebane Lizard",
+            "Heartfire Hero",
+            "Mountain",
+            "Mountain"
           ],
           "count": 5
         },
@@ -36,14 +36,14 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Island"},
-            {"card": "Drake Hatcher"},
-            {"card": "Vivi Ornitier"},
-            {"card": "Mountain"},
-            {"card": "Sleight of Hand"}
+            "Island",
+            "Drake Hatcher",
+            "Vivi Ornitier",
+            "Mountain",
+            "Sleight of Hand"
           ]
         },
-        {"seat": 1, "kind": "Battlefield", "cards": [{"card": "Hired Claw"}], "count": 2},
+        {"seat": 1, "kind": "Battlefield", "cards": ["Hired Claw"], "count": 2},
         {"seat": 2, "kind": "Battlefield", "count": 1},
         {"seat": 1, "kind": "Graveyard", "count": 0},
         {"seat": 1, "kind": "Exile", "count": 0}
@@ -100,10 +100,10 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Magebane Lizard"},
-            {"card": "Heartfire Hero"},
-            {"card": "Mountain"},
-            {"card": "Screaming Nemesis"}
+            "Magebane Lizard",
+            "Heartfire Hero",
+            "Mountain",
+            "Screaming Nemesis"
           ]
         }
       ]
@@ -386,7 +386,7 @@
       "note": "Yukuhiro has Hired Claw with its Monster Role, Emberheart Challenger, Manifold Mouse and Magebane Lizard. Robb has Vivi Ornitier and Stormchaser's Talent, with Cori-Steel Cutter and Stock Up in hand.",
       "life": {"1": 19, "2": 4},
       "zones": [
-        {"seat": 2, "kind": "Hand", "cards": [{"card": "Stock Up"}, {"card": "Cori-Steel Cutter"}], "count": 2}
+        {"seat": 2, "kind": "Hand", "cards": ["Stock Up", "Cori-Steel Cutter"], "count": 2}
       ]
     }
   ]

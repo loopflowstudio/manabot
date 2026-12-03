@@ -12,7 +12,7 @@ from manabot.pro_games.cards import CardTable, read_cards, resolve_cards
 from manabot.pro_games.compile import arena_game
 from manabot.pro_games.decks import deck_names
 from manabot.pro_games.identity import match_objects
-from manabot.pro_games.positions import positions
+from manabot.pro_games.positions import ObservedCard, positions
 from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
     Card,
@@ -21,7 +21,6 @@ from manabot.pro_games.schema import (
     Ending,
     GameTranscript,
     Look,
-    ObservedCard,
     Play,
     Turn,
     ZoneAddress,
@@ -136,7 +135,7 @@ def test_rebalanced_printing_requires_provenance(tmp_path: Path) -> None:
 
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
-    card = ObservedCard(card="Treasure")
+    card = "Treasure"
     hand = ZoneLook(seat=1, kind="Hand", cards=(card, card), count=2)
     field = ZoneLook(seat=1, kind="Battlefield", cards=(card,), count=1)
     turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
@@ -197,19 +196,22 @@ def test_turn_entries_increase_and_start_with_the_player_on_the_play() -> None:
                 corpus.games,
                 corpus.cards,
             )
-    assert GameTranscript.model_validate_json(game.model_dump_json()) == game
+    assert (
+        GameTranscript.model_validate_json(game.model_dump_json(exclude_unset=True))
+        == game
+    )
 
 
 def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
     game = corpus.transcripts[PILOT]
     address: ZoneAddress = (1, "Battlefield")
-    card = ObservedCard(card="Treasure", tapped=True)
     turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
     opening = Look(
         entry="look",
         at_s=5,
-        zones=(ZoneLook(seat=1, kind="Battlefield", cards=(card,)),),
+        zones=(ZoneLook(seat=1, kind="Battlefield", cards=("Treasure",)),),
+        cards=(CardState(card="Treasure", zone=address, tapped=True),),
     )
     played = Play(
         entry="play",
@@ -223,18 +225,31 @@ def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
     look = Look(
         entry="look",
         at_s=7,
-        cards=(CardState(card="Treasure", zone=address, nth=2, tapped=False),),
+        zones=(
+            ZoneLook(
+                seat=1, kind="Battlefield", cards=("Island", "ttrk/26", "ttrk/26")
+            ),
+        ),
+        cards=(CardState(card="Treasure", zone=address, nth=2, tapped=None),),
     )
-    game = game.model_copy(update={"timeline": (turn, opening, played, look)})
-    ids = {"Treasure": -1, "ttrk/26": -1}
+    cut = look.model_copy(update={"at_s": 10, "cards": (), "gap_before": "Camera cut."})
+    game = game.model_copy(update={"timeline": (turn, opening, played, look, cut)})
+    ids = {"Treasure": -1, "ttrk/26": -1, "Island": 2}
     for transcript in (
         game,
-        GameTranscript.model_validate_json(game.model_dump_json()),
+        GameTranscript.model_validate_json(game.model_dump_json(exclude_unset=True)),
     ):
-        _, _, play_frame, look_frame = positions(transcript, ids)
+        _, _, play_frame, look_frame, cut_frame = positions(transcript, ids)
         assert [card.tapped for card in play_frame.zones[0].cards] == [True, True]
-        assert [card.tapped for card in look_frame.zones[0].cards] == [True, False]
-        assert look_frame.zones[0].cards[1].power == 3
+        assert look_frame.zones[0].cards == (
+            ObservedCard(card="Island"),
+            ObservedCard(card="Treasure", tapped=True),
+            ObservedCard(card="Treasure", power=3),
+        )
+        assert cut_frame.zones[0].cards == tuple(
+            ObservedCard(card=reference)
+            for reference in ("Island", "ttrk/26", "ttrk/26")
+        )
 
     for nth, error in ((None, "requires nth"), (3, "copy 3 of ttrk/26 absent")):
         wrong = played.model_copy(
@@ -263,8 +278,19 @@ def test_turn_forgets_active_taps_and_every_attack() -> None:
         entry="look",
         at_s=5,
         zones=(
-            ZoneLook(seat=1, kind="Battlefield", cards=(attacker, borrowed)),
-            ZoneLook(seat=2, kind="Battlefield", cards=(waiting,)),
+            ZoneLook(seat=1, kind="Battlefield", cards=(attacker.card, borrowed.card)),
+            ZoneLook(seat=2, kind="Battlefield", cards=(waiting.card,)),
+        ),
+        cards=(
+            CardState(
+                zone=(1, "Battlefield"), **attacker.model_dump(exclude_unset=True)
+            ),
+            CardState(
+                zone=(1, "Battlefield"), **borrowed.model_dump(exclude_unset=True)
+            ),
+            CardState(
+                zone=(2, "Battlefield"), **waiting.model_dump(exclude_unset=True)
+            ),
         ),
     )
     next_turn = Turn(entry="turn", at_s=6, turn=2, active_seat=2)
@@ -356,7 +382,11 @@ def test_catalog_range_is_the_source_for_validation_and_reporting(
     main()
     report = capsys.readouterr().out
     assert "catalog 179–616s · first look 183s · ending 443s" in report
-    assert report.count("Erasure unnoticed:") == 9
+    assert report.count("Unconfirmed moves or life:") == 9
+    assert (
+        "Unconfirmed moves or life: 7/28 plays · card state only (never checked): 1 plays"
+        in report
+    )
 
 
 def test_transcript_seat_order_survives_catalog_reordering() -> None:
@@ -483,7 +513,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
                             {
                                 "seat": 1,
                                 "kind": "Hand",
-                                "cards": [{"card": "Make Disappear"}],
+                                "cards": ["Make Disappear"],
                                 "count": 7,
                             }
                         ],
@@ -515,7 +545,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     game = corpus.transcripts[PILOT]
     assert game.players == ("steuer", "duke")
     hand = game.looks[0].zones[0]
-    assert hand.cards and hand.cards[0].card == "Make Disappear"
+    assert hand.cards == ("Make Disappear",)
     assert hand.count == 7
     assert game.winner_seat == 1
     assert len(corpus.decks) == 2
@@ -813,7 +843,14 @@ def test_spotlight_broadcast_projects_counted_hands_and_final_combat() -> None:
     transcript = corpus.transcripts[game_id]
     opening = transcript.timeline.index(transcript.looks[0])
     sizes = []
+    drake_field = {}
     for entry, state in zip(transcript.timeline[opening:], game.states, strict=True):
+        if entry.at_s in {2589, 2616, 2619, 2638, 2891}:
+            drake_field[entry.at_s] = next(
+                zone.objects
+                for zone in state.zones
+                if zone.owner_seat == 2 and zone.kind == "Battlefield"
+            )
         if not isinstance(entry, Play) or "amasses Goblins" not in entry.text:
             continue
         (army,) = (
@@ -825,6 +862,23 @@ def test_spotlight_broadcast_projects_counted_hands_and_final_combat() -> None:
         )
         sizes.append((army.power, army.toughness))
     assert sizes == [(size, size) for size in range(1, 14)]
+    assert sum(obj.attacking for obj in drake_field[2589]) == 3
+    assert sum(obj.attacking for obj in drake_field[2616]) == 3
+    assert not any(obj.attacking for obj in drake_field[2619])
+    assert sorted(
+        corpus.cards[obj.grp_id].name for obj in drake_field[2638] if obj.tapped
+    ) == ["Llanowar Elves", "Llanowar Elves", "Mightform Harmonizer"]
+    assert [
+        corpus.cards[obj.grp_id].name for obj in drake_field[2891] if obj.tapped
+    ] == ["Mightform Harmonizer"]
+    readable = play_by_play(
+        transcript, corpus.games[game_id], corpus.cards, corpus.decks
+    )
+    attack = readable.split("Drake attacks with the Harmonizer and both Elves.", 1)[1]
+    assert (
+        "Mightform Harmonizer (James Drake’s battlefield) · tapped, attacking"
+        in attack.split("\n- ", 1)[0]
+    )
     amass, draw = (play for play in transcript.plays if play.at_s == 2852)
     assert not amass.moves
     assert draw.moves == (CardMove(from_zone=(1, "Library"), to_zone=(1, "Hand")),)

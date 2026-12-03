@@ -48,12 +48,12 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Temple of Deceit"},
-            {"card": "Clearwater Pathway"},
-            {"card": "Island"},
-            {"card": "Merfolk Windrobber"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Into the Story"}
+            "Temple of Deceit",
+            "Clearwater Pathway",
+            "Island",
+            "Merfolk Windrobber",
+            "Disdainful Stroke",
+            "Into the Story"
           ],
           "count": 6
         },
@@ -61,13 +61,13 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Riverglide Pathway"},
-            {"card": "Cragcrown Pathway"},
-            {"card": "Mountain"},
-            {"card": "Goldspan Dragon"},
-            {"card": "Edgewall Innkeeper"},
-            {"card": "Kazandu Mammoth"},
-            {"card": "The Great Henge"}
+            "Riverglide Pathway",
+            "Cragcrown Pathway",
+            "Mountain",
+            "Goldspan Dragon",
+            "Edgewall Innkeeper",
+            "Kazandu Mammoth",
+            "The Great Henge"
           ],
           "count": 7
         },
@@ -104,10 +104,10 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Temple of Deceit"},
-            {"card": "Clearwater Pathway"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Into the Story"}
+            "Temple of Deceit",
+            "Clearwater Pathway",
+            "Disdainful Stroke",
+            "Into the Story"
           ],
           "count": 4
         }
@@ -192,11 +192,11 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Temple of Deceit"},
-            {"card": "Clearwater Pathway"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Into the Story"},
-            {"card": "Thieves' Guild Enforcer"}
+            "Temple of Deceit",
+            "Clearwater Pathway",
+            "Disdainful Stroke",
+            "Into the Story",
+            "Thieves' Guild Enforcer"
           ],
           "count": 5
         }
@@ -235,10 +235,10 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Clearwater Pathway"},
-            {"card": "Disdainful Stroke"},
-            {"card": "Into the Story"},
-            {"card": "Thieves' Guild Enforcer"}
+            "Clearwater Pathway",
+            "Disdainful Stroke",
+            "Into the Story",
+            "Thieves' Guild Enforcer"
           ],
           "count": 4
         }
@@ -285,12 +285,12 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Riverglide Pathway"},
-            {"card": "Cragcrown Pathway"},
-            {"card": "Mountain"},
-            {"card": "Goldspan Dragon"},
-            {"card": "Kazandu Mammoth"},
-            {"card": "The Great Henge"}
+            "Riverglide Pathway",
+            "Cragcrown Pathway",
+            "Mountain",
+            "Goldspan Dragon",
+            "Kazandu Mammoth",
+            "The Great Henge"
           ],
           "count": 6
         }
@@ -345,7 +345,10 @@
       "text": "Huschenbeth plays Clearwater Pathway as Murkwater Pathway.",
       "evidence": "frame",
       "moves": [{"card": "Clearwater Pathway", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
-      "cards": [{"zone": [1, "Battlefield"], "card": "Clearwater Pathway", "face": "back"}]
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Clearwater Pathway", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Merfolk Windrobber", "attacking": false}
+      ]
     },
     {
       "entry": "look",
@@ -357,10 +360,10 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Disdainful Stroke"},
-            {"card": "Into the Story"},
-            {"card": "Thieves' Guild Enforcer"},
-            {"card": "Didn't Say Please"}
+            "Disdainful Stroke",
+            "Into the Story",
+            "Thieves' Guild Enforcer",
+            "Didn't Say Please"
           ],
           "count": 4
         }
@@ -419,19 +422,19 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Disdainful Stroke"}, {"card": "Into the Story"}, {"card": "Didn't Say Please"}],
+          "cards": ["Disdainful Stroke", "Into the Story", "Didn't Say Please"],
           "count": 3
         },
         {
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Riverglide Pathway"},
-            {"card": "Cragcrown Pathway"},
-            {"card": "Goldspan Dragon"},
-            {"card": "The Great Henge"},
-            {"card": "Kazandu Mammoth"},
-            {"card": "Bonecrusher Giant"}
+            "Riverglide Pathway",
+            "Cragcrown Pathway",
+            "Goldspan Dragon",
+            "The Great Henge",
+            "Kazandu Mammoth",
+            "Bonecrusher Giant"
           ],
           "count": 6
         }
@@ -537,18 +540,18 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Disdainful Stroke"}, {"card": "Into the Story"}, {"card": "Island"}],
+          "cards": ["Disdainful Stroke", "Into the Story", "Island"],
           "count": 3
         },
         {
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Riverglide Pathway"},
-            {"card": "Cragcrown Pathway"},
-            {"card": "Goldspan Dragon"},
-            {"card": "The Great Henge"},
-            {"card": "Kazandu Mammoth"}
+            "Riverglide Pathway",
+            "Cragcrown Pathway",
+            "Goldspan Dragon",
+            "The Great Henge",
+            "Kazandu Mammoth"
           ],
           "count": 5
         }
@@ -606,11 +609,11 @@
           "seat": 2,
           "kind": "Hand",
           "cards": [
-            {"card": "Riverglide Pathway"},
-            {"card": "Cragcrown Pathway"},
-            {"card": "Goldspan Dragon"},
-            {"card": "The Great Henge"},
-            {"card": "Saw It Coming"}
+            "Riverglide Pathway",
+            "Cragcrown Pathway",
+            "Goldspan Dragon",
+            "The Great Henge",
+            "Saw It Coming"
           ],
           "count": 5
         }
@@ -679,7 +682,7 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Disdainful Stroke"}, {"card": "Into the Story"}, {"card": "Thieves' Guild Enforcer"}],
+          "cards": ["Disdainful Stroke", "Into the Story", "Thieves' Guild Enforcer"],
           "count": 3
         }
       ],
@@ -770,13 +773,13 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Into the Story"}, {"card": "Thieves' Guild Enforcer"}],
+          "cards": ["Into the Story", "Thieves' Guild Enforcer"],
           "count": 2
         },
         {
           "seat": 2,
           "kind": "Hand",
-          "cards": [{"card": "Riverglide Pathway"}, {"card": "Goldspan Dragon"}, {"card": "Saw It Coming"}],
+          "cards": ["Riverglide Pathway", "Goldspan Dragon", "Saw It Coming"],
           "count": 3
         }
       ],
@@ -835,7 +838,7 @@
     {
       "entry": "look",
       "at_s": 315,
-      "zones": [{"seat": 1, "kind": "Hand", "cards": [{"card": "Into the Story"}], "count": 1}]
+      "zones": [{"seat": 1, "kind": "Hand", "cards": ["Into the Story"], "count": 1}]
     },
     {"entry": "turn", "at_s": 319, "turn": 11, "active_seat": 1},
     {
@@ -950,7 +953,7 @@
         {
           "seat": 1,
           "kind": "Hand",
-          "cards": [{"card": "Ruin Crab"}, {"card": "Agadeem's Awakening"}, {"card": "Into the Story"}],
+          "cards": ["Ruin Crab", "Agadeem's Awakening", "Into the Story"],
           "count": 3
         }
       ],
@@ -994,7 +997,7 @@
       "phase": "Phase_Ending",
       "step": "Step_End",
       "zones": [
-        {"seat": 2, "kind": "Hand", "cards": [{"card": "Ketria Triome"}, {"card": "Saw It Coming"}], "count": 2}
+        {"seat": 2, "kind": "Hand", "cards": ["Ketria Triome", "Saw It Coming"], "count": 2}
       ],
       "cards": [
         {"zone": [2, "Battlefield"], "card": "Ketria Triome", "tapped": null},
@@ -1101,11 +1104,11 @@
           "seat": 1,
           "kind": "Hand",
           "cards": [
-            {"card": "Agadeem's Awakening"},
-            {"card": "Thieves' Guild Enforcer"},
-            {"card": "Swamp"},
-            {"card": "Island"},
-            {"card": "Castle Locthwain"}
+            "Agadeem's Awakening",
+            "Thieves' Guild Enforcer",
+            "Swamp",
+            "Island",
+            "Castle Locthwain"
           ],
           "count": 5
         }
@@ -1133,7 +1136,7 @@
         {
           "seat": 2,
           "kind": "Hand",
-          "cards": [{"card": "Ketria Triome"}, {"card": "Saw It Coming"}, {"card": "Riverglide Pathway"}],
+          "cards": ["Ketria Triome", "Saw It Coming", "Riverglide Pathway"],
           "count": 3
         }
       ]

@@ -41,7 +41,7 @@
         {"seat": 1, "kind": "Graveyard"},
         {"seat": 1, "kind": "Exile", "count": 0},
         {"seat": 2, "kind": "Battlefield", "count": 0},
-        {"seat": 2, "kind": "Hand", "cards": [{"card": "Mightform Harmonizer"}], "count": 6},
+        {"seat": 2, "kind": "Hand", "cards": ["Mightform Harmonizer"], "count": 6},
         {"seat": 2, "kind": "Graveyard"},
         {"seat": 2, "kind": "Exile", "count": 0}
       ],
@@ -188,7 +188,8 @@
       "kind": "cast",
       "text": "Schütz casts Sear targeting Surrak.",
       "evidence": "both",
-      "moves": [{"card": "Sear", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+      "moves": [{"card": "Sear", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Llanowar Elves", "attacking": false}]
     },
     {
       "entry": "play",
@@ -382,7 +383,12 @@
       "kind": "cast",
       "text": "Drake casts a third Llanowar Elves after combat.",
       "evidence": "both",
-      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": false},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": false},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": false}
+      ]
     },
     {
       "entry": "play",
@@ -425,14 +431,14 @@
           "seat": 2,
           "kind": "Battlefield",
           "cards": [
-            {"card": "Forest"},
-            {"card": "Forest"},
-            {"card": "Plains"},
-            {"card": "Forest"},
-            {"card": "Escape Tunnel"},
-            {"card": "Llanowar Elves"},
-            {"card": "Llanowar Elves"},
-            {"card": "Mightform Harmonizer"}
+            "Forest",
+            "Forest",
+            "Plains",
+            "Forest",
+            "Escape Tunnel",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Mightform Harmonizer"
           ]
         }
       ],
@@ -614,7 +620,8 @@
       "kind": "cast",
       "text": "Drake recasts the Elf bounced by Into the Flood Maw.",
       "evidence": "frame",
-      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": false}]
     },
     {"entry": "turn", "at_s": 2891, "turn": 12, "active_seat": 1},
     {
@@ -627,14 +634,14 @@
           "seat": 2,
           "kind": "Battlefield",
           "cards": [
-            {"card": "Forest"},
-            {"card": "Forest"},
-            {"card": "Plains"},
-            {"card": "Forest"},
-            {"card": "Escape Tunnel"},
-            {"card": "Forest"},
-            {"card": "Mightform Harmonizer"},
-            {"card": "Llanowar Elves"}
+            "Forest",
+            "Forest",
+            "Plains",
+            "Forest",
+            "Escape Tunnel",
+            "Forest",
+            "Mightform Harmonizer",
+            "Llanowar Elves"
           ]
         }
       ],
