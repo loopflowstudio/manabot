@@ -622,7 +622,7 @@ def main() -> None:
             default=POSITIONS if name == "record" else (42,),
         )
         command.add_argument(
-            "--turns", type=int, nargs="+", default=TURNS if name == "record" else (6,)
+            "--turns", type=int, nargs="+", default=TURNS if name == "record" else (3,)
         )
         command.add_argument(
             "--depth", type=int, default=40 if name == "record" else 12
