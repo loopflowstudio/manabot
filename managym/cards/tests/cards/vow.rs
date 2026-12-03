@@ -1126,9 +1126,10 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
     let ogre_card = card_of(&s, ogre);
     s.game_mut().state[ogre_card]
         .statics
-        .push(StaticAbility::OpponentsEnterTapped(CardPredicate::subtype(
-            "Human",
-        )));
+        .push(StaticAbility::EntersTapped {
+            under: managym::state::card::EntersUnder::Opponent,
+            predicate: CardPredicate::subtype("Human"),
+        });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
     settle(&mut s);

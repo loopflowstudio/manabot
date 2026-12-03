@@ -165,9 +165,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::CombatRule { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped(_)
-        | StaticAbility::OpponentsEnterTapped(_)
-        | StaticAbility::EnchantedPlayerEntersTapped(_)
+        | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)

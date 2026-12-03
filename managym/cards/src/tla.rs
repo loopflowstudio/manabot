@@ -13,11 +13,11 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
-        TriggeredManaOutput,
+        DamageTransform, EntersUnder, EntryScope, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
+        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
+        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -11398,7 +11398,10 @@ fn zhao_the_moon_slayer() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
             statics: vec![
-                StaticAbility::EntersTapped(nonbasic_land()),
+                StaticAbility::EntersTapped {
+                    under: EntersUnder::AnyPlayer,
+                    predicate: nonbasic_land(),
+                },
                 StaticAbility::SetsLandType(StaticLandType {
                     predicate: nonbasic_land(),
                     subtype: "Mountain".into(),

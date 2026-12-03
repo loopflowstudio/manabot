@@ -82,8 +82,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            CardType, EntersUnder, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics,
+            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
             StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
             StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
             TriggeredManaOutput,
@@ -2255,21 +2255,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "katara_the_fearless_makes_ally_triggers_trigger_an_additional_time",
         ),
-        StaticAbility::OpponentsEnterTapped(_) => witnessed(
-            "StaticAbility::OpponentsEnterTapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "Authority of the Consuls",
-            "kld",
-            "authority_checks_entering_control",
-        ),
-        StaticAbility::EnchantedPlayerEntersTapped(_) => witnessed(
-            "StaticAbility::EnchantedPlayerEntersTapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "Radiant Restraints",
-            "vow",
-            "radiant_grace_returns_as_restraints_on_the_opponent",
-        ),
-        StaticAbility::EntersTapped(_) => witnessed(
+        StaticAbility::EntersTapped { .. } => witnessed(
             "StaticAbility::EntersTapped",
             Seen::Via("the entering permanent's tapped column"),
             "Zhao, the Moon Slayer",
@@ -2518,9 +2504,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
-        StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
-        StaticAbility::EnchantedPlayerEntersTapped(CardPredicate::creature()),
-        StaticAbility::EntersTapped(CardPredicate::creature()),
+        StaticAbility::EntersTapped {
+            under: EntersUnder::AnyPlayer,
+            predicate: CardPredicate::creature(),
+        },
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),

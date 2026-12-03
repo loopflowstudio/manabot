@@ -474,6 +474,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
+    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
+    // an opponent's entry reads `EntersUnder::Opponent`.
+    (Variant, "StaticAbility::OpponentsEnterTapped", None),
+    (Structure, "/StaticAbility::OpponentsEnterTapped", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[

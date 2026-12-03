@@ -9,10 +9,10 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, EntryCopyScope,
-        EntryScope, GraveyardMover, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, EntersUnder,
+        EntryCopyScope, EntryScope, GraveyardMover, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
+        SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
@@ -4276,9 +4276,10 @@ fn radiant_grace() -> CardDefinition {
             "Radiant Restraints",
             &[Color::White],
             TargetSpec::Player,
-            vec![StaticAbility::EnchantedPlayerEntersTapped(
-                CardPredicate::creature(),
-            )],
+            vec![StaticAbility::EntersTapped {
+                under: EntersUnder::EnchantedPlayer,
+                predicate: CardPredicate::creature(),
+            }],
             vec![],
             "Creatures enchanted player controls enter tapped.",
         ))),

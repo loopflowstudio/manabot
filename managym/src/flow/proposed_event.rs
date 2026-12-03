@@ -16,8 +16,8 @@ use super::{
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
-        EntryUnless, GraveyardMover, Redirect, SpellProfile,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntersUnder, EntryCopyScope,
+        EntryScope, EntryUnless, GraveyardMover, Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -2664,25 +2664,21 @@ impl Game {
             },
         ));
         self.for_each_functioning_static(None, |source, ability| {
-            let predicate = match ability {
-                StaticAbility::EntersTapped(predicate) => predicate,
-                StaticAbility::OpponentsEnterTapped(predicate)
-                    if source.controller != entering_controller =>
-                {
-                    predicate
-                }
-                StaticAbility::EnchantedPlayerEntersTapped(predicate)
-                    if source
+            let StaticAbility::EntersTapped { under, predicate } = ability else {
+                return;
+            };
+            let applies = match under {
+                EntersUnder::AnyPlayer => true,
+                EntersUnder::Opponent => source.controller != entering_controller,
+                EntersUnder::EnchantedPlayer => {
+                    source
                         .permanent
                         .and_then(|aura| self.state.permanents[aura].as_ref())
                         .and_then(|aura| aura.attached_player())
-                        == Some(entering_controller) =>
-                {
-                    predicate
+                        == Some(entering_controller)
                 }
-                _ => return,
             };
-            if entering.matches(predicate, source.object) {
+            if applies && entering.matches(predicate, source.object) {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,

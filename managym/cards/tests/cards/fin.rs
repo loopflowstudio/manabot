@@ -182,9 +182,10 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
     s.game_mut().state[land_object].statics.push(
-        managym::state::card::StaticAbility::EntersTapped(
-            managym::state::predicate::CardPredicate::creature(),
-        ),
+        managym::state::card::StaticAbility::EntersTapped {
+            under: managym::state::card::EntersUnder::AnyPlayer,
+            predicate: managym::state::predicate::CardPredicate::creature(),
+        },
     );
     let grave = crate::support::game::plant_in_graveyard(&mut s, 0, "Esper Origins");
     cast_card(&mut s, grave);
