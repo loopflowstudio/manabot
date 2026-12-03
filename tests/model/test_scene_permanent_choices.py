@@ -8,7 +8,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
@@ -307,3 +307,144 @@ def test_enter_as_copy_scores_and_executes_each_offer(
         assert spell not in in_graveyard
         offered.add(name)
     assert offered == {villager, ogre}
+
+
+def entry_word(kind: str, name: str) -> tuple[int, int]:
+    return TOKEN_KINDS[kind], managym.catalog_token_value(name)
+
+
+@torch.no_grad()
+def score_entry(env: managym.Env, entrant: str, kind: str) -> _Scene:
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "ChooseEntryValue")
+    assert printing(definition_names(env), scene, about(scene)) == entrant
+    (prompt,) = scene.nodes[-1].programs
+    assert entry_word("variant", f"EntryChoiceKind::{kind}") in prompt
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    count = len(env.decision_observation().action_space.actions)
+    assert tuple(position.actions) == tuple(range(count))
+    assert logits.shape == (count,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == count
+    return scene
+
+
+def test_uncharted_haven_scores_five_entry_colors_and_produces_chosen_mana() -> None:
+    name = "Uncharted Haven"
+    env = priority_root((name,), ("Forest",), mana_floats="all")
+    viewer = env.decision_observation().agent.player_index
+    env.scenario_clear_hand(1 - viewer)
+    env.scenario_refresh()
+    choose(env, name)
+
+    scene = score_entry(env, name, "Color")
+    labels = choices(env)
+    for offer, color in zip(
+        scene.offers, ("White", "Blue", "Black", "Red", "Green"), strict=True
+    ):
+        assert labels[offer.action].endswith(f"Choose {color}")
+        (operand,) = offer.operands
+        assert not offer.focus
+        assert operand.role == word("OfferRole", "EntryValue")
+        assert operand.program == [entry_word("variant", f"Color::{color}")]
+
+        if color not in {"Blue", "Green"}:
+            continue
+        branch = env.clone_env()
+        branch.step(offer.action)
+        after = branch.observation_for_player(viewer)
+        (haven,) = [p for p in after.agent_permanents if p.characteristics.name == name]
+        assert haven.tapped and haven.chosen == f"color {color}"
+
+        for _ in range(40):
+            available = choices(branch)
+            if any(
+                label.startswith("Tap for mana") and name in label
+                for label in available
+            ):
+                choose(branch, name)
+                break
+            choose(branch, "Pass priority")
+        else:
+            raise AssertionError("Uncharted Haven did not untap")
+        mana, index = {"Blue": ("U", 1), "Green": ("G", 4)}[color]
+        choose(branch, f"Add {{{mana}}}")
+        assert branch.observation_for_player(viewer).agent.mana == [
+            int(slot == index) for slot in range(6)
+        ]
+
+
+def test_adaptive_automaton_scores_groups_and_commits_only_the_chosen_type() -> None:
+    name = "Adaptive Automaton"
+    elf = "Llanowar Elves"
+    env = priority_root((name,), ("Forest", "Forest", "Forest", elf))
+    viewer = env.decision_observation().agent.player_index
+    choose(env, name)
+    resolve(env)
+
+    groups = score_entry(env, name, "CreatureType")
+    for offer, label in zip(groups.offers, choices(env), strict=True):
+        first, last = label.split("Native description: Types ")[1].split(" through ")
+        (operand,) = offer.operands
+        assert not offer.focus
+        assert operand.role == word("OfferRole", "EntryValueGroup")
+        assert [
+            token for token in operand.program if token[0] == TOKEN_KINDS["text"]
+        ] == [entry_word("text", first), entry_word("text", last)]
+
+    choose(env, "Types Construct through Gnoll")
+    draft = env.observation_for_player(viewer)
+    assert name not in {p.characteristics.name for p in draft.agent_permanents}
+    assert (
+        next(
+            p.characteristics.power
+            for p in draft.agent_permanents
+            if p.characteristics.name == elf
+        )
+        == 1
+    )
+
+    leaf = score_entry(env, name, "CreatureType")
+    checked: set[str] = set()
+    for offer, label in zip(leaf.offers, choices(env), strict=True):
+        subtype = label.split("Native description: Choose ")[1]
+        (operand,) = offer.operands
+        assert not offer.focus
+        assert operand.role == word("OfferRole", "EntryValue")
+        assert operand.program == [entry_word("text", subtype)]
+        if subtype not in {"Elf", "Construct"}:
+            continue
+        branch = env.clone_env()
+        branch.step(offer.action)
+        after = {
+            p.characteristics.name: p
+            for p in branch.observation_for_player(viewer).agent_permanents
+        }
+        assert after[name].chosen == f"creature type {subtype}"
+        assert after[elf].characteristics.power == (2 if subtype == "Elf" else 1)
+        checked.add(subtype)
+    assert checked == {"Elf", "Construct"}
+
+
+def test_lost_order_of_jarkeld_entry_offer_points_to_the_opponent() -> None:
+    name = "Lost Order of Jarkeld"
+    env = priority_root((name,), ("Plains",) * 4, opponent=("Gray Ogre",))
+    viewer = env.decision_observation().agent.player_index
+    choose(env, name)
+    resolve(env)
+
+    scene = score_entry(env, name, "Opponent")
+    (offer,) = scene.offers
+    (operand,) = offer.operands
+    (opponent,) = offer.focus
+    assert scene.nodes[opponent].kind == word("NodeKind", "Player")
+    assert not columns(scene, opponent)["is_viewer"]
+    assert operand.role == word("OfferRole", "EntryValue") and not operand.program
+    env.step(offer.action)
+    after = env.observation_for_player(viewer)
+    (knights,) = [p for p in after.agent_permanents if p.characteristics.name == name]
+    assert knights.chosen == f"opponent (seat {2 - viewer})"
+    assert knights.characteristics.power == knights.characteristics.toughness == 2

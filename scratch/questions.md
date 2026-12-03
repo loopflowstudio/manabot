@@ -371,3 +371,10 @@ I reused the zone-move prompt for the pending token and the Attack operand
 for each published defender. The EnterAttacking prompt identifies the timing
 of the choice, and the existing combat edge carries the chosen defender once
 the token enters.
+
+## Entry values
+
+I reused the zone-move prompt and the existing program words for colors and
+creature types. A range offer carries its first and last type names in order.
+The same prompt handles Lost Order of Jarkeld by pointing its offer to the
+opponent's player node.

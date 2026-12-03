@@ -1,4 +1,4 @@
-//! The proposed batch member whose replacement order the chooser controls.
+//! Public event proposals and the choices that must finish before they commit.
 use super::{
     number, offers::unsupported, program, EdgeRole, EventWord, OfferRole, Program, Projection,
     PromptKind,
@@ -7,6 +7,7 @@ use crate::{
     agent::action::{Action, AgentError},
     cards::{
         content_pack::default_content_pack,
+        names::{NameOption, NameScope},
         tokens::{definition_tokens, TokenKind},
     },
     flow::{
@@ -17,7 +18,10 @@ use crate::{
         },
     },
     state::{
+        card::EntryChoiceKind,
         game_object::{ObjectId, Target},
+        mana::Color,
+        subtype::creature_type_names,
         zone::ZoneType,
     },
 };
@@ -308,6 +312,42 @@ impl Projection<'_> {
                 ..
             } => Ok((vec![OfferRole::Attack.bare()], vec![view.target(*target)])),
             _ => Err(unsupported(action)),
+        })
+    }
+
+    pub(super) fn entry_value(
+        &mut self,
+        frame: &EffectFrame,
+        kind: EntryChoiceKind,
+        scope: NameScope,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        self.event_prompt(frame)?;
+        self.scene.prompt_kind = PromptKind::ChooseEntryValue.word();
+        self.prompt_program.extend(program(&kind)?);
+        self.offers(actions, |view, action| {
+            let Action::ChooseMode { mode, player } = action else {
+                return Err(unsupported(action));
+            };
+            let operand = match (kind, scope.option(*mode)) {
+                (EntryChoiceKind::Color, Some(NameOption::Name(row))) => {
+                    OfferRole::EntryValue.text(program(&Color::COLORS[row])?)
+                }
+                (EntryChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
+                    OfferRole::EntryValue.text(program(&creature_type_names()[row])?)
+                }
+                (EntryChoiceKind::CreatureType, Some(NameOption::Group(group))) => {
+                    let types = creature_type_names();
+                    let bounds = (types[group.start], types[group.end - 1]);
+                    OfferRole::EntryValueGroup.text(program(&bounds)?)
+                }
+                (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
+                    let opponent = view.target(Target::Player(view.game.next_player(*player)));
+                    return Ok((vec![OfferRole::EntryValue.bare()], vec![opponent]));
+                }
+                _ => return Err(unsupported(action)),
+            };
+            Ok((vec![operand], vec![]))
         })
     }
 

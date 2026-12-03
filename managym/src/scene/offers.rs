@@ -1196,6 +1196,11 @@ impl<'game> Projection<'game> {
                 Decision::EnterAttacking { .. } => {
                     return self.entry_attack(&suspended.frame, actions);
                 }
+                Decision::ChooseEntryValue {
+                    question, scope, ..
+                } => {
+                    return self.entry_value(&suspended.frame, question.kind, *scope, actions);
+                }
                 Decision::ManaUpfront { .. } => return self.mana_upfront(suspended, actions),
                 Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),
                 Decision::ManaSpend {

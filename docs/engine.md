@@ -2281,6 +2281,12 @@ The copy uses the chosen creature's applicable entry rules, so a copy of
 Wolf Cove Villager enters tapped. Altered Ego's copy offers also carry its
 paid X for the additional counters. Declining leaves the entrant as itself.
 
+Scene links Uncharted Haven's entry prompt to the land and gives each color
+its own offer. Adaptive Automaton's creature-type offers first name the
+bounds of each group. Choosing a group opens its individual types, and only
+choosing a type commits the entry. Choosing Elf gives Llanowar Elves +1/+1.
+An entry choice of opponent points to that player's row.
+
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get
 selection offers. Taking one reveals it and puts it into hand. Declining
