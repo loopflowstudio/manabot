@@ -30,6 +30,14 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
+    ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
+    ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
+    ("olivia-grants", "Edgar and N Bloodsworn Squires, one transformed, each carrying Olivia's state trigger and a Gift of Fangs"),
+    ("dominating-vampire", "Dominating Vampire enters beside N Vampires facing N Gray Ogres; enumerate targets within its dynamic mana-value limit"),
+    ("voldaren-estates", "N Voldaren Estates and N Vampires, with a Vampire and a colored non-Vampire in hand"),
+    ("krothuss-attack", "Krothuss, Olivia and Alluring Suitor attack with N other creatures into an opposing planeswalker; choose the defender for an entering attacker"),
+    ("authority-entry", "Authority of the Consuls beside N creatures; Rise of the Dark Realms returns N opposing creatures"),
     ("duplicate-lands", "Forest + Airship Engine Room; interchangeable sources, unpayable Sokka"),
     ("herbalist", "Forest + Hermitic Herbalist; modal and Lesson-only output"),
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
@@ -218,6 +226,70 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        "blood-payment" | "forebear-graveyard" => {
+            seats[0].add("Restless Bloodseeker", 1);
+            seats[0].add("Swamp", 1);
+            seats[0].cycle(&["token.blood"], size);
+            seats[0].hand = vec!["Plains".into(); size];
+            let forebears = if name == "forebear-graveyard" {
+                size
+            } else {
+                1
+            };
+            seats[0].graveyard = vec!["Falkenrath Forebear".into(); forebears];
+        }
+        "blood-listeners" => {
+            seats[0].add("Gluttonous Guest", size);
+            seats[0].hand.push("Blood Fountain".into());
+            for card in [
+                "Blood Hypnotist",
+                "Sanguine Statuette",
+                "Welcoming Vampire",
+                "Voldaren Bloodcaster",
+                "Swamp",
+            ] {
+                seats[0].add(card, 1);
+            }
+            seats[0].cycle(&["token.blood"], 1);
+            seats[0].hand.push("Plains".into());
+            seats[1].add("Gray Ogre", 1);
+        }
+        "olivia-grants" => {
+            seats[0].add("Olivia, Crimson Bride", 1);
+            seats[0].add("Edgar, Charmed Groom", 1);
+            seats[0].add("Bloodsworn Squire", size);
+            seats[0].add("Swamp", 1);
+            seats[0].hand.push("Blood Fountain".into());
+            seats[0].add("Gift of Fangs", size);
+        }
+        "dominating-vampire" => {
+            seats[0].add("Belligerent Guest", size);
+            seats[1].add("Gray Ogre", size);
+            seats[0].add("Mountain", 3);
+            seats[0].hand.push("Dominating Vampire".into());
+        }
+        "voldaren-estates" => {
+            seats[0].add("Voldaren Estate", size);
+            seats[0].add("Belligerent Guest", size);
+            seats[0]
+                .hand
+                .extend(["Voldaren Epicure".into(), "Lightning Bolt".into()]);
+        }
+        "krothuss-attack" => {
+            for card in ["Runo Stromkirk", "Olivia, Crimson Bride", "Alluring Suitor"] {
+                seats[0].add(card, 1);
+            }
+            seats[0].cycle(&["Cephalid Inkmage", "Belligerent Guest"], size);
+            seats[0].graveyard.push("Gray Ogre".into());
+            seats[1].add("Ajani, Caller of the Pride", 1);
+        }
+        "authority-entry" => {
+            seats[0].add("Swamp", 9);
+            seats[0].hand.push("Rise of the Dark Realms".into());
+            seats[0].graveyard = vec!["Gray Ogre".into(); size];
+            seats[1].add("Authority of the Consuls", 1);
+            seats[1].add("Gray Ogre", size);
+        }
         "bloom-tender-coupled" => {
             seats[0].add("Bloom Tender", size);
             seats[0].add("Progenitus", 1);
@@ -857,6 +929,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "militant-mill"
             | "fiend-artisan-search"
             | "tutelage-mill-chain"
+            | "dominating-vampire"
+            | "authority-entry"
+            | "krothuss-attack"
+            | "blood-listeners"
+            | "olivia-grants"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -958,6 +1035,13 @@ fn build(recipe: &Recipe) -> Env {
             let id = game.create_token(token, PlayerId(i)).unwrap();
             let permanent = game.state.permanents[id].as_mut().unwrap();
             permanent.summoning_sick = false;
+            if matches!(
+                recipe.state.as_str(),
+                "blood-payment" | "forebear-graveyard"
+            ) {
+                // Keep two distinct sacrifice offers despite trivial-decision skipping.
+                permanent.tapped = index % 2 == 1;
+            }
             if recipe.state == "lathril-elves" {
                 permanent.change_counters(CounterKind::PlusOnePlusOne, index as i32);
             }
@@ -1055,6 +1139,71 @@ fn build(recipe: &Recipe) -> Env {
             .unwrap()
             .change_counters(counter, 1);
     }
+    if recipe.state == "olivia-grants" {
+        use managym::state::{
+            ability::{Ability, Effect},
+            effect::Modification,
+        };
+        let game = env.fixture_game_mut();
+        let named = |name: &str| {
+            game.state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == name)
+                .map(|p| p.object)
+                .collect::<Vec<_>>()
+        };
+        let source = named("Olivia, Crimson Bride")[0];
+        let pairs = named("Bloodsworn Squire")
+            .into_iter()
+            .zip(named("Gift of Fangs"));
+        let Ability::Triggered { effects, .. } = &game.state[source].abilities[0];
+        let Effect::TargetClause { effects, .. } = &effects[0] else {
+            unreachable!()
+        };
+        let Effect::ApplyContinuous {
+            modification: Modification::GrantTriggered(ability),
+            duration,
+            ..
+        } = &effects[1]
+        else {
+            unreachable!()
+        };
+        let grant = Modification::GrantTriggered(ability.clone());
+        let duration = *duration;
+        for (index, (squire, aura)) in pairs.enumerate() {
+            let id = game.lookup_current_permanent(squire).unwrap();
+            if index == 0 {
+                game.transform_permanent(id);
+            }
+            let affected = game.affected_permanent(id).unwrap();
+            game.apply_continuous(
+                Some(source),
+                PlayerId(0),
+                [affected],
+                grant.clone(),
+                duration,
+            );
+            let attachment = game.lookup_current_permanent(aura).unwrap();
+            game.state.permanents[attachment]
+                .as_mut()
+                .unwrap()
+                .attached_to = game.state.live(squire);
+        }
+    }
+    if recipe.state == "krothuss-attack" {
+        let game = env.fixture_game_mut();
+        let runo = game
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| game.state[p.object].name == "Runo Stromkirk")
+            .unwrap()
+            .object;
+        game.transform_permanent(game.lookup_current_permanent(runo).unwrap());
+    }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
     }
@@ -1064,6 +1213,7 @@ fn build(recipe: &Recipe) -> Env {
             | "divided-damage"
             | "keep-one-each-type"
             | "attack-planeswalkers"
+            | "krothuss-attack"
             | "command-emblems"
     ) {
         let game = env.fixture_game_mut();
@@ -1078,6 +1228,7 @@ fn build(recipe: &Recipe) -> Env {
                 let target = match recipe.state.as_str() {
                     "keep-one-each-type" | "command-emblems" => 9,
                     "way-grants" => 10,
+                    "krothuss-attack" => loyalty,
                     _ => loyalty.max(6),
                 };
                 Some((idx, target))
@@ -1408,6 +1559,83 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
         "kuruk-waterbend" | "kuruk-waterbend-ozai" | "bloom-tender-coupled" => return result,
+        "blood-payment" | "forebear-graveyard" if recipe.size < 4 => return result,
+        "blood-payment" | "forebear-graveyard" => {
+            let mut first = root.fork().unwrap();
+            let activate = actions(&mut first)
+                .iter()
+                .position(|a| matches!(a, Action::ActivateCardAbility { .. }))
+                .expect("Forebear can return");
+            first.step(activate as i64).unwrap();
+            let second = follow(&first, &[("choice", 0)]);
+            for (label, mut env) in [("sacrifice-first", first), ("sacrifice-second", second)] {
+                assert!(actions(&mut env)
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. })));
+                result.push((label.into(), env));
+            }
+            return result;
+        }
+        "blood-listeners" => {
+            let activated = follow(root, &[("activate", 0)]);
+            result.push(("sacrifice-order".into(), reach(&activated, "order")));
+            let fountain = before_resolution(follow(root, &[("cast", 0)]), false);
+            let create = before_resolution(follow(&fountain, &[("resolve", 0)]), false);
+            result.push(("resolution".into(), create));
+            return result;
+        }
+        "voldaren-estates" => return result,
+        "krothuss-attack" => {
+            use managym::flow::decision::Decision;
+            let mut env = combat(root, false).expect("attackers");
+            result.push(("attack".into(), env.fork().unwrap()));
+            while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                let i = first_action(&mut env, "attack").expect("attack the defending player");
+                env.step(i as i64).unwrap();
+            }
+            // Krothuss copies an Octopus twice; Olivia returns the Ogre.
+            let mut defenders = 0;
+            let mut resolving = false;
+            for _ in 0..64 {
+                let options = actions(&mut env);
+                let game = env.fixture_game_mut();
+                let decision = game.state.suspended_decision.as_ref().map(|d| &d.decision);
+                if matches!(decision, Some(Decision::EnterAttacking { .. })) {
+                    defenders += 1;
+                    result.push((format!("enter-attacking-{defenders}"), env.fork().unwrap()));
+                    if defenders == 3 {
+                        return result;
+                    }
+                } else if !resolving
+                    && !game.state.stack_objects.is_empty()
+                    && game.state.priority.consecutive_passes == 1
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+                {
+                    resolving = true;
+                    result.push(("resolution".into(), env.fork().unwrap()));
+                }
+                let game = env.fixture_game_mut();
+                let index = options
+                    .iter()
+                    .position(|a| match a {
+                        Action::ChooseTarget {
+                            target: managym::state::target::Target::Permanent(id),
+                            ..
+                        } => game.state.permanents[*id]
+                            .as_ref()
+                            .is_some_and(|p| game.state[p.object].name == "Cephalid Inkmage"),
+                        _ => false,
+                    })
+                    .or_else(|| {
+                        options
+                            .iter()
+                            .position(|a| matches!(a, Action::PassPriority { .. }))
+                    })
+                    .unwrap_or(0);
+                env.step(index as i64).unwrap();
+            }
+            panic!("expected defender choices for two copies and one reanimated creature");
+        }
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
             assert_eq!(x_choice.action_space_kind(), Some(ActionSpaceKind::Modal));
@@ -1553,9 +1781,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             result.push(("after-resolution".into(), resolved));
             return result;
         }
-        "angel-life-gain" | "giada-entry" | "banner-choice" | "collector-food"
-        | "mixed-life-gain" | "fumigate-panda" | "venom-team" | "blast-discard"
-        | "genesis-wave" | "myojin-discard" | "control-auras" | "militant-mill" => {
+        "olivia-grants" | "dominating-vampire" | "authority-entry" | "angel-life-gain"
+        | "giada-entry" | "banner-choice" | "collector-food" | "mixed-life-gain"
+        | "fumigate-panda" | "venom-team" | "blast-discard" | "genesis-wave" | "myojin-discard"
+        | "control-auras" | "militant-mill" => {
             let env = match recipe.state.as_str() {
                 "militant-mill" => follow(root, &[("cast", 0), ("choice", 8)]),
                 "angel-life-gain" | "collector-food" | "mixed-life-gain" | "myojin-discard" => {

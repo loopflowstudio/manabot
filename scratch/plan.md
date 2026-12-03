@@ -44,26 +44,47 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**card-perf.** Section 5 shapes; measure R6's quadratic `sacrifice_payment_choices` at 4/8/16 Blood tokens and fix there if it shows.
+**card-perf — optimize.** Both curated workloads stay within 2%. The card-specific stress results and the scope for engine-measure are in section 5.
 
 ## 5. Large-board stress shapes for `card-perf`
 
-When `card-perf` runs `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`, run these existing states plus compact VOW recipes at sizes `4,8,16` (checking linear `calls`, `states`, and retired instructions):
+### Curated workloads
 
-1. **Blood token flood & multi-sacrifice payment (`duplicate-tokens`, plus compact VOW recipe with `N` Blood tokens, `N` cards in hand, `Restless Bloodseeker` on board, and `Falkenrath Forebear` in graveyard):**
-   - Exercises `actions`, `step:activate`, `observe`, `clone`: verifies `priority_activate_ability_actions`, `priority_card_ability_actions`, and `sacrifice_activation_possible` (`count: 2`) do not scale quadratically/exponentially with `N` Blood tokens or `N` hand cards.
-2. **Blood sacrifice & Vampire ETB trigger fanout (`triggers`, `collector-food`, plus compact VOW recipe with `N` copies of `Gluttonous Guest` + `Blood Hypnotist` + `Sanguine Statuette` + `Voldaren Bloodcaster` + `Welcoming Vampire` on Blood creation/sacrifice):**
-   - Exercises `triggers`, `step:resolve`, `observe`: verifies `EventKind::PermanentSacrificed`, `OnceEachTurn` suppression, and Blood-count intervening-if checks stay linear.
-3. **Granted state triggers & Aura/tribal layer rebuilds (`diverse-statics`, `attachments`, plus compact VOW recipe with `N` creatures reanimated by `Olivia, Crimson Bride`, `N` `Gift of Fangs`, `Edgar, Charmed Groom`, and `Bloodsworn Knight`):**
-   - Exercises `characteristics`, `step:resolve`, `clone`: verifies `check_state_triggers` over granted `TriggerCondition::State` abilities and `Condition::AttachedMatches` CR 613.8 dependency sorting stay linear.
-4. **Graveyard activation & dynamic target MV enumeration (`graveyard-routes`, plus compact VOW recipe with `N` `Falkenrath Forebear` in graveyard + `N` Blood tokens, and `Dominating Vampire` entering beside `N` Vampires against `N` opponent creatures):**
-   - Exercises `actions`, `step:resolve`: verifies graveyard multi-sacrifice feasibility and `TargetRequirement::max_mana_value` candidate filtering stay linear.
-5. **Restricted Vampire mana & Vampire cost-reduced activation (`restricted-filter`, `diverse-mana`, plus compact VOW recipe with `N` `Voldaren Estate` + `N` Vampires + Vampire/non-Vampire hand):**
-   - Exercises `actions`, `step:cast`, `step:activate`: verifies `ManaRestriction::spell(["Vampire"])` + `life_cost: 1` + `cost_reduction_per` payment search stays linear.
-6. **Multi-attacker copy/reanimation combat (`choices`, plus compact VOW recipe with `Krothuss, Lord of the Deep` + `N` attacking Krakens/Vampires + `Olivia, Crimson Bride` + `Alluring Suitor` vs opponent with planeswalker):**
-   - Exercises `step:attack`, `step:choice`, `step:resolve`: verifies `Decision::EnterAttacking`, simultaneous `CreateTokenCopy { tapped_and_attacking: true }`, and `AttackSize::Exact(2)` trigger matching stay linear.
+Apple M4 Max, arm64 macOS, rustc 1.98.1. Base `83833e827` is the Task's last sync. Candidate engine is `916f5feaf`. Both ran the unchanged release examples with default features and arguments. Counts are whole-process retired instructions from `/usr/bin/time -l`.
 
-7. **Entry filters clone the game (`ProspectiveEntry`)**: compact recipe with Authority of the Consuls or Zhao, the Moon Slayer (conqueror) plus `N` entering creatures/nonbasic lands at `4,8,16`; count clones per entry. `bench_steps` (TLA Allies mirror) has no such filter, so Engine Budget cannot see this cost. If it shows, swap the clone for a hypothetical installed-row layer evaluation.
+| Workload | Base | Candidate | Change | Matched behavior |
+| --- | ---: | ---: | ---: | --- |
+| `bench_steps` | 35,858,414,548 | 36,504,151,464 | +1.80% | 512 games, 117,146 steps, zero capped. Digest `14376018159429316568`. |
+| `bench_search` | 616,129,285,490 | 619,706,075,601 | +0.58% | 40 decisions per seed. Seeds 1/2/3 ran 8,640 / 7,360 / 6,784 simulations, zero cap hits. |
+
+Search digests in seed order were `10922039126271956452`, `8584956419611041454`, and `2451713630975542384`. The full BLAKE3 score digests and every per-decision action count matched across revisions.
+
+### Constructed workloads
+
+One release sweep at 4, 8 and 16 copies. The table gives **thousands of retired instructions per operation**, rounded, median of the harness's three forks. A temporary macOS harness read `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` immediately around the operation. The stock harness agreed on all 435 work records and the digest `71b91b5910be70279096bf7662abf553ab9bc2c7227abd488163afd0c1af10e0`. This command reproduces the checkpoints and deterministic work.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  blood-payment forebear-graveyard blood-listeners olivia-grants dominating-vampire voldaren-estates krothuss-attack authority-entry \
+  --sizes 4,8,16 --layers actions,step:activate,step:cast,step:attack,step:resolve,step:choice,triggers,characteristics,observe,clone
+```
+
+| State and operation | 4 | 8 | 16 | What grew |
+| --- | ---: | ---: | ---: | --- |
+| `blood-payment`, priority actions, one Forebear | 43 | 65 | 122 | Blood tokens and cards in hand. The first sacrifice choice took 95 / 134 / 213. |
+| `forebear-graveyard`, priority actions | 71 | 149 | 370 | Same board with N graveyard Forebears. Committing the second sacrifice and publishing the next decision took 262 / 451 / 957. |
+| `blood-listeners`, first trigger-order choice | 119 | 147 | 206 | Sacrificing one Blood offered 6 / 10 / 18 triggers. Resolving Blood creation took 168 / 202 / 267. |
+| `olivia-grants`, cold characteristics | 89 | 170 | 413 | One Gift and one granted trigger per creature. Resolving Blood Fountain on that board took 747 / 1,407 / 2,746. |
+| `dominating-vampire`, resolve the entering spell | 164 | 287 | 528 | N Vampires and N opposing Ogres. The trigger offered three interchangeable target classes at each size. |
+| `voldaren-estates`, priority actions | 161 | 318 | 793 | N Estates and N Vampires. Search calls were 12 / 16 / 24 and states 10 / 14 / 22. Casting the Vampire took 581 / 1,031 / 2,506. |
+| `krothuss-attack`, third entering defender choice | 297 | 337 | 406 | Two Inkmage copies and one Olivia reanimation each ask for a defender. Resolving the first attack trigger took 269 / 311 / 360. |
+| `authority-entry`, resolve Rise of the Dark Realms | 537 | 1,014 | 2,091 | N Ogres enter opposite Authority and N established Ogres. The same resolution on base took 254 / 422 / 724. Both found N triggers. |
+
+LLVM source coverage, reset immediately before the resolution, counted **8 / 16 / 32** executions of the game clone in `ProspectiveEntry::entered`, exactly two per entering Ogre. The Authority resolution rebuilt characteristics 10 / 18 / 34 times versus 2 / 2 / 2 on base. Its added work rose from 283k to 1,367k instructions across a fourfold increase in size.
+
+Control states exercised duplicate tokens, triggers, Collector/Food, statics, attachments, graveyard routes, mana and choices. Restricted-filter used its documented 2/3/4 sizes. The control sweep produced digest `6dd0f9e0b364cd9d3866637bfeab7525328162970dbe929f13de3ce0672c23b3`. Cold attachment characteristics already cost 123 / 304 / 880 on base and 123 / 302 / 875 on candidate. Diverse-mana priority actions cost 312 / 520 / 1,000 on base and 309 / 516 / 990 on candidate.
+
+**Scope for engine-measure.** Profile the added cost of `authority-entry` resolution, priority enumeration with many Forebears, and Voldaren Estate priority enumeration/casting. For `olivia-grants`, isolate the card-specific increment over the existing attachment/layer cost. Shared layer and mana hotspots reproduced on base belong to engine-performance Tasks.
 
 ---
 

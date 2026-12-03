@@ -146,3 +146,9 @@ Pass 11 choices, each reversible:
 - `removes_abilities` counts any Type/Ability-layer plan with an ability loss
   or land-type overwrite over a predicate scope (not `This`, `Attached`,
   `SpellsYouControl`), whose condition holds; overestimating only costs a clone.
+
+Card-perf measurement choices:
+
+- Use the Task checkout base `83833e827`, the shared source in the most recent sync, for the same-machine comparison.
+- In the Blood payment fixture, tap every other Blood. Both tapped and untapped Blood can pay the sacrifice cost, and the two classes leave the payment decisions visible with trivial skipping on.
+- For Olivia's accumulated reanimations, install her printed grant on each creature during setup. For Authority, return the entire graveyard in one Rise of the Dark Realms resolution. These choices isolate the board and the entry batch from the turns needed to assemble them.
