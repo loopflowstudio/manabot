@@ -1,53 +1,72 @@
-<h1>Does the entering object have one prospective view?</h1>
-<p>Area: the four mechanisms Passes 8 and 9 added to answer review 2. They are <code>TriggerCondition::WasCreated</code>, <code>EffectFrame::selected_library_top</code>, <code>Payment::sacrifices_remaining</code> with its <code>sacrifices remaining</code> fact, and <code>entering_characteristics</code>. I also reviewed their Academy and text consumers. I read them as they stand at <code>ac4354565</code> against the post-sync base <code>1da8fc835</code>. Review 2's page covered the earlier work, and its findings N1, N2, N3, N5 and N6 now hold.</p>
+<h1>Is <code>ProspectiveEntry</code> the only CR 614.12 view?</h1>
+<p>Area: Pass 10 (<code>7b209adc0</code>, fixtures <code>711fbd60b</code>), read against review 3's base <code>b71565b83</code>. Pass 10 added a rules type, <code>ProspectiveEntry</code>, and moved the Academy sacrifice count. I reviewed every question the engine asks about an object about to enter the battlefield: the replacement filters, the object's own replacements, and the defender of an attacking entry. I also reviewed the Academy and text surfaces of the sacrifice count. Review 3's M1 and M2 hold. The earlier mechanisms (<code>WasCreated</code>, <code>selected_library_top</code>, <code>sacrifices remaining</code>) did not change, and they are not reviewed again here.</p>
 
-<p><strong>Biggest mismatch: CR 614.12 now has two owners, and they disagree on a catalog board.</strong> Pass 9 added the correct prospective view only for the defender question. Entry replacements still use the older printed-face approximation in <code>entry_matches_predicate</code>. Suppose the opponent controls Authority of the Consuls and you control seven Phoenix Fleet Airships. When an eighth Airship enters, it enters as an artifact creature because of its own static ability, but <em>untapped</em>. A throwaway debug probe in the VOW test root printed <code>creature=true tapped=false</code>; I then reverted it. CR 614.12 says Authority sees the creature, so the Airship should enter tapped.</p>
+<p><strong>Biggest remaining mismatch: one entry question still bypasses the view.</strong> “Does the entering object keep its own replacement effects?” is still answered by <code>printed_entry_replacements</code>. It returns the printed face's replacements unless a land-type overwrite matches. That overwrite list, <code>layer_board().land_type_overwrites</code>, is a layer-board field computed only for this one caller. It is a Blood Moon-shaped approximation of a fact the prospective view already has: in <code>Characteristics::abilities_lost</code>, <code>Operation::LandType</code> calls <code>lose_all_abilities</code>. The battlefield path already gates printed replacements on that flag (<code>statics.rs:289</code>). As a result, “as it will exist” is still computed in two ways for entering objects.</p>
 
 <h2>Walk one entry</h2>
-<p>Krothuss attacks beside a crewed Airship, and seven others are on the battlefield. The copy enters. The engine asks two questions about the object as it will exist. First, does an entry replacement apply, such as “enters tapped” or “enters with counters”? Second, does it enter attacking, and against which defender? A player reasons about one object with one set of characteristics. The engine now answers the second question from a committed clone and the first from the printed face plus entry choices.</p>
+<p>Zhao, the Moon Slayer has a conqueror counter, and you play Dark Depths. A player asks one question about one object: what will this land be on the battlefield? It will be a Mountain with no abilities, so it gets no ice counters, and it enters tapped because of Zhao. The engine answers the tapped question from <code>ProspectiveEntry::matches</code> (one view). It answers the ice-counter question from the printed face, minus a list of land-type statics. Today both answers are right (<code>zhao_removes_dark_depths_ice_counter_ability_before_entry</code>). Any other way of losing abilities on entry, however, skips the view: an <code>All</code>-scoped <code>LoseAllAbilities</code> (Humility or Dress Down style), or a granted own replacement. No catalog card does either today, because every <code>LoseAllAbilities</code> static is <code>Attached</code> (Imprisoned in the Moon, Eaten by Piranhas, Witness Protection, Infinite Coursework). The defect is therefore latent, and the fix is small.</p>
 
 <lf-component name="before-after">
-<slot name="before"><h3>Today: two readings of “as it would exist”</h3>
-<p>The defender question reads the installed view from a committed clone:</p>
-<lf-file path="managym/src/flow/proposed_event.rs" lines="1488-1545"></lf-file>
-<p>The replacement filters, including Authority's <code>OpponentsEnterTapped</code>, read the printed face:</p>
-<lf-file path="managym/src/flow/proposed_event.rs" lines="2205-2240"></lf-file>
-<lf-file path="managym/src/flow/statics.rs" lines="1583-1625"></lf-file>
+<slot name="before"><h3>Today: own replacements read the printed face, minus land-type overwrites</h3>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="1855-1872"></lf-file>
+<p>The layer board collects <code>land_type_overwrites</code> only for that check:</p>
+<lf-file path="managym/src/flow/layers.rs" lines="1280-1295"></lf-file>
 </slot>
-<slot name="after"><h3>Recommended: one prospective view per proposed entry</h3>
-<p><code>entry_matches_predicate</code> should test its predicate against the same <code>entering_characteristics</code> the defender question reads. The predicate's source still answers linked and source-relative questions. Compute the view once per entering object for each round of replacement discovery. Compute it only when a candidate replacement or the attacking entry has a predicate, and drop it when an applied replacement changes the entry, such as a copy choice or face. The printed-face path then goes away. Manifest, meld and transformed mana values come from the installed object, so the special cases in <code>statics.rs:1599-1616</code> go too.</p>
-<p>Cost: one <code>Game</code> clone per entry that meets a predicate replacement, rather than per attacking entry. Run <code>bench_steps</code> on the <code>duplicate-tokens</code> and <code>triggers</code> shapes before landing. If the clone shows up there, keep the single owner and replace the clone with a layer evaluation over a hypothetical installed row. Do not keep two rules.</p>
-<p>Alternative considered: leave replacements on the printed face, as recorded in the Pass 9 question. I passed over it because the counterexample above is a printed interaction between two catalog cards, not a hypothetical one.</p>
+<slot name="after"><h3>Recommended: own replacements read the view's <code>abilities_lost</code></h3>
+<p>Proposed. This is not code in the tree:</p>
+<pre><code>/// Own replacements of the face that would enter, unless the object
+/// as it will exist has lost its abilities (CR 614.12, 305.7, 613.1f).
+fn own_entry_replacements(&amp;self, entering: &amp;ProspectiveEntry&lt;'_&gt;) -&gt; &amp;[ReplacementEffect] {
+    let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
+        return &amp;[];
+    };
+    if !face.replacement_effects.is_empty()
+        &amp;&amp; self.layer_board().removes_abilities   // any All-scoped LandType / LoseAllAbilities
+        &amp;&amp; entering.characteristics().is_some_and(|view| view.abilities_lost)
+    {
+        return &amp;[];
+    }
+    &amp;face.replacement_effects
+}</code></pre>
+<p>Replace <code>land_type_overwrites: Vec&lt;(ObjectId, CardPredicate)&gt;</code> with a board flag, <code>removes_abilities</code>, that is set when any live <code>All</code>-scoped plan removes abilities. The flag is only a gate that keeps the clone off ordinary boards (enters-tapped lands are common). The view's <code>abilities_lost</code> answers the question. Rename the function: these are the object's own replacements, not the printed face's, once the view can remove them.</p>
+<p>Passed over: matching each overwrite's predicate through the view, as the code does today but with a second list for <code>LoseAllAbilities</code>. That keeps one list per way of losing abilities. The view already knows the result of all of them, in timestamp and dependency order. That order matters in Zhao's own test, where a layer-6 loss removes the layer-4 static.</p>
 </slot>
 </lf-component>
 
 <h2>Do the concepts line up?</h2>
 <table><thead><tr><th>What a player knows or does</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>A permanent enters already being what it will be (enters tapped, enters attacking)</td><td><code>entering_characteristics</code> for <code>enter_attacking_choice</code>; <code>entry_matches_predicate</code> for every replacement filter</td><td><strong>No.</strong> One idea is computed two ways. The Authority + eighth Airship case enters untapped.</td></tr>
-<tr><td>“Whenever you create a Blood token”</td><td><code>TriggerCondition::WasCreated</code> wrapping <code>EntersTheBattlefield { you_control(Blood) }</code>; it matches <code>CardMoved { from: None }</code> with <code>ObjectKind::Token</code> provenance</td><td>Yes. It follows <code>WasCast</code>: it qualifies an entry by how the object came to be. A copied spell enters from the stack and is excluded. Under CR 111.2, “you control” at creation is the creator. See question 2 for batched “one or more” cards.</td></tr>
-<tr><td>Revealing a card I looked at tells the opponent where it was only when the look was the top card</td><td><code>selected_library_top</code> = <code>inspected &amp;&amp; pool.len() == 1</code>; nested <code>select_scope</code> clears it</td><td>Yes. <code>pool</code> is the whole <code>LibraryTop</code> prefix before filtering (<code>resolution.rs:1632</code>), so a one-card inspected pool is the top card. Nested and filtered selections can no longer pin an offset.</td></tr>
-<tr><td>“Sacrifice two Blood tokens”: how many are still owed</td><td><code>Payment::sacrifices_remaining</code> feeds the policy fact, pending line and instruction</td><td>Yes in the engine: one owner, and <code>mode</code> is the real mode again. <strong>No in Academy:</strong> the count reaches the screen twice, in two phrasings, one scraped from English text.</td></tr>
-<tr><td>A private look is not a reveal</td><td><code>private_inspection</code> stage in <code>decision_context.rs</code>; prompt “cards you looked at”</td><td>Yes. Text observation now prints the pending cost line at <code>additional_cost</code>.</td></tr>
+<tr><td>Whether Authority, Zhao's “nonbasic lands enter tapped”, an entry counter or an “other creature you control enters as a copy” sees the entering object</td><td><code>ProspectiveEntry::matches(predicate, source)</code> in <code>zone_move_replacements</code> / <code>battlefield_entry_replacements</code></td><td>Yes. There is one view, and the printed-face <code>entry_matches_predicate</code> and its manifest, meld and transform mana-value cases are deleted. The eighth Airship enters tapped (<code>kld.rs::authority_taps_an_airship_its_own_static_ability_animates</code>).</td></tr>
+<tr><td>A noncreature never enters attacking</td><td><code>ProspectiveEntry::characteristics</code> in <code>enter_attacking_choice</code></td><td>Yes. It uses the same type, and <code>entering_characteristics</code> is gone.</td></tr>
+<tr><td>An entering permanent whose abilities are removed keeps none of its own “as enters” / “enters with” effects</td><td><code>printed_entry_replacements</code> + <code>layer_board().land_type_overwrites</code></td><td><strong>No.</strong> The same idea has two owners: land types go through a special list, and every other ability loss is ignored. See the recommendation above.</td></tr>
+<tr><td>How many permanents a “sacrifice two” cost still needs</td><td><code>Payment::sacrifices_remaining</code> → instruction “N still owed, including this one”, pending line “N still to sacrifice.”, policy fact</td><td>Yes. Academy shows it once, on the Rail, and no longer scrapes English text. The engine has two phrasings for two surfaces (instruction and text observation), and both count the current choice.</td></tr>
 </tbody></table>
 
-<h2>The sacrifice count in Academy</h2>
-<p><code>Rail.svelte:112</code> shows <code>context.instruction</code>, which already says “Choose a permanent to sacrifice; 2 still owed, including this one.” The prompt line then searches <code>context.pending</code> for a string ending in <code>to sacrifice.</code> and appends “(2 more permanents to sacrifice)”. At the last choice, the two say “1 still owed, including this one” and “1 more permanent to sacrifice”. The second phrasing suggests that one more is owed after this choice. Engine wording changes can also silently break the scraped count.</p>
-<lf-file path="academy/ui/src/lib/board/prompt.ts" lines="72-80"></lf-file>
-<p>Recommendation: drop the pending scrape from <code>promptLine</code>, and let the Rail instruction carry the count. Reword the pending summary in <code>effect_execution.rs::project_pending_payment</code> to “N still to sacrifice.” so the text observation and the instruction say the same thing. In <code>decision_context.rs:534-535</code>, read <code>sacrifices_remaining()</code> once rather than guarding and then calling <code>unwrap_or_default</code>.</p>
+<h2>The view's lifetime</h2>
+<p>The new type is shaped well: a borrowed game, the entering object, its <code>from</code> zone and its entry, plus a <code>OnceCell</code> clone created on first question. Two points about where it is built:</p>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="873-947"></lf-diff>
+<ul>
+<li><strong>It is not one per round in practice.</strong> <code>entry_question</code> (1613), <code>enter_attacking_choice</code> (1688), the copy decision (1792) and <code>zone_move_replacements</code> (2261) each build their own view. An attacking Krothuss copy under Authority clones the game at least twice for the same entry. This is cheap to fix with the land-type change: build one in <code>zone_move_replacements</code>, and have the per-member questions borrow it or accept the duplicate knowingly. The <code>"One prospective view per entering object per discovery round"</code> comment overstates the current behavior.</li>
+<li><strong>The clone now runs on non-attacking boards.</strong> Any entry that meets a predicate filter clones the whole <code>Game</code>, for example every opponent creature under Authority, or every land under Zhao. The Engine Budget's <code>bench_steps</code> plays the TLA Allies mirror, which has none of those filters, so CI will be silent about this cost. The right measurement is a <code>bench_states</code> shape for <code>card-perf</code>, added beside the six in plan section 5: Authority of the Consuls or Zhao plus <code>N</code> entering permanents at 4, 8 and 16, checking clones per entry. If the clone shows up there, use the hypothetical-row layer evaluation already recorded in the questions file. Forge takes this approach: it copies the card as last-known information, sets its zone to the battlefield and runs static abilities on that copy for ETB replacement checks.</li>
+</ul>
 
 <h2>Checks</h2>
-<p>Ran one debug probe (<code>cargo test -p managym-cards --test vow</code>) for the Authority case and reverted it. The tree is clean. No other suites were rerun, because Pass 9's gates cover the unchanged surfaces. I did not check how other engines handle this in this pass.</p>
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run -p managym-cards --test h_l --test tla --test vow \
+  --profile ci --ignore-default-filter --test-threads 2 \
+  -E 'test(authority) | test(zhao) | test(/^vow::/) | test(falkenrath)'
+Summary [1.412s] 82 tests run: 82 passed, 594 skipped</code></pre>
+<p>These ran in debug at <code>a4a62127d</code>. The Pass 10 gates (pinned pilot, text observation, choice navigation, <code>public_api.py check</code>) cover the rest, and no code changed after them.</p>
 
 <h2>Findings</h2>
 <ol>
-<li><strong>This work: one CR 614.12 view.</strong> Repro: player 1 controls Authority of the Consuls; player 0 controls seven Phoenix Fleet Airships; <code>enter_and_settle(s, "Phoenix Fleet Airship")</code>; the eighth enters as a creature, untapped. Targets: <code>statics.rs::entry_matches_predicate</code>, its four callers in <code>proposed_event.rs</code> (1594, 2030, 2216, 2231), and <code>entering_characteristics</code>. Keep Krothuss's temporary-animation control and Authority's existing <code>authority_checks_entering_control</code>. Add the Airship test in <code>kld.rs</code> beside it. This reverses the Pass 9 question entry.</li>
-<li><strong>This work: show the sacrifice count once.</strong> Targets: <code>academy/ui/src/lib/board/prompt.ts</code> (pending scrape, plus its test in <code>prompt.test.ts</code>), the summary wording in <code>effect_execution.rs::project_pending_payment</code>, and the double call in <code>decision_context.rs</code>.</li>
-<li><strong>Nothing to change:</strong> <code>WasCreated</code>, <code>selected_library_top</code> and the <code>sacrifices remaining</code> fact are each one concept with one owner.</li>
-<li><strong>Still deferred, unchanged:</strong> Olivia's CR 603.8 timing (marked for ship-review), three-clause mode admission, Circle in a continuous scope, announced-X ceilings and damage-role binding, as listed in the plan.</li>
+<li><strong>This work: own entry replacements read the view.</strong> Narrowest reproduction (no card yet): put an <code>All</code>-scoped <code>LoseAllAbilities</code> static over creatures on the battlefield, then enter a creature with <code>EntersWithCounters</code>. It enters with counters, but CR 614.12 says it should not. Targets: <code>proposed_event.rs::printed_entry_replacements</code> (rename it <code>own_entry_replacements</code>), <code>layers.rs</code> <code>land_type_overwrites</code> (1099, 1284-1293, 1403) and <code>statics.rs:480/815</code> (replace with a <code>removes_abilities</code> gate). Keep <code>tla.rs::zhao_removes_dark_depths_ice_counter_ability_before_entry</code> as the witness. Its layer-6 control must still pass.</li>
+<li><strong>This work: build the view once per entry.</strong> Targets: the four <code>ProspectiveEntry::new</code> sites above, and correct the comment at 2260.</li>
+<li><strong>card-perf: measure the clone where it fires.</strong> Add an entry-filter shape (Authority / Zhao + <code>N</code> entries) to plan section 5. <code>bench_steps</code> cannot see it.</li>
+<li><strong>Nothing to change:</strong> M2's Academy and text wording, and the deletion of <code>entry_matches_predicate</code>, which leaves no orphaned callers or leftover mana-value cases.</li>
+<li><strong>Still deferred, unchanged:</strong> Olivia's CR 603.8 timing (marked for ship-review), three-clause mode admission, Circle in a continuous scope, announced-X ceilings and damage-role binding.</li>
 </ol>
 
 <h2>Questions</h2>
 <ol>
-<li>If the per-entry clone costs too much on <code>bench_steps</code>, should Finding 1 move into its own Task with a hypothetical-row layer evaluation? Recommended: no. Fix it here and measure first. The clone runs only when a predicate replacement is live.</li>
-<li>When a “whenever you create one or more tokens” card arrives, should it get a player-actor event, <code>Creates { who, predicate, per }</code>, in the CLAUDE.md trigger shape, replacing <code>WasCreated</code>? Recommended: keep <code>WasCreated</code> until a batched card needs it. Bloodcaster alone does not justify the larger variant.</li>
+<li>Should Finding 1 land without a printed witness, with a test that injects an <code>All</code>-scoped ability loss beside Zhao in <code>tla.rs</code>? Recommended: yes. It removes a layer-board field and a special case, and Zhao already exercises the path.</li>
+<li>If the entry-filter shape shows the clone, should the hypothetical-row layer evaluation replace it in this Task or in its own? Recommended: in this Task, as decided after review 3. It is still one rule, now with a cheaper implementation.</li>
 </ol>
