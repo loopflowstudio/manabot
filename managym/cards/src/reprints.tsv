@@ -726,6 +726,7 @@ vow.ascendant_packleader	dbl prm pvow
 vow.avabruck_caretaker	dbl prm pvow sld
 vow.ballista_watcher	dbl
 vow.belligerent_guest	dbl j25
+vow.binding_geist	dbl
 vow.blood_fountain	dbl j25 plst
 vow.blood_hypnotist	dbl j25
 vow.blood_petal_celebrant	dbl inr j25
@@ -735,22 +736,39 @@ vow.bloodsworn_squire	dbl
 vow.bloodtithe_harvester	dbl inr pio plst
 vow.bloodvial_purveyor	dbl pvow
 vow.bloody_betrayal	dbl sld
+vow.brine_comber	dbl
 vow.ceremonial_knife	dbl
 vow.child_of_the_pack	dbl
 vow.circle_of_confinement	dbl
 vow.concealing_curtains	dbl prm pvow
+vow.cradle_of_safety	dbl
+vow.cruel_witness	dbl j25
+vow.dawnhart_geist	dbl
 vow.desperate_farmer	dbl inr
+vow.distracting_geist	dbl
 vow.dominating_vampire	dbl pvow
+vow.dorothea_vengeful_victim	dbl pvow
+vow.dreamshackle_geist	dbl prm pvow
+vow.drogskol_infantry	dbl
 vow.edgar_charmed_groom	dbl pvow
+vow.estwald_shieldbasher	dbl
+vow.faithbound_judge	dbl prm pvow
 vow.falkenrath_celebrants	dbl j25 plst
 vow.falkenrath_forebear	dbl pvow
+vow.fear_of_death	dbl
 vow.fearful_villager	dbl
+vow.fleeting_spirit	dbl
 vow.flourishing_hunter	dbl j22
+vow.geistlight_snare	dbl inr
 vow.gift_of_fangs	dbl j25
 vow.gluttonous_guest	dbl inr j25
 vow.grisly_ritual	dbl
+vow.gutter_skulker	dbl
 vow.halana_and_alena_partners	dbl fdn pvow
+vow.hallowed_haunting	dbl prm pvow spg
 vow.henrika_domnathi	dbl pvow
+vow.heron_blessed_geist	dbl
+vow.heron_of_hope	dbl
 vow.hookhand_mariner	dbl
 vow.howling_moon	dbl prm pvow
 vow.howlpack_piper	dbl prm pvow
@@ -759,13 +777,22 @@ vow.ill_tempered_loner	dbl prm pvow
 vow.infestation_expert	dbl
 vow.innocent_traveler	dbl
 vow.into_the_night	dbl
+vow.katilda_dawnhart_martyr	dbl pvow
 vow.kessig_wolfrider	dbl prm pvow
+vow.kindly_ancestor	dbl
 vow.lacerate_flesh	dbl
 vow.lambholt_raconteur	dbl
+vow.lantern_bearer	dbl inr
 vow.lightning_wolf	dbl
 vow.markov_purifier	dbl
 vow.markov_retribution	dbl j25
 vow.markov_waltzer	dbl inr
+vow.militia_rallier	dbl
+vow.mirrorhall_mimic	dbl prm pvow
+vow.mischievous_catgeist	dbl
+vow.natures_embrace	dbl
+vow.nebelgast_beguiler	dbl
+vow.nurturing_presence	dbl
 vow.oakshade_stalker	dbl
 vow.odric_blood_cursed	dbl pvow
 vow.old_rutstein	dbl pvow
@@ -774,29 +801,43 @@ vow.olivias_attendants	dbl pvow
 vow.packsong_pup	dbl j22
 vow.panicked_bystander	dbl
 vow.pointed_discussion	dbl
+vow.radiant_grace	dbl
 vow.ragged_recluse	dbl
+vow.rending_flame	dbl
+vow.resistance_squad	dbl
 vow.restless_bloodseeker	dbl inr
 vow.runebound_wolf	dbl inr
 vow.runo_stromkirk	dbl pvow
 vow.sanguine_statuette	dbl
+vow.sheltering_boughs	dbl
+vow.sigardas_imprisonment	dbl
 vow.skulking_killer	dbl
 vow.snarling_wolf	dbl mid
+vow.soulcipher_board	dbl inr
 vow.sporeback_wolf	dbl j22
+vow.steelclad_spirit	dbl
+vow.stormchaser_drake	dbl
+vow.supernatural_rescue	dbl
 vow.syphon_essence	dbl
+vow.traveling_minister	dbl plst
+vow.twinblade_geist	dbl inr
 vow.ulvenwald_oddity	dbl prm pvow
 vow.undying_malice	dbl fdn
 vow.vampire_slayer	dbl
 vow.vampires_kiss	dbl
 vow.vampires_vengeance	dbl moc plst
+vow.voice_of_the_blessed	dbl inr plst prm pvow
 vow.volatile_arsonist	dbl prm pvow
 vow.voldaren_bloodcaster	dbl inr pvow
 vow.voldaren_epicure	dbl inr j25 plst
 vow.voldaren_estate	dbl lcc prm pvow sld
 vow.voltaic_visionary	dbl
+vow.wanderlight_spirit	dbl
 vow.weary_prisoner	dbl
 vow.weaver_of_blossoms	dbl
 vow.wedding_invitation	dbl
 vow.welcoming_vampire	dbl lcc mkc pvow tdc
+vow.whispering_wizard	dbl
 vow.wolf_strike	dbl
 vow.wolfkin_outcast	dbl
 war.bolt_bend	fdn plst tle
