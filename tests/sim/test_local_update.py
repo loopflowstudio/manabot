@@ -47,11 +47,22 @@ from managym.search import regularized_update
 
 def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
     config = LocalSearchConfig(prior_floor=0)
+    assert config.sampling == "compatible_prior"
     assert sha256(config.receipt_config_json().encode()).hexdigest() == (
         "dd02531499e43fdda64beb96a76194ae7c630a9da047343fef5964dbbc021a72"
     )
     assert "prior_floor" not in config.model_dump()
     assert LocalSearchConfig(prior_floor=0.01).model_dump()["prior_floor"] == 0.01
+
+
+def test_teacher_refuses_pooled_physical_deal_sampling(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="physical_deal.*pooled local-update seat"):
+        LocalUpdateTeacher(
+            tmp_path / "unused.safetensors",
+            "0" * 64,
+            LocalSearchConfig(sampling="physical_deal"),
+            backend=TORCH_BACKEND,
+        )
 
 
 def small_match() -> MatchConfig:

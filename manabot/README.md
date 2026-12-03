@@ -406,11 +406,12 @@ the leaf's actor is the other player.
 
 Batching is automatic; `worlds` and `depth` still control search work. Defaults
 on `LocalSearchConfig` are one world, depth two and a one-second decision
-budget. Sampling defaults to `compatible_prior`; `full_probability=1` uses all
-requested worlds. Lowering `full_probability` selects a random per-decision
-cheaper allocation of `min(cheap_worlds, worlds)` (`cheap_worlds=1` by
-default); this random training-target allocation is distinct from Academy's
-staged probe-then-refine search. The local update (`managym.search.regularized_update`)
+budget. Teacher sampling defaults to `compatible_prior`. Pooled paired-deal
+seats use `physical_deal`, Academy's open-deck sampler.
+`full_probability=1` uses all requested worlds. Lowering `full_probability`
+selects a random per-decision cheaper allocation of `min(cheap_worlds, worlds)`
+(`cheap_worlds=1` by default). The teacher allocates worlds randomly. Academy
+completes a probe before refining. The local update (`managym.search.regularized_update`)
 uses `alpha=0.02` and `beta=1.0` by default, retaining exact zero probability
 outside the searched support (both exact base zeros and pruned actions) without
 synthesizing rollout values. Batching does not by itself establish a

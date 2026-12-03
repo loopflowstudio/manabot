@@ -500,6 +500,7 @@ def seatings(
             alpha=arm.alpha,
             beta=arm.beta,
             decision_seconds=120,
+            sampling="physical_deal",
         )
         name = f"search-{arm.worlds}w-{arm.depth}d"
         player = base.model_copy(

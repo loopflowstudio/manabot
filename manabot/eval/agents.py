@@ -508,13 +508,7 @@ def registration(
     blank = blank_decision_memory(player)
     if "local_update" in player.config:
         config = LocalSearchConfig.model_validate(player.config["local_update"])
-        if (
-            config.sampling != "compatible_prior"
-            or config.rollout_evidence != "compact"
-        ):
-            raise ValueError(
-                "pooled local update requires compact compatible-prior search"
-            )
+        config.require_pooled()
         if blank:
             raise ValueError("local-update seats cannot blank decision memory")
         player_spec = {

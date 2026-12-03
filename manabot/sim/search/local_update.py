@@ -118,6 +118,10 @@ class LocalUpdateTeacher:
         sampler: SamplerArtifact | None = None,
         hand_sampler: SearchHandSampler | None = None,
     ) -> None:
+        if config.sampling == "physical_deal":
+            raise ValueError(
+                "physical_deal sampling requires a pooled local-update seat"
+            )
         if config.prior_floor:
             raise ValueError("a prior floor requires a pooled local-update seat")
         self.likelihood = FrozenPolicyLikelihood(

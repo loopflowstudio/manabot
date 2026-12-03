@@ -5,15 +5,18 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from copy import deepcopy
+from dataclasses import replace
 import json
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 from typing import Any, Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
 from etude.eval.records import (
     Benchmark,
+    CheckpointPlayer,
     Code,
     Environment,
     Match,
@@ -27,6 +30,7 @@ import numpy as np
 import pytest
 import torch
 
+from experiments.search_sweep import FINALISTS, seatings
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
@@ -45,8 +49,14 @@ from manabot.policy.prepare import Prepared
 from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
+from manabot.sim.policy_provider import BaselineSession, PolicySpec
+from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import read_trace, replay_failure, replay_game
+from manabot.sim.search.local_update_receipt import LocalSearchConfig
+from manabot.verify.text_observation import reset_to_first_main
 import managym
+from managym import search
+from managym.policy import PolicyDescriptor, PolicyRunner
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
 from managym.search import Evaluate, PhysicalSearchWorld, RolloutValues, Root
@@ -243,6 +253,7 @@ def test_local_update_pools_waiting_paired_legs(
                     "depth": 2,
                     "decision_seconds": 30,
                     "prior_floor": 0.01,
+                    "sampling": "physical_deal",
                 }
             }
         }
@@ -318,6 +329,7 @@ def test_local_update_pools_waiting_paired_legs(
                     if reg["player_id"] == "candidate"
                 )
                 assert candidate["player_spec"]["kind"] == "local_update"
+                assert candidate["player_spec"]["config"]["sampling"] == "physical_deal"
                 assert candidate["player_spec"]["config"]["prior_floor"] == 0.01
                 assert "prior_floor" not in candidate["player_spec"]
                 receipt, _ = replay_game(game)
@@ -332,6 +344,129 @@ def test_local_update_pools_waiting_paired_legs(
     assert pooled_frontiers and max(pooled_frontiers) > 2
     assert world_draws
     assert policies.loads == 1
+
+
+def test_pooled_search_requires_physical_deal(
+    tmp_path: Path,
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    panel = seatings(ref, FINALISTS[:1], deals=1)[0]
+    player = panel.players[0]
+    assert isinstance(player, CheckpointPlayer)
+    match = _allies_lessons_matchup().match(0).model_copy(update={"decklists": "open"})
+
+    def register(candidate: CheckpointPlayer) -> PlayerRegistration:
+        return agent_module.registration(
+            candidate,
+            name="candidate",
+            match=match,
+            content_suite="fixture",
+            role="challenger",
+        )
+
+    registered = register(player).model_dump()
+    assert registered["player_spec"]["config"]["sampling"] == "physical_deal"
+    config = {**player.config["local_update"], "sampling": "compatible_prior"}
+    with pytest.raises(ValueError, match="physical_deal"):
+        register(player.model_copy(update={"config": {"local_update": config}}))
+    registered["player_spec"]["config"] = config
+    with pytest.raises(ValueError, match="physical_deal"):
+        PlayerRegistration.model_validate(registered)
+
+
+def test_quick_search_matches_academy_on_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    player = seatings(ref, FINALISTS[:1], deals=1)[0].players[0]
+    assert isinstance(player, CheckpointPlayer)
+    config = LocalSearchConfig.model_validate(player.config["local_update"])
+    inputs = agent_module.read_checkpoint_inputs(ref)
+    policy = BaselineSession(PolicySpec("manabot", str(ref.path)), seed=0)
+    with closing(policy):
+        engine = managym.Env(seed=42)
+        setup = managym.GameSetup(
+            [
+                managym.PlayerConfig("a", {"Mountain": 8, "Forest": 8, "Gray Ogre": 8}),
+                managym.PlayerConfig("b", {"Forest": 12, "Llanowar Elves": 12}),
+            ],
+            decklists="open",
+        )
+        viewer = reset_to_first_main(engine, setup)
+        obs = engine.observation_for_player(viewer)
+        assert engine.action_count() == 3
+        evaluator = policy.evaluator
+        assert evaluator is not None
+
+        def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+            logits, values = evaluator.forward(batch)
+            if batch.batch == 1 and batch.legal[0].sum() == 3:
+                # Leave two supported root offers and one positive prior below the floor.
+                logits[0, :3] = [0.0, 0.0, -7.0]
+            return logits, values
+
+        policy.evaluator = replace(evaluator, forward=evaluate)
+        seat = agent_module.SearchSeat(
+            config, agent_module.ResidentPolicy(policy.evaluator)
+        )
+        layout = policy.observation_layout()
+        batch = managym.encode_observation_batch([obs], layout)
+        logits, _ = seat.policy.evaluate(agent_module.prepare_batch(batch, inputs.spec))
+        (base,) = search.policy_probabilities(logits, batch.action_counts)
+        prior, actions = search.restrict_prior(base, config.prior_floor)
+        assert actions == [0, 1] and base[2] > 0
+        seed = 11
+        snapshot = engine.snapshot()
+        request = search_seat.SearchRequest(
+            seat, inputs.spec, ref.key, prior, actions, seed, monotonic()
+        )
+        root = search_seat.prepare_search(request, snapshot)
+
+        def world_digests(root: Root) -> list[str]:
+            return [
+                world.state_digest()
+                if isinstance(world, managym.Env)
+                else world.state_digest
+                for world in root.worlds
+            ]
+
+        def check_worlds(
+            roots: Sequence[Root],
+            evaluate: Evaluate,
+            layout: managym.ObservationLayout,
+            **settings: Any,
+        ) -> list[RolloutValues]:
+            (academy_root,) = roots
+            assert academy_root.actions == root.actions
+            assert academy_root.rollout_seeds == root.rollout_seeds
+            assert list(academy_root.weights) == list(root.weights)
+            assert world_digests(academy_root) == world_digests(root)
+            return search_seat.rollout_values(roots, evaluate, layout, **settings)
+
+        monkeypatch.setattr(search, "rollout_values", check_worlds)
+        runner = PolicyRunner(
+            policy,
+            PolicyDescriptor("Shared", "test", "cpu", supports_search=True),
+            viewer,
+        )
+        academy = search.search_decision(
+            runner, engine, obs, search.SearchConfig(worlds=16, depth=12), seed=seed
+        )
+
+        arena_targets: list[np.ndarray] = []
+
+        def sample(target: np.ndarray, *, seed: int) -> int:
+            arena_targets.append(target.copy())
+            return search.sample_search_target(target, seed=seed)
+
+        monkeypatch.setattr(search_seat, "sample_search_target", sample)
+        [action] = search_seat.search_actions([root], [request], record_forward=None)
+        [target] = arena_targets
+        # Different batching layouts can round the shared float32 critic differently.
+        np.testing.assert_allclose(target, academy.probabilities, rtol=0, atol=1e-7)
+        assert target.argmax() == 0
+        assert action == academy.action == 1
+        assert engine.state_digest() == snapshot.state_digest
 
 
 def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:

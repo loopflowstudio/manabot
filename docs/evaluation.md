@@ -669,15 +669,20 @@ searcher = checkpoint_player(ref).model_copy(
     update={
         "config": {
             "local_update": {
-                "worlds": 16, "depth": 12, "decision_seconds": 5, "prior_floor": 0.01,
+                "worlds": 16,
+                "depth": 12,
+                "decision_seconds": 5,
+                "prior_floor": 0.01,
+                "sampling": "physical_deal",
             },
         }
     }
 )
 ```
 
-The paired arena draws physical worlds from open decklists with the same
-sampler as Academy. The checkpoint must have a signed-outcome critic and take
+Pooled search requires `sampling="physical_deal"` and compact rollout evidence
+(the default). It draws worlds from open decklists with the same sampler as
+Academy. The checkpoint must have a signed-outcome critic and take
 observation-only inputs. The optional prior floor defaults to zero. If it leaves
 one offer, search commits that offer without drawing worlds. Otherwise each
 decision uses its configured world allocation. The arena records the search
