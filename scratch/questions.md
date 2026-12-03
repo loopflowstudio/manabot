@@ -164,3 +164,9 @@
 - Keep MTG-622's plan and reading order. The parent's measurements and witness
   choice remain at `c9c30246c:scratch/plan.md` and
   `c9c30246c:scratch/questions.md`.
+
+## Concept review at `a28d4cbb3` (taken headless, for ship-review)
+
+- **Q1 (taken: a)** keep `Player` and `TurnHistory` as two variants; revisit
+  when a card needs a player aggregate. Alternatives: fold here (token
+  retirements now) or file the fold as its own Task.

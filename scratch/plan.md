@@ -3,7 +3,7 @@
 ## User-visible outcome
 
 Card authors, the rules engine, ability descriptions, and the learning-token
-catalog use one small, compositional `EffectValue` algebra (15 variants, down
+catalog use one small, compositional `EffectValue` algebra (17 variants, down
 from 44) instead of adding per-card arithmetic, aggregate, or single-object
 property variants for each new set:
 
@@ -55,7 +55,8 @@ uv run --no-project --python 3.13 python scripts/engine_budget.py compare
 ```
 
 Expected result:
-- `EffectValue` has 15 variants (0 per-card arithmetic, aggregate, or
+- `EffectValue` has 17 variants: the 15 below plus MTG-543's
+  `TurnHistory` and `StationAmount` (0 per-card arithmetic, aggregate, or
   single-object shortcut variants; no compatibility aliases).
 - `Condition::Compare` and `StaticAbility::CostsLess` take composed values in
   place of the retired comparisons and per-count reductions. Dedicated rules
@@ -117,7 +118,7 @@ Inspired by phase-rs's `QuantityExpr` / `QuantityRef` / `PropertyAggregate`
 separation, adapted to `managym`'s compact token vocabulary and zero-allocation
 hot paths.
 
-### Surviving `EffectValue` variants (15 total)
+### Surviving `EffectValue` variants (15 here + MTG-543's `TurnHistory`, `StationAmount` = 17)
 
 1. `Fixed(i32)`
 2. `Arithmetic { op: ArithmeticOp, left: Box<EffectValue>, right: Box<EffectValue> }`
@@ -279,7 +280,7 @@ predicate a type-changing effect alters orders the same after conversion.
 - `managym/src/permanent_details.rs:74-80`: Firebending X detection uses
   `!matches!(amount, EffectValue::Fixed(_))`.
 - `managym/src/agent/ability_description.rs`: compositional `value_description`
-  over the 15 variants (one template per piece, with natural phrasing for
+  over the 17 variants (one template per piece, with natural phrasing for
   negation, half rounded down/up, clamp-at-zero, max cap, `MostCommon`, `Distinct`).
 - `managym/src/agent/heuristic/{knowledge.rs, impact.rs}`: verify `Fixed`/`X`
   and `Property` checks remain intact (note: `bite` matches `EffectValue::Property`).
@@ -445,10 +446,24 @@ Engine Budget passed for `af6fcf626`, with matching step and search digests,
 −6.17% steps/s, +6.05% search total and +6.30% worst reply relative to the
 recorded reference. Keep the refactor's design.
 
+Concept review at `a28d4cbb3` (`scratch/concept-review.page.html`): concepts
+line up, Pass 7's two fixes built as recommended, nothing blocks delivery. Its
+one seam — per-player numbers spelled both `Player { who, quantity }` and
+`TurnHistory { who, count, turn, aggregate }` — is kept (Q1 taken headless: a,
+marked for ship-review). Alternative passed over: fold `TurnHistory` into
+`Player` now, which changes stored token sequences for every checkpoint and
+needs a retirement round or pinned-pilot break for no card. Plan count
+corrected 15 → 17. No implementation work remains.
+
 **Next: ship-review.** The full debug suite and Engine Budget for this PR
 head run in CI.
 
 ## Deferred findings
+
+- Fold `TurnHistory` under `Player { who, quantity, aggregate }` (omit-when-sum
+  serialization like `TurnHistory`) when a card first needs a player aggregate
+  ("greatest life total among opponents", "a graveyard has N"); one Task with
+  token retirements and a pinned-pilot check.
 
 - `TargetShare` vs `TargetDivision` may be one idea (one card each;
   `resolution.rs:2249` special-cases `TargetDivision` with `Targets`). Merging
