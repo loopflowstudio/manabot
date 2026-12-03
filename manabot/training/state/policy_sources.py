@@ -322,9 +322,8 @@ def admit_policies(
                 message = str(error).replace(str(staged), str(path))
                 if "param_steps" in safetensor_header(staged):
                     message += (
-                        ". A save's learner.safetensors resumes only its own run; "
-                        "fork from a milestone the parent wrote with "
-                        "checkpoint_learner=True"
+                        ". A save's learner.safetensors resumes only its own run. "
+                        "To fork, use the run's out/policies/NNNNNNNN-learner.safetensors"
                     )
                 raise NotAContainer(f"SelfPlay.{role}: {message}") from error
 

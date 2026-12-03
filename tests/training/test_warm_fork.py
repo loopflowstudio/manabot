@@ -23,6 +23,7 @@ from manabot.training.learning import (
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.state.policy_sources import learner_digest
 from manabot.training.updates.damped_policy import update_damped_iteration
 from tests.fixtures.self_play import same_arrays
 from tests.fixtures.training_records import recording
@@ -38,7 +39,6 @@ def fork_settings(*, ema: float | None = 0.999) -> SelfPlay:
             "batch_closure": "exact-quota",
             "transitions": 4,
             "checkpoint_every": 2,
-            "checkpoint_learner": True,
         }
     )
 
@@ -159,6 +159,59 @@ def test_resume_legacy_run_without_warmup_field(
     assert selected is not None and selected.record.at["updates"] == 2
     counts = selected.record.extra
     assert counts is not None and counts["learning"]["warmup_updates"] == 0
+
+
+def test_learner_milestones_can_be_disabled_without_changing_digest(
+    tmp_path: Path,
+) -> None:
+    settings = fork_settings()
+    disabled = settings.model_copy(update={"checkpoint_learner": False})
+    out = tmp_path / "iteration"
+    result = loop.fresh_iteration(
+        disabled, backend=installed_backend("torch"), seed=42, out=out
+    )
+    assert result.checkpoint.is_file()
+    assert not list(result.checkpoint.parent.glob("*-learner.safetensors"))
+    config = json.loads((out / "config.json").read_bytes())
+    assert config["settings"]["checkpoint_learner"] is False
+    assert config["learner_digest"] == learner_digest(settings)
+
+
+def test_resume_with_default_learner_milestones_after_opt_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = fork_settings()
+    disabled = settings.model_copy(update={"checkpoint_learner": False})
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    with recording(
+        experiment="test", run="milestones", clocks=CLOCKS, directory=tmp_path / "track"
+    ) as run:
+        self_play(disabled, run, updates=1)
+    policies = out / "policies"
+    assert not list(policies.glob("*-learner.safetensors"))
+
+    records = out / "runs/test/milestones/_training"
+    config_path = records / "config.json"
+    original_config = config_path.read_bytes()
+    first = json.loads((records / "attempts/0.json").read_bytes())
+    assert first["settings"]["checkpoint_learner"] is False
+    with recording(
+        experiment="test",
+        run="milestones",
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+        resume=True,
+    ) as run:
+        self_play(settings, run, updates=2)
+
+    assert {path.name for path in policies.glob("*-learner.safetensors")} == {
+        "00000002-learner.safetensors",
+    }
+    resumed = json.loads((records / "attempts/1.json").read_bytes())
+    assert resumed["settings"]["checkpoint_learner"] is True
+    assert resumed["learner_digest"] == first["learner_digest"]
+    assert config_path.read_bytes() == original_config
 
 
 @pytest.mark.parametrize(
@@ -351,7 +404,9 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         key: header[key] for key in ("schema", "has_ema", "observation", "param_steps")
     }
     write_safetensors(save, dict(expected), rolling)
-    with pytest.raises(ValueError, match="checkpoint_learner=True") as refused:
+    with pytest.raises(
+        ValueError, match=r"out/policies/NNNNNNNN-learner\.safetensors"
+    ) as refused:
         loop.fresh_iteration(
             arm.model_copy(update={"pretrained": save}),
             backend=backend,
