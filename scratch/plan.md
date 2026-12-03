@@ -327,6 +327,38 @@ keep #2 (keyword mirror). No new concept-review slices; new findings go to
      (`-1.3e-8 > 0`): confirm float noise unrelated to VOW before touching.
   5. Refresh Academy fixtures and `scratch/tour.yaml` once, last.
 
+  **Pass B attempt 1 (2026-12-02, at 302b6c0ee) — findings, nothing kept:**
+  - Main moved again during the pass (`f380e54b4` training records,
+    `b47534d91` ~100 FRA cards reading turn history and discard triggers,
+    which overlaps `cards_discarded`). The evidence must be recorded after that
+    sync, so the recorded file was discarded.
+  - Conformance at 302b6c0ee: re-recording gave identical command counts and
+    outcomes for all 14 cases (3161 commands); only the content digest and
+    final state hashes moved. That is a definition-id shift, not a behavior
+    change. Procedure after the sync: copy `manifest.json` and
+    `phase-overlap.json` to a temp root, run `cargo run --bin
+    semantic_conformance -- record --root <tmp>` from `managym/`, compare
+    the replays' `commands`/`outcome` with the current evidence, copy the
+    result to `semantic-kernel-w17-v6/evidence-vow-day-night.json`, and
+    repoint `managym/tests/semantic_conformance_tests.rs` (two places) and
+    `conformance/README.md` line 6. The authored-match receipts follow the
+    `de8bb6ae5` pattern: a new `…-vow-day-night.json` suffix with
+    `AUTHORITY_SHA256`/`TERMINAL_STATE` in `conformance/authored_match_parity.py`
+    and the presentation hashes in `tests/academy/test_authored_match_parity.py`.
+  - CI on 302b6c0ee: Engine Budget **passed** (no baseline move needed unless
+    the sync changes it). Rust failures are only the 15 conformance tests.
+  - **New failure, branch-caused:** `tests/model/test_recent_events.py::test_checkpoint_player_fixed_view_history_hidden_worlds_and_reset`
+    (`nonempty_calls == 0`: the policy-history `events` table stays empty for
+    32 steps). Diagnosed: fixture fragility, not a history bug. The untrained
+    checkpoint policy mulligans through step 32 (history starts at step 33);
+    the appended input columns change its random initialization. Fixed by
+    playing up to 128 decisions until history has accumulated (committed).
+  - Item 4 (`-1.3e-8` KL): passes locally and is absent from the latest CI
+    run's failures; treated as float noise, untouched.
+  - Remaining after the sync: items 1–3 (re-record conformance + authored
+    receipts, world-pool ids, decision-surface digest, observation-contract
+    rows), Engine Budget only if the sync moves it, fixtures + tour last.
+
 ## 6. Invariants & Guardrails
 
 - **Complete offers:** Never cap `SelectCards`, `ExileFromGraveyard`, or multi-clause `TargetClause` legal offers; rely on existing interchangeable-object folding (`flow/interchangeable.rs`).
