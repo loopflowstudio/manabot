@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         glory_seeker(),
         gratuitous_violence(),
         insurrection(),
+        daunting_defender(),
     ]
 }
 
@@ -163,6 +164,41 @@ fn arcanis_the_omnipotent() -> CardDefinition {
             ],
             text_box: "{T}: Draw three cards.\n{2}{U}{U}: Return Arcanis to its owner's hand."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn daunting_defender() -> CardDefinition {
+    let text_box =
+        "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage.";
+    CardDefinition {
+        key: "ons.daunting_defender",
+        scryfall_id: "38737f38-26bd-417c-b6b4-53f26e4e8044",
+        printed: PrintedCharacteristics {
+            name: "Daunting Defender".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(3),
+            toughness: Some(3),
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient {
+                    by: Actor::You,
+                    players: false,
+                    permanents: Some(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..CardPredicate::subtype("Cleric")
+                    }),
+                    this: false,
+                    except_source: false,
+                },
+                combat: None,
+                transform: DamageTransform::Prevent(1),
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

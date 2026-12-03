@@ -37,6 +37,7 @@
   "win": [
     {"kind": "activate", "card": "Fire Nation Warship"},
     {"kind": "select", "card": "Unlucky Cabbage Merchant"},
+    {"kind": "pay"},
     {"kind": "pass"}, {"kind": "pass"},
     {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Fire Nation Raider"},
     {"kind": "block", "card": "Fire Nation Warship", "attacker": "Glider Kids"},
@@ -44,6 +45,7 @@
     {"kind": "pass"},
     {"kind": "activate", "card": "Fire Nation Warship"},
     {"kind": "select", "card": "Unlucky Cabbage Merchant"},
+    {"kind": "pay"},
     {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
     {"kind": "play_land", "card": "Plains"},
     {"kind": "pass"}, {"kind": "pass"},

@@ -11,7 +11,7 @@ use crate::{
     flow::game::Game,
     state::{
         ability::{TriggerCondition, TriggerSubject},
-        card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
+        card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
     },
@@ -143,6 +143,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::RevealLibraryTop
+        | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
@@ -155,6 +156,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
+        | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::UseToughnessIfGreater { .. }
         | StaticAbility::AttacksDespiteDefender(_)
         | StaticAbility::EntersTapped(_)
         | StaticAbility::OpponentsEnterTapped(_)
@@ -198,9 +201,11 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
+        | TriggerCondition::Transforms { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Crews { .. }
         | TriggerCondition::Blocks { .. }
         | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
@@ -246,14 +251,21 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::This,
             ..
         }
-        | ReplacementEffect::EntersAsCopy { .. } => FunctionZones::EnteringBattlefield,
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This { .. },
+            ..
+        } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::OtherYouControl(_),
+            ..
+        }
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::OtherYouControl(_),
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }

@@ -41,16 +41,14 @@ from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
 from manabot.policy.prepare import Prepared
-from manabot.sim.frames import build_viewer_frame
+from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.replay import read_trace, replay_failure, replay_game
 import managym
-from managym.experience import UNVERSIONED_CONTENT_HASH
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
-from managym.replay import replay_failure_inputs, walk
+from managym.replay import RecordedDecision, replay_failure_inputs, walk
 
 
 @pytest.fixture
@@ -487,25 +485,24 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
                 "policy_rng_seed",
                 "latency_seconds",
             }
-            for index, decision in zip(
-                indices, walk(GameRecord.model_validate(v_game["record"])), strict=True
-            ):
+            walker = walk(GameRecord.model_validate(v_game["record"]))
+
+            def verify_scalar_frame(decision: RecordedDecision) -> None:
+                index = indices[decision.index]
+                frame = recorded_viewer_frame(
+                    s_game, decision.observation, walker.env, index
+                )
+                assert (
+                    canonical_sha256(frame)
+                    == s_game["decisions"][index]["frame_sha256"]
+                )
+
+            for decision in walker.run(before=verify_scalar_frame):
                 assert decision.annotation is not None
                 assert decision.annotation.extra["evaluation"].keys() == expected_fields
                 assert (
                     v_game["decisions"][decision.index]["command"]["offer_id"]
                     == decision.chosen
-                )
-                frame = build_viewer_frame(
-                    decision.observation,
-                    match_id=s_game["match_id"],
-                    revision=index,
-                    content_hash=UNVERSIONED_CONTENT_HASH,
-                    asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-                )
-                assert (
-                    canonical_sha256(frame)
-                    == s_game["decisions"][index]["frame_sha256"]
                 )
             expected_policies = [
                 "agent" if player == "candidate" else "heuristic:64"
@@ -1295,9 +1292,7 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     for field, match in incompatible.items():
         error = outcomes[match.key]
         assert isinstance(error, ValueError)
-        assert (
-            str(error) == f"players have different observation layouts ({field})"
-        )
+        assert str(error) == f"players have different observation layouts ({field})"
     assert len(opened) == 1 and opened[0].config == manual.config
     games = read_trace(
         tmp_path / "arena" / compatible.key / "games" / "candidate__opponent.jsonl"

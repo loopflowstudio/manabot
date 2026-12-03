@@ -149,3 +149,160 @@ fn first_strike_assignment_names_the_next_step_and_participant_in_learning_token
         .windows(2)
         .any(|pair| pair == [label("first-strike participant"), source]));
 }
+
+#[test]
+fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
+    use crate::support::{
+        inspect::{observed, offered_targets, permanent_of},
+        play::{cast_only, enter_and_settle, target_opponent},
+    };
+    use managym::agent::observation_layout::turn_state;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Huntmaster of the Fells",
+        "Hill Giant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let huntmaster = enter_and_settle(&mut s, "Huntmaster of the Fells");
+    let source = permanent_of(&s, huntmaster).unwrap();
+    assert_eq!(observed(&s, source).mana_value(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
+    s.assert_life(0, 22);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.game().state[huntmaster].name, "Ravager of the Fells");
+    assert_eq!(observed(&s, source).mana_value(), 4);
+    assert_eq!(offered_targets(&s), [Target::Player(PlayerId(1))]);
+    target_opponent(&mut s);
+    assert_eq!(offered_targets(&s), [Target::Permanent(giant)]);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let mut split_casts = s.clone();
+    split_casts.set_player_mana_pool(0, "2R");
+    cast(&mut split_casts, "Gray Ogre");
+    settle(&mut split_casts);
+    split_casts.force_card_in_hand(1, "Lightning Bolt");
+    split_casts.set_player_mana_pool(1, "R");
+    split_casts.pass_priority();
+    cast_only(&mut split_casts);
+    assert!(split_casts.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut split_casts);
+    split_casts.advance_to_active_step(1, StepKind::Upkeep);
+    let casts = &split_casts.game().state.turn.casts.previous.as_ref().unwrap().casts;
+    assert_eq!(casts.each_ref().map(Vec::len), [1, 1]);
+    settle(&mut split_casts);
+    assert_eq!(
+        split_casts.game().state[huntmaster].name,
+        "Ravager of the Fells"
+    );
+
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let obs = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(obs.agent.spells_cast_last_turn, 0);
+    assert_eq!(obs.opponent.spells_cast_last_turn, 2);
+    assert_eq!(obs.opponent.spells_cast, 0);
+    assert_eq!(obs.turn.last_turn_player_id, Some(obs.opponent.id));
+    let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+    assert_eq!(
+        rows.row("player_turn_state", 0)[turn_state::SPELLS_CAST_LAST_TURN],
+        0.0
+    );
+    assert_eq!(
+        rows.row("player_turn_state", 1)[turn_state::SPELLS_CAST_LAST_TURN],
+        2.0
+    );
+    assert_eq!(
+        rows.row("player_turn_state", 1)[turn_state::WAS_ACTIVE_LAST_TURN],
+        1.0
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);
+    s.assert_life(0, 24);
+}
+
+#[test]
+fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{choose_mode, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Afflicted Deserter",
+        "Rite of Replication",
+        "Rusted Sentinel",
+    ]);
+    let deserter = s.force_permanent_on_battlefield(0, "Afflicted Deserter");
+    let sentinel = s.force_permanent_on_battlefield(1, "Rusted Sentinel");
+    let sentinel_object = card_of(&s, sentinel);
+
+    let mut front = s.clone();
+    front.set_player_mana_pool(0, "2UU");
+    cast(&mut front, "Rite of Replication");
+    assert!(front.choose_target(Target::Permanent(deserter)));
+    spend_colorless(&mut front);
+    settle(&mut front);
+    let front_token = front
+        .battlefield_permanents_named(0, "Afflicted Deserter")
+        .into_iter()
+        .find(|&id| id != deserter)
+        .unwrap();
+    let front_object = card_of(&front, front_token);
+    assert!(!front.game().state[front_object].is_transformed());
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), [Target::Permanent(sentinel)]);
+    assert!(s.choose_target(Target::Permanent(sentinel)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let mut declined = s.clone();
+    choose_mode(&mut declined, 1);
+    settle(&mut declined);
+    declined.assert_life(1, 20);
+    assert!(declined.game().state.permanents[sentinel].is_some());
+
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    let departed = s.game().state.zones.successor(sentinel_object).unwrap();
+    assert_eq!(
+        s.game().state.zones.zone_of(departed),
+        Some(ZoneType::Graveyard)
+    );
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Rite of Replication");
+    assert!(s.choose_target(Target::Permanent(deserter)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let token = s
+        .battlefield_permanents_named(0, "Werewolf Ransacker")
+        .into_iter()
+        .find(|&id| id != deserter)
+        .unwrap();
+    let object = card_of(&s, token);
+    assert!(!s.game().state[object].is_card());
+    assert!(s.game().state[object].is_transformed());
+    s.game_mut().transform_permanent(token);
+    assert_eq!(card_of(&s, token), object);
+    assert_eq!(s.game().state[object].name, "Afflicted Deserter");
+    s.game_mut().transform_permanent(token);
+    assert_eq!(s.game().state[object].name, "Werewolf Ransacker");
+}

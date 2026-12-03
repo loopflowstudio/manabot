@@ -16845,6 +16845,1843 @@
     "toughness": "1",
     "type_line": "Legendary Creature — Dog"
   },
+  "Act of Treason": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Act of Treason",
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
+    "type_line": "Sorcery"
+  },
+  "Afflicted Deserter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Afflicted Deserter",
+    "oracle_text": "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Altered Ego": {
+    "artist": "Kev Walker",
+    "artist_ids": [
+      "f366a0ee-a0cd-466d-ba6a-90058c7a31a6"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 289114,
+    "cmc": 4.0,
+    "collector_number": "241",
+    "color_identity": [
+      "G",
+      "U"
+    ],
+    "colors": [
+      "G",
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 4013,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "foil": true,
+    "frame": "2015",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "c05da08d-8fac-47bc-80d8-78a80d1463d2",
+    "illustration_id": "b3d86790-df63-40d7-974e-db46974657ec",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T10:15:15Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "crop": "https://cards.scryfall.io/crop/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "display": "https://cards.scryfall.io/display/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "grid": "https://cards.scryfall.io/grid/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715",
+      "jpeg": "https://cards.scryfall.io/normal/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "large": "https://cards.scryfall.io/large/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "normal": "https://cards.scryfall.io/normal/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "png": "https://cards.scryfall.io/png/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.png?1783937715",
+      "small": "https://cards.scryfall.io/small/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.jpg?1783937715",
+      "thumb": "https://cards.scryfall.io/thumb/front/c/0/c05da08d-8fac-47bc-80d8-78a80d1463d2.webp?1783937715"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "legal",
+      "commander": "legal",
+      "competitivebrawl": "legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "legal",
+      "historic": "legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{X}{2}{G}{U}",
+    "mtgo_foil_id": 59913,
+    "mtgo_id": 59912,
+    "multiverse_ids": [
+      410005
+    ],
+    "name": "Altered Ego",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "7c35f3fd-c64e-4944-a4d5-37ce916d23c3",
+    "oracle_text": "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+    "oversized": false,
+    "penny_rank": 4247,
+    "power": "0",
+    "prices": {
+      "eur": "0.33",
+      "eur_foil": "1.45",
+      "tix": "0.02",
+      "usd": "0.33",
+      "usd_etched": null,
+      "usd_foil": "0.70"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A7c35f3fd-c64e-4944-a4d5-37ce916d23c3&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/59912?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=289114&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F116222%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Altered+Ego",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=410005&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DAltered%2BEgo",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DAltered%2BEgo"
+    },
+    "released_at": "2016-04-08",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/c05da08d-8fac-47bc-80d8-78a80d1463d2/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/soi?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/soi/241/altered-ego?utm_source=api",
+    "security_stamp": "oval",
+    "set": "soi",
+    "set_id": "5e914d7e-c1e9-446c-a33d-d093c02b2743",
+    "set_name": "Shadows over Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asoi&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/5e914d7e-c1e9-446c-a33d-d093c02b2743",
+    "story_spotlight": false,
+    "tcgplayer_id": 116222,
+    "textless": false,
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/c05da08d-8fac-47bc-80d8-78a80d1463d2",
+    "variation": false
+  },
+  "Anointed Procession": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Anointed Procession",
+    "oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+    "type_line": "Enchantment"
+  },
+  "Arbiter of the Ideal": {
+    "name": "Arbiter of the Ideal",
+    "mana_cost": "{4}{U}{U}",
+    "type_line": "Creature — Sphinx",
+    "oracle_text": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.",
+    "power": "4",
+    "toughness": "5",
+    "loyalty": null,
+    "keywords": [
+      "Flying",
+      "Inspired"
+    ],
+    "colors": [
+      "U"
+    ]
+  },
+  "Banisher Priest": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Banisher Priest",
+    "oracle_text": "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Bark-Knuckle Boxer": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Bark-Knuckle Boxer",
+    "oracle_text": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Raccoon Berserker"
+  },
+  "Chimeric Staff": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{4}",
+    "name": "Chimeric Staff",
+    "oracle_text": "{X}: This artifact becomes an X/X Construct artifact creature until end of turn.",
+    "type_line": "Artifact"
+  },
+  "Chittering Host": {
+    "colors": [],
+    "keywords": [
+      "Haste",
+      "Menace"
+    ],
+    "name": "Chittering Host",
+    "oracle_text": "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Creature — Eldrazi Horror"
+  },
+  "Colossus Hammer": {
+    "name": "Colossus Hammer",
+    "mana_cost": "{1}",
+    "type_line": "Artifact — Equipment",
+    "oracle_text": "Equipped creature gets +10/+10 and loses flying.\nEquip {8} ({8}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [
+      "Equip"
+    ],
+    "colors": []
+  },
+  "Copy Artifact": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Copy Artifact",
+    "oracle_text": "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.",
+    "type_line": "Enchantment"
+  },
+  "Croaking Counterpart": {
+    "all_parts": [
+      {
+        "component": "combo_piece",
+        "id": "57cbd312-a0ee-4dc8-9d23-9d54aa0a70b3",
+        "name": "Croaking Counterpart",
+        "object": "related_card",
+        "type_line": "Sorcery",
+        "uri": "https://api.scryfall.com/cards/57cbd312-a0ee-4dc8-9d23-9d54aa0a70b3"
+      },
+      {
+        "component": "token",
+        "id": "dd2942a8-68e8-4f73-956f-f19c690fa512",
+        "name": "Copy",
+        "object": "related_card",
+        "type_line": "Token",
+        "uri": "https://api.scryfall.com/cards/dd2942a8-68e8-4f73-956f-f19c690fa512"
+      }
+    ],
+    "arena_id": 78578,
+    "artist": "Yeong-Hao Han",
+    "artist_ids": [
+      "f8e7f8d6-6dde-4059-973c-30f1fd1bbe4e"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 574793,
+    "cmc": 3.0,
+    "collector_number": "215",
+    "color_identity": [
+      "G",
+      "U"
+    ],
+    "colors": [
+      "G",
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 6157,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "Frog is the sincerest form of flattery.",
+    "foil": true,
+    "frame": "2015",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "arena",
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "9847b22f-6660-4654-91a9-e0adb8606bab",
+    "illustration_id": "e13305f4-ae2f-450b-ae58-329eff26fdde",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T06:52:45Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "crop": "https://cards.scryfall.io/crop/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "display": "https://cards.scryfall.io/display/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "grid": "https://cards.scryfall.io/grid/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565",
+      "jpeg": "https://cards.scryfall.io/normal/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "large": "https://cards.scryfall.io/large/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "normal": "https://cards.scryfall.io/normal/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "png": "https://cards.scryfall.io/png/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.png?1783925565",
+      "small": "https://cards.scryfall.io/small/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.jpg?1783925565",
+      "thumb": "https://cards.scryfall.io/thumb/front/9/8/9847b22f-6660-4654-91a9-e0adb8606bab.webp?1783925565"
+    },
+    "keywords": [
+      "Flashback"
+    ],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "legal",
+      "commander": "legal",
+      "competitivebrawl": "legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "legal",
+      "historic": "legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{1}{G}{U}",
+    "mtgo_id": 93428,
+    "multiverse_ids": [
+      535007
+    ],
+    "name": "Croaking Counterpart",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "142b2f24-49f6-4ef8-9731-9ae2e513f796",
+    "oracle_text": "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "oversized": false,
+    "penny_rank": 10066,
+    "preview": {
+      "previewed_at": "2021-09-04",
+      "source": "John Roberts II",
+      "source_uri": "https://twitter.com/JdoubleR2/status/1434162247404867593"
+    },
+    "prices": {
+      "eur": "0.43",
+      "eur_foil": "1.02",
+      "tix": "0.02",
+      "usd": "0.91",
+      "usd_etched": null,
+      "usd_foil": "0.67"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A142b2f24-49f6-4ef8-9731-9ae2e513f796&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/93428?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=574793&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F247977%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Croaking+Counterpart",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=535007&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DCroaking%2BCounterpart",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DCroaking%2BCounterpart"
+    },
+    "released_at": "2021-09-24",
+    "reprint": false,
+    "reserved": false,
+    "resource_id": "FED7A772EDFD2062C3F905C028609C9BCC071AA674209E7A26312E9B65023DFB",
+    "rulings_uri": "https://api.scryfall.com/cards/9847b22f-6660-4654-91a9-e0adb8606bab/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/mid?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/mid/215/croaking-counterpart?utm_source=api",
+    "security_stamp": "oval",
+    "set": "mid",
+    "set_id": "44b8eb8f-fa23-401a-98b5-1fbb9871128e",
+    "set_name": "Innistrad: Midnight Hunt",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amid&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/44b8eb8f-fa23-401a-98b5-1fbb9871128e",
+    "story_spotlight": false,
+    "tcgplayer_id": 247977,
+    "textless": false,
+    "type_line": "Sorcery",
+    "uri": "https://api.scryfall.com/cards/9847b22f-6660-4654-91a9-e0adb8606bab",
+    "variation": false
+  },
+  "Daunting Defender": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Daunting Defender",
+    "oracle_text": "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Dawnglow Infusion": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{G/W}",
+    "name": "Dawnglow Infusion",
+    "oracle_text": "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)",
+    "type_line": "Sorcery"
+  },
+  "Delver of Secrets": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{U}",
+    "name": "Delver of Secrets",
+    "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Dispossess": {
+    "name": "Dispossess",
+    "mana_cost": "{2}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Divination": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Divination",
+    "oracle_text": "Draw two cards.",
+    "type_line": "Sorcery"
+  },
+  "Elvish Refueler": {
+    "name": "Elvish Refueler",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Elf Druid",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [
+      "Exhaust"
+    ],
+    "oracle_text": "During your turn, as long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated.\nExhaust — {1}{G}: Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Emerald Charm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Emerald Charm",
+    "oracle_text": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.",
+    "type_line": "Instant"
+  },
+  "Essence of the Wild": {
+    "artist": "Terese Nielsen",
+    "artist_ids": [
+      "eb55171c-2342-45f4-a503-2d5a75baf752"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 250583,
+    "cmc": 6.0,
+    "collector_number": "178",
+    "color_identity": [
+      "G"
+    ],
+    "colors": [
+      "G"
+    ],
+    "digital": false,
+    "edhrec_rank": 25385,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "Wander too far into the wild and it may take you for its own.",
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "dec48cba-1b5d-44e7-9e25-16922dedb67d",
+    "illustration_id": "af7acf1d-dfe8-4630-9710-10b6e9a763a5",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:08:40Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "crop": "https://cards.scryfall.io/crop/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "display": "https://cards.scryfall.io/display/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "grid": "https://cards.scryfall.io/grid/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920",
+      "jpeg": "https://cards.scryfall.io/normal/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "large": "https://cards.scryfall.io/large/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "normal": "https://cards.scryfall.io/normal/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "png": "https://cards.scryfall.io/png/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.png?1783940920",
+      "small": "https://cards.scryfall.io/small/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.jpg?1783940920",
+      "thumb": "https://cards.scryfall.io/thumb/front/d/e/dec48cba-1b5d-44e7-9e25-16922dedb67d.webp?1783940920"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{3}{G}{G}{G}",
+    "mtgo_foil_id": 42807,
+    "mtgo_id": 42806,
+    "multiverse_ids": [
+      254133
+    ],
+    "name": "Essence of the Wild",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "9d105f83-583d-438b-8f26-b39e818ed295",
+    "oracle_text": "Creatures you control enter as a copy of this creature.",
+    "oversized": false,
+    "penny_rank": 11174,
+    "power": "6",
+    "prices": {
+      "eur": "0.42",
+      "eur_foil": "1.40",
+      "tix": "0.02",
+      "usd": "0.45",
+      "usd_etched": null,
+      "usd_foil": "1.89"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A9d105f83-583d-438b-8f26-b39e818ed295&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/42806?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=250583&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F52211%3Fpage%3D1"
+    },
+    "rarity": "mythic",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Essence+of+the+Wild",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=254133&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DEssence%2Bof%2Bthe%2BWild",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DEssence%2Bof%2Bthe%2BWild"
+    },
+    "released_at": "2011-09-30",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/dec48cba-1b5d-44e7-9e25-16922dedb67d/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/isd?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/isd/178/essence-of-the-wild?utm_source=api",
+    "set": "isd",
+    "set_id": "d1026945-2969-42b9-be53-f941405a58cb",
+    "set_name": "Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aisd&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/d1026945-2969-42b9-be53-f941405a58cb",
+    "story_spotlight": false,
+    "tcgplayer_id": 52211,
+    "textless": false,
+    "toughness": "6",
+    "type_line": "Creature — Avatar",
+    "uri": "https://api.scryfall.com/cards/dec48cba-1b5d-44e7-9e25-16922dedb67d",
+    "variation": false
+  },
+  "Fact or Fiction": {
+    "name": "Fact or Fiction",
+    "mana_cost": "{3}{U}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+    "colors": [
+      "U"
+    ]
+  },
+  "False Demise": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "False Demise",
+    "oracle_text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control.",
+    "type_line": "Enchantment — Aura"
+  },
+  "Fling": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Fling",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.",
+    "type_line": "Instant"
+  },
+  "Fork": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{R}",
+    "name": "Fork",
+    "oracle_text": "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.",
+    "type_line": "Instant"
+  },
+  "Frontline Heroism": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Frontline Heroism",
+    "oracle_text": "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token.",
+    "type_line": "Enchantment"
+  },
+  "Glasspool Mimic": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Glasspool Mimic",
+    "oracle_text": "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter Rogue"
+  },
+  "Glasspool Shore": {
+    "colors": [],
+    "keywords": [],
+    "name": "Glasspool Shore",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U}.",
+    "type_line": "Land"
+  },
+  "Graf Rats": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Meld"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Graf Rats",
+    "oracle_text": "At the beginning of combat on your turn, if you both own and control this creature and a creature named Midnight Scavengers, exile them, then meld them into Chittering Host.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Rat"
+  },
+  "Gravebane Zombie": {
+    "name": "Gravebane Zombie",
+    "mana_cost": "{3}{B}",
+    "type_line": "Creature — Zombie",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "If this creature would die, put it on top of its owner's library instead.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Heartless Summoning": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Heartless Summoning",
+    "oracle_text": "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1.",
+    "type_line": "Enchantment"
+  },
+  "Honor of the Pure": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Honor of the Pure",
+    "oracle_text": "White creatures you control get +1/+1.",
+    "type_line": "Enchantment"
+  },
+  "Howling Mine": {
+    "name": "Howling Mine",
+    "mana_cost": "{2}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+    "colors": []
+  },
+  "Huntmaster of the Fells": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{R}{G}",
+    "name": "Huntmaster of the Fells",
+    "oracle_text": "Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Insectile Aberration": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "",
+    "name": "Insectile Aberration",
+    "oracle_text": "Flying",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Human Insect"
+  },
+  "Instigator Gang": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Instigator Gang",
+    "oracle_text": "Attacking creatures you control get +1/+0.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Ironfang": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "First strike"
+    ],
+    "mana_cost": "",
+    "name": "Ironfang",
+    "oracle_text": "First strike\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Werewolf"
+  },
+  "Liliana's Contract": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Liliana's Contract",
+    "oracle_text": "When this enchantment enters, you draw four cards and you lose 4 life.\nAt the beginning of your upkeep, if you control four or more Demons with different names, you win the game.",
+    "type_line": "Enchantment"
+  },
+  "Loaming Shaman": {
+    "name": "Loaming Shaman",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Centaur Shaman",
+    "power": "3",
+    "toughness": "2",
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "When this creature enters, target player shuffles any number of target cards from their graveyard into their library.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Lobotomy": {
+    "name": "Lobotomy",
+    "mana_cost": "{2}{U}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Loot, the Pathfinder": {
+    "name": "Loot, the Pathfinder",
+    "mana_cost": "{2}{G}{U}{R}",
+    "type_line": "Legendary Creature — Beast Noble",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance",
+      "Haste",
+      "Exhaust",
+      "Double strike"
+    ],
+    "oracle_text": "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.",
+    "colors": [
+      "G",
+      "R",
+      "U"
+    ]
+  },
+  "Lost Order of Jarkeld": {
+    "name": "Lost Order of Jarkeld",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Creature — Human Knight",
+    "oracle_text": "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.",
+    "power": "1+*",
+    "toughness": "1+*",
+    "loyalty": null,
+    "keywords": [],
+    "colors": [
+      "W"
+    ]
+  },
+  "Master Thief": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Master Thief",
+    "oracle_text": "When this creature enters, gain control of target artifact for as long as you control this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Rogue"
+  },
+  "Midnight Scavengers": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Midnight Scavengers",
+    "oracle_text": "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Rogue"
+  },
+  "Olivia Voldaren": {
+    "artist": "Eric Deschamps",
+    "artist_ids": [
+      "37970e22-9cee-44c1-af44-5ee27cf26b76"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 250411,
+    "cmc": 4.0,
+    "collector_number": "215",
+    "color_identity": [
+      "B",
+      "R"
+    ],
+    "colors": [
+      "B",
+      "R"
+    ],
+    "digital": false,
+    "edhrec_rank": 6547,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+    "illustration_id": "78da4c05-b45c-4870-b80f-313ab5e72752",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:08:26Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "crop": "https://cards.scryfall.io/crop/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "display": "https://cards.scryfall.io/display/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "grid": "https://cards.scryfall.io/grid/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906",
+      "jpeg": "https://cards.scryfall.io/normal/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "large": "https://cards.scryfall.io/large/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "normal": "https://cards.scryfall.io/normal/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "png": "https://cards.scryfall.io/png/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.png?1783940906",
+      "small": "https://cards.scryfall.io/small/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.jpg?1783940906",
+      "thumb": "https://cards.scryfall.io/thumb/front/e/d/ed750692-ba6a-4a89-ad6d-92fda7edc2cb.webp?1783940906"
+    },
+    "keywords": [
+      "Flying"
+    ],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{2}{B}{R}",
+    "mtgo_foil_id": 42765,
+    "mtgo_id": 42764,
+    "multiverse_ids": [
+      247235
+    ],
+    "name": "Olivia Voldaren",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "dd27d0f2-fe1e-4b63-9ba0-6264ca3c70f8",
+    "oracle_text": "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren.",
+    "oversized": false,
+    "penny_rank": 2964,
+    "power": "3",
+    "prices": {
+      "eur": "3.66",
+      "eur_foil": "15.64",
+      "tix": "0.02",
+      "usd": "3.27",
+      "usd_etched": null,
+      "usd_foil": "16.71"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Add27d0f2-fe1e-4b63-9ba0-6264ca3c70f8&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/42764?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=250411&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F52181%3Fpage%3D1"
+    },
+    "rarity": "mythic",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Olivia+Voldaren",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=247235&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DOlivia%2BVoldaren",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DOlivia%2BVoldaren"
+    },
+    "released_at": "2011-09-30",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/ed750692-ba6a-4a89-ad6d-92fda7edc2cb/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/isd?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/isd/215/olivia-voldaren?utm_source=api",
+    "set": "isd",
+    "set_id": "d1026945-2969-42b9-be53-f941405a58cb",
+    "set_name": "Innistrad",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aisd&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/d1026945-2969-42b9-be53-f941405a58cb",
+    "story_spotlight": false,
+    "tcgplayer_id": 52181,
+    "textless": false,
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire",
+    "uri": "https://api.scryfall.com/cards/ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+    "variation": false
+  },
+  "Orb of Dreams": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Orb of Dreams",
+    "oracle_text": "Permanents enter tapped.",
+    "type_line": "Artifact"
+  },
+  "Otherworldly Journey": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Otherworldly Journey",
+    "oracle_text": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it.",
+    "type_line": "Instant — Arcane"
+  },
+  "Quicksilver Gargantuan": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{U}{U}",
+    "name": "Quicksilver Gargantuan",
+    "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Shapeshifter"
+  },
+  "Quirion Elves": {
+    "artist": "Randy Gallegos",
+    "artist_ids": [
+      "a5048cc7-438a-4378-98e4-da99b78e1db0"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 8183,
+    "cmc": 2.0,
+    "collector_number": "234",
+    "color_identity": [
+      "G"
+    ],
+    "colors": [
+      "G"
+    ],
+    "digital": false,
+    "edhrec_rank": 10323,
+    "finishes": [
+      "nonfoil"
+    ],
+    "foil": false,
+    "frame": "1997",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+    "illustration_id": "9fe0c2ca-6021-4c40-be59-32500fae1f63",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T12:51:01Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "crop": "https://cards.scryfall.io/crop/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "display": "https://cards.scryfall.io/display/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "grid": "https://cards.scryfall.io/grid/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061",
+      "jpeg": "https://cards.scryfall.io/normal/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "large": "https://cards.scryfall.io/large/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "normal": "https://cards.scryfall.io/normal/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "png": "https://cards.scryfall.io/png/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.png?1783947061",
+      "small": "https://cards.scryfall.io/small/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.jpg?1783947061",
+      "thumb": "https://cards.scryfall.io/thumb/front/b/e/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b.webp?1783947061"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "legal",
+      "paupercommander": "legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "legal",
+      "premodern": "legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{1}{G}",
+    "mtgo_foil_id": 7224,
+    "mtgo_id": 7223,
+    "multiverse_ids": [
+      3403
+    ],
+    "name": "Quirion Elves",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "e2975a88-5a5a-462a-90b9-d8c00150b6d3",
+    "oracle_text": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color.",
+    "oversized": false,
+    "penny_rank": 5075,
+    "power": "1",
+    "prices": {
+      "eur": "0.17",
+      "eur_foil": null,
+      "tix": "0.04",
+      "usd": "0.15",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ae2975a88-5a5a-462a-90b9-d8c00150b6d3&unique=prints",
+    "produced_mana": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/7223?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=8183&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F5189%3Fpage%3D1"
+    },
+    "rarity": "common",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Quirion+Elves",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=3403&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DQuirion%2BElves",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DQuirion%2BElves"
+    },
+    "released_at": "1996-10-08",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/mir?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/mir/234/quirion-elves?utm_source=api",
+    "set": "mir",
+    "set_id": "5f06acf3-8123-4a78-b2e7-089b0b775a4a",
+    "set_name": "Mirage",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amir&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/5f06acf3-8123-4a78-b2e7-089b0b775a4a",
+    "story_spotlight": false,
+    "tcgplayer_id": 5189,
+    "textless": false,
+    "toughness": "1",
+    "type_line": "Creature — Elf Druid",
+    "uri": "https://api.scryfall.com/cards/be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+    "variation": false
+  },
+  "Ravager of the Fells": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "Trample"
+    ],
+    "mana_cost": "",
+    "name": "Ravager of the Fells",
+    "oracle_text": "Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Recoup": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Recoup",
+    "oracle_text": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "type_line": "Sorcery"
+  },
+  "Rune of Flight": {
+    "name": "Rune of Flight",
+    "mana_cost": "{1}{U}",
+    "type_line": "Enchantment — Aura Rune",
+    "oracle_text": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [
+      "Enchant"
+    ],
+    "colors": [
+      "U"
+    ]
+  },
+  "Rusted Sentinel": {
+    "artist": "Jason Felix",
+    "artist_ids": [
+      "af42a44c-8ec3-47a7-9047-5d29ddad186d"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 247960,
+    "cmc": 4.0,
+    "collector_number": "215",
+    "color_identity": [],
+    "colors": [],
+    "digital": false,
+    "edhrec_rank": 32296,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "It has to deliberate a moment on the best way to break your face.",
+    "foil": true,
+    "frame": "2003",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+    "illustration_id": "e0ee3b04-cf4a-4a40-bfaf-7388f5ed55cf",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T11:10:49Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "crop": "https://cards.scryfall.io/crop/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "display": "https://cards.scryfall.io/display/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "grid": "https://cards.scryfall.io/grid/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049",
+      "jpeg": "https://cards.scryfall.io/normal/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "large": "https://cards.scryfall.io/large/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "normal": "https://cards.scryfall.io/normal/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "png": "https://cards.scryfall.io/png/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.png?1783941049",
+      "small": "https://cards.scryfall.io/small/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.jpg?1783941049",
+      "thumb": "https://cards.scryfall.io/thumb/front/c/b/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4.webp?1783941049"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{4}",
+    "mtgo_foil_id": 41508,
+    "mtgo_id": 41507,
+    "multiverse_ids": [
+      220241
+    ],
+    "name": "Rusted Sentinel",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "bab28608-b388-4c48-92a4-689943bbbf4a",
+    "oracle_text": "This creature enters tapped.",
+    "oversized": false,
+    "power": "3",
+    "prices": {
+      "eur": "0.04",
+      "eur_foil": "0.30",
+      "tix": "0.04",
+      "usd": "0.11",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Abab28608-b388-4c48-92a4-689943bbbf4a&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/41507?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=247960&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F47655%3Fpage%3D1"
+    },
+    "rarity": "uncommon",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Rusted+Sentinel",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=220241&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DRusted%2BSentinel",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DRusted%2BSentinel"
+    },
+    "released_at": "2011-07-15",
+    "reprint": false,
+    "reserved": false,
+    "resource_id": "FC52B49331407DE893F0D9D698F4809614348FC8F70995474052FB0E396FEC53",
+    "rulings_uri": "https://api.scryfall.com/cards/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/m12?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/m12/215/rusted-sentinel?utm_source=api",
+    "set": "m12",
+    "set_id": "5cdd2643-229c-4441-a62a-c34e4b531e1c",
+    "set_name": "Magic 2012",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Am12&unique=prints",
+    "set_type": "core",
+    "set_uri": "https://api.scryfall.com/sets/5cdd2643-229c-4441-a62a-c34e4b531e1c",
+    "story_spotlight": false,
+    "tcgplayer_id": 47655,
+    "textless": false,
+    "toughness": "4",
+    "type_line": "Artifact Creature — Golem",
+    "uri": "https://api.scryfall.com/cards/cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+    "variation": false
+  },
+  "Siege Wurm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample",
+      "Convoke"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Siege Wurm",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nTrample",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Wurm"
+  },
+  "Silvergill Adept": {
+    "name": "Silvergill Adept",
+    "mana_cost": "{1}{U}",
+    "type_line": "Creature — Merfolk Wizard",
+    "power": "2",
+    "toughness": "1",
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Splinter": {
+    "name": "Splinter",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Svogthos, the Restless Tomb": {
+    "colors": [],
+    "keywords": [],
+    "name": "Svogthos, the Restless Tomb",
+    "oracle_text": "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.",
+    "type_line": "Land"
+  },
+  "Tapestry Warden": {
+    "name": "Tapestry Warden",
+    "mana_cost": "{3}{G}",
+    "type_line": "Artifact Creature — Robot Soldier",
+    "power": "3",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.\nEach creature you control with toughness greater than its power stations permanents using its toughness rather than its power.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Telepathy": {
+    "name": "Telepathy",
+    "mana_cost": "{U}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "loyalty": null,
+    "keywords": [],
+    "oracle_text": "Your opponents play with their hands revealed.",
+    "colors": [
+      "U"
+    ]
+  },
+  "The Ever-Changing 'Dane": {
+    "artist": "Campbell White",
+    "artist_ids": [
+      "d281eab4-463a-4ba8-9039-8943737960a0"
+    ],
+    "booster": false,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 671527,
+    "cmc": 3.0,
+    "collector_number": "30",
+    "color_identity": [
+      "B",
+      "U",
+      "W"
+    ],
+    "colors": [
+      "B",
+      "U",
+      "W"
+    ],
+    "digital": false,
+    "edhrec_rank": 19809,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "flavor_text": "He could be anyone, anywhere, but he'll never again be \"half\" of anything.",
+    "foil": true,
+    "frame": "2015",
+    "frame_effects": [
+      "legendary"
+    ],
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232",
+    "illustration_id": "170ffb6c-540d-4337-9453-c7e59b0cf6ff",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T05:44:26Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "crop": "https://cards.scryfall.io/crop/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "display": "https://cards.scryfall.io/display/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "grid": "https://cards.scryfall.io/grid/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466",
+      "jpeg": "https://cards.scryfall.io/normal/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "large": "https://cards.scryfall.io/large/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "normal": "https://cards.scryfall.io/normal/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "png": "https://cards.scryfall.io/png/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.png?1783921466",
+      "small": "https://cards.scryfall.io/small/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.jpg?1783921466",
+      "thumb": "https://cards.scryfall.io/thumb/front/a/1/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232.webp?1783921466"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "not_legal",
+      "premodern": "not_legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{W}{U}{B}",
+    "mtgo_id": 103502,
+    "multiverse_ids": [
+      597906
+    ],
+    "name": "The Ever-Changing 'Dane",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "bda0468f-1c72-4d3d-ad94-15d446c75313",
+    "oracle_text": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability.",
+    "oversized": false,
+    "power": "3",
+    "preview": {
+      "previewed_at": "2022-08-18",
+      "source": "Good Games",
+      "source_uri": "https://www.goodgames.com.au/articles/magic-the-gathering/dominaria-united-good-games-spoiler"
+    },
+    "prices": {
+      "eur": "0.23",
+      "eur_foil": "0.37",
+      "tix": "0.25",
+      "usd": "0.25",
+      "usd_etched": null,
+      "usd_foil": "0.34"
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Abda0468f-1c72-4d3d-ad94-15d446c75313&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/103502?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=671527&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F283112%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=The+Ever-Changing+%27Dane",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=597906&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DThe%2BEver-Changing%2B%2527Dane",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DThe%2BEver-Changing%2B%2527Dane"
+    },
+    "released_at": "2022-09-09",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/dmc?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/dmc/30/the-ever-changing-dane?utm_source=api",
+    "security_stamp": "oval",
+    "set": "dmc",
+    "set_id": "78076b27-f888-4723-b27c-44074accd261",
+    "set_name": "Dominaria United Commander",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Admc&unique=prints",
+    "set_type": "commander",
+    "set_uri": "https://api.scryfall.com/sets/78076b27-f888-4723-b27c-44074accd261",
+    "story_spotlight": false,
+    "tcgplayer_id": 283112,
+    "textless": false,
+    "toughness": "3",
+    "type_line": "Legendary Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/a17c5b28-e7d1-4ca6-bf6b-0a4c8b757232",
+    "variation": false
+  },
+  "Unstable Shapeshifter": {
+    "artist": "Terese Nielsen",
+    "artist_ids": [
+      "eb55171c-2342-45f4-a503-2d5a75baf752"
+    ],
+    "booster": true,
+    "border_color": "black",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "cardmarket_id": 8835,
+    "cmc": 4.0,
+    "collector_number": "100",
+    "color_identity": [
+      "U"
+    ],
+    "colors": [
+      "U"
+    ],
+    "digital": false,
+    "edhrec_rank": 26230,
+    "finishes": [
+      "nonfoil"
+    ],
+    "flavor_text": "\"In a world of untruths, the living lie rules.\"\n—Oracle *en*-Vec",
+    "foil": false,
+    "frame": "1997",
+    "full_art": false,
+    "game_changer": false,
+    "games": [
+      "paper",
+      "mtgo"
+    ],
+    "highres_image": true,
+    "id": "84e8cbd4-f49d-420d-a027-3be64ca58989",
+    "illustration_id": "b7348bd5-97f6-4003-9b6b-8813f87b6204",
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T12:44:07Z",
+    "image_uris": {
+      "art": "https://cards.scryfall.io/art/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "crop": "https://cards.scryfall.io/crop/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "display": "https://cards.scryfall.io/display/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "grid": "https://cards.scryfall.io/grid/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647",
+      "jpeg": "https://cards.scryfall.io/normal/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "large": "https://cards.scryfall.io/large/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "normal": "https://cards.scryfall.io/normal/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "png": "https://cards.scryfall.io/png/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.png?1783946647",
+      "small": "https://cards.scryfall.io/small/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.jpg?1783946647",
+      "thumb": "https://cards.scryfall.io/thumb/front/8/4/84e8cbd4-f49d-420d-a027-3be64ca58989.webp?1783946647"
+    },
+    "keywords": [],
+    "lang": "en",
+    "layout": "normal",
+    "legalities": {
+      "alchemy": "not_legal",
+      "brawl": "not_legal",
+      "commander": "legal",
+      "competitivebrawl": "not_legal",
+      "duel": "legal",
+      "future": "not_legal",
+      "gladiator": "not_legal",
+      "historic": "not_legal",
+      "legacy": "legal",
+      "modern": "not_legal",
+      "oathbreaker": "legal",
+      "oldschool": "not_legal",
+      "pauper": "not_legal",
+      "paupercommander": "not_legal",
+      "penny": "not_legal",
+      "pioneer": "not_legal",
+      "predh": "legal",
+      "premodern": "legal",
+      "standard": "not_legal",
+      "standardbrawl": "not_legal",
+      "timeless": "not_legal",
+      "tlr": "not_legal",
+      "vintage": "legal"
+    },
+    "mana_cost": "{3}{U}",
+    "mtgo_foil_id": 9878,
+    "mtgo_id": 9877,
+    "multiverse_ids": [
+      4740
+    ],
+    "name": "Unstable Shapeshifter",
+    "nonfoil": true,
+    "object": "card",
+    "oracle_id": "6a71deb3-6659-47ea-8687-136cf75fa381",
+    "oracle_text": "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability.",
+    "oversized": false,
+    "power": "0",
+    "prices": {
+      "eur": "0.64",
+      "eur_foil": null,
+      "tix": "0.35",
+      "usd": "1.07",
+      "usd_etched": null,
+      "usd_foil": null
+    },
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A6a71deb3-6659-47ea-8687-136cf75fa381&unique=prints",
+    "promo": false,
+    "purchase_uris": {
+      "cardhoarder": "https://www.cardhoarder.com/cards/9877?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=8835&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F5781%3Fpage%3D1"
+    },
+    "rarity": "rare",
+    "related_uris": {
+      "edhrec": "https://edhrec.com/route/?cc=Unstable+Shapeshifter",
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=4740&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DUnstable%2BShapeshifter",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DUnstable%2BShapeshifter"
+    },
+    "released_at": "1997-10-14",
+    "reprint": false,
+    "reserved": false,
+    "rulings_uri": "https://api.scryfall.com/cards/84e8cbd4-f49d-420d-a027-3be64ca58989/rulings",
+    "scryfall_set_uri": "https://scryfall.com/sets/tmp?utm_source=api",
+    "scryfall_uri": "https://scryfall.com/card/tmp/100/unstable-shapeshifter?utm_source=api",
+    "set": "tmp",
+    "set_id": "10df3a67-178e-4363-8668-34f0e6edf2a7",
+    "set_name": "Tempest",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atmp&unique=prints",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/10df3a67-178e-4363-8668-34f0e6edf2a7",
+    "story_spotlight": false,
+    "tcgplayer_id": 5781,
+    "textless": false,
+    "toughness": "1",
+    "type_line": "Creature — Shapeshifter",
+    "uri": "https://api.scryfall.com/cards/84e8cbd4-f49d-420d-a027-3be64ca58989",
+    "variation": false
+  },
+  "Veteran Motorist": {
+    "name": "Veteran Motorist",
+    "mana_cost": "{R}{W}",
+    "type_line": "Creature — Dwarf Pilot",
+    "power": "3",
+    "toughness": "1",
+    "keywords": [
+      "Scry"
+    ],
+    "oracle_text": "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Village Ironsmith": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "First strike"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Village Ironsmith",
+    "oracle_text": "First strike\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Werewolf"
+  },
+  "Voice of All": {
+    "name": "Voice of All",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Creature — Angel",
+    "oracle_text": "Flying\nAs this creature enters, choose a color.\nThis creature has protection from the chosen color.",
+    "power": "2",
+    "toughness": "2",
+    "loyalty": null,
+    "keywords": [
+      "Flying"
+    ],
+    "colors": [
+      "W"
+    ]
+  },
+  "Wall of Omens": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Wall of Omens",
+    "oracle_text": "Defender\nWhen this creature enters, draw a card.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Wall"
+  },
+  "Werewolf Ransacker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Werewolf Ransacker",
+    "oracle_text": "Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Werewolf"
+  },
+  "Wildblood Pack": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform",
+      "Trample"
+    ],
+    "mana_cost": "",
+    "name": "Wildblood Pack",
+    "oracle_text": "Trample\nAttacking creatures you control get +3/+0.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Werewolf"
+  },
   "Dark Ritual": {
     "colors": [
       "B"
@@ -16865,18 +18702,6 @@
     "mana_cost": "{U}",
     "name": "Diminish",
     "oracle_text": "Target creature has base power and toughness 1/1 until end of turn.",
-    "power": null,
-    "toughness": null,
-    "type_line": "Instant"
-  },
-  "Fling": {
-    "colors": [
-      "R"
-    ],
-    "keywords": [],
-    "mana_cost": "{1}{R}",
-    "name": "Fling",
-    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.",
     "power": null,
     "toughness": null,
     "type_line": "Instant"

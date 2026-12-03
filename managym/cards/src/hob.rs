@@ -305,6 +305,7 @@ fn laketown_mariners() -> CardDefinition {
                     transformed: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
+                    add_type: None,
                     linked: None,
                 },
             ],
@@ -771,6 +772,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 transformed: false,
                 under: None,
                 with_counter: None,
+                add_type: None,
                 linked: None,
             },
             Effect::GrantPlay {

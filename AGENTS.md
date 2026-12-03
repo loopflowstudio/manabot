@@ -419,7 +419,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   `scripts/pinned_pilot.py record --reason`. Do not bump the input version for
   a layout change.
 - The engine has no world label. New checkpoints, recordings, decision captures
-  (v6) and evaluation records write none; a reader ignores one in an older file
+  (v6 onward) and evaluation records write none; a reader ignores one in an older file
   (`manabot.model.world.current_binding_form`, optional `world` fields omitted
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
@@ -506,9 +506,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
-  sorted names, and only a name choice commits. `name_candidates[A,4]` at
+  eligible names, and only a name choice commits. `name_candidates[A,5]` at
   ordinary action capacity holds the name row, an optional definition
-  reference, then a group's first and last name rows, all one-based. Names are
+  reference, then a group's first and last name rows, all one-based, and an
+  artifact-only flag. Policy group means use the eligible name rows. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
   (`ModelConfig.record_vocabulary="catalog"`, the fresh default). Register hashed fact and shared-effect names in native
@@ -896,6 +897,10 @@ Funded fixtures must finish native spending decisions before passing priority
 or inspecting a newly cast spell. Call `spend_colorless` explicitly to preserve
 the colors in `five_color_setup`; tests of color, restriction, rider or expiry
 choices select their intended native offer.
+
+Drive a resolving spell or ability to test a zone move with a mandatory
+choice, such as ordering a departing meld pair. Its resolution frame retains
+the move until the choice commits.
 
 An `ObjectId` names one appearance of a card, token or copy in one zone (CR
 109) and goes stale when that object changes zones (CR 400.7), stack to

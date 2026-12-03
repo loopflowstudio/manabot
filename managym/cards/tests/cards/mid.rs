@@ -8,6 +8,88 @@ use crate::support::{
 use managym::state::zone::ZoneType;
 
 #[test]
+fn cr_723_3c_croaking_counterpart_prepares_the_original_jump() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{offered_targets, permanent},
+        play::{attack_with, cast_card},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{ObjectKind, PlayerId, Target},
+            mana::Color,
+        },
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Croaking Counterpart", "Encouraging Aviator", "Hill Giant"]);
+    let aviator = s.force_permanent_on_battlefield(0, "Encouraging Aviator");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "1GU");
+    let counterpart = cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(aviator)));
+    settle(&mut s);
+    let frog = s
+        .battlefield_permanents_named(0, "Encouraging Aviator")
+        .into_iter()
+        .find(|id| *id != aviator)
+        .unwrap();
+    let view = s.game().characteristics(frog);
+    assert_eq!(
+        s.game().state[permanent(&s, frog).object].kind(),
+        ObjectKind::Token
+    );
+    assert_eq!((view.power, view.toughness), (1, 1));
+    assert_eq!(
+        view.colors.iter().copied().collect::<Vec<_>>(),
+        [Color::Green]
+    );
+    assert!(view.has_subtype("Frog") && !view.has_subtype("Bird") && !view.has_subtype("Wizard"));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    clear_summoning_sickness(&mut s, frog);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, frog);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    let jump = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let spell = &s.game().state[jump];
+    assert_eq!(spell.name, "Jump");
+    assert!(spell.types.is_instant());
+    assert_eq!(
+        spell.colors().into_iter().collect::<Vec<_>>(),
+        [Color::Blue]
+    );
+    assert_eq!((spell.power, spell.toughness), (None, None));
+    assert!(!spell.has_subtype("Frog"));
+
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, jump);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Flying));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3GU");
+    cast_card(&mut s, counterpart);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(frog)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, counterpart), Some(ZoneType::Exile));
+}
+
+#[test]
 fn consider_surveils_one_then_draws() {
     let mut s = five_color_setup(&["Consider"]);
     cast(&mut s, "Consider");

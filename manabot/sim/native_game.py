@@ -25,7 +25,6 @@ from manabot.env.observation import ObservationSpace, shared_space
 from manabot.infra.config import MatchConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import (
-    RECORDED_ASSET_MANIFEST_HASH,
     arena_source_sha256,
     runtime_fingerprints,
 )
@@ -37,7 +36,12 @@ from manabot.sim.evaluation_records import (
     evaluation_metadata,
     finalize_game,
 )
-from manabot.sim.frames import build_viewer_frame, command_for_offer, offer_evidence
+from manabot.sim.frames import (
+    VIEWER_FRAME_VERSION,
+    command_for_offer,
+    offer_evidence,
+    recorded_viewer_frame,
+)
 from manabot.sim.performance import EvalPerformance
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import PlayerRegistration, require_open_decklists
@@ -46,7 +50,6 @@ from manabot.sim.supervision import failure_record, is_game_error
 import managym
 from managym.bots import BeliefSummary
 from managym.decision import Command, DecisionFrame
-from managym.experience import UNVERSIONED_CONTENT_HASH
 from managym.recording import read_record
 
 
@@ -148,15 +151,10 @@ def game_runtime_identities(
 def arena_frame(
     game: dict[str, Any],
     raw: managym.Observation,
+    engine: managym.Env,
     revision: int,
 ) -> dict[str, Any]:
-    frame = build_viewer_frame(
-        raw,
-        match_id=game["match_id"],
-        revision=revision,
-        content_hash=UNVERSIONED_CONTENT_HASH,
-        asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-    )
+    frame = recorded_viewer_frame(game, raw, engine, revision)
     if frame["projection"]["opponent"].get("hand"):
         game["integrity"]["private_exposures"] += 1
         raise RuntimeError("viewer frame exposes a private hand")
@@ -199,6 +197,8 @@ def execute_game(
         game.get("instrumentation", True),
     )
     try:
+        game["viewer_frame_version"] = VIEWER_FRAME_VERSION
+        send(("viewer_frame_version", VIEWER_FRAME_VERSION))
         built = {}
         in_child = _InChildPlayers(backend_factory)
         match = (
@@ -281,7 +281,7 @@ def execute_game(
             raw = env.last_raw_obs
             actor = int(raw.agent.player_index)
             frame_started = time.monotonic()
-            frame = arena_frame(game, raw, revision)
+            frame = arena_frame(game, raw, env._engine, revision)
             turn = DecisionIdentity.for_actor(game, actor, revision, decision_counts)
             player_id = turn.player_id
             perf.record("frame_projection", frame_started)

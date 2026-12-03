@@ -20,8 +20,8 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, Actor, AttackSize, AttackedKind, ContextRead,
             DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction, Per,
-            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, TriggerSubject, TurnStep,
+            SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -169,8 +169,17 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
+        TriggerCondition::Transforms { or_enters, .. } => {
+            let transforms = EventKinds::of(EventKind::PermanentTransformed);
+            if *or_enters {
+                transforms | EventKinds::of(EventKind::CardMoved)
+            } else {
+                transforms
+            }
+        }
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::Crews { .. } => EventKinds::of(EventKind::Crews),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
             EventKinds::of(EventKind::BlocksAssigned)
         }
@@ -451,6 +460,24 @@ impl Game {
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
+            TargetRelation::OwnedByEarlier(host) => self
+                .target_object(target)
+                .and_then(|object| self.state.object(object).ok())
+                .is_some_and(|object| {
+                    others.any(|(other, chosen)| {
+                        other == host && chosen == Target::Player(object.owner)
+                    })
+                }),
+            TargetRelation::SameControllerAs(other_clause) => {
+                let mine = self.target_last_known_controller(target);
+                mine.is_some()
+                    && others
+                        .filter(|(other, _)| *other == other_clause)
+                        .any(|(_, chosen)| match chosen {
+                            Target::Player(player) => Some(player) == mine,
+                            _ => self.target_last_known_controller(chosen) == mine,
+                        })
+            }
             TargetRelation::DifferentControllerFrom(other_clause) => {
                 let mine = self.target_last_known_controller(target);
                 mine.is_some()
@@ -491,7 +518,9 @@ impl Game {
                         Some(TargetRelation::DistinctFromEarlier) => true,
                         Some(
                             TargetRelation::AttachedToEarlier(host)
-                            | TargetRelation::DifferentControllerFrom(host),
+                            | TargetRelation::DifferentControllerFrom(host)
+                            | TargetRelation::SameControllerAs(host)
+                            | TargetRelation::OwnedByEarlier(host),
                         ) => host == clause,
                         None => false,
                     }
@@ -968,7 +997,11 @@ impl Game {
             .filter(move |target| self.target_fits_clause(*target, requirement, &targeting, source))
     }
 
-    fn target_candidates(&self, target_spec: &TargetSpec, controller: PlayerId) -> Vec<Target> {
+    pub(super) fn target_candidates(
+        &self,
+        target_spec: &TargetSpec,
+        controller: PlayerId,
+    ) -> Vec<Target> {
         let graveyard = |owner| {
             self.state
                 .zones
@@ -992,7 +1025,8 @@ impl Game {
             TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::AnyTarget
-            | TargetSpec::PlayerOrPlaneswalker => {
+            | TargetSpec::PlayerOrPlaneswalker
+            | TargetSpec::OpponentOrPlaneswalker => {
                 vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
             }
             TargetSpec::Spell
@@ -1036,6 +1070,7 @@ impl Game {
                 | TargetSpec::Creature
                 | TargetSpec::AnyTarget
                 | TargetSpec::PlayerOrPlaneswalker
+                | TargetSpec::OpponentOrPlaneswalker
                 | TargetSpec::CreatureYouControl
                 | TargetSpec::CreatureOpponentControls
                 | TargetSpec::LandYouControl
@@ -1242,6 +1277,7 @@ impl Game {
                             return;
                         }
                         let context = self.trigger_context(
+                            leaf,
                             rule.reads(ContextRead::TriggeringObject),
                             &member,
                             event,
@@ -1637,6 +1673,7 @@ impl Game {
     /// resulting stack ability read the same occurrence (CR 603.4).
     fn trigger_context(
         &self,
+        condition: &TriggerCondition,
         reads_triggering: bool,
         member: &TriggerMember,
         event: &GameEvent,
@@ -1654,6 +1691,19 @@ impl Game {
         }
         match event {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
+            GameEvent::Crews { vehicle, .. } if reads_triggering => {
+                Some(Target::Permanent(*vehicle))
+            }
+            GameEvent::PermanentTransformed { permanent } if reads_triggering => {
+                Some(Target::Permanent(*permanent))
+            }
+            GameEvent::CardMoved {
+                object_id,
+                to: ZoneType::Battlefield,
+                ..
+            } if reads_triggering && matches!(condition, TriggerCondition::Transforms { .. }) => {
+                self.permanent_or_lki(*object_id).map(Target::Permanent)
+            }
             GameEvent::AbilityTriggered {
                 ability,
                 attacker: Some(_),
@@ -1661,6 +1711,13 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            GameEvent::CardMoved {
+                object_id,
+                to: ZoneType::Graveyard,
+                ..
+            } if matches!(condition, TriggerCondition::PutIntoGraveyard { .. }) => {
+                Some(Target::GraveyardCard(*object_id))
+            }
             // "That creature" / "that source" of a damage trigger: the dealing
             // permanent live or as it last existed, else the dealing spell,
             // as `subject_matches_damage_source` matched it.
@@ -1886,7 +1943,12 @@ impl Game {
                         &mut |leaf, member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
-                                context: self.trigger_context(reads_triggering, &member, event),
+                                context: self.trigger_context(
+                                    leaf,
+                                    reads_triggering,
+                                    &member,
+                                    event,
+                                ),
                                 remembered: self.member_remembered(&member, reads_remembered),
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
@@ -2492,17 +2554,23 @@ impl Game {
                 TriggerCondition::EntersTheBattlefield { subject }
                 | TriggerCondition::Dies { subject }
                 | TriggerCondition::LeavesTheBattlefield { subject },
-                GameEvent::CardMoved { from, to, .. },
+                GameEvent::CardMoved {
+                    from, to, departed, ..
+                },
             ) => {
                 let matches_move = match condition {
                     TriggerCondition::EntersTheBattlefield { .. } => {
                         *to == ZoneType::Battlefield && *from != Some(ZoneType::Battlefield)
                     }
                     TriggerCondition::Dies { .. } => {
-                        *from == Some(ZoneType::Battlefield) && *to == ZoneType::Graveyard
+                        departed.is_some()
+                            && *from == Some(ZoneType::Battlefield)
+                            && *to == ZoneType::Graveyard
                     }
                     TriggerCondition::LeavesTheBattlefield { .. } => {
-                        *from == Some(ZoneType::Battlefield) && *to != ZoneType::Battlefield
+                        departed.is_some()
+                            && *from == Some(ZoneType::Battlefield)
+                            && *to != ZoneType::Battlefield
                     }
                     _ => unreachable!(),
                 };
@@ -2537,6 +2605,43 @@ impl Game {
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
             }
+            (TriggerCondition::Crews { subject }, GameEvent::Crews { creature, .. }) => {
+                self.subject_matches_permanent(subject, source_object, source_controller, *creature)
+            }
+            (
+                TriggerCondition::Transforms { subject, into, .. },
+                GameEvent::PermanentTransformed { permanent },
+            ) => {
+                self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *permanent,
+                ) && into.as_ref().is_none_or(|predicate| {
+                    self.permanent_matches_predicate(
+                        *permanent,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+                })
+            }
+            (
+                TriggerCondition::Transforms {
+                    subject,
+                    or_enters: true,
+                    ..
+                },
+                GameEvent::CardMoved {
+                    to: ZoneType::Battlefield,
+                    ..
+                },
+            ) => self.subject_matches_moved_object(
+                subject,
+                source_object,
+                source_controller,
+                source_was_on_battlefield,
+                event,
+            ),
             (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
                 *object == source_object && *player == source_controller
             }
@@ -2725,29 +2830,35 @@ impl Game {
                     )
                     && match filter {
                         SpellTargetFilter::Any => true,
-                        SpellTargetFilter::TargetsThis => {
-                            let this = self.state.permanent_of(source_object);
-                            this.is_some_and(|id| targets.contains(&Target::Permanent(id)))
-                        }
-                        SpellTargetFilter::TargetsMatching { player, permanent } => {
-                            targets.iter().any(|target| match target {
-                                Target::Player(id) => {
-                                    player.is_some_and(|who| who.includes(source_controller, *id))
-                                }
-                                Target::Permanent(id) => {
-                                    permanent.as_ref().is_some_and(|(who, predicate)| {
-                                        self.state.permanents[*id].as_ref().is_some_and(|p| {
-                                            who.includes(source_controller, p.controller)
-                                                && self.permanent_matches_predicate(
-                                                    *id,
-                                                    predicate,
-                                                    Asker::Source(source_object),
-                                                )
-                                        })
+                        SpellTargetFilter::Matches {
+                            quantifier,
+                            player,
+                            permanent,
+                        } => {
+                            let matches = |target| match target {
+                                Target::Player(target) => player
+                                    .is_some_and(|who| who.includes(source_controller, target)),
+                                Target::Permanent(target) => {
+                                    permanent.as_ref().is_some_and(|subject| {
+                                        self.subject_matches_permanent(
+                                            subject,
+                                            source_object,
+                                            source_controller,
+                                            target,
+                                        )
                                     })
                                 }
                                 _ => false,
-                            })
+                            };
+                            match quantifier {
+                                SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
+                                SpellTargetQuantifier::Only => {
+                                    targets.first().is_some_and(|&first| {
+                                        matches(first)
+                                            && targets.iter().all(|&target| target == first)
+                                    })
+                                }
+                            }
                         }
                     }
                     && nth.is_none_or(|n| {

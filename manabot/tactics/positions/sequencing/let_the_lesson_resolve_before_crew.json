@@ -33,6 +33,7 @@
     {"kind": "pass"},
     {"kind": "activate", "card": "Fire Nation Warship"},
     {"kind": "select", "card": "First-Time Flyer"},
+    {"kind": "pay"},
     {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
     {"kind": "attack", "card": "Fire Nation Warship"},
     {"kind": "attack", "card": "Earth Kingdom Soldier"},

@@ -6,6 +6,8 @@ mod afr;
 mod akh;
 #[path = "../../../src/ala.rs"]
 mod ala;
+#[path = "../../../src/all.rs"]
+mod all;
 #[path = "../../../src/apc.rs"]
 mod apc;
 #[path = "../../../src/arb.rs"]
@@ -20,6 +22,8 @@ mod bfz;
 mod blb;
 #[path = "../../../src/bng.rs"]
 mod bng;
+#[path = "../../../src/bok.rs"]
+mod bok;
 #[path = "../../../src/bro.rs"]
 mod bro;
 #[path = "../../../src/c13.rs"]
@@ -53,6 +57,7 @@ pub fn cards() -> Vec<CardDefinition> {
         afr::cards(),
         akh::cards(),
         ala::cards(),
+        all::cards(),
         apc::cards(),
         arb::cards(),
         atq::cards(),
@@ -60,6 +65,7 @@ pub fn cards() -> Vec<CardDefinition> {
         bfz::cards(),
         blb::cards(),
         bng::cards(),
+        bok::cards(),
         bro::cards(),
         c13::cards(),
         c14::cards(),

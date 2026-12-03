@@ -80,6 +80,7 @@ export interface OrderLibraryDecisionGroup extends DecisionGroupAddress {
 export interface PartitionPilesDecisionGroup extends DecisionGroupAddress {
   kind: 'partition_piles';
   items: DecisionCard[];
+  public?: boolean;
   committed_face_up: DecisionCard[];
   committed_face_down: DecisionCard[];
 }

@@ -49,6 +49,15 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   CLI with `start_new_session=True` and SIGINT restored, as below; with `nohup … &`
   SIGINT is ignored and the server looks hung (SIGTERM the Python child then).
   The dev `.venv` serves it with `uv run --extra play managym academy play …`.
+  To serve a freshly built debug wheel instead, unzip it to `.runs/<dir>/site`,
+  set `PYTHONPATH` to that directory and run a three-line script that sets
+  `sys.argv = ["managym", ...]`, prints `managym.__file__` to confirm the
+  wheel loaded, and calls `managym.cli.main()`. `--deck`/`--opponent-deck` take
+  decklist files (`4 Fork` lines). To drive a game step by step from separate
+  `node` invocations, launch Chromium once with `--remote-debugging-port` and
+  attach each step with `chromium.connectOverCDP`; contexts from
+  `chromium.connect` close when that client exits. Run the scripts from
+  `academy/ui` (for `playwright`) and move them out afterwards.
 - Turn steps in the table: to stop where skip_trivial would pass, press a
   `[data-testid=bar-stop-<my|opponent>-<step>]` cell until `data-state=every`.
   First-strike damage: `20 Mountain / 20 Mindsparker / 20 Lightning Bolt`
@@ -549,8 +558,9 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   --port <unused> --traces-dir .runs/<dir>` with `24 Plains / 18 Savannah
   Lions / 18 Razor Rings` on both sides (the `heuristic` alias needs provider
   discovery: do not pass `--no-discover`). Seed 3 attacks with Rings castable
-  on hero turn 5 and the heuristic attacks on turns 8–14. Each new browser
-  context starts a new game from the same launch URL. Read
+  on hero turn 5 and the heuristic attacks on turns 8–14. A launch URL
+  opened in a new browser context resumes the same game (a launch starts one
+  game); start another server for a fresh deal. Read
   `game[data-step]`, `[data-turn]`, `[data-turn-owner]` per decision; the
   StopBar cells are `[data-testid=bar-stop-<my|opponent>-<step>]` with
   `data-state` off/every/once, and a click cycles off → every → once. Seed
@@ -611,6 +621,18 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Against a debug extension each search decision takes 10–20 s, so a
   150-second scripted game reaches about turn 9. Opponent read-outs block
   offers: press Space when no offer is enabled (`.runs/qa506/drivers/play.mjs`).
+  On a loaded host (load average ~60) a debug `search-8` decision took over
+  30 s; wait at least 30 s per offer before calling a game stuck. The server
+  process shows the search as CPU; 0 % with "Choosing…" means the client is
+  still walking the read-out. If `heuristic` is refused as
+  `opponent.unavailable`, this venv has no `manabot` distribution (no
+  `managym.bots` entry points); use `search-8` rather than resyncing a shared
+  environment. A Playwright `launchServer` drops its contexts when a client
+  disconnects, so each driver run opens its own context and the launch URL.
+- Double-faced back faces (Ironfang, Insectile Aberration, TLA's Aang faces)
+  have no art: their pool rows carry no `scryfall_id`, so
+  `/api/card-art/art/<slug>.jpg` answers 204 and the board shows the type line
+  over a blank plate.
 - Playing against the built-in heuristic: it is not in `opponent-select`
   (Registered policy, Random, Passive). Select `policy`, then pick
   "Heuristic · scripted" in `checkpoint-select`. A bot script must commit

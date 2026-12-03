@@ -43,12 +43,14 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
 
 Apply this rule regardless of PR size or immediate player-visible gain.
 
-**Verify each new or reshaped shared rules mechanism.** Read its design note
-under `## Shared mechanisms`. Check the adopt-or-diverge reasoning against the
-cited peer implementation and confirm the directed Rust test exercises the
-source scenario. Consult another engine only for an open rules or scaling
-question. Recover a missing note from the introducing slice's commit. If the
-citation is still missing or unchecked, inspect the closest precedent in
+**Verify each new or reshaped shared rules mechanism.** Compare how active
+and recently landed card-coverage and engine work represent the same mechanic.
+Identify what the implementations can share and which rules require a distinction.
+Check the adopt-or-diverge reasoning in `## Shared mechanisms` against its
+cited implementation and the directed Rust test against the source scenario.
+Consult another engine only for an open rules or scaling question. Recover a
+missing note from the introducing slice's commit. If the citation is still
+missing or unchecked, inspect the closest precedent in
 Phase, Forge or XMage. Supply the checked note, including its directed test,
 in the finding for realignment.
 
