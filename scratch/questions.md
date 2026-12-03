@@ -40,3 +40,6 @@
 - Slice 8 uses the post-sync pass start, `50595e8ec`, for both benchmark arms.
   The sync changed the Comber digests before the optimization. The earlier
   profile remains the evidence for choosing the recipient scan.
+- Slice 9 treats the same effective controller, card type and count as the
+  reusable question within an ability-layer batch. The first source uses the
+  ordinary threshold evaluator, including its early stop.

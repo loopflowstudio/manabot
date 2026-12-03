@@ -449,8 +449,16 @@ Default-argument uninstrumented release benchmarks under `/usr/bin/time -l`:
 
 These are pass-to-pass measurements. The candidate overlapped a release
 build. Search score and action digests, all counts and cap hits, and the step
-digest across 117,146 steps matched. The preceding review contains the
-comparison against synced main.
+digest across 117,146 steps matched.
+
+A second pair, in reverse order after verification with no build from this
+pass running, reproduced all non-timing fields. Steps used 36,020,593,107
+instructions before and 36,231,687,621 after (+0.59%, 3.77 / 3.01 s).
+Search used 644,836,885,010 before and 652,420,439,021 after (+1.18%,
+96.35 / 77.67 s). The previous review's synced-main search count was
+638,533,096,929. The candidate is 2.17% above that earlier measurement.
+Performance review should remeasure the 2% whole-branch budget against
+synced main on the same runner.
 
 ---
 
@@ -536,3 +544,11 @@ intervening ability loss), 38 vector tests, and 218 Python tests. Two
 rules tests were skipped. The two directed payment-cache tests also passed
 in 0.069 s (83.98 s including build). The next Graph step is engine
 performance review.
+
+Slice 9 passed `uv run --no-sync python scripts/verify_plan.py run --base
+a6759f3da844cd0bf550836f6368ea89a8fb9b94` at `c6cd321c9` in 312.518 s.
+It passed 3 conformance, 293 rules, 2,082 card, 38 vector and 218 Python
+tests. Two rules tests were skipped. The extended Haunting threshold and
+timestamp test passed directly in 0.04 s, both payment-cache tests in 0.013 s
+and all four debug `bench_states` self-tests in 3.40 s (excluding builds).
+`cargo check -p managym-cards` passed in 10.78 s.
