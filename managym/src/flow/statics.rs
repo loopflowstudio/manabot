@@ -1805,8 +1805,7 @@ impl Game {
                 of,
                 predicate: None,
                 in_zone: None,
-            } if each_you_control(of).is_some() => {
-                let predicate = each_you_control(of).expect("guarded");
+            } if let Some(predicate) = each_you_control(of) => {
                 self.count_battlefield_matching(controller, predicate, asker) as i32
             }
             value => self.controller_value(value, controller),
@@ -2477,9 +2476,8 @@ impl Game {
     }
 }
 
-/// The predicate of "each [predicate] you control", the board count a
-/// static amount reads off the battlefield.
-fn each_you_control(of: &ObjectSelector) -> Option<&CardPredicate> {
+/// The predicate of "each [predicate] you control" without further restrictions.
+pub(super) fn each_you_control(of: &ObjectSelector) -> Option<&CardPredicate> {
     match of {
         ObjectSelector::Each {
             of: Scope::YouControl,

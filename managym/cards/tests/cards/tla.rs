@@ -9709,6 +9709,18 @@ fn suki_power_tracks_creature_count_and_attack_makes_a_token() {
     s.assert_life(1, 16);
 }
 
+#[test]
+fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
+    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
+    let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(suki).power, 1);
+    until_end_of_turn(&mut s, ogre, Modification::Control);
+    assert_eq!(s.game().characteristics(suki).power, 2);
+    until_end_of_turn(&mut s, ogre, Modification::PhasedOut);
+    assert_eq!(s.game().characteristics(suki).power, 1);
+}
+
 /// Before a token created attacking enters, its defender is unchosen (CR
 /// 508.4); the pending creation still says it will attack. Two Doubling
 /// Seasons make the controller order replacements, so the sentence is shown.

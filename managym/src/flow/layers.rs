@@ -6,7 +6,7 @@ use crate::{
     flow::{
         game::Game,
         mana::BoardArithmeticProfile,
-        statics::{Asker, CharacteristicDetails, Characteristics, LayerBoard},
+        statics::{each_you_control, Asker, CharacteristicDetails, Characteristics, LayerBoard},
     },
     state::{
         ability::{
@@ -2300,6 +2300,17 @@ impl Eval<'_, '_, '_> {
                         .permanent_property(id, *property, || self.view(id))
                 })),
             },
+            EffectValue::Objects {
+                of,
+                predicate: None,
+                in_zone: None,
+            } if let Some(predicate) = each_you_control(of) => {
+                let source = self.predicate_source(predicate, at.source);
+                let reads_abilities = predicate.reads_abilities();
+                controlled()
+                    .filter(|&id| self.matches_in_layer(id, predicate, source, reads_abilities))
+                    .count() as i32
+            }
             EffectValue::Objects {
                 of,
                 predicate,
