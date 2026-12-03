@@ -160,7 +160,7 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 - Built M3/M4/M5 and the 9 Training cards plus `token.human_soldier_training`, `token.boar_3_1_g`. Training marks its counter via `CounterProvenance.training` → `GameEvent::CountersPut { trained }` (serde-skipped) instead of a separate `GameEvent::Trained`; `Trains` indexes under `EventKind::CountersPut`. `CostComponent::Remove` deleted; `counter_removal_candidates`/`removable_counters` replaced by selector-driven `removable_kinds`/`removable_count`. Savior's LTB uses `Effect::return_to_owner` (owners' control).
 - Checks: `--test vow` 60 passed; `--test observability` 98 (`EFFECT_VARIANTS` 106); fdn quilled/drake_hatcher, fra guiding_hydra, a_c/d_g myojin/ramos/wishclaw passed; `managym-engine --lib payment token_renames record_vocabulary ability_description counter_` 121 passed. Deferred to CI: `verify_plan.py`, `test_pinned_pilot.py`, rules suites.
 
-### Slice 3 — done (`5737baa90` + fix commit)
+### Slice 3 — done (`5737baa90`, `00d427092`)
 
 - Built M6/M7/M8, `token.zombie_x_u`, Magma Pummeler, Patchwork Crawler, Geralf. Finding: `proposal_is_current` drops zero-amount damage, so the prevented event's counter removal runs before that skip in the batch commit. Checks: `--test vow` 66 passed; `--test observability` 98; `managym-engine --lib damage layers token_renames ability_description` 34. Deferred to CI: `verify_plan.py`, `test_pinned_pilot.py`, rules suites.
 
