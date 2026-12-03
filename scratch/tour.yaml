@@ -1,19 +1,19 @@
-at: f7cceee34ece52472784b20526711dd32f1928c2
+at: 0a3aeb247ba1efddf19048f53b929b9a096b8278
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
     why: Timed play-by-plays across three broadcast styles
   - path: scratch/broadcast-review.md
-    why: Log comparisons, browser results and remaining games
+    why: Arena card verification, browser results and remaining coverage
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklist links, discussion and selections
   - path: manabot/pro_games/schema.py
     why: Named observations, plays, seats and game endings
-  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
-    why: Card spotlights, counted hands and observed Army size
-  - path: content/pro_games/transcripts/pt-karlov-2024/qf/depraz-manfield/g4.json
-    why: Hand overlays, Leyline exile and lethal Hive attack
+  - path: content/pro_games/transcripts/neon-dynasty-2022/upper-qf/jim-davis-kassis/g1.json
+    why: Verified Alchemy cards, dungeon ventures and lethal damage
+  - path: content/pro_games/transcripts/pt-karlov-2024/final/manfield-nielsen/g4.json
+    why: Hand overlays, counted lands and Nielsen’s concession
   - path: manabot/pro_games/admit.py
     why: Check reviewed files and refresh readable output
   - path: manabot/pro_games/cards.py

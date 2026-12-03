@@ -69,3 +69,9 @@ preserves its bytes on admission. The four endings use `how: "concession"`.
 An Arena board snapshot can land after the recorded concession because the
 video keeps displaying it, so the ending must follow the narrated plays
 and stay inside the source range.
+
+Pass 8 uses verified Arena identities for printings absent from Scryfall.
+The card table leaves Scryfall metadata absent for those records. The Karlov
+final counts two lands whose names the overhead leaves unclear. The readable
+headings label the destination position in each interval, allowing snapshots
+from both before and after a turn's plays.

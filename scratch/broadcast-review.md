@@ -166,7 +166,7 @@ The reviewed builder is `pass8/games/karlov_qf_g4.py` under
 The focused Markdown, pinned-parser, and spotlight-combat tests pass. The
 corpus has seven distinct games, covering eight of the ten players.
 
-The last two reviews have footage and captions cached under
+The last two reviews used footage and captions cached under
 `.runs/pro-games/pass8/`. The Karlov final clip `qa8i8qujJS8-review.mp4`
 starts at VOD second 4219. The chapter starts at 4226, the overhead is in
 place by 4232, and the last game life totals shown are Nielsen 16 and
@@ -183,3 +183,33 @@ rebalanced searches returned only the base card identities or no match.
 Resolve the historical Arena printings before admitting this game. The
 official January 2022 rebalancing announcement confirms both versions
 were in use. [Alchemy rebalancing announcement](https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022)
+
+Karlov final G4 has 13 positions and 63 plays. Manfield blocks Swiftspear
+with Vein Ripper, takes 12 from the two unblocked attackers, and puts a
+counter on the Ripper with Sorin. Nielsen reveals his next card and
+concedes at 5316s. Nielsen's fourth and fifth land drops are visible but
+their names are unclear. They contribute to the observed battlefield count.
+[Karlov final play-by-play](../content/pro_games/readable/pt-karlov-2024/final/manfield-nielsen/g4.md)
+
+Neon Dynasty G1 has 29 positions and 137 plays. Both opening hands are
+visible and there are no camera gaps. The broadcast shows the 2/1
+Adventurer and the two-mana Drop. Both local Arena database snapshots agree
+on `Cards.GrpId` 81195 (AFR 237), 81189 (AFR 115), and 81196 (primary
+AFR 255, A-Dungeon Descent in the registered list). The original
+printings have Arena IDs 77342, 77220, and 77360. `Cards.RebalancedCardGrpId` links
+each Arena variant to its original. The January 2022 announcement and the
+opening frame agree on the changed power and cost. Kassis completes Lost
+Mine twice, then uses Power Word Kill on the Ninja before both Samurai
+connect at 1160s. Academy draws the recorded Kaito card on the board
+without the Arena phase-out treatment, and the dungeon rooms are in the
+play-by-play. [Neon Dynasty play-by-play](../content/pro_games/readable/neon-dynasty-2022/upper-qf/jim-davis-kassis/g1.md)
+
+Both compiled logs passed the pinned parser. Academy History at
+`67db43774` showed all 13 and 29 positions, the two rebalanced card names
+in Kassis's opening hand, and both winners. The terminal life totals in seat
+order were 2–16 for Karlov and −2 to 4 for Neon Dynasty. Headless Chromium
+reported zero page or console errors. Opening and finish screenshots are
+in `.runs/pro-games/watch-qa/pass8/`. Four focused tests and the public
+API snapshot check passed. The nine-game corpus has 163 positions, 641
+narrated plays, and one marked camera gap, with one or two games per roster
+player. The other 30 selections remain in the queue.
