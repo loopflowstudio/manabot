@@ -350,3 +350,10 @@ row dropped the native X even though the waiting trigger retained it.
 I reused the discard prompt with the count, hand zone and live filter. The
 existing reveal projection supplies all printing counts and the exact card
 rows for candidates. The offer path reads the engine's published actions.
+
+## Legend-rule choices
+
+I used a dedicated keep operand and the existing Selected edge for picks
+from earlier groups. Native offers define the current group. The fixture
+uses Giant Growth to distinguish the Sukis and puts both Gran-Grans under the
+other player to check that the draft stays visible when the chooser changes.

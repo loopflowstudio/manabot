@@ -1,11 +1,13 @@
-at: babfcd0fb5822998b8b9be802b311d69e358b085
+at: e2bc8a6ba8e79e3c04d79c21393b67a99acbc573
 first:
   - path: docs/engine.md
-    why: Describes the reveal and discard choice
+    why: Describes keep offers and when the choices commit
+  - path: managym/src/scene/nodes.rs
+    why: Names the legend prompt and keep operand
   - path: managym/src/scene/offers.rs
-    why: Links the discard prompt to its owner and offers
-  - path: tests/model/test_scene_card_selection.py
-    why: Checks reveal timing and executes both discard offers
+    why: Projects earlier selections and current keep offers
+  - path: tests/model/test_scene_permanent_choices.py
+    why: Executes every combination across two players' legend choices
   - path: scratch/plan.md
     why: Records verification and the next uncovered decision
 hide: []
