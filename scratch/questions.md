@@ -714,3 +714,44 @@ the pairing table read wrong) needs a person. See the plan's dispositions.
   collection and quota cases passed. The pinned pilot and public API check
   passed. The package boundary run skipped its MLX-dependent check. Seven
   native trigger-order tests passed, including the Scene context fixtures.
+
+## R7 host preparation and comparison admission
+
+One complete-games rollout of the 16-stream TLA Scene recipe supplied 2,889
+unchanged native rows. The warm host-only median fell from 0.661 to 0.476 s
+across the original collection batches and from 1.772 to 1.008 s across
+16-row learner chunks. All prepared arrays matched before and after, except
+the unused GRU schedule omitted from the transformer input. I kept the
+optimization in Python so the model, native rows and checkpoint identity stay
+the same. Real CUDA preparation includes transfer and is still unmeasured
+after the change.
+
+The normal Etude recipe uncovered a remaining v11-only lookup in run-wide
+corpus logging after R6. It now writes Scene's named input, and the SQL
+reader admits it alongside older versioned records. The frontier evaluation
+callback now checks Scene's decision settings and keeps its full layout check
+for v11.
+
+I used w64 at the existing 16-stream L4 workload for both MEDIUM seeds and a
+six-hour ceiling per attempt, based on the SMALL timing. The comparison
+selects raw milestones u50, u100, u200 and u400 for each matched seed and the
+full frozen deal panel. The prediction and USD 14 limit are committed in the
+report before scoring. Colab's single-slot preview proposed one L4 run and
+queued the other three, with cost unknown until assignment. The two-slot
+preview would pack the two Scene seeds together, so use the single-slot
+offer for the latency comparison. No rental was started.
+
+Both fresh SMALL CPU arms finished 10 updates through `etude train` with
+two streams and workers. The repaired frontier callback played all eight
+crossed legs on deals 21591000 and 21591001, and each replay reproduced its
+committed choices. Receipts are under `.runs/mtg-609-r7/verify-track` and
+`.runs/mtg-609-r7/verify-local`. Use an isolated `ETUDE_HOME` for a fresh
+local run under a name already known to the launcher. For local retained
+evaluation, create the directory named by `ETUDE_OUTPUT_DIR` before calling
+`etude eval`.
+
+Focused Scene program, vector, checkpoint, and self-play checks passed.
+Frontier declarations, mixed checkpoint registration, corpus queries,
+report helpers, the pinned v11 pilot and the public API check passed.
+The full Rust and Engine Budget checks remain in CI, as does the
+MLX-dependent check deferred in R6.

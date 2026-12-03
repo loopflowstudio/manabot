@@ -1,23 +1,17 @@
-at: dbf6a938c8761bc840a20fef9c0a616c62baa4b6
+at: 9d673eb0107761ab9fd98e76e7b814bf1ffd9a24
 first:
-  - path: scratch/redesign.md
-    why: Describes the prompt, answer and multiplicity contract
-  - path: managym/src/scene/mod.rs
-    why: Owns the graph and publishes native action slots
-  - path: managym/src/scene/words.rs
-    why: Derives the explicit Scene vocabulary from enums
-  - path: manabot/env/decision_settings.py
-    why: Defines the decision settings shared by both families
-  - path: manabot/policy/game_input.py
-    why: Admits a game's settings and optional v11 encoder
-  - path: manabot/training/rollout/collection.py
-    why: Opens one row reader and recorder per collector
-  - path: manabot/eval/vector.py
-    why: Reads each slot in its acting policy's family
-  - path: manabot/scene/checkpoint.py
-    why: Binds Scene weights to its new edge schema
-  - path: tests/training/test_scene_self_play.py
-    why: Checks Scene updates and projection failure evidence
-  - path: tests/eval/test_vector_eval.py
-    why: Checks mixed replay and Scene only vector setup
+  - path: experiments/reports/tla-scene-v11-medium.md
+    why: Freezes the question, scoring and budget
+  - path: experiments/tla_frontier.py
+    why: Declares matched training and crossed evaluation
+  - path: manabot/scene/input.py
+    why: Reuses catalog bindings and builds the needed schedule
+  - path: manabot/training/corpus.py
+    why: Records the input family at run start
+  - path: manabot/eval/training_corpus.py
+    why: Reads named and versioned inputs in corpus queries
+  - path: tests/eval/test_experiment_files.py
+    why: Checks matching by seed and checkpoint update
+  - path: tests/model/test_scene_programs.py
+    why: Checks program parity and gradients across encoders
 hide: []

@@ -22,6 +22,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R4** `4c0b4c141` stacks preserve logits/value/gradients; disclosed pools count reveals once.
 - **R5** `29e18e0e8`, `f38173568` mixed Scene/v11 vector, scalar, evaluation-child and Academy play; both families finished 10 BF16 updates on one Colab L4 (Scene ≈USD 0.04, v11 ≈USD 0.03). Scene update 1.55× v11 (host preparation 5.25 s vs 1.62 s is the widest gap). Eight crossed TLA legs replayed for both CPU and CUDA checkpoints. [Report](../experiments/reports/tla-scene-v11-small.md). Done-when 7, 8 and 9 are met at SMALL size.
 - **R6** `dbf6a938c` puts the decision view in Scene, admits shared settings before collection and play, separates typed edge labels from literal text, and retains the decision when projection aborts collection. The deletion inventory is below.
+- **R7 implementation** `7c265b027` cuts packed host preparation by 28% during collection and 43% in learner chunks on the same TLA rows; `5103dd05c` and `5c9457f0d` declare and freeze the paired 400-update comparison, with R6's remaining training and evaluation readers repaired (`565e66d90`, `5103dd05c`).
 
 Spend so far: ≈USD 0.07 of the USD 50 cap.
 
@@ -317,13 +318,16 @@ item without private operands.
 
 ## Next passes
 
-- **R7 — comparison at MEDIUM and host preparation.** Profile Scene host preparation (5.25 s vs 1.62 s) and fix what is cheap; then the paired Scene vs v11 run on `experiments/tla_frontier.py` at `MEDIUM` (400 updates, ≈USD 3 per arm, Vast/Lium/Colab when RunPod refuses), seat-reversed paired evaluation, report with cost. Commit the report's question and method before scoring. Done-when 2's learning comparison is read here. *Teaches* whether Scene learns reliably on the hero recipe.
-  The current `training_jobs(..., compare_inputs=True)` branch and comparison
-  reader name only the SMALL jobs and 10-update milestone. Use the
-  `MEDIUM` cohort preset in `manabot/recipes/tla_trophy_cohort.py` for the
-  update budget and name the actual frontier model size in the report. The
-  v11 frontier comparator has zero decision records, history version zero,
-  decision memory disabled and zero belief buckets.
+- **R7 measurement — comparison at MEDIUM.** Run `experiments/tla_frontier.py`
+  as `mtg-609-scene-v11-medium` from the frozen implementation and
+  [report](../experiments/reports/tla-scene-v11-medium.md). Use the stored
+  Etude cap of USD 14, quote a single-slot L4, and record the actual launcher
+  spend once. The Colab single-slot preview scheduled one run at a time and
+  returned an unknown rental cost until assignment. No medium run has
+  started. Compare matched seeds at raw checkpoints, replay the four crossed
+  legs per deal, and report completion and active CUDA time along with
+  head-to-head score. The v11 comparator disables decision memory, event
+  history and belief.
 
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 
