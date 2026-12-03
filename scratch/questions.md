@@ -68,3 +68,7 @@ From the performance pass (2026-12-03):
 32. **Declare the two measured beta arms directly in the paired schedule.**
     Arbitrary budgets belong to offline prefix scoring. The CPU parity check
     selects Quick by its full registered settings from the actual schedule.
+
+33. **Keep the Wave rename and ML research graph outside this PR.** The two
+    Wave commits remain in branch history. Publish the search changes and
+    their QA evidence against the current `main`.

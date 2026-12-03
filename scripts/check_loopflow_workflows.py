@@ -226,37 +226,12 @@ def _academy(academy: list[Step]) -> None:
     _delivery(academy, academy[5].key, review="ship-review")
 
 
-def _ml_research(ml_research: list[Step]) -> None:
-    """Check the ML research code fork: kickoff/ml-review plan, ml-implement loop, deliver."""
-    assert [step.label for step in ml_research[:4]] == [
-        "kickoff",
-        "ml-review",
-        "realign",
-        "write-docs",
-    ]
-    position = _phase(
-        ml_research,
-        3,
-        "write-docs",
-        "ml-review",
-        worker="ml-implement",
-        decider="realign",
-    )
-    assert [step.label for step in ml_research[position : position + 3]] == [
-        "compress",
-        "pr-publish",
-        "ship-review",
-    ]
-    _delivery(ml_research, ml_research[4].key, review="ship-review")
-
-
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     assert Path.cwd() == root, "Run from the repository root"
     graphs = _compile_graphs(root)
     _academy(graphs["academy"])
     _coverage(graphs["coverage"])
-    _ml_research(graphs["ml-research"])
     _performance(
         graphs["engine-performance"],
         "engine-measure",
