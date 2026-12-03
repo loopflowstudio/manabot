@@ -2198,10 +2198,18 @@ zone.
 ## Experimental Scene graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
+Player nodes carry life, zone counts, opening-hand progress, floating mana,
+and how many lands the active player has played this turn (zero for the
+non-active player; lands put onto the battlefield by effects do not count).
 Objects cover visible card occurrences across zones, including cards on the
-stack. Effects hold text for abilities, continuous rules, and resolving
-instructions. The turn holds the game clock and the rules for priority,
-combat, triggers, replacements, the legend rule, and the opening hand.
+stack. Battlefield objects carry viewer-safe effective characteristics and
+state, including effective types and evergreen keywords (so an animated or
+earthbent land reads as a creature with its granted keywords such as haste),
+summoning-sickness readiness from the shared engine predicate, token status,
+and spent exhaust abilities. Concealed face-down permanents expose only their
+viewer-safe characteristics. Effects hold text for abilities, continuous
+rules, and resolving instructions. The turn node holds the game clock (turn,
+phase, step, step after passes, and remaining count).
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -2221,27 +2229,44 @@ for the pile, with edges to members the chooser can see. Concealed cards
 have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
-The Scene policy encodes each holder's full program and pools the contextual
-token states inside the edge's span. That span, the literal, and the
-committed or offered status contribute to the edge binding.
-After attention, every block exchanges messages in both directions on
-committed and offered edges. Each direction uses separate incoming degree
-normalization for the two statuses. The graph keeps the same attention
-tokens as the visible position. The output projections for messages start
-at zero and learn with the rest of the policy.
+The Scene policy encodes each holder's program with a contextual packed GRU
+(the default encoder) and pools the contextual token states inside the edge's
+span. That span, the literal, and the committed or offered status contribute
+to the edge binding. Each node kind projects its columns through a two-layer
+projection and normalizes its printed card content, summed live text, and
+column streams separately before combining them; absent streams remain zero
+and multiplicity stays on the count path. After attention, every block
+exchanges messages in both directions on committed and offered edges. Each
+direction uses separate incoming degree normalization for the two statuses.
+The graph keeps the same attention tokens as the visible position. The output
+projections for messages start at zero and learn with the rest of the policy.
 
 To score an offer, the policy reads its two endpoint states, its binding,
-and the elementwise product of the holder state and binding. The value
-head reads the chooser's player node and the turn node. Private Scene
-checkpoints written before offered-edge messages open on their writing
-revision.
+and the elementwise product of the holder state and binding through a hidden
+ReLU layer to a scalar logit. The value head computes a count-weighted mean
+over live nodes (after a ReLU hidden projection, accumulated in fp32 so
+stacked copies match their unstacked expansion), concatenates it with the
+chooser's player node and the turn node, and maps that through a hidden ReLU
+layer to a scalar value. Private Scene checkpoints written before this parity
+layout (including earlier checkpoints with learned card identity) are refused
+on load with an error naming their writing revision.
 
-Vector self-play retains the chooser's native decision with the sampled
-action and its behavior probability. Flat tables hold nodes, answer edges,
-native action metadata, and interned programs. The policy reuses the encoded
-printed text at the same weights, device, and precision. Programs with
-definition lookups use the runtime encoder and share its identity dropout.
-Learner minibatches encode each distinct printed program with gradients.
+Printings have no learned card-ID embedding and no identity dropout: every
+card is encoded solely from its public printed program. When a printed or
+runtime instruction references another definition, host preparation expands
+the reference transitively to that definition's public printed content,
+falling back to the generic reference marker on a cycle (such as Hare
+Apparent). Card-naming prompts and committed name choices keep a public name
+literal so printings with identical rules text (such as Bear Cub and Runeclaw
+Bear) stay distinguishable when named. Vector self-play retains the chooser's
+native decision with the sampled action and its behavior probability. Flat
+tables hold nodes, answer edges, native action metadata, and interned
+programs. Because no stochastic identity dropout runs during forward passes,
+a saved Scene policy reproduces its collection log-probabilities and value in
+both training and evaluation modes at fixed weights and precision. The policy
+caches encoded printed card content at the same weights, device, and
+precision, and learner minibatches encode each distinct printed
+program—including transitively referenced definitions—with gradients.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the

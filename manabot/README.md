@@ -1347,13 +1347,29 @@ it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
 The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
-from `managym/src/scene/`. It shares action capacity, overflow and seat mana
-settings with v11. Scalar and vector evaluation can seat both families in one
-game. Scene checkpoints store `policy_input: "scene"`, their decision settings
-and their writer's learned keys. All-Scene game receipts store the shared
-decision settings. Scene training records unreadable decisions in the
-[game failure ledger](../docs/training.md#game-failures). Open a Scene
-checkpoint from before typed edge labels using its writing revision.
+from `managym/src/scene/`
+([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). It
+encodes cards solely from their public printed programs (no learned card-ID
+embeddings or identity dropout) and shares action capacity, overflow and seat
+mana settings with v11. Recipes opt in through `SceneConfig`:
+
+```python
+from manabot.scene.config import SceneConfig
+
+scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
+```
+
+Scalar and vector evaluation can seat both families in one game. Scene
+checkpoints store `policy_input: "scene"`, their decision settings, their
+architecture receipt, and their writer's learned word keys and node-column
+layout (with the printed-content digest on training saves); collection and
+learner forwards reproduce the same legal log-probabilities and values at
+fixed weights and precision. All-Scene game receipts store the shared decision
+settings. Scene training records unreadable decisions in the
+[game failure ledger](../docs/training.md#game-failures). Scene checkpoints
+written before this parity layout (including earlier checkpoints with learned
+card identity or predating typed edge labels) are refused on load with an
+error naming their writing revision.
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

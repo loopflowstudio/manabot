@@ -383,6 +383,8 @@ item without private operands.
 
 ## Review targets (R12 must make these true)
 
+Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimental-scene-graph), [manabot/README.md](../manabot/README.md#training-and-simulation-ownership).
+
 1. **Rollout parity.** Mixed packed Scene rows sampled by `CollectionSession` in
    training mode, rescored by the learner on the same device and precision,
    agree on every legal log-probability and the value to float tolerance;
