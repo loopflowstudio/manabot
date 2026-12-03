@@ -295,6 +295,64 @@ found no mismatch left in the area. Next step: ship-review.
 - **S2 — Ordinary uncoupled cast/activation on crowded boards (M1, M2):** Curated UR Lessons vs GW Allies (`bench_steps`, `bench_search`), plus `Thrill of Possibility` (H=7 hand cards, N=16 lands, no delve/graveyard mana) and `Village Rites` (N=16 creatures, N=16 lands) at Priority `action_space()` and `PendingChoice::Pay`; grows in permanent count (N) and hand size (H). Must stay on `PaymentModel`'s zero-clone pure-arithmetic fast path (`PaymentCache`), invoking `CoupledSearch` zero times.
 - **S3 — Night entry on a 32-permanent board with and without ability-altering statics (M4):** `Fearful Villager` entering at night with 32 permanents on board (a) with only anthems/creatures (`StaticKinds::alters_daybound == false` -> O(1) bit check, 0 clones), and (b) with a board-wide `LoseAllAbilities` static (`alters_daybound == true` -> single prospective CR 614.12 probe per night TDFC entry); grows in permanent count (N) and entry-replacement count (R). Cache ownership: `StaticKinds::alters_daybound` lives on `LayerBoard` and invalidates with `LayerBoard`.
 
+### Performance routing, 2026-12-03
+
+**Optimize.** Scope for `engine-measure` is the curated `bench_search` regression and two S1 payments: opening/paying Wolfrider with a graveyard shortfall, and foraging a nontoken Food into delve with Feed the Cycle. The ordinary-payment and night-entry controls scale roughly linearly over the measured range.
+
+Release builds used rustc 1.98.1 on one Apple M4 Max. The candidate engine is `27825e7cd`. The seven sized recipes are in `cba5b08e8`. The stack parent is `fe619c490` (MTG-676) and the last synced main is `88a57c219`.
+
+#### Constructed states
+
+The table reports thousands of retired instructions per operation at sizes 4, 8 and 16. The night rows add size 32. The benchmark feature was enabled. A local copy of the harness read macOS `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` immediately around the measured layer, excluding setup and fork. The original and counter-reading harnesses returned identical workload digests.
+
+| State | Measured operation | 4 | 8 | 16 | 32 |
+|---|---|---:|---:|---:|---:|
+| Wolfrider, N Clones and N distinct graveyard cards | Open payment | 178 | 310 | 580 | |
+| Wolfrider, N Clones and two graveyard cards | Enumerate priority offers | 919 | 2,044 | 5,382 | |
+| Same shortfall | Open payment | 5,131 | 19,279 | 92,480 | |
+| Same shortfall | Tap a land during payment | 4,385 | 17,445 | 87,620 | |
+| Same shortfall | Pick the first graveyard card after paying mana | 83 | 94 | 115 | |
+| Feed the Cycle, Teval, N nontoken Foods and N distinct graveyard cards | Enumerate priority offers | 226 | 294 | 448 | |
+| Same Feed board | Cast into the forage choice | 1,370 | 2,687 | 6,960 | |
+| Same Feed board | Select a Food and open delve | 671 | 1,436 | 4,152 | |
+| Thrill, seven cards in hand, N Mountains | Priority / cast to discard | 24 / 80 | 27 / 91 | 33 / 115 | |
+| Altar's Reap, N creatures and N Swamps | Priority / cast to sacrifice | 28 / 105 | 41 / 154 | 66 / 259 | |
+| Fearful Villager at night | Resolve the spell | 93 | 111 | 145 | 216 |
+| Same entry with a static removing creature abilities | Resolve the spell | 101 | 125 | 172 | 268 |
+
+The shortfall activation rebuilt the layer board **24 / 80 / 288** times. Opening the funded Wolfrider payment took **17 / 29 / 53** witness calls and **12 / 20 / 36** expanded states. Feed's Food pick rebuilt the board **4 / 8 / 16** times while the instructions per pick grew sixfold. Synced main did not offer this Feed cast with one Swamp. Both S2 boards recorded zero witness calls and expanded states at priority, casting and payment. S3 took one board rebuild per resolution on the plain board and two with the static at every size.
+
+Copy Artifact copying a Food token supplied the nontoken Foods. Altar's Reap stands in for the unregistered Village Rites and adds one generic mana to the same sacrifice-and-draw-two workload. The instruction counts include the native step's normal consequences and observation construction.
+
+Reproduce with `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml --` and the following arguments.
+
+| Arguments | BLAKE3 workload digest |
+|---|---|
+| `wolfrider-payment wolfrider-shortfall feed-delve thrill-payment reap-payment --sizes 4,8,16 --layers actions,step:cast,step:activate,step:choice` | `f67f90cac7a1a79d6385efebb1aab46ad25485f454c032f81da856c26119e8d1` |
+| `villager-night villager-night-static --sizes 4,8,16,32 --layers step:resolve` | `676a0ed5f3a4bd80f865c5d898bdcc9f0912f48f07f56b701aff78bd1e325afe` |
+
+#### Curated steps and search
+
+Each row counts the executable's retired instructions with `/usr/bin/time -l`, built in release mode with default features. The full workloads changed behavior on the candidate. The matched rows use the same benchmark code with only the seed set or decision count narrowed.
+
+| Workload | Stack parent | Synced main | Candidate | vs. parent | vs. main |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps`, 512 games | 36,168,204,098 | 35,812,364,640 | 36,354,093,606 | +0.51% | +1.51% |
+| `bench_steps`, 499 matching games | 35,235,091,836 | 34,853,980,006 | 35,509,186,239 | +0.78% | +1.88% |
+| `bench_search`, seeds 1–3, 40 decisions each | 631,598,083,188 | 639,015,865,107 | 686,815,549,493 | +8.74% | +7.48% |
+| `bench_search`, seed 1, first four decisions | 29,962,911,579 | 30,269,195,071 | 31,097,110,116 | **+3.79%** | **+2.74%** |
+
+| Full workload | Stack parent and synced main digest | Candidate digest |
+|---|---:|---:|
+| Steps | 14376018159429316568 | 14244426205035033196 |
+| Search seed 1 | 10922039126271956452 | 5488152014889462761 |
+| Search seed 2 | 8584956419611041454 | 6357267467524564995 |
+| Search seed 3 | 2451713630975542384 | 10861175903552983745 |
+
+The full step counts were 117,146 on both bases and 116,980 on the candidate. All 512 games finished. The 499 games with equal individual action/result digests and step counts gave the same combined digest `13008220047611024992` and 114,052 steps on all three builds. To reproduce, omit seeds 0, 59, 160, 178, 196, 248, 271, 303, 341, 355, 371, 483 and 496 from the default range.
+
+The matched search prefix used the full 16 worlds × 4 rollouts and 2,000-step cap. All three builds produced 768 simulations, zero cap hits and score digest `1444c9457215e5632ba1cad00fd27c63018945546abed2bfc9bd9c536c4eda4d`. Across all seeds, 42 of 120 decisions also matched on the preceding action-count/choice path and current result digest. Those calls covered 7,616 simulations and used 263,970,814,188 instructions on the stack parent and 273,140,709,862 on the candidate (+3.47%). This confirms a search regression on matching outputs. The full-run difference also includes changed trajectories.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
