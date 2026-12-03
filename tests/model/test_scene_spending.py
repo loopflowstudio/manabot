@@ -4,10 +4,12 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.text_observation import capture_text_decision, submit_response
+from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import about, columns
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import about, columns, printing, word
 
 
 def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
@@ -70,12 +72,48 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     assert after.agent.mana != alternative.agent.mana
 
 
-def test_scene_preserves_a_restriction_on_two_green_spends() -> None:
+@torch.no_grad()
+def test_scene_preserves_a_restriction_from_production_through_spending() -> None:
     env = priority_root(
         ("Seismic Sense",), ("White Lotus Hideout", "Forest"), mana_floats="all"
     )
+    choose(env, "any color (Lesson or Shrine spells only)")
+    output = observe(env)
+    decision = capture_text_decision(env)
+    assert output.prompt_kind == word("PromptKind", "AddMana")
+    names = definition_names(env)
+    (source,) = [
+        e.target
+        for e in output.edges
+        if e.source == len(output.nodes) - 1 and e.role == word("EdgeRole", "Source")
+    ]
+    assert printing(names, output, source) == "White Lotus Hideout"
+    assert columns(output, 0)["payer"] == 0
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4).eval()
+    production = model.prepare(output)
+    logits, value = model(production)
+    assert logits.shape == (5,) and logits.unique().numel() == 5 and value.isfinite()
+    restrictions = {managym.catalog_token_value(term) for term in ("Lesson", "Shrine")}
+    for color_index, color in enumerate("WUBRG"):
+        index = next(
+            i
+            for i, a in enumerate(decision.actions)
+            if f"Add {{{color}}}" in a.description
+        )
+        offer = output.offers[production.actions.index(index)]
+        assert offer.focus == [source]
+        (operand,) = offer.operands
+        assert operand.role == word("OfferRole", "AddMana")
+        assert restrictions <= {value for _, value in operand.program}
+        branch = env.clone_env()
+        branch.step(offer.action)
+        mana = branch.decision_observation().agent
+        assert not any(mana.mana)
+        assert tuple(mana.lesson_mana) == tuple(int(i == color_index) for i in range(6))
+
     for label in (
-        "any color (Lesson or Shrine spells only)",
         "Add {G}",
         "(Forest)",
         "(Seismic Sense)",
@@ -88,9 +126,6 @@ def test_scene_preserves_a_restriction_on_two_green_spends() -> None:
     ordinary, restricted = scene.offers
     assert ordinary.operands[0].program != restricted.operands[0].program
     assert ordinary.operands[1].program == restricted.operands[1].program
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        model = ScenePolicy(32, 4).eval()
     logits, _ = model(model.prepare(scene))
     assert logits[0].item() != logits[1].item()
     # Spending the restricted unit leaves the ordinary green available.
@@ -100,3 +135,36 @@ def test_scene_preserves_a_restriction_on_two_green_spends() -> None:
         branch = env.clone_env()
         branch.step(offer.action)
         assert branch.observation_for_player(seat).agent.mana[4] == green_left
+
+
+def test_scene_mana_output_keeps_filtered_mode_and_announced_payment() -> None:
+    env = priority_root(("Seismic Sense",), ("White Lotus Hideout",), mana_floats="all")
+    floated = env.clone_env()
+    choose(floated, "any color (Lesson or Shrine spells only)")
+    green = next(
+        i
+        for i, a in enumerate(capture_text_decision(floated).actions)
+        if "Add {G}" in a.description
+    )
+    green_program = observe(floated).offers[green].operands[0].program
+    choose(env, "(Seismic Sense)")
+    payment = observe(env)
+    assert payment.prompt_kind == word("PromptKind", "PayMana")
+    (balance,) = payment.nodes[-1].programs
+
+    choose(env, "any color (Lesson or Shrine spells only)")
+    scene = observe(env)
+    subject = about(scene)
+    assert printing(definition_names(env), scene, subject) == "Seismic Sense"
+    assert balance in scene.nodes[subject].programs
+    assert columns(scene, 0)["payer"] == 1
+    (choice,) = capture_text_decision(env).actions
+    assert "mode 5" in choice.description and "Add {G}" in choice.description
+    (offer,) = scene.offers
+    assert offer.action == 0
+    assert offer.operands[0].program == green_program
+    after = env.step(offer.action)[0]
+    (spell,) = after.stack_objects
+    assert spell.characteristics is not None
+    assert spell.characteristics.name == "Seismic Sense"
+    assert spell.mana_spent == 1

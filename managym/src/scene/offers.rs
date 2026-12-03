@@ -13,7 +13,10 @@ use crate::{
     flow::{
         cast_permission::{PlayGrant, PlayRoute},
         combat::AttackTarget,
-        decision::{pile_members, Decision, ResolutionCastOffer, SpendCompletion},
+        decision::{
+            pile_members, Decision, ManaProduction, ResolutionCastOffer, SpendCompletion,
+            SuspendedResolution,
+        },
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
             SpellTargeting,
@@ -77,6 +80,27 @@ fn tap_payment(cost: &ManaCost, paid: TapPayment) -> Result<Operand, AgentError>
     let mut text = program(&(paid.toward, paid.color))?;
     text.extend(pips(&cost.less_pip(paid.color))?);
     Ok(OfferRole::PayWithTap.text(text))
+}
+
+fn resolution_costs(payment: &PaymentProgress) -> Result<Program, AgentError> {
+    // Use the printed payment vocabulary for the parts still owed. Only
+    // these three components can occur during resolution.
+    let costs = payment
+        .owed
+        .iter()
+        .map(|component| match component {
+            CostComponent::Mana { cost, help } if help.waterbend > 0 => {
+                Ok(PaymentCost::Waterbend {
+                    generic: cost.generic(),
+                })
+            }
+            CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
+            CostComponent::Discard => Ok(PaymentCost::Discard),
+            CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            _ => Err(AgentError("unknown resolving Scene cost".into())),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    program(&costs)
 }
 
 impl<'game> Projection<'game> {
@@ -329,25 +353,8 @@ impl<'game> Projection<'game> {
         payment: &PaymentProgress,
         actions: &[Action],
     ) -> Result<(), AgentError> {
-        // Use the printed payment vocabulary for the parts still owed. Only
-        // these three components can occur during resolution.
-        let costs = payment
-            .owed
-            .iter()
-            .map(|component| match component {
-                CostComponent::Mana { cost, help } if help.waterbend > 0 => {
-                    Ok(PaymentCost::Waterbend {
-                        generic: cost.generic(),
-                    })
-                }
-                CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
-                CostComponent::Discard => Ok(PaymentCost::Discard),
-                CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
-                _ => Err(AgentError("unknown resolving Scene cost".into())),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
         self.scene.prompt_kind = PromptKind::ResolutionPayment.word();
-        self.prompt_program = program(&costs)?;
+        self.prompt_program = resolution_costs(payment)?;
         let paid = effect_program(&payment.if_paid)?;
         let declined = effect_program(&payment.if_declined)?;
         self.offers(actions, |view, action| {
@@ -376,6 +383,118 @@ impl<'game> Projection<'game> {
                 operands.push(OfferRole::OnceEachTurn.bare());
             }
             Ok((operands, focus))
+        })
+    }
+
+    fn mana_producer(&mut self, object: ObjectId, role: EdgeRole) -> Option<usize> {
+        let node = if let Some(&node) = self.cards.get(&object) {
+            node
+        } else {
+            let reference = self.game.visible_reference(object, self.viewer);
+            if reference == Default::default() {
+                return None;
+            }
+            self.reference_node(reference.definition)
+        };
+        self.prompt_edges.push((role, node));
+        Some(node)
+    }
+
+    fn interrupted_payment(
+        &mut self,
+        player: PlayerId,
+        suspended: &SuspendedResolution,
+        mut caller: Option<&Decision>,
+    ) -> Result<(), AgentError> {
+        let mut paying = false;
+        // A mana activation can pay the fee of another activation. Keep
+        // each balance with its own subject, including any outer spell.
+        while let Some(decision) = caller.take() {
+            let (node, cost) = match decision {
+                Decision::ManaUpfront {
+                    player,
+                    permanent,
+                    activation,
+                    resume,
+                    ..
+                } => {
+                    caller = resume.as_deref();
+                    let mut effects = vec![activation.output.clone()];
+                    effects.extend_from_slice(&activation.suffix);
+                    let node = self.announce_activation(
+                        *player,
+                        ActivationSource::Permanent(*permanent),
+                        &effects,
+                        0,
+                    )?;
+                    (node, pips(&activation.mana_cost)?)
+                }
+                Decision::Payment(payment) => {
+                    let node = self.resolving_node(&suspended.frame, decision)?;
+                    self.prompt_edges.push((EdgeRole::Resolves, node));
+                    (node, resolution_costs(payment)?)
+                }
+                _ => break,
+            };
+            self.scene.nodes[node].programs.push(cost);
+            paying = true;
+        }
+        if let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.game.paying() {
+            if payer == player {
+                let node = self.payment_subject(player, payment)?;
+                self.scene.nodes[node].programs.push(pips(cost)?);
+                paying = true;
+            }
+        }
+        if paying {
+            let node = self.target(Target::Player(player));
+            let NodeData::Player(seat) = &mut self.scene.nodes[node].data else {
+                unreachable!("Scene player target");
+            };
+            seat.payer = 1;
+        }
+        Ok(())
+    }
+
+    fn mana_choice(
+        &mut self,
+        suspended: &SuspendedResolution,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let Decision::ManaChoice {
+            player,
+            choices,
+            production,
+            resume,
+        } = &suspended.decision
+        else {
+            unreachable!("expected a mana choice");
+        };
+        self.scene.prompt_kind = PromptKind::AddMana.word();
+        let source = match production {
+            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Bonus {
+                source,
+                tapped,
+                produced,
+                ..
+            } => {
+                self.mana_producer(*tapped, EdgeRole::TriggeredBy);
+                self.prompt_program = program(produced)?;
+                Some(*source)
+            }
+        };
+        let focus: Vec<_> = source
+            .and_then(|object| self.mana_producer(object, EdgeRole::Source))
+            .into_iter()
+            .collect();
+        self.interrupted_payment(*player, suspended, resume.as_deref())?;
+        self.offers(actions, |_, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let mana = choices.get(*mode).ok_or_else(|| unsupported(action))?;
+            Ok((vec![OfferRole::AddMana.text(program(mana)?)], focus.clone()))
         })
     }
 
@@ -982,6 +1101,7 @@ impl<'game> Projection<'game> {
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
+                Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),
                 Decision::ManaSpend {
                     player,
                     cost,

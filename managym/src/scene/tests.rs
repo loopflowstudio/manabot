@@ -1,10 +1,12 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
 use crate::{
+    agent::action::Action,
     flow::{event::GameEvent, proposed_event::EventCause},
     state::{
         ability::{EffectValue, ObjectSelector, TargetSpec},
         game_object::PermanentId,
+        mana::Mana,
         permanent::CounterKind,
     },
 };
@@ -60,6 +62,62 @@ fn links(scene: &Scene, role: EdgeRole) -> Vec<(usize, usize)> {
         .collect();
     pairs.sort_unstable();
     pairs
+}
+
+pub(crate) fn check_bonus_mana_choice(
+    game: &Game,
+    source: ObjectId,
+    tapped: ObjectId,
+    subject: CardDefId,
+) {
+    let scene = project(game).unwrap();
+    let prompt = scene.nodes.len() - 1;
+    assert_eq!(scene.prompt_kind, PromptKind::AddMana.word());
+    assert_eq!(
+        scene.nodes[prompt].programs,
+        [program(&Mana::parse("UR")).unwrap()]
+    );
+    let join = |role| {
+        let [(_, to)] = links(&scene, role)
+            .into_iter()
+            .filter(|(from, _)| *from == prompt)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one prompt join for the requested role");
+        };
+        to
+    };
+    let source_node = join(EdgeRole::Source);
+    let tapped_node = join(EdgeRole::TriggeredBy);
+    assert_eq!(
+        scene.nodes[source_node].definition,
+        Some(game.state[source].definition_id.0)
+    );
+    assert_eq!(
+        scene.nodes[tapped_node].definition,
+        Some(game.state[tapped].definition_id.0)
+    );
+    let payment = &scene.nodes[join(EdgeRole::About)];
+    assert_eq!(payment.definition, Some(subject.0));
+    assert_eq!(
+        payment.programs.last(),
+        Some(&program(&ManaCost::parse("UR")).unwrap())
+    );
+    assert!(matches!(&scene.nodes[0].data, NodeData::Player(p) if p.payer == 1));
+    let space = game.action_space().unwrap();
+    assert_eq!(scene.offers.len(), 2);
+    for (offer, color) in scene.offers.iter().zip(["U", "R"]) {
+        let [operand] = &offer.operands[..] else {
+            panic!("one mana output");
+        };
+        let Action::ChooseMode { mode, .. } = space.actions[offer.action] else {
+            panic!("native mana choice");
+        };
+        assert_eq!(["U", "R"][mode], color);
+        assert_eq!(offer.focus, [source_node]);
+        assert_eq!(operand.role, OfferRole::AddMana.word());
+        assert_eq!(operand.program, program(&Mana::parse(color)).unwrap());
+    }
 }
 
 pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {

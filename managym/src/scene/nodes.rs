@@ -116,7 +116,8 @@ words!(PromptKind {
     DistributeCounters,
     Scry,
     Learn,
-    ChooseObject
+    ChooseObject,
+    AddMana
 });
 words!(OfferRole {
     Cast,
@@ -161,7 +162,8 @@ words!(OfferRole {
     AssignShare,
     PlaceCounter,
     LearnDiscard,
-    LearnTakeLesson
+    LearnTakeLesson,
+    AddMana
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

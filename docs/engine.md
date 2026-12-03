@@ -2333,6 +2333,13 @@ are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.
 
+When a source asks which mana to add, each Scene offer names the source
+and carries the mana it will add with any spending restrictions or riders.
+A triggered mana choice also links to the permanent that caused it and
+shows the mana that permanent already produced. If the choice interrupts a
+payment, the spell or ability that owes the cost keeps its remaining balance
+in view.
+
 For Deadly Precision, Scene keeps the spell and its chosen target in view
 while the caster chooses a creature or artifact to sacrifice, or pays {4}
 extra. Each offer shows the mana that will still be owed. During mana payment,
