@@ -1,131 +1,140 @@
-<h1>At priority, does Scene say what you are responding to?</h1>
+<h1>Concept review: Scene after the converged redesign (R1–R5)</h1>
 
-<p>Area reviewed: <strong>the Scene a policy reads at one decision, as built since the last review</strong> (<code>9f1109776</code>): native rows, the prompt, target arrows and role-tagged offers (<code>managym/src/scene/</code>), their host preparation and Torch model, the shared printed-modes rule they stand on, and the held-out binding probe that sent the work back here. I took the whole decision view, not only the probe, because the probe's miss is a statement about what the prompt and the offers name.</p>
+<p><strong>Area taken:</strong> the whole Scene policy input as it stands at <code>b1d1c1403</code>: the native decision view, its packing, the Python family fork and mixed-family games. The last review (<code>fb2cfa013</code>) predates the redesign, so every concept below is new since then. The question is whether what a player sees and what the code names line up.</p>
 
-<p><strong>Verdict: the modes rule and the target arrow now line up with what a player sees. The priority decision does not.</strong> A player with priority looks at the item on top of the stack and decides whether to let it resolve. In Scene the priority prompt is a bare word and <em>Pass</em> names nothing, so the item being responded to reaches the decision only if one attention hop happens to learn to fetch it. On the probe that hop learned on three of four seeds and never started on the fourth, the one the report used. Naming the top item got that seed off its plateau; it did not make held-out accuracy uniform (64/80 on one seed). So two things are this work: say what is being responded to, and judge the criterion over seeds. The Task's goal is to "learn reliably and not get stuck".</p>
+<p><strong>Short answer:</strong> the board and the offers line up well. The fork boundary does not. Two things filed as shared have one owner, and one thing filed under v11 is shared. The redesign's vocabulary claim ("six edge kinds, no prompt or offer roles") is also stronger than the code.</p>
 
-<h2>One interaction, walked</h2>
-<p>The opponent's Hill Giant attacks. You cast Azula Always Lies: −1/−1 on one creature, a +1/+1 counter on the other. You keep priority holding Counterspell and Unsummon.</p>
+<h2>One decision, walked</h2>
+
+<p><strong>Normal.</strong> A spell resolves and asks the viewer to discard a card. <code>decision_view::project</code> builds the board, adds one <code>Effect</code> node for the resolving frame, and makes it the holder. The ask is a short program appended to that holder, <code>[Effect::Discard, remaining]</code>. Each hand card gets one offered <code>answers</code> edge carrying its native action index. Torch scores the edges and the chosen index steps the game. This matches Arena: a highlighted card, a verb phrase and clickable cards.</p>
+
+<lf-file path="managym/src/flow/decision_view/choices.rs" lines="1321-1334"></lf-file>
+
+<p><strong>Failure.</strong> An arm that meets an action it does not expect returns <code>AgentError</code>. There are 44 such sites, so the "compile-time exhaustive" claim holds over <code>Decision</code> arms and not over (decision, action) pairs. I did not trace what the collector does with that error mid-update.</p>
+
+<p><strong>Recovery.</strong> More offers than the cap takes the first-legal prefix in <code>project_with_offer_limit</code>, and the replay keeps the native action, so a truncated decision still replays. That part is sound.</p>
+
+<h2>Do the concepts line up?</h2>
+
 <table>
-<thead><tr><th>Step</th><th>What a player sees on Arena</th><th>What Scene gives the policy</th><th>Match</th></tr></thead>
+<thead><tr><th>What a player knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Choose modes</td><td>Two bullets, tick each, submit.</td><td>One offer per remaining printed bullet with that bullet's program, plus Finish.</td><td>Yes</td></tr>
-<tr><td>Choose each target</td><td>The bullet being targeted is highlighted; creatures light up.</td><td>The prompt's text is the consuming bullet; each offer focuses a creature row.</td><td>Yes</td></tr>
-<tr><td>Spell on the stack</td><td>Two arrows, each from a bullet to its creature.</td><td>Two arrows, each carrying its bullet's program and local operand, delivered to both ends before attention.</td><td>Yes</td></tr>
-<tr><td>Priority: respond or let it resolve?</td><td>The top stack item is enlarged with its arrows. The button reads "Resolve".</td><td>Prompt <code>Scene::Priority</code> with no text and no <code>about</code>. <em>Pass</em> has no focus. <em>Cast Counterspell</em> focuses the card in hand.</td><td><b>No</b></td></tr>
-<tr><td>Failure: one arrow's creature leaves in response</td><td>The arrow now points at a card in a graveyard.</td><td>A last-known <code>Card</code> row is made for the departed target, or the <code>Graveyard</code> row is reused.</td><td>Yes</td></tr>
-<tr><td>Recovery: the same decision, rows and offers stored in another order</td><td>Nothing changes.</td><td>Scores permute with offers; the chosen native action is unchanged (tested).</td><td>Yes</td></tr>
+<tr><td>Players, cards, permanents, spells</td><td><code>Player</code> / <code>Object</code> nodes</td><td>yes</td><td></td></tr>
+<tr><td>Abilities and lasting effects</td><td><code>Effect</code> node</td><td>mostly</td><td>The same kind also stands for a pile of cards, which is not rules text.</td></tr>
+<tr><td>Turn and step</td><td><code>Turn</code> node</td><td>yes</td><td>The "rulebook" is nine one-word programs; fine, but it is a word list, not text.</td></tr>
+<tr><td>"What am I being asked?"</td><td><code>Ask { holder, span, remaining }</code></td><td>yes</td><td>Only target choices point at a real span (1 of about 50 sites). The rest append a verb word to the holder. That matches Arena's prompt; it does not match the name "blank in the text".</td></tr>
+<tr><td>"What can I click?"</td><td>offered <code>answers</code> edge per action</td><td>yes</td><td></td></tr>
+<tr><td>"What has already been chosen or paid?"</td><td>committed <code>answers</code> edge</td><td>partly</td><td>The meaning is one of 32 label words placed in <code>literal</code>, the same field that holds amounts and offer text.</td></tr>
+<tr><td>×4 Forest</td><td><code>count</code></td><td>yes</td><td>Two owners: the view sets it for pools and hidden hands, Scene folds physical copies afterwards.</td></tr>
+<tr><td>(nothing)</td><td><code>certainty</code></td><td>no</td><td>Always 1.0. A column the player never sees and no code varies.</td></tr>
+<tr><td>The decision, as the chooser sees it</td><td><code>DecisionView</code>, <code>Scene</code>, Academy's <code>decision_surface</code></td><td>no</td><td>One idea, three names. <code>DecisionView</code> is described as shared with Academy; Scene is its only reader.</td></tr>
+<tr><td>Game settings both seats share (offer cap, overflow, payment mode)</td><td><code>ObservationConfig</code> / <code>ObservationSpace</code></td><td>no</td><td>One name for two ideas: v11's layout and the match's settings.</td></tr>
+<tr><td>What just happened (Arena's log)</td><td>none in Scene</td><td>no</td><td>Scene refuses any checkpoint that asks for history.</td></tr>
 </tbody>
 </table>
 
-<h2>Which concepts line up?</h2>
-<table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th></tr></thead>
-<tbody>
-<tr><td>A printed mode, and "choose one or both"</td><td><code>Modes</code> shared by spells and triggers; <code>chosen_modes</code> on both; printed-order picks in <code>flow/modes.rs</code></td><td><b>Yes.</b> The last review's main finding is closed.</td></tr>
-<tr><td>"This target is for that bullet"</td><td><code>TargetArrow { source, target, instruction, operand }</code></td><td><b>Yes.</b> Stored once, read at both ends.</td></tr>
-<tr><td>What I am responding to</td><td>Nothing. <code>about</code> is set for announcements, payments and piles, never at priority.</td><td><b>No.</b> The biggest mismatch, below.</td></tr>
-<tr><td>Passing: "this resolves", or "the step ends"</td><td><code>Role::Pass</code> with an empty program and no focus</td><td><b>No.</b> An offer whose consequence is not stated, against the plan's own rule that every offer carries the public meaning of its choice.</td></tr>
-<tr><td>My hand, always in view</td><td>A <code>Card</code> row exists only when an offer names the card</td><td><b>No.</b> The set of rows is a function of the legal actions. An uncastable Counterspell is invisible to the value head.</td></tr>
-<tr><td>An attacking creature</td><td><code>values[4]</code>, tapped</td><td><b>No.</b> The probe reads "attacker" as "tapped". A vigilant attacker or a tapped non-attacker breaks it.</td></tr>
-<tr><td>A player, a permanent, a spell: different things with different facts</td><td>One <code>values: [i32; 10]</code> whose slot 6 is "is the viewer", "viewer controls" or "viewer is the controller of this pending item" by row kind; the schema is a comment</td><td><b>No.</b> One name for three ideas. The plan already says typed columns per row kind.</td></tr>
-<tr><td>A kind of thing, a kind of question, a kind of button</td><td>One <code>Role</code> enum for all three; <code>Target</code> is both a prompt and an offer role; a row's text is an <code>Operand</code>; <code>Graveyard</code> is a zone used as a kind beside <code>Card</code></td><td><b>Partly.</b> Works; the names hide which vocabulary a word belongs to.</td></tr>
-<tr><td>Which mana to spend, which pile to take</td><td>Offer operands from the legal-action producer's own values</td><td><b>Yes.</b></td></tr>
-</tbody>
-</table>
+<h2>Biggest mismatch: the fork does not follow the concepts</h2>
 
-<h2>The biggest mismatch: the priority prompt names nothing</h2>
+<p>The Task's fixed point is that either family can be deleted whole. Today three things sit on the wrong side.</p>
 
-<p>The probe's report left open "whether training learned the tapped-creature binding in that row and whether the priority scorer could read it". I ran the committed experiment again, unchanged, and added training-set accuracy and a second arm in which the prepared input's <code>about</code> index points at the top stack row. No repository file was changed; the script lived outside the checkout. 600 steps, width 64, one CPU thread, USD 0.</p>
-
-<table>
-<thead><tr><th>Seed</th><th>Input</th><th>Priority, training boards</th><th>Priority, held-out boards</th><th>Target, held-out</th></tr></thead>
-<tbody>
-<tr><td>609</td><td>as built</td><td>112/224</td><td>40/80</td><td>80/80</td></tr>
-<tr><td>609</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
-<tr><td>611</td><td>as built</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
-<tr><td>611</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
-<tr><td>612</td><td>as built</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
-<tr><td>612</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
-<tr><td>613</td><td>as built</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
-<tr><td>613</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>64/80</td><td>80/80</td></tr>
-<tr><td>609</td><td>Pass offer focuses the top stack item</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
-<tr><td>611</td><td>Pass offer focuses the top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
-</tbody>
-</table>
-
-<p>What this shows, and what it does not:</p>
-<ul>
-<li>The miss in the report is <strong>optimization, not generalization and not a missing input</strong>. Seed 609 is at chance on its own training boards; seeds 611, 612 and 613 fit the same input completely.</li>
-<li>With the top item named, all four seeds fit training. Held-out is 76, 80, 80 and 64 of 80, against 40, 80, 80 and 76 as built. It removes the stall and is not a generalization gain: seed 613 is worse with it, and neither arm clears 95% on every seed.</li>
-<li>Putting the same join on the Pass offer instead of the prompt gave the same numbers on the two seeds tried.</li>
-<li>The label is a pure conjunction (first mode × tapped creature), balanced against every single fact, so a policy that must discover the route "prompt attends to the spell, whose row holds the pairing" gets no gradient until both halves exist. A direct path avoids waiting for that.</li>
-<li>These runs reuse the report's held-out printings and are few. They diagnose; they are not the done-when claim. The plan's rule stands: a new claim after changing the model needs fresh held-out printings and a committed prediction.</li>
-</ul>
+<p><strong>1. Match settings live inside v11's type.</strong> Scene's "space" wraps v11's <code>ObservationConfig</code> to carry the offer cap. When every seat is Scene, <code>game_space</code> still returns a v11 <code>ObservationSpace</code>. Deleting v11 would take the game's settings with it.</p>
 
 <lf-component name="before-after">
-<div slot="before">
-<h3>Today</h3>
-<lf-diff path="managym/src/scene/offers.rs" lines="287-291"></lf-diff>
-<p>The prompt row is one role word and zeros. The scorer reads Counterspell-or-pass from that row after attention:</p>
-<lf-diff path="manabot/backends/torch/scene_policy.py" lines="69-79"></lf-diff>
-</div>
-<div slot="after">
-<h3>Proposed (not built)</h3>
-<p>At priority with a non-empty stack, the prompt is <em>about</em> the item that resolves if everyone passes, the same <code>about</code> join that announcements and payments already set. With an empty stack there is nothing to name and it stays <code>None</code>. No new field, word or model parameter; <code>ScenePolicy.about</code> already reads it.</p>
-<p>The row it points at already carries each arrow's bullet joined to its target, so the pairing reaches the decision in one step instead of through learned attention.</p>
-<p>Lower stack items still arrive through attention. That path stays; it is no longer the only one for the item a player is actually looking at.</p>
-</div>
+<slot name="before">
+<p>Existing code. Scene borrows v11's config and a v11 space describes an all-Scene game.</p>
+<lf-file path="manabot/scene/rows.py" lines="19-23"></lf-file>
+<lf-file path="manabot/policy/game_input.py" lines="16-36"></lf-file>
+</slot>
+<slot name="after">
+<p>Proposed, not built. The settings a game needs are a record owned by neither family; each family's space holds one.</p>
+<pre><code>@dataclass(frozen=True)
+class OfferSettings:
+    """What both seats of one game must agree on."""
+    max_actions: int
+    action_overflow: Literal["error", "first-legal"]
+    mana_payment: ManaPayment
+    mana_floats: ManaFloats
+
+class InputFamily(Protocol):
+    offers: OfferSettings
+    def rows(self, env, slots) -> Rows: ...
+    def record(self) -> Recorded: ...
+
+def game_settings(*families: InputFamily) -> OfferSettings: ...</code></pre>
+<p>The collector then asks the family instead of testing its type. <code>manabot/training/rollout/collection.py</code> has 12 <code>isinstance(…, SceneRows | SceneSpace)</code> tests today, and nine more files have one or two each.</p>
+</slot>
 </lf-component>
 
-<p><strong>Tested against three cases.</strong></p>
-<ul>
-<li><em>Normal.</em> Azula or Epiphany on top, Counterspell in hand: the table above. Every seed fits; held-out with five unseen creatures still varies by seed.</li>
-<li><em>Failure.</em> Two items, and the decision turns on the lower one (the existing Bumi-under-Opt fixture). <code>about</code> names Opt; Bumi's trigger still depends on attention. The proposal does not fix this case and should not claim to. Done-when 3 must keep varying the lower item, scored over several seeds.</li>
-<li><em>Recovery.</em> The top item resolves and priority returns: <code>about</code> moves to the next item or to nothing. It is derived from the stack at projection, so there is no state to keep in step.</li>
-</ul>
+<p><strong>2. <code>decision_view</code> is Scene's, filed as the engine's.</strong> It is 4,445 lines under <code>managym/src/flow/</code>. The plan's deletion list names <code>managym/src/scene/</code> (617 lines) as Scene's engine layer. Nothing outside <code>scene/</code> reads the view. <code>Scene</code> itself is the view plus stacking and two integers per action.</p>
 
-<p><strong>Counterexample kept.</strong> The opponent's view: with a hidden-information spell on top (a face-down or privately targeted item), <code>about</code> points at the same public pending row the viewer already has. It adds a join, never content, so the viewer-pair test must keep passing unchanged.</p>
+<lf-file path="managym/src/scene/mod.rs" lines="22-28"></lf-file>
 
-<p><em>Passed over:</em> a row per binding inside attention (costs tokens on every targeted item, and seed 611 shows the current message already carries the pairing); a deeper stack or pairwise attention bias (may also help, but answers "can it learn to look" rather than "is it told what it is looking at").</p>
+<p><strong>3. The per-decision projection did not shrink.</strong> The redesign set out to delete 2,478 lines that grew with every decision arm. <code>choices.rs</code> and <code>replacements.rs</code> are now 2,659 lines with one arm per <code>Decision</code>. The gain is real but different: the words are catalog words the printed text also uses, and offers now reach the trunk. The size will only fall when the engine stores answers uniformly, which the plan already defers.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="At priority, point the prompt at the item that resolves next" recommendation="Fix here">
-<p>Set <code>scene.about</code> to the top stack row in the priority arm. Then re-run the binding probe as a new prediction on fresh held-out printings. This is the "diagnose which stage lost the signal" step the plan asked for before widening coverage. Expect it to end the stall, not to settle held-out accuracy: the 64/80 seed says eight training creatures may be too few to generalize a conjunction over card identity, which is a question about the probe's size as much as about Scene.</p>
+<lf-component name="decision" id="f1" title="Give the decision view one honest owner" recommendation="Fix here">
+<p>Recommendation: move <code>flow/decision_view/</code> under <code>managym/src/scene/</code> and fold <code>DecisionView</code> into <code>Scene</code>, so deleting Scene is deleting one directory. Stacking then sits beside the pool counts it duplicates.</p>
+<p>Passed over: keeping it in <code>flow/</code> as the shared authority. That is only true once Academy's <code>decision_surface</code> reads its ask and answers, which is a large change and belongs after the comparison decides whether Scene survives. Moving it back out later is a rename.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Judge a learning criterion over seeds, with training accuracy beside held-out" recommendation="Fix here">
-<p>One initialization turned an optimizer plateau into "Scene cannot read this at priority". Report each cell for at least five seeds and print training accuracy next to held-out and blanked, so the three outcomes separate: input missing (blank equals intact everywhere), not optimized (training at chance), not generalized (training high, held-out low). The Task's goal names reliability; a criterion met on one seed does not measure it.</p>
-<lf-diff path="experiments/scene_mode_binding.py" lines="169-173"></lf-diff>
+<lf-component name="decision" id="f2" title="Take the match's settings out of v11's config, and dispatch on a family" recommendation="Fix here">
+<p>This is the fork rule applied to Python. It is this work because the comparison's outcome is a deletion, and the deletion should be mechanical on either side. It also replaces an <code>isinstance</code> chain with a small protocol, as the repository's style asks.</p>
+<p>Saved configs keep their keys: <code>ObservationConfig</code> can hold the record and serialize the same fields.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Say what Pass does" recommendation="Fix here">
-<p><em>Pass</em> is the only priority offer with no operand text and no focus. On Arena it reads "Resolve" over a highlighted item, or "Next" with the step it leads to. Focusing Pass on the top item measured the same as the prompt join on two seeds, so one of the two is enough (question 1). Either way, when Pass 2 widens priority, give the empty-stack Pass its public consequence (the step it advances to, already on the prompt's turn/phase columns in the plan) rather than leaving one offer the scorer can tell apart only by its role word.</p>
+<lf-component name="decision" id="f3" title="Drop certainty until something varies it" recommendation="Fix here">
+<p>Every node is built with <code>certainty: 1.</code> and nothing changes it. It is packed, projected and saved in the checkpoint's columns. Fractional reads are deferred to another Task; that Task can add the column with the first value that is not one.</p>
+<lf-file path="managym/src/flow/decision_view/mod.rs" lines="241-254"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Rows come from what is visible; offers only point at them" recommendation="Fix here">
-<p><code>Projection::card</code> makes a row the first time an offer or target names an object, which is right for a departed target and wrong for a hand. Today the viewer's hand, and the opponent's hand as hidden cards, exist only as far as actions happen to be legal, so the same position has different rows tapped out and untapped. In Pass 2, allocate hand and other visible-zone rows in <code>board()</code> and keep lazy creation for last-known targets alone.</p>
-<lf-diff path="managym/src/scene/mod.rs" lines="252-264"></lf-diff>
+<lf-component name="decision" id="f4" title="State the vocabulary the code has, and type it" recommendation="Fix here">
+<p><code>redesign.md</code> and the plan say six closed edge kinds and no prompt or offer roles. The code has six message kernels, 32 answer labels and 39 ask words, written as 73 string literals, plus a 93-entry <code>LEXICON</code> kept by hand so the words are admitted.</p>
+<lf-file path="managym/src/flow/decision_view/mod.rs" lines="122-136"></lf-file>
+<p>Counterexample: a new arm uses a label that is not in <code>LEXICON</code>. The admission test only checks words a fixture reaches, so the gap shows up in a game.</p>
+<p>Recommendation: two enums beside <code>EdgeKind</code> (<code>AnswerLabel</code>, <code>AskTerm</code>), each with <code>ALL</code> and <code>word()</code>, so <code>words()</code> is derived and the counts are visible. Give <code>Edge</code> a <code>label</code> field so <code>literal</code> means only an amount or offer text. Correct the two notes to say what is true. Small leftover: the two tap arms in <code>cost_objects</code> return the same label.</p>
+<lf-file path="managym/src/flow/decision_view/mod.rs" lines="550-561"></lf-file>
+<p>Passed over: pointing every ask at a span of printed text, as the redesign note describes. The verb word on the holder is what Arena shows and it already shares embeddings with printed text. Keep it and rename the idea.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Typed columns per row kind, including combat, before the next probe leans on them" recommendation="Fix here">
-<p>The shared ten-slot array gives slot 6 three meanings and has no attacking or blocking fact, so the probe's "attacker" is "tapped". Give players, permanents and pending items their own column sets as the plan describes, with attacking/blocking as arrows or flags, and declare each column's kind once natively as v11 does (<code>ValueLayout</code>) so the host scaling in <code>prepare</code> (<code>values[:, :4]</code>, <code>values[:, 9] /= 128</code>) stops being a second column table.</p>
-<lf-diff path="managym/src/scene/mod.rs" lines="68-75"></lf-diff>
+<lf-component name="decision" id="f5" title="Scene has no account of what just happened" recommendation="File Task">
+<p>Arena shows a log and the last play. v11 can read decision memory and history events; Scene refuses both. Whether the frontier's v11 arm reads history I did not check, so I cannot say the head-to-head is uneven. Adding history is new behavior and a separate outcome: decide whether recent events become nodes, edges on existing nodes, or stay out.</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Three vocabularies, three enums" recommendation="Fix here">
-<p>Split <code>Role</code> into row kind, prompt kind and offer role, all still emitting <code>Scene::</code> words through the same macro, and stop typing a row's text as an <code>Operand</code>. Make zone a column so <code>Graveyard</code> and <code>Card</code> are one kind. Small, and cheapest before Pass 2 adds an arm for every <code>Decision</code>. Not reversible quietly once a Scene checkpoint records these words.</p>
-<lf-diff path="managym/src/scene/mod.rs" lines="43-46"></lf-diff>
+<lf-component name="decision" id="f6" title="One per-decision reading for Academy, heuristics and Scene" recommendation="File Task">
+<p>Already deferred in the plan, and still right to defer. It needs the engine to store chosen objects uniformly on the holder. Until then each reader keeps its own match over <code>Decision</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f7" title="The modes rule and the target arrow" recommendation="Drop">
-<p>No change wanted. One <code>Modes</code> rule, one <code>chosen_modes</code>, one selection routine, and an arrow that carries its consuming bullet. Listed so the next pass does not reopen them.</p>
-</lf-component>
+<p><strong>Cost, for context.</strong> On the L4, Scene's update took 1.55 times v11's. Host preparation is the widest gap (5.25 s against 1.62 s). The report records it and promises no ratio, so this is not a finding; it is where to look before any default changes.</p>
 
 <h2>Questions</h2>
-<ol>
-<li>Where should the item being responded to attach at priority? <strong>Recommended: 1a.</strong> (1a the prompt's <code>about</code>; 1b the Pass offer's focus; 1c both.) Both measured alike on seeds 609 and 611; 1a reuses the join every other prompt already has.</li>
-<li>Should done-when 2 and 3 require the criterion on every one of five seeds, or on a stated majority? <strong>Recommended: every seed</strong>, since the goal is not getting stuck. (2a all five; 2b four of five; 2c keep one seed.)</li>
-<li>Should the split of <code>Role</code> and the typed columns (findings 5 and 6) land before the next probe, or with the Pass 2 widening after it? <strong>Recommended: after</strong>; finding 1 is a few lines and answers the open criterion first. (3a after; 3b before.)</li>
-</ol>
+
+<div data-choice="q1" data-label="1. Who owns the decision view?">
+<p>1. Who owns the decision view?</p>
+<button data-value="1a">1a. Scene. Move it under scene/ now (recommended)</button>
+<button data-value="1b">1b. The engine. Wire Academy to it in this Task</button>
+<button data-value="1c">1c. Leave it in flow/ and fix only the deletion list</button>
+</div>
+
+<div data-choice="q2" data-label="2. certainty column">
+<p>2. The <code>certainty</code> column that is always 1.0</p>
+<button data-value="2a">2a. Drop it (recommended)</button>
+<button data-value="2b">2b. Keep it for the belief Task</button>
+</div>
+
+<div data-choice="q3" data-label="3. Match settings and family dispatch">
+<p>3. Match settings and family dispatch in Python</p>
+<button data-value="3a">3a. Fix before the comparison is read (recommended)</button>
+<button data-value="3b">3b. Wait until the comparison picks a family to delete</button>
+</div>
+
+<div data-choice="q4" data-label="4. History in Scene">
+<p>4. Should Scene show what just happened?</p>
+<button data-value="4a">4a. File a Task to design it</button>
+<button data-value="4b">4b. No. The board and stack are enough</button>
+</div>
+
+<div data-question="q5" data-label="5. Anything the pairing table gets wrong">
+<p>5. Anything in the pairing table that reads wrong to you?</p>
+<textarea></textarea>
+</div>
