@@ -182,3 +182,8 @@ Olivia state-trigger measurement
 Performance review pass 2
 
 - Use the Task's most recent sync as the curated base. Extend the existing Dominating Vampire resolution to 32 copies per side to distinguish its growth from fixed per-step costs. A fixed limit of N + 1 is an equivalent control only at that fixture's first target choice.
+
+Dominating Vampire and Steps attribution
+
+- Measure the printed trigger against the preceding pass’s printed trigger at the same resolution checkpoint. Check its Vampire count separately from instruction timing.
+- Use the first 64 default Steps seeds to locate the excess, then check the implicated scopes on all 512 seeds. Run one instruction probe at a time and compare the complete ordered action-count and choice tape. Use separate uninstrumented Steps and Search-64 runs for the budget comparison.

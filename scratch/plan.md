@@ -44,7 +44,7 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**Performance.** All four §6 optimization slices are complete. Review pass 2 found repeated Vampire counts during target enumeration and a small curated Steps regression. The measurements and next pass are in §11.
+**Performance.** The four §6 slices and the Dominating Vampire target-enumeration slice are complete. The remaining curated Steps cost is measured separately in §12.
 
 ## 5. Large-board stress shapes for `card-perf`
 
@@ -219,9 +219,40 @@ Steps matched all 512 games, 117,146 steps and the §5 digest. Search matched th
 
 Both arms matched the ordered actions, post-step states and digest `d181a2779524e4246f285c4517e4d6c806d0cdca0b3cda502871e0747e7550ef`. A size-64 attempt failed to reach the fixture's resolution checkpoint and supplies no measurement. In `managym/src/flow/triggers.rs`, `targets_for_characteristics` filters each candidate through `target_fits_clause_from` in `managym/src/flow/resolution.rs`. Each eligible creature evaluates the same `BattlefieldMatching` limit, scanning the controller's permanents again. The fixed control isolates a credible saving at 16 and 32. It is slower at 4 and 8. Both Dominating Vampire debug tests passed, including the loss of a target when a Vampire leaves before resolution.
 
-**Next pass.** Evaluate the dynamic limit once per target enumeration on an unchanged game. Recompute it on a later legality check, including resolution after a Vampire leaves. Keep all target representatives, aliases and their order. Use the placement and resolution witnesses in `managym/cards/tests/cards/vow.rs` and the 4/8/16/32 checkpoint above in `managym/examples/bench_states.rs`. Confirm fewer scans and lower large-board instructions against the printed arm. Separately isolate the repeatable Steps excess in `managym/examples/bench_steps.rs` with a matched-position profile or controlled comparison before attributing it to card code. Rerun both curated digests. Full suites remain with CI.
+**DONE `89ed374b6` — share the dynamic limit across one placement enumeration and recheck on submission and resolution.** The 4/8/16/32 measurements, alias test and matched-position Steps comparison follow in §12.
 
 Estate priority still costs about 315k / 794k / 2,120k instructions at 8 / 16 / 32. Its §6 fixed-price control and source-slot profile locate the growth in the shared mana planner. Olivia's cold characteristics and trigger indexing still grow faster than board size on the attached-Gift fixture. The shared attachment scan and duplicate grant projection remain `engine-performance` follow-ups.
+
+## 12. Dominating Vampire target enumeration
+
+The measured engines are `815565c79` and `89ed374b6`. The same release probe measured the printed trigger in both. Each cell gives the median instructions across three forks of the §11 resolution checkpoint.
+
+| Creatures per side before entry | Before | After | Reduction |
+| ---: | ---: | ---: | ---: |
+| 4 | 168,863 | 145,114 | 14.1% |
+| 8 | 269,431 | 199,229 | 26.1% |
+| 16 | 532,503 | 300,596 | 43.6% |
+| 32 | 1,348,304 | 517,844 | 61.6% |
+
+A separate release trace counted 9 / 17 / 33 / 65 eligible creatures and one limit evaluation per placement in every fork. The previous filter evaluated the limit for every eligible creature. Each of the four work records and the `d181a277…` digest matched §11. The eight-state sweep reproduced all 435 work records and the §5 digest. Nine focused debug checks passed, including all four bench_states self-tests, both layer/payment oracles, ordered representatives and their alias, successful control change, and a target lost before resolution.
+
+The default uninstrumented release Steps run retired 36,582,899,430 instructions. All 512 games and 117,146 choices matched the §5 digest with zero caps. Search retired 622,767,836,018 instructions, reproducing all 120 action counts, simulations and both kinds of digest with zero caps. These totals are 2.32% and 1.19% above the §11 base measurements, using the unsampled repeat for Steps. Full suites and the same-runner time budget remain with CI.
+
+### Curated Steps attribution
+
+The preceding review's fresh base CPU sample timed out. This pass measured the same positions on synced base `865fe8975` and candidate `89ed374b6`. Temporary default-feature release builds enabled one instruction probe at a time, reading `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` at function entry and exit. Across the first 64 seeds, 16,642 choices matched. Building the returned observation and outcome cost 56.2M additional instructions. Within observations, populating visible card rows cost 36.5M more, player rows 7.5M more and permanent rows 5.2M more. Priority enumeration across callers cost 6.1M more.
+
+The full 512-game comparison reproduced the same game digest and the complete action tape in every run. The BLAKE3 digest of each action count followed by its selected index, both little-endian u32, was `0e5ad4125e74bc1aaf770ab6b05084f86e3f7b66d3d4bdb2f01239e302b521a7`. Counts below are millions of retired instructions, including probe overhead.
+
+| Inclusive scope | Base calls | Candidate calls | Base | Candidate | Difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `Env::step_once` | 117,146 | 117,146 | 35,255.1 | 35,803.8 | +548.7 |
+| `finish_game_step` (returned observation and outcome) | 117,146 | 117,146 | 16,576.4 | 16,984.2 | +407.8 |
+| `Observation::populate_cards` (includes reset observations) | 117,658 | 117,658 | 3,711.5 | 3,966.0 | +254.5 |
+| `Game::step` | 117,146 | 117,146 | 19,321.2 | 19,475.2 | +154.0 |
+| `evaluate_board` across all callers | 220,889 | 221,255 | 5,032.1 | 5,177.1 | +145.0 |
+
+Within the measured step, most of the extra instructions occurred while constructing the return value. Visible card rows in `managym/src/agent/observation.rs` were its largest measured component. Layer evaluation in `managym/src/flow/layers.rs` grew on the same action tape and can run inside either observation or rules work. The scopes overlap and were measured in separate runs. The uninstrumented whole-process difference includes setup, destruction and work outside those scopes. The probes locate costs without identifying a single source change that explains the whole regression. Review these two paths against the paired figures before proposing a further optimization. All planned implementation passes are built.
 
 ## Deferred findings
 
