@@ -1086,6 +1086,51 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
 }
 
 #[test]
+fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
+    let mut game = payment_game(371, [("Forest", 37), ("Gray Ogre", 3)]);
+    game.keep_opening_hands();
+    let helper = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(helper).unwrap();
+    game.state[object].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::GraveyardAtLeast {
+            count: 1,
+            predicate: CardPredicate::creature(),
+        }),
+        vec![Modification::SetColors(Default::default())],
+    )];
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let forest = put_forest_in_graveyard(&mut game);
+    let ogre = put(&mut game, "Gray Ogre");
+    let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
+    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Convoke];
+    game.scenario_refresh_priority().unwrap();
+
+    // Exiling the first card pays {1} but leaves no red creature to convoke.
+    game.step(cast_offer(&game, spell).expect("exiling the Ogre makes the helper red"))
+        .unwrap();
+    let exile = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    assert!(!offer(&game, &exile(forest)));
+    step_action(&mut game, exile(ogre)).unwrap();
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: helper,
+        },
+    )
+    .unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.graveyard_payers(PAYER, spell), [forest]);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
 fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     let mut game = payment_game(368, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();

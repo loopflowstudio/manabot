@@ -283,7 +283,7 @@ impl Game {
                         )
                         .is_some()
                 };
-                if candidates.len() > 1 && coupled.interchangeable_delve_cards() {
+                if candidates.len() > 1 && coupled.interchangeable_delve_cards(self) {
                     let allowed = payable(candidates[0]);
                     debug_assert!(candidates[1..]
                         .iter()

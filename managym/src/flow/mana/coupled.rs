@@ -152,6 +152,26 @@ fn coupling(
     }
 }
 
+impl Game {
+    /// Inspect both seats' underlying rules, including inactive sources.
+    /// The caller supplies the statics safe for its particular payment step.
+    fn fixed_mana_sources(&self, allows_rules: impl Fn(&PrintedCharacteristics) -> bool) -> bool {
+        self.state.suspended_decision.is_none()
+            && self.state.effects.is_empty()
+            && self.functioning_command_objects(None).next().is_none()
+            && self.state.permanents.iter().flatten().all(|permanent| {
+                let object = &self.state[permanent.object];
+                allows_rules(object)
+                    && object.triggered_mana_abilities.is_empty()
+                    && object.activated_abilities.iter().all(|ability| {
+                        !ability.is_mana_ability()
+                            || ability.is_simple_mana_tap()
+                                && !profile::ability_reads_board(ability)
+                    })
+            })
+    }
+}
+
 impl<'a> CoupledPayment<'a> {
     /// Count ordinary mana pips only when each tap consumes itself and
     /// produces one of its current outputs. A hexproof grant can change on
@@ -168,43 +188,24 @@ impl<'a> CoupledPayment<'a> {
             _ => None,
         })?;
         let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        self.fixed_mana_sources(|object| {
+        let fixed = self.game.fixed_mana_sources(|object| {
             object.statics.iter().all(|ability| {
                 matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
             })
-        })
-        .then_some(pips)
+        });
+        fixed.then_some(pips)
     }
 
     /// After one delve exile, fixed sources and unconditional spell grants
     /// see the same remaining cost whichever graveyard card paid the pip.
-    pub(super) fn interchangeable_delve_cards(&self) -> bool {
+    pub(super) fn interchangeable_delve_cards(&self, game: &Game) -> bool {
         self.graveyard.is_none()
-            && self.game.state.exile_links.is_empty()
-            && self.fixed_mana_sources(|object| {
+            && game.state.exile_links.is_empty()
+            && game.fixed_mana_sources(|object| {
                 object.replacement_effects.is_empty()
                     && object.statics.iter().all(|ability| {
                         matches!(ability, StaticAbility::SpellsHave { predicate, .. }
                             if predicate == &CardPredicate::default())
-                    })
-            })
-    }
-
-    /// Inspect both seats' underlying rules, including inactive sources.
-    /// The caller supplies the statics safe for its particular payment step.
-    fn fixed_mana_sources(&self, allows_rules: impl Fn(&PrintedCharacteristics) -> bool) -> bool {
-        let game = self.game;
-        game.state.suspended_decision.is_none()
-            && game.state.effects.is_empty()
-            && game.functioning_command_objects(None).next().is_none()
-            && game.state.permanents.iter().flatten().all(|permanent| {
-                let object = &game.state[permanent.object];
-                allows_rules(object)
-                    && object.triggered_mana_abilities.is_empty()
-                    && object.activated_abilities.iter().all(|ability| {
-                        !ability.is_mana_ability()
-                            || ability.is_simple_mana_tap()
-                                && !profile::ability_reads_board(ability)
                     })
             })
     }
@@ -1026,14 +1027,8 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         if profile.stateful_delve() && helped.cost.generic() > 0 {
             if let Some(spell) = helped.permissions.help.delve {
-                for object in game.graveyard_payers(player, spell) {
-                    if let Some(path) = self.after(
-                        game.clone(),
-                        obligations,
-                        PaymentCandidate::DelveExile(object),
-                    ) {
-                        return Some(prepend(PaymentStep::DelveExile(object), path));
-                    }
+                if let Some(path) = self.delve_plan(game, spell, obligations) {
+                    return Some(path);
                 }
             }
         }
@@ -1072,6 +1067,36 @@ impl CoupledSearch<'_, '_> {
             }
         }
         None
+    }
+
+    /// Find the first payable exile in graveyard order. With only this cost
+    /// left and no rules that distinguish the cards, one failure covers them all.
+    fn delve_plan(
+        &mut self,
+        game: &Game,
+        spell: ObjectId,
+        obligations: &[Obligation],
+    ) -> Option<Vec<PaymentStep>> {
+        let cards = game.graveyard_payers(self.payment.player, spell);
+        let (&first, rest) = cards.split_first()?;
+        let payment = self.payment;
+        let mut after_exile = |object| {
+            self.after(
+                game.clone(),
+                obligations,
+                PaymentCandidate::DelveExile(object),
+            )
+            .map(|path| prepend(PaymentStep::DelveExile(object), path))
+        };
+        let path = after_exile(first);
+        if path.is_some() || rest.is_empty() {
+            return path;
+        }
+        if obligations.len() == 1 && payment.interchangeable_delve_cards(game) {
+            debug_assert!(rest.iter().all(|&object| after_exile(object).is_none()));
+            return None;
+        }
+        rest.iter().copied().find_map(after_exile)
     }
 
     fn fund_upfront(
