@@ -1,0 +1,265 @@
+# MTG-579 Plan: 41 VOW Disturb, Spirit, and Aura Cards
+
+Task: **MTG-579** — *Make the 41 VOW disturb, Spirit and Aura batch cards playable* (Wave 2 of MTG-576 Innistrad: Crimson Vow closure).
+Base commit: `ac7e2ee22c7bb7fa47820badeb48c6e0011644e4` (`managym/cards/src/vow.rs` currently holds 2 FDN-era cards: `Halana and Alena, Partners` and `Undying Malice`; `managym/cards/sets/vow` is already a dedicated set crate, and no `managym/cards/tests/vow.rs` test root exists yet).
+
+## Cohort Audit (41 Cards)
+
+Audited every card's Scryfall Oracle text (both faces for DFCs) directly against `managym/state/src/{card,ability,effect,predicate,permanent,game_object}.rs` and `managym/src/flow/`.
+
+### 1. Composes from Today's Engine Types (22 cards)
+
+No engine rule changes required; only catalog definitions in `managym/cards/src/vow.rs` and two token definitions in `managym/cards/src/tokens.rs` (`token.spirit_cleric`, plus `token.blood` if Wave 1 MTG-578 has not yet landed).
+
+| # | Card | Key Composition Notes |
+|---|---|---|
+| 1 | Dawnhart Geist | `TriggerCondition::casts(You, Enchantment)` -> `GainLife(2)` |
+| 2 | Hallowed Haunting | `StaticKeywordGrant` (`ControlsAtLeast(7, Enchantment)`) + `casts(You, Enchantment)` -> `CreateToken("token.spirit_cleric")` (`*/*` Spirit Cleric CDA) |
+| 3 | Heron-Blessed Geist | `ActivationZone::Graveyard`, `PaymentCost::source(How::Exiled)`, `ActivationRestrictions { sorcery_timing: true, condition: Some(ControlsAtLeast(1, Enchantment)) }`, `token.flying_spirit` |
+| 4 | Nebelgast Beguiler | `{W}, {T}: Tap target creature` |
+| 5 | Nurturing Presence | `Effect::enchant(Creature)`, `TriggeredGrant(Attached, ETB(YouControl(Creature)) -> +1/+1 EOT)`, ETB -> `token.flying_spirit` |
+| 6 | Sigarda's Imprisonment | `Enchant creature`, `StaticRestriction(Attached, CantAttackOrBlock)`, `{4}{W}: Exile Attached + CreateToken("token.blood")` (deduplicate `token.blood` if MTG-578 lands first) |
+| 7 | Supernatural Rescue | `StaticAbility::FlashIf(ControlsAtLeast(1, Spirit))`, `YouCastThis` -> `TargetClause(up_to(2, CreatureOpponentControls), Tap)`, `Enchant creature you control`, `+1/+2` |
+| 8 | Voice of the Blessed | `when_you_gain_life` -> `+1/+1`, two `StaticKeywordGrant(This, SourceCountersAtLeast(PlusOnePlusOne, 4 / 10))` |
+| 9 | Cradle of Safety | `Flash`, `Enchant creature you control`, ETB -> `Attached` gains `Hexproof` EOT, `+1/+1` |
+| 10 | Fear of Death | `Enchant creature`, ETB -> `MillCards(2)`, `StaticContinuous(Attached, ModifyPt(-X, 0))` with `Scaled(-1, GraveyardMatching(default))` |
+| 11 | Geistlight Snare | Two `StaticAbility::CostsLess { amount: 1, condition }` (Spirit / Enchantment — `play.rs:786` sums both), `CounterUnlessPays({3})` |
+| 12 | Steelclad Spirit | `Defender`, ETB(`you_control(Enchantment)`) -> `until_end_of_turn(This, GrantStatic(CombatRule(This, AttacksDespiteDefender)))` |
+| 13 | Wanderlight Spirit | `Flying`, `BlockRestriction::CantBlock(excluding(keyword(Flying)))` |
+| 14 | Whispering Wizard | `TriggerCondition::OnceEachTurn(casts(You, noncreature()))` -> `token.flying_spirit` |
+| 15 | Rending Flame | `DealDamage(5, Target(CreatureOrPlaneswalker))` + `If(TargetMatches(Spirit), DealDamageToPlayer(TargetController, 2))` |
+| 16 | Nature's Embrace | `Enchant creature or land`, two `StaticContinuous(Attached, AttachedMatches(Creature / Land))` granting `+2/+2` and `{T}: AddOneColorManaValue(2)` |
+| 17 | Sheltering Boughs | `Enchant creature`, ETB -> `DrawCards(1)`, `+1/+3` |
+| 18 | Heron of Hope | `Flying`, `ReplacementEffect::ModifyLifeGain { who: You, additional: 1 }`, `{1}{W}` -> `Lifelink` EOT |
+| 19 | Estwald Shieldbasher | Attacks -> `OptionalPayment({1}, if_paid: Indestructible EOT)` |
+| 20 | Traveling Minister | `{T}`, sorcery timing -> `Target(Creature)` +1/+0 EOT + `GainLife(1)` |
+| 21 | Cruel Witness | `Flying`, `casts(You, noncreature())` -> `Surveil(1)` |
+| 22 | Resistance Squad | ETB with `intervening_if: Compare(each_other_you_control(Human).count(), Ge, 1)` -> `DrawCards(1)` |
+
+### 2. Waiting on a Small Shared Primitive Built in This Task (19 cards)
+
+| # | Card | Missing Shared Primitive(s) |
+|---|---|---|
+| 23 | Distracting Geist // Clever Distraction | Disturb |
+| 24 | Drogskol Infantry // Drogskol Armaments | Disturb |
+| 25 | Kindly Ancestor // Ancestor's Embrace | Disturb |
+| 26 | Twinblade Geist // Twinblade Invocation | Disturb |
+| 27 | Binding Geist // Spectral Binding | Disturb |
+| 28 | Lantern Bearer // Lanterns' Lift | Disturb |
+| 29 | Mirrorhall Mimic // Ghastly Mimicry | Disturb (reuses existing optional `EntersAsCopy` and `CreateTokenCopy(Attached)`) |
+| 30 | Mischievous Catgeist // Catlike Curiosity | Disturb |
+| 31 | Dorothea, Vengeful Victim // Dorothea's Retribution | Disturb (plus `token.spirit_4_4_w_flying`; end-of-combat delayed sacrifice composes via `DelayedEvent::Whenever(BeginningOf(EndOfCombat, AnyPlayer))`) |
+| 32 | Faithbound Judge // Sinner's Judgment | Disturb, Enchant player (`AttachmentTarget`, `PlayerSelector::EnchantedPlayer`), `CounterKind::Judgment`, source-aware `combat_rule` |
+| 33 | Radiant Grace // Radiant Restraints | Enchant player, `Effect::Move` explicit `attach_to`, `StaticAbility::EnchantedPlayerEntersTapped` |
+| 34 | Soulcipher Board // Cipherbound Spirit | `CounterKind::Omen` (`SelectCards` on `LibraryTop(2)` + `RemoveCounters(chosen: Some(Omen))` + `TransformSource` already compose) |
+| 35 | Katilda, Dawnhart Martyr // Katilda's Rising Dawn | Disturb, Protection from subtype (`SourceQuality::Subtype`) |
+| 36 | Brine Comber // Brinebound Gift | Disturb, Generalized `TriggerCondition::BecomesTargeted` |
+| 37 | Stormchaser Drake | Generalized `TriggerCondition::BecomesTargeted` |
+| 38 | Gutter Skulker // Gutter Shortcut | Disturb, `Condition::SourceAttackingAlone` + source-aware `CantBeBlockedIf` |
+| 39 | Militia Rallier | `Restriction::CantAttackAlone` |
+| 40 | Dreamshackle Geist | `EffectDuration::UntilControllersNextUntap` |
+| 41 | Fleeting Spirit | Multi-card `PaymentCost::Exile { what, count }` |
+
+### 3. Waiting on an Authority Owned by Another Task (0 cards)
+
+None. Every card in this 41-card cohort composes from existing types or small shared mechanisms owned by MTG-579.
+(Wave 1 coordination note: `Sigarda's Imprisonment` creates a Blood token, which is a pure catalog `TokenDefinition` with zero new engine rules. If MTG-578 lands before MTG-579, reuse its `token.blood`; otherwise define `token.blood` using the exact VOW token Scryfall ID `a6f374bc-cd29-469f-808a-6a6c004ee8aa` so rebasing deduplicates cleanly. No VOW set ledger file exists in `.lf/wave/coverage/` yet.)
+
+---
+
+## Shared mechanisms
+
+### 1. Disturb — Casting a Transforming DFC Transformed from Graveyard (CR 702.146, 712.8e, 712.11–712.12)
+- **Single engine owner:** `managym/src/flow/cast_permission.rs` + `managym/src/flow/play.rs` (`PlayRoute::Disturb`), with face resolution in `managym/src/cards/content_pack.rs` (`spell_face`) and entry face selection in `managym/src/flow/proposed_event.rs` (`EntryFace::played_as`).
+- **Representation:**
+  - `StaticAbility::Disturb(ManaCost)` on the front face (`managym/state/src/card.rs`), mirroring `Flashback` and `Foretell`.
+  - `PlayRoute::Disturb` (appended `play_route_code` = `10` in `cast_permission.rs`; `PLAY_ROUTE` column in `observation_layout.rs` widens `Category { size: 10 }` -> `size: 11`, which saved checkpoints tolerate via recorded `input_readings`).
+  - `PrintedCharacteristics::spell_profiles()` includes `SpellProfile::BackFace` when `modal_back || self.disturb().is_some()`. `content_pack::spell_face` returns the back face for `SpellProfile::BackFace` whenever `object.modal_back || object.disturb().is_some()`.
+  - `play_routes` emits `PlayRoute::Disturb` only in `ZoneType::Graveyard` when `own && card.disturb().is_some() && !card.modal_back` and the card has a `back_face`.
+  - `permits_spell` restricts `PlayRoute::Disturb` to `cast.profile == SpellProfile::BackFace && !land` (and honors `casts_only_from_hand`), while non-Disturb routes (`Hand`, `FreeFromHand`, `LibraryTop`, `GraveyardType`, `Grant`, `ExileCounter`) permit `SpellProfile::BackFace` **only** when `object.modal_back` is true — preventing transforming DFC back faces from ever being cast from hand or via Muldrotha (CR 712.11).
+  - `base_spell_cost` reads `card.disturb()` (from the front face, since `object` is still front-face-up before moving to the stack!) as an alternative cost (CR 118.9, 601.2f); cost increases/reductions and timing/targeting check the back face.
+  - When put on the stack, `zones.rs` calls `show_back_face(object_id)` (`SpellProfile::BackFace`). Because `!faces.front.1.modal_back`, `Object::front_face_mana_cost_applies()` already returns `true`, so `object_mana_value` automatically reads the front face's mana value on the stack and battlefield (CR 712.8e).
+  - `EntryFace::played_as(profile, modal_back)` produces `EntryFace::Transformed` when `profile == SpellProfile::BackFace && !modal_back` (and `EntryFace::ModalBack` when `modal_back`), so the resolving permanent enters transformed (`is_transformed() == true`, `DOUBLE_FACED_ORIENTATION == 2`).
+  - The back face's printed "If [back face] would be put into a graveyard from anywhere, exile it instead" composes from existing `ReplacementEffect::GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile }`, which `proposed_event.rs::departure_replacements` already checks for stack-to-graveyard (countered / fizzled Aura) and battlefield-to-graveyard (dies / SBA 704.5m unattached Aura), while bounce-to-hand leaves the card in hand front-face-up.
+- **Wire & observation shape:** Appends `play_route_code = 10` (`PLAY_ROUTE` `Category { size: 11 }`); no new columns, no new `SpellProfile`, no new `EntryFace` wire key; `DOUBLE_FACED_ORIENTATION` already observes back-face-up permanents. `ability_description.rs` renders `Disturb {cost}` and `decision_surface.rs` labels the route.
+- **Peer precedent:** Phase `crates/engine/src/game/casting.rs` (`has_disturb_keyword` L2153, `has_effective_graveyard_cast_keyword` L2838, back-face selection L9458) and regression tests `crates/engine/src/game/casting_tests.rs` (`disturb_uses_disturb_cost_from_graveyard` L33710, `disturb_cast_uses_back_face_on_stack_and_battlefield` L33737).
+- **Adopt / diverge:** Adopt Phase's rule boundary: graveyard-only alternative-cost route, back-face characteristics on stack/battlefield, front-face mana value, and graveyard-to-exile replacement. Diverge from Phase's `Keyword::Disturb(ManaCost)` + mutable `BackFaceData` swap on `GameObject`: managym keeps `Keywords` as a parameterless inline `Copy` bitset and catalog-keyed immutable `TransformingFaces`, so `StaticAbility::Disturb(ManaCost)` + `PlayRoute::Disturb` + `SpellProfile::BackFace` keeps `Game`/`Object` inline size unchanged and reuses the single casting authority from MTG-419.
+- **Affected workload & cache ownership:** Priority offer scan in `play_routes` / `permits_spell` over graveyard cards; O(1) check per graveyard card (`card.disturb().is_some()`), zero new caches or per-turn state. Linked to [Stress shape 1](#stress-shapes).
+- **Directed Rust test:** `rules_tests::disturb_casts_back_face_keeps_front_mana_value_and_exiles_on_graveyard` — scenario: cast a disturb DFC (`{1}{W}` front creature, disturb `{3}{W}` back Aura) from graveyard targeting a creature; assert (a) cannot cast back face from hand, (b) Drannith Magistrate blocks disturb, (c) back face on stack is an Enchantment Aura with mana value 2 (front face) and triggers cast-enchantment, (d) countering it on the stack exiles it front-face-up, (e) resolving it enters transformed attached, (f) killing the host triggers SBA 704.5m -> exiled instead of graveyard, (g) bouncing it returns it to hand front-face-up without exiling.
+
+### 2. Enchant Player, Return-Attached `Effect::Move`, and Enchanted-Player Enters Tapped (CR 303.4, 702.5, 704.5m)
+- **Single engine owner:** `managym/state/src/permanent.rs` (`AttachmentTarget`), `managym/src/flow/sba.rs` (`aura_attachment_illegal`), `managym/src/flow/proposed_event.rs` (`enter_attached_choice`, `enters_tapped`), and `managym/src/flow/resolution.rs` (`Effect::AttachSourceTo`, `Effect::Move`, `PlayerSelector::EnchantedPlayer`).
+- **Representation:**
+  - `#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)] pub enum AttachmentTarget { Permanent(ObjectId), Player(PlayerId) }` (or custom serializer keeping `ObjectId` format if needed — note: `Permanent.attached_to` is part of state hash, so check `identity.rs`/`hash.rs`). Replaces `Option<ObjectId>` on `Permanent.attached_to`, `ZoneEntry.attached_to`, `FrameCompletion::Spell.attach_to`, and `ObjectLki.attached_to` — one representation, making simultaneous permanent+player attachment unrepresentable.
+  - `Effect::AttachSourceTo { what }` gains player support (or `PlayerSelector` target resolution when `what` is `ObjectSelector::Target(TargetSpec::Player | TargetSpec::Opponent)`); `sba::aura_attachment_illegal` checks `AttachmentTarget::Player(seat)` against `TargetSpec::Player` / `TargetSpec::Opponent` and `self.player_has_protection_from(seat, aura)` (`ProtectionFromEverything`, CR 702.16j).
+  - `enter_attached_choice` (`Decision::AttachOnEntry`) collects legal player candidates when `enchant` targets a player (`TargetSpec::Player | TargetSpec::Opponent`), allowing uncast `Enchant player` Auras to enter legally (CR 303.4f).
+  - `PlayerSelector::EnchantedPlayer` resolves the player attached to the source Aura (live or from `ObjectLki`), composing cleanly with `Effect::ForPlayer { player: EnchantedPlayer, effects: [Effect::LoseGame] }` for *Sinner's Judgment*.
+  - `Effect::Move` gains `#[serde(skip_serializing_if = "Option::is_none")] pub attach_to: Option<PlayerSelector>` (or `Option<AttachDestination>` supporting permanent or player target clauses so future reanimate-Aura cards reuse it too; `None` omitted to preserve every existing card's learning tokens). When returning an Aura to the battlefield with `attach_to: Some(...)`, `resolve_move` binds `ZoneEntry.attached_to` to the resolved target; if that target cannot be legally enchanted (e.g., player has `ProtectionFromEverything`), CR 303.4g keeps the card in its prior zone.
+  - `StaticAbility::EnchantedPlayerEntersTapped(CardPredicate)` in `card.rs` / `proposed_event.rs`: checked alongside `EntersTapped` and `OpponentsEnterTapped` (leaving existing variants unchanged so pinned pilots keep identical tokens).
+- **Wire & observation shape:** Zero new v11 columns! `observation_encoder.rs::object_coordinates` already assigns player entity IDs (`obs.agent.id`, `obs.opponent.id`) to coordinates `0` and `1`, so projecting `AttachmentTarget::Player(p)` to `game.state.players[p].id.0 as i32` in `PermanentData.attached_to` flows straight into existing `permanent::ATTACHED_TO` (`ValueLayout::OBJECT_REFERENCE`) with zero column growth! `experience.rs`, `observation_json.rs`, `text_observation.py`, and `state_edit` map player entity IDs cleanly (and `heuristic/combat.rs` only compares `attached_to` against permanent IDs so player IDs never collide).
+- **Peer precedent:** Phase `crates/engine/src/game/sba.rs` (`check_unattached_auras` L1682–1745 using `AttachTarget::{Object(ObjectId), Player(PlayerId)}` and routing unattached Auras through `move_to_graveyard_via_pipeline`).
+- **Adopt / diverge:** Adopt Phase's unified `AttachmentTarget::{Permanent, Player}` enum and single SBA check routing through the replacement pipeline (essential so a disturbed Curse like *Sinner's Judgment* exiles if it ever detaches via protection from everything!). Diverge from Phase's bidirectional `attachments: Vec<ObjectId>` back-pointer cache on `GameObject`/`Player`: managym boards are compact and `sba.rs` already scans attached permanents only when `attached_to.is_some()`, avoiding clone/fork allocation overhead on every permanent and player.
+- **Affected workload & cache ownership:** SBA check (`sba.rs`) and `proposed_event.rs` entry-tapped check; uses existing `functioning_statics` scan gated by `LayerBoard::static_kinds` (add a boolean bit if `EntersTapped` isn't already gated, or check existing `enters_tapped` gating).
+- **Directed Rust test:** `rules_tests::enchant_player_curse_attaches_triggers_enters_tapped_and_respects_protection` — scenario: (1) cast *Sinner's Judgment* via disturb targeting opponent -> attaches to opponent (`AttachmentTarget::Player`), 3 upkeeps cause opponent to lose; (2) if opponent gains `ProtectionFromEverything`, SBA 704.5m puts *Sinner's Judgment* into exile via its disturb replacement; (3) *Radiant Grace* enchanted creature dies -> SBA puts *Radiant Grace* in graveyard -> trigger resolves and returns it transformed as *Radiant Restraints* attached to target opponent -> opponent's creatures enter tapped while controller's enter untapped.
+
+### 3. Protection from a Subtype (CR 702.16a–f)
+- **Single engine owner:** `managym/state/src/card.rs` (`SourceQuality::Subtype`) + `managym/src/flow/resolution.rs` (`TargetingSource`) + DEBT consumers (`damage.rs`, `combat_actions.rs`, `sba.rs`, `proposed_event.rs`).
+- **Representation:**
+  - Append `SourceQuality::Subtype(String)` to `SourceQuality` (`card.rs:1406`). Change `SourceQuality` from `Copy` to `Clone` (stored only inside `StaticAbility::Protection` / `HexproofFrom` and passed by `&SourceQuality`).
+  - `SourceQuality::wire_name(&self) -> Cow<'_, str>` returns the lowercase subtype or subtype string; `from_wire_name` parses known `SourceQuality::ALL` entries first and falls back to matching `subtype::subtype_index` (canonical casing) for subtypes. `token_name()` returns the subtype string (matching `CardPredicate.subtype` tokens already in the catalog vocabulary).
+  - Extend `TargetingSource` (`resolution.rs:103`) with `subtypes: CreatureTypes` (or a small subtype matcher over `PrintedCharacteristics` / `Characteristics`), checking `has_subtype` (including `Changeling` / `AllCreatureTypes`!) in `SourceQuality::matches`.
+  - Wire `SourceQuality::matches` consistently across all 4 DEBT sites:
+    1. **D**amage (`proposed_event.rs` / `damage.rs`): prevent damage from any Vampire source (creature, spell with Kindred—Vampire, departed Vampire LKI!).
+    2. **E**nchant / **E**quip (`sba.rs`, `proposed_event.rs`, `resolution.rs`): a Vampire Aura/Equipment cannot attach and falls off via SBA.
+    3. **B**locking (`combat_actions.rs:600`): Vampire creatures (and Changelings!) cannot block the protected creature.
+    4. **T**argeting (`resolution.rs:121`): spells/abilities from Vampire sources cannot target the protected creature.
+  - Ensure `Modification::GrantStatic(Box::new(StaticAbility::Protection(...)))` on `StaticScope::Attached` (*Katilda's Rising Dawn*) projects into `Characteristics.static_abilities` in layer 6 and reaches all 4 DEBT sites + `PermanentData.protection_from`.
+- **Wire & observation shape:** `PermanentData.protection_from: Vec<String>` and `FactKind::EffectProgram` (`observation_encoder.rs:1216`) already project protection strings! Ensure `observation_encoder.rs` emits `TokenKind::String` (or registered `TokenKind::Variant`) matching `record_vocabulary.rs` / catalog tokens so `observability.rs` and `test_effect_vocabulary.py` admit it with zero new columns.
+- **Peer precedent:** Phase `crates/engine/src/game/keywords.rs` (`protection_qualities` L77, `ProtectionTarget::CardType` matching both `core_types` and `subtypes` L1332–1334).
+- **Adopt / diverge:** Adopt Phase's single borrowed protection-quality traversal shared by targeting, blocking, attachment, and damage. Diverge from Phase's string-typed `ProtectionTarget::CardType(String)` that blurs card types and subtypes: managym keeps typed `CardType(CardType)` and adds explicit `Subtype(String)` so `CardType` checks stay bitmask-fast and subtype checks handle `Changeling` / `AllCreatureTypes` via `Characteristics::has_subtype`.
+- **Affected workload & cache ownership:** Hot path in `blocker_can_block_attacker` and `target_is_legal`; fast-path short-circuit when `static_abilities` has no `Protection` (common case: zero subtype checks), and `TargetingSource` only clones subtypes when needed (or borrows from `LayerBoard` / `PrintedCharacteristics`). Linked to [Stress shape 3](#stress-shapes).
+- **Directed Rust test:** `rules_tests::protection_from_subtype_enforces_debt_including_changeling_and_aura_grant` — scenario: creature with printed or Aura-granted `Protection(Subtype("Vampire"))` faces a Vampire blocker, a Changeling blocker, a Vampire-sourced ping ability, and a Vampire-sourced damage event; assert all four DEBT interactions are prevented, while a non-Vampire Spirit/Human blocks, targets, and deals damage normally.
+
+### 4. Generalized `TriggerCondition::BecomesTargeted` (CR 603.2, 115.7, 702.21)
+- **Single engine owner:** `managym/state/src/ability.rs` (`TriggerCondition::BecomesTargeted`) and `managym/src/flow/triggers.rs` (matcher for `GameEvent::PermanentTargeted`).
+- **Representation:**
+  - Reshape `TriggerCondition::BecomesTargeted` from `{ subject: TriggerSubject }` to:
+    ```rust
+    BecomesTargeted {
+        subject: TriggerSubject,
+        #[serde(default = "Actor::opponent", skip_serializing_if = "Actor::is_opponent")]
+        by: Actor,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spells_only: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        predicate: Option<CardPredicate>,
+    }
+    ```
+  - Keeping `by = Opponent`, `spells_only = false`, `predicate = None` skipped on serialization guarantees **zero digest/token change** for every existing Ward card and pinned pilot!
+  - In `triggers.rs:2761`, replace the hardcoded `*by_controller != source_controller` check with:
+    1. `by.includes(source_controller, *by_controller)`
+    2. If `spells_only || predicate.is_some()`: require `Target::StackSpell(spell_obj) = *by` (an ability on the stack is never a spell, CR 113.8), and if `predicate` is `Some(p)`, check `self.object_matches_predicate(spell_obj, p, Asker::Source(source_object))`.
+    3. `self.subject_matches_permanent(subject, source_object, source_controller, *permanent)`.
+  - Because `emit_permanents_targeted` already fires on spell cast (`play.rs:2227`), ability activation (`decision.rs:1758`), trigger placement (`triggers.rs:928`), retarget (`retarget.rs:369`), and spell copy (`retarget.rs:452`), all targeting paths automatically fire `BecomesTargeted` once per targeting object!
+- **Wire & observation shape:** No new columns; `ability_description.rs` renders `"becomes the target of [a/an] [predicate] [spell/spell or ability] [by]"`; `observability.rs` witnesses the new fields.
+- **Peer precedent:** Phase `crates/engine/src/game/trigger_matchers.rs` (`match_becomes_target` L3884–3947: distinguishes `Targeter::Spell` vs `Targeter::Ability` and filters the targeting stack entry by `valid_source` for "of a spell" / "of an Aura spell").
+- **Adopt / diverge:** Adopt Phase's explicit spell-vs-ability distinction and stack-spell predicate filtering on `BecomesTargeted`. Diverge from Phase's fallback stack scan over `state.stack` + `resolving_stack_entry`: managym's `GameEvent::PermanentTargeted { by: Target, .. }` already carries the exact `Target::StackSpell(ObjectId)` or `Target::StackAbility(AbilityId)`, giving an O(1) direct check with no stack scan.
+- **Affected workload & cache ownership:** Trigger matching on `EventKind::PermanentTargeted` (already indexed in `TriggerIndex` via `EventKinds::of(EventKind::PermanentTargeted)`). Linked to [Stress shape 4](#stress-shapes).
+- **Directed Rust test:** `rules_tests::becomes_targeted_filters_controller_spells_and_aura_predicate_across_casts_copies_and_retargets` — scenario: *Stormchaser Drake* (spell you control) and *Brine Comber* / *Brinebound Gift* (any Aura spell) on board; verify (a) opponent spell does NOT trigger Drake, (b) own activated ability targeting Drake does NOT trigger Drake, (c) own instant/Aura triggers Drake once even if it targets Drake twice with one spell (CR 603.2c via `notified` set in `emit_permanents_targeted`), (d) Aura spell (including disturbed Aura!) triggers *Brine Comber* and *Brinebound Gift*, (e) retargeting an Aura spell onto *Brine Comber* triggers it.
+
+### 5. Combat Attack Restrictions (`CantAttackAlone`) & `Condition::SourceAttackingAlone` (CR 508.1c–d, 506.5)
+- **Single engine owner:** `managym/src/flow/combat_actions.rs` + `managym/src/flow/tick.rs` (sequential attacker declaration constraints) and `managym/src/flow/statics.rs` (`Condition::SourceAttackingAlone`).
+- **Representation:**
+  - Append `Restriction::CantAttackAlone` (`card.rs:474`) and wire into `permanent_details.rs` + `experience.rs` (`PermanentRestriction`) if restrictions are projected there.
+  - Sequential attacker constraint check in `combat_actions.rs` (mirroring `block_requirements.rs`, called only when at least one eligible attacker has `Restriction::CantAttackAlone` — zero cost on ordinary boards!):
+    - Let `declared` = count of attackers already committed to attack; `any_cant_alone_declared` = whether any already-declared attacker has `CantAttackAlone`; `remaining` = undecided eligible attackers (excluding interchangeable declined copies when `respect_declines` is true).
+    - **Can `attacker` declare an attack?** Only if `!cant_attack_alone || declared >= 1 || !remaining.is_empty()` (there is already a co-attacker or at least one remaining eligible attacker that can join).
+    - **Can `attacker` decline (`None`)?** Declining is illegal if:
+      1. `attacker` has `AttacksEachCombat` AND can legally attack (note CR 508.1d: if `attacker` has BOTH `CantAttackAlone` and `AttacksEachCombat`, and `declared == 0 && remaining.is_empty()`, it cannot attack so `None` is forced!), OR
+      2. `declared == 1 && any_cant_alone_declared && remaining.is_empty()` (this is the **last** remaining eligible companion for an already-declared `CantAttackAlone` attacker — so it MUST attack to complete a legal declaration!), OR
+      3. `declared == 0 && remaining.len() == 1` where that sole remaining attacker has BOTH `CantAttackAlone` AND `AttacksEachCombat` (CR 508.1d: attacking with both satisfies 1 requirement with 0 violations, beating 0 requirements satisfied!).
+    - Keep `declare_attacker` (`combat_actions.rs:193`) enforcing the exact same legality rule on direct Command replay!
+    - For interchangeable-attacker decline pruning (`declined_interchangeable_attacker`): do not suppress attacking if declining is illegal or if a `CantAttackAlone` constraint couples remaining copies.
+  - Append `Condition::SourceAttackingAlone` (`ability.rs:479`, `reads_source() == true`, `is_resolution_only() == false`): true iff `source` is a live battlefield permanent currently in `combat.attackers()` and the count of currently live (`still_in_combat`) attackers in `combat.attackers()` is `1` (CR 506.5: "attacking alone" reads live combat, so if a co-attacker is removed from combat before Declare Blockers, the survivor becomes attacking alone!).
+  - Fix two source-less condition bugs in `combat_actions.rs`:
+    - `combat_rule` (L71): use `self.condition_holds(condition, source.controller, None, Some(source.object), None)` so *Faithbound Judge*'s `SourceCountersAtLeast` works.
+    - `cant_be_blocked_unconditionally` (L143): use `self.condition_holds(condition, controller, None, Some(self.live_permanent(id).object), None)` so *Gutter Skulker* and *Gutter Shortcut* (`GrantStatic(CantBeBlockedIf(SourceAttackingAlone))`) work.
+- **Wire & observation shape:** No new columns. `Restriction::CantAttackAlone` enters `FactKind::CombatRestriction` / `PermanentRestriction` just like `Restriction::CantAttackOrBlock`; `ability_description.rs` renders `"can't attack alone"` and `"it's attacking alone"`.
+- **Peer precedent:** Phase `crates/engine/src/game/combat.rs` (`attacking_alone` L8228, `cant_attack_alone_rejects_sole_attacker` L17013, `attacking_alone_authority` L19222).
+- **Adopt / diverge:** Adopt Phase's CR 506.5 live-combat `attacking_alone` definition and CR 508.1c `CantAttackAlone` semantics. Diverge from Phase's whole-set post-hoc `validate_attackers(&[ObjectId])`: managym uses sequential one-attacker-at-a-time offers (`ActionSpaceKind::DeclareAttacker`) for compact RL/search branching under `skip_trivial`, so we enforce exact legal prefixes up front (like `block_requirements.rs`) in O(K) time with zero backtracking!
+- **Affected workload & cache ownership:** `declare_attacker_action_space` (`tick.rs:530`) and `declare_attacker` (`combat_actions.rs:193`); fast-path O(1) skip when no `CantAttackAlone` restriction is present on the board (read via `LayerBoard`). Linked to [Stress shape 2](#stress-shapes).
+- **Directed Rust test:** `rules_tests::cant_attack_alone_sequential_prefix_and_attacking_alone_evasion` — scenario: (1) lone *Militia Rallier* cannot attack (skipped / only `None`), (2) *Militia Rallier* + *Grizzly Bears*: if Rallier attacks first, Bears cannot decline; if Bears declines first, Rallier cannot attack; (3) two *Militia Rallier*s: if first attacks, second must attack; if first declines, second cannot attack; (4) *Militia Rallier* + goaded (`AttacksEachCombat`) *Militia Rallier* with a Bears -> both must attack; lone goaded *Militia Rallier* cannot attack (CR 508.1d); (5) *Gutter Skulker* attacking alone cannot be blocked, attacking with a partner can be blocked, and if the partner is removed before Declare Blockers, *Gutter Skulker* again cannot be blocked (CR 506.5).
+
+### 6. One-Shot Untap-Step Duration (`EffectDuration::UntilControllersNextUntap`) (CR 611.2a, 502.3)
+- **Single engine owner:** `managym/state/src/effect.rs` (`EffectDuration::UntilControllersNextUntap`), `managym/src/flow/zones.rs` (`untap_permanents`), and `managym/src/flow/effects.rs` (`expire_untap_step_effects`).
+- **Representation:**
+  - Append `EffectDuration::UntilControllersNextUntap` to `EffectDuration`.
+  - During `active`'s untap step (`zones.rs` / `turn.rs`):
+    1. `untap_permanents(active)` checks `self.doesnt_untap(permanent_id)` (which already reads `Modification::DoesntUntap`!). Because `doesnt_untap` skips calling `untap_permanent`, a tapped creature with BOTH `UntilControllersNextUntap` and a `Stun` counter does NOT attempt to untap and therefore keeps its `Stun` counter (CR 502.3 + CR 122.1d).
+    2. Immediately after `untap_permanents(active)` finishes, call `self.expire_untap_step_effects(active)`: retain all records except `effect.duration == EffectDuration::UntilControllersNextUntap` whose `Affected::Object(obj)` is currently a battlefield permanent controlled by `active` (CR 611.2a: expires after its current controller's untap step, even if the creature was already untapped during that step!).
+    3. If control changes before its previous controller's untap step, it waits until its *new* controller's next untap step ("its controller's next untap step"). If the permanent leaves the battlefield, zone-change cleanup already ends its records (CR 400.7).
+- **Wire & observation shape:** Zero new columns; `EffectDuration::UntilControllersNextUntap` is carried by existing `ContinuousEffect` / shared-effect fact projection (`observability.rs`, `ability_description.rs` renders `" during its controller's next untap step"`).
+- **Peer precedent:** Phase `crates/engine/src/game/exert.rs` L59 (`Duration::UntilNextStepOf { step: Phase::Untap, player: PlayerScope::Controller }` carrying `StaticMode::CantUntap`).
+- **Adopt / diverge:** Adopt Phase's continuous-effect record expiring at the affected permanent's controller's next untap step rather than a boolean flag on `Permanent` (following managym's standing rule in AGENTS.md: "every duration-bound change is a continuous effect record, never a `Permanent` field"). Narrow the enum variant to `UntilControllersNextUntap` (1 byte in `EffectDuration`, `Copy`) rather than a parameterized `(Phase, PlayerScope)` struct until another step-scoped duration exists.
+- **Affected workload & cache ownership:** Runs once per turn in `Untap` step; O(1) skip when `self.state.effects.is_empty()` or no `UntilControllersNextUntap` record exists.
+- **Directed Rust test:** `rules_tests::doesnt_untap_next_untap_step_expires_and_preserves_stun_counter` — scenario: *Dreamshackle Geist* freezes (a) tapped opponent creature -> stays tapped on opponent's next untap, untaps on the one after; (b) already-untapped opponent creature -> effect expires after opponent's next untap so tapping it later lets it untap on the following turn; (c) tapped creature with a Stun counter -> stays tapped AND keeps its Stun counter through the first untap step, then removes the Stun counter on the second untap step; (d) controller's own creature -> freezes through controller's next untap step (not opponent's).
+
+### 7. Multi-Card Exile Payment Cost (`PaymentCost::Exile { what, count }`) (CR 118.3, 602.2b)
+- **Single engine owner:** `managym/state/src/ability.rs` (`PaymentCost::Exile`) and `managym/src/flow/payment.rs` (`CostComponent::Exile`).
+- **Representation:**
+  - Add `#[serde(default = "one", skip_serializing_if = "is_one")] pub count: usize` to `PaymentCost::Exile { what: ObjectSelector, count: usize }` (matching `SacrificeCost.count` in `card.rs:1192`), so single-card exile costs serialize identically with zero digest drift.
+  - `CostComponent::Exile { what: ObjectSelector, count: usize }`:
+    - `can_pay_component` checks `candidates.len() >= *count` (excluding objects already recorded in `receipt.paid_as(How::Exiled)` if reserved, or since each paid card moves to exile immediately, remaining candidates in `Zone(Graveyard)` naturally shrink by 1!).
+    - Wait on rollback safety (CR 601.2h / `payment.rs`): check whether `pay_cost_object` for `CostComponent::Exile` exiles immediately or reserves in `receipt` like `Sacrifice` (`payment.rs:832`)! Prefer reserving in `receipt` (excluding `receipt.paid_as(How::Exiled)` from candidates) and moving all reserved exiled cards together on payment commit, OR if `Forage` (`payment.rs:1736`) already follows `payment.rs`'s commit model, mirror `CostComponent::Sacrifice` / `CostComponent::Forage` directly so all multi-object costs behave identically!
+    - When `count` reaches 0, the component completes.
+- **Wire & observation shape:** Zero new columns; `ability_description.rs` renders `"Exile N cards from your graveyard"` (or `"Exile a card ..."` when `count == 1`); `observability.rs` witnesses `count > 1`.
+- **Peer precedent:** Phase `crates/engine/src/game/costs.rs` (`AbilityCost::Exile { count, zone, filter }` L2357, payability check `eligible.len() >= count` L4385).
+- **Adopt / diverge:** Adopt Phase's `count`-parameterized exile cost and `eligible.len() >= count` upfront payability check. Keep managym's `ObjectSelector` instead of Phase's `(zone, filter)` pair so `PaymentCost::Exile` composes uniformly with `Zone(Graveyard)`, `ZoneMatching`, `Each`, etc., and uses managym's sequential single-card selection offers with interchangeable-card deduplication.
+- **Affected workload & cache ownership:** Payment candidate scan in `payment.rs` when activating *Fleeting Spirit*'s first ability; O(|graveyard|) per pick, zero new caches. Linked to [Stress shape 5](#stress-shapes).
+- **Directed Rust test:** `rules_tests::exile_cost_count_requires_n_distinct_cards_and_deduplicates` — scenario: *Fleeting Spirit* with 2 cards in graveyard cannot activate `{W}, Exile three cards from your graveyard`; with 3 cards in graveyard it activates, exiles all 3 distinct cards, and gains first strike until end of turn; with 4 cards (2 identical Plains + 2 distinct cards) interchangeable choices are deduplicated and exactly 3 cards end up in exile.
+
+### 8. Named Counter Kinds (`CounterKind::Judgment`, `CounterKind::Omen`)
+- **Single engine owner:** `managym/state/src/permanent.rs` (`CounterKind`).
+- **Representation:** Append `Judgment` (`"judgment"`) and `Omen` (`"omen"`) to `CounterKind` and `CounterKind::ALL` (marker counters with no intrinsic rules, matching `Quest`, `Age`, `Ice`, `Page`). Update `text_observation.py` label table if it enumerates `CounterKind` names.
+- **Wire & observation shape:** Sparse `FactKind::Counter` rows keyed by `CounterKind::name()`; zero new columns.
+- **Directed Rust test:** Covered directly by *Faithbound Judge* and *Soulcipher Board* card tests in `managym/cards/tests/cards/vow.rs`.
+
+---
+
+## Stress shapes
+
+- **Stress shape 1 (Disturb graveyard offers):** 16 disturb cards across 4–8 distinct names (*Lantern Bearer*, *Drogskol Infantry*, *Kindly Ancestor*, *Binding Geist*, *Brine Comber*) in controller's graveyard + 8 creatures on battlefield -> Priority in Main 1 -> grows graveyard `PlayRoute::Disturb` offers and Aura-target legality checks per disturb card.
+- **Stress shape 2 (`CantAttackAlone` combat declaration):** 6 *Militia Rallier*s + 6 vanilla creatures + 2 creatures with `AttacksEachCombat` -> `StepKind::DeclareAttackers` -> grows sequential `DeclareAttacker` constraint checks over undecided attackers.
+- **Stress shape 3 (Protection-from-subtype & Spirit/Enchantment scaling):** *Katilda, Dawnhart Martyr* + *Katilda's Rising Dawn* + 8 Spirit/Enchantment permanents + 8 Vampire/Changeling opposing creatures -> `StepKind::DeclareBlockers` & Priority targeting -> grows `LayerBoard` CDA/pump scans and pairwise DEBT subtype-protection checks.
+- **Stress shape 4 (`BecomesTargeted` & Aura/token trigger fan-out):** 3 *Brine Comber* + 2 *Brinebound Gift* + 2 *Stormchaser Drake* + 2 *Hallowed Haunting* + 2 *Nurturing Presence* + *Ghastly Mimicry* copying *Brine Comber* -> casting an Aura targeting *Brine Comber* -> grows `PermanentTargeted` / `SpellCast` / ETB trigger occurrences and Spirit Cleric CDA layer updates.
+- **Stress shape 5 (Multi-card graveyard exile cost):** *Fleeting Spirit* + 24 distinct cards in graveyard -> activating `{W}, Exile three cards from your graveyard` -> grows sequential `CostComponent::Exile` selection branching (3 sequential picks over distinct graveyard cards).
+
+---
+
+## Implementation Slices (Build Order, Riskiest Primitive First)
+
+### Slice 1 — Disturb + VOW test root + 9 disturb DFCs — DONE `fe001efad`
+- Findings for later slices:
+  - A face with a single permitting route leaves `CastSpell.route` unnamed (`None`); tests read the route from the offer label ("with disturb for {3}{W}") rather than the action.
+  - `ContentPack::spell_definition(object, BackFace)` now returns the shown face for a spell already back-face-up on the stack (`is_transformed()`), and the back row only when `casts_back_face()` (modal or disturb). Muldrotha's graveyard-type kinds read the back face only for modal cards.
+  - `EntryFace::played_as(profile, &Object)` reads `retained_base().modal_back`, so stack resolution (object already showing its back face) picks `Transformed` vs `ModalBack` correctly.
+  - The disturb mechanism test lives in the card root (`cards/tests/cards/vow.rs`, catalog cards) instead of `rules_tests`.
+  - No offer text needs `ability_description`/`record_vocabulary` edits: statics render from `text_box`, and tokens come from serde.
+  - "Defending player" = attacking creature's controller's opponent in two-player (CR 506.2), so `TargetSpec::CreatureOpponentControls`.
+  - Token name for `token.spirit_4_4_w_flying` is "Spirit Token" (`battlefield_permanents_named`).
+  - VOW ledger lives at `.lf/wave/coverage/research/coverage-2026-12/sets/vow.jsonl` (no prior VOW ledger; see questions).
+
+### Slice 2 — Enchant player, judgment/omen counters, source-aware combat_rule (3 cards) — DONE `0fea1a85b` + test fixes `661be49d0`
+- Checks (at `661be49d0`): `cargo test -p managym-cards --test vow` 62/62; observability nextest 98/98; `cargo test -p managym-engine --lib state_edit` 23/23; `rules_tests cr_704 cr_613` 51/51; `source_taps` 33/33; `cargo check -p managym-engine -p managym-cards --tests` clean. Python pinned pilot deferred to the final slice (needs an extension rebuild).
+- Findings for later slices: `settle` returns at game over; triggers and SBAs from a direct `move_card` need a priority pass (`pass_and_settle` in vow.rs) — `scenario_refresh_priority` runs neither; attack declaration is sequential per creature (use `walk_attack_declaration`); a back face's static is witnessed under the back face's row name.
+
+### Slice 3 — Protection from subtype, BecomesTargeted { by, spell }, Katilda / Brine Comber / Stormchaser Drake — DONE `0ba480f8f` + `19e2c1778`
+- Checks (verified at `19e2c1778`): `cargo test -p managym-cards --test vow` 69/69; observability nextest 98/98; `rules_tests protection ward becomes_targeted` 5/5; `managym-engine --lib protection combat subtype trigger` 62/62.
+- Findings: `SourceQuality::Subtype(&'static str)` keeps the quality `Copy`; `TargetingSource` carries a `SubtypeSet` (changeling = every creature type) as the one matcher for damage, enchanting, blocking and targeting; `BecomesTargeted` is `{ by: Actor, spell: Option<CardPredicate> }` with defaults skipped so ward serializes unchanged.
+
+### Slice 4 — `CantAttackAlone`, `SourceAttackingAlone`, `UntilControllersNextUntap` (Gutter Skulker, Militia Rallier, Dreamshackle Geist, Fleeting Spirit) — DONE `aeb4eb05b`
+- Checks (at `aeb4eb05b`): `cargo test -p managym-cards --test vow` 76/76; observability nextest 98/98.
+- Findings: no new exile cost — `PaymentCost::ExileFromGraveyard { count }` already covers Fleeting Spirit; a departed attacker stays in `attack_targets`, so combat reads filter with `still_in_combat`; Academy's `PermanentRestriction` badge set does not include `CantAttackAlone` (questions.md).
+
+### Slice 5 — 14 White/Blue Spirits, Auras & Enchantments + `token.spirit_cleric`, `token.blood` — DONE `181de1ab3`
+- Checks: `cargo test -p managym-cards --test vow` 89/89; `--test catalog scryfall::` 10/10; `cargo check -p managym-cards` clean.
+- Findings: a multi-target clause acts through `ObjectSelector::Targets` (`Target` acts on the first only); front-face Auras and disturb back faces share `aura()` in vow.rs; `token.blood` defined here (no MTG-578 copy on main), VOW token id `a6f374bc…`.
+
+### Slice 6 — 8 remaining cards + Scryfall/printing rows — DONE `0fe7041d1`..HEAD (cards `vow.rs`, tests, fixture 56 faces, boosters/reprints 41 rows, ledger 41/41)
+- Checks: `cargo test -p managym-cards --test vow` 176/176; `--test conformance_tests` 3/3; `--test catalog scryfall::` 11/11; `managym-engine --lib state_edit` 23/23; `cargo fmt --check` clean.
+- Findings: Brinebound Gift's Oracle exile line says "this Aura" (text override); `refresh_card_fixture.py` now credits a face only with keywords on keyword lines (Katilda's Rising Dawn's granted lifelink); the sync merged unformatted engine code (formatting commit).
+- Remaining (next pass): rebuild the extension (release build was interrupted), run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, the Python handoff checks (text_observation label/every_observed_field, input_scales, effect_vocabulary/admission/pinned_pilot, named_observation_layout/game_state_edits), observability nextest, and `scripts/verify_plan.py run --base 5af97a4a4`; record results below.
+
+---
+
+## Author Synergies & Cross-Card Interaction Checks
+
+1. **UW Disturb + Enchantment/Spirit Engine:** *Cruel Witness* / *Fear of Death* / *Soulcipher Board* stock the graveyard with disturb Spirits -> casting back-face Auras via Disturb triggers *Dawnhart Geist* (+2 life), *Hallowed Haunting* (Spirit Cleric token), *Whispering Wizard* (1/1 flying Spirit), *Steelclad Spirit* (attacks despite defender), *Brine Comber* / *Brinebound Gift* (targeted by Aura spell -> 1/1 flying Spirit), and *Stormchaser Drake* (targeted by own spell -> draw).
+2. **Lifegain Chain:** *Traveling Minister* / *Dawnhart Geist* / *Kindly Ancestor* lifelink -> *Heron of Hope* (+1 life replacement) -> *Voice of the Blessed* (+1/+1 counters -> flying/vigilance at 4 -> indestructible at 10).
+3. **Copy + Disturb + Spirit Synergy:** *Mirrorhall Mimic* enters as a copy of *Brine Comber* (already a Spirit, or copies a non-Spirit creature as a Spirit in addition) -> dies as *Mirrorhall Mimic* -> disturbs into *Ghastly Mimicry* -> upkeep token copies boost *Katilda* and *Hallowed Haunting*'s Spirit Cleric tokens.
+4. **Curse & Transform Lifecycle:** *Faithbound Judge* -> *Sinner's Judgment* (Disturb into Enchant player Curse) and *Radiant Grace* -> *Radiant Restraints* (Aura death trigger returning transformed attached to target opponent).
+5. **Solo-Attack / Tempo Synergy:** *Dreamshackle Geist* freezes a blocker, *Militia Rallier* attacks alongside *Estwald Shieldbasher* and untaps a creature, while *Gutter Skulker* / *Gutter Shortcut* rewards attacking alone.
+
+## Handoff Verification Record
+
+*(Populated by `card-implement` and updated by fix/compress passes.)*
