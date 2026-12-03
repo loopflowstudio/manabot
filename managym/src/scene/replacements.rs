@@ -295,6 +295,22 @@ impl Projection<'_> {
         })
     }
 
+    pub(super) fn entry_attack(
+        &mut self,
+        frame: &EffectFrame,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        self.event_prompt(frame)?;
+        self.scene.prompt_kind = PromptKind::EnterAttacking.word();
+        self.offers(actions, |view, action| match action {
+            Action::ChooseTarget {
+                target: target @ (Target::Player(_) | Target::Permanent(_)),
+                ..
+            } => Ok((vec![OfferRole::Attack.bare()], vec![view.target(*target)])),
+            _ => Err(unsupported(action)),
+        })
+    }
+
     /// One CR 616.1 choice applies to the batch member at the engine's cursor.
     /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(

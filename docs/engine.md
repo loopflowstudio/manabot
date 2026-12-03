@@ -1531,7 +1531,10 @@ the creature stays attacking and can still deal damage to its blockers.
 Tomik, Orzhov Lawmage limits declarations to one attacker per planeswalker
 its controller controls. A token entering tapped and attacking chooses its
 own defender as it enters. This can include a planeswalker already under
-attack, and multiple tokens entering together choose independently.
+attack, and multiple tokens entering together choose independently. Scene
+points the entry prompt at the token about to enter, shows whether it enters
+tapped, and links each attack offer to its defending player or permanent.
+After entry, the token's attack link points to the chosen defender.
 
 ## Objects and zones
 

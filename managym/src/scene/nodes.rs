@@ -121,7 +121,8 @@ words!(PromptKind {
     TapCost,
     ChoosePaymentX,
     LegendRule,
-    EnterAsCopy
+    EnterAsCopy,
+    EnterAttacking
 });
 words!(OfferRole {
     Cast,

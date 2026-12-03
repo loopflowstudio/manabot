@@ -1193,6 +1193,9 @@ impl<'game> Projection<'game> {
                 } => {
                     return self.entry_copy(&suspended.frame, *replacement_index, actions);
                 }
+                Decision::EnterAttacking { .. } => {
+                    return self.entry_attack(&suspended.frame, actions);
+                }
                 Decision::ManaUpfront { .. } => return self.mana_upfront(suspended, actions),
                 Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),
                 Decision::ManaSpend {

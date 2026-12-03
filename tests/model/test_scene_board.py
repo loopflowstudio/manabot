@@ -10,7 +10,14 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import about, columns, enable_messages, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    columns,
+    enable_messages,
+    printing,
+    resolve,
+    word,
+)
 
 
 def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() -> None:
@@ -155,6 +162,88 @@ def local_policy() -> ScenePolicy:
         enable_messages(policy)
         policy.blocks[0].output.weight.zero_()
         return policy
+
+
+@torch.no_grad()
+def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -> None:
+    kaito = "Kaito, Cunning Infiltrator"
+    suki = "Suki, Kyoshi Warrior"
+    ally = "Ally Token"
+    env = priority_root((kaito,), ("Island",) * 3, opponent=(suki,))
+    defending_seat = env.decision_observation().agent.player_index
+    choose(env, kaito)
+    resolve(env)
+    for _ in range(32):
+        labels = choices(env)
+        if any(label.startswith("Attack with ") and suki in label for label in labels):
+            choose(env, "Attack with ")
+            break
+        choose(
+            env, "Pass priority" if "Pass priority" in labels else "Do not block with "
+        )
+    else:
+        pytest.fail("Suki never received an attack declaration offer")
+    resolve(env)
+
+    names = definition_names(env)
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "EnterAttacking")
+    assert printing(names, scene, about(scene)) == ally
+    assert word("EventWord", "EntersTapped") in scene.nodes[-1].programs[0]
+    position = local_policy.prepare(scene)
+    logits, value = local_policy(position)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == 2
+
+    outcomes = {}
+    for action, offer in zip(position.actions, scene.offers, strict=True):
+        assert action == offer.action
+        (operand,) = offer.operands
+        assert operand.role == word("OfferRole", "Attack")
+        (focus,) = offer.focus
+        attacks_player = scene.nodes[focus].kind == word("NodeKind", "Player")
+        if attacks_player:
+            assert columns(scene, focus)["is_viewer"] == 0
+        else:
+            assert scene.nodes[focus].kind == word("NodeKind", "Permanent")
+            assert printing(names, scene, focus) == kaito
+
+        branch = env.clone_env()
+        branch.step(action)
+        entered = observe(branch)
+        (token,) = [
+            i
+            for i, node in enumerate(entered.nodes)
+            if node.kind == word("NodeKind", "Permanent")
+            and node.definition is not None
+            and names[node.definition] == ally
+        ]
+        assert (
+            columns(entered, token)["tapped"]
+            == columns(entered, token)["attacking"]
+            == 1
+        )
+        (link,) = [
+            edge
+            for edge in entered.edges
+            if edge.source == token and edge.role == word("EdgeRole", "Attacks")
+        ]
+        if attacks_player:
+            assert entered.nodes[link.target].kind == word("NodeKind", "Player")
+            assert columns(entered, link.target)["is_viewer"] == 0
+        else:
+            assert printing(names, entered, link.target) == kaito
+
+        for _ in range(4):
+            choose(branch, "Pass priority")
+        after = branch.observation_for_player(defending_seat)
+        assert after.turn.step == managym.StepEnum.COMBAT_DAMAGE
+        (walker,) = [
+            p for p in after.agent_permanents if p.characteristics.name == kaito
+        ]
+        outcomes[attacks_player] = (after.agent.life, walker.counters["loyalty"])
+
+    assert outcomes == {True: (17, 3), False: (18, 2)}
 
 
 def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -> None:

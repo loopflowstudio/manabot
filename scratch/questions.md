@@ -364,3 +364,10 @@ I reused the zone-move prompt's subject for the entrant. Copy offers carry
 the selected native replacement's rules text and reuse the X operand when
 the entering spell paid a positive X. Altered Ego tests that the paid amount
 reaches the policy and the resulting permanent.
+
+## Entering attackers
+
+I reused the zone-move prompt for the pending token and the Attack operand
+for each published defender. The EnterAttacking prompt identifies the timing
+of the choice, and the existing combat edge carries the chosen defender once
+the token enters.
