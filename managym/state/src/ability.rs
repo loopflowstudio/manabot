@@ -1164,6 +1164,9 @@ pub enum PlayerSelector {
     /// The owner of the object an instruction moves ("under its owner's
     /// control"); only [`Effect::Move`] reads it.
     Owner,
+    /// The player the source Aura enchants, as it is or last existed
+    /// ("enchanted player", CR 303.4, 702.5d).
+    EnchantedPlayer,
 }
 
 impl PlayerSelector {
@@ -1183,7 +1186,8 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
-            | Self::Owner => None,
+            | Self::Owner
+            | Self::EnchantedPlayer => None,
         }
     }
 }
@@ -2216,6 +2220,11 @@ pub enum Effect {
         add_type: Option<super::card::CardType>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
+        /// An Aura entering the battlefield enters attached to this player
+        /// ("attached to target opponent", CR 303.4f); when it cannot
+        /// legally enchant that player it stays where it is (CR 303.4g).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attach_to: Option<PlayerSelector>,
     },
     /// Tap each permanent `what` names.
     Tap {
@@ -3606,6 +3615,10 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
+            Effect::Move {
+                attach_to: Some(player),
+                ..
+            } => player.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
             | Effect::EachPlayerChooses { effects, .. }
@@ -4004,6 +4017,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4022,6 +4036,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4054,6 +4069,7 @@ impl Effect {
                 with_counter: with_counter.map(Into::into),
                 add_type: None,
                 linked: None,
+                attach_to: None,
             },
         ]
     }
@@ -4075,6 +4091,7 @@ impl Effect {
             under: Some(PlayerSelector::Owner),
             transformed: false,
             linked: None,
+            attach_to: None,
             library_end: None,
         }
     }
@@ -4125,6 +4142,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4156,6 +4174,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: Some(linked),
+            attach_to: None,
         }
     }
 

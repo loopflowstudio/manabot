@@ -167,6 +167,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped(_)
         | StaticAbility::OpponentsEnterTapped(_)
+        | StaticAbility::EnchantedPlayerEntersTapped(_)
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
@@ -1070,7 +1071,9 @@ mod tests {
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             })];
-        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(koh_obj);
+        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
+            crate::state::game_object::AttachmentTarget::of_permanent(koh_obj),
+        );
 
         let view = game.characteristics(koh);
         assert!(view

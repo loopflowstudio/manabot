@@ -8,9 +8,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, EntryCopyScope, EntryScope, GraveyardMover, Keyword,
-        Keywords, PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, StaticAbility,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        CardDefinition, CardType, CardTypes, CombatRule, EntryCopyScope, EntryScope,
+        GraveyardMover, Keyword, Keywords, PrintedCharacteristics, Redirect, ReplacementEffect,
+        Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{CopyException, Modification},
     mana::{Color, Colors, ManaCost},
@@ -65,6 +65,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mirrorhall_mimic(),
         mischievous_catgeist(),
         dorothea_vengeful_victim(),
+        faithbound_judge(),
+        radiant_grace(),
+        soulcipher_board(),
     ]
 }
 
@@ -1592,31 +1595,51 @@ fn disturb_line(cost: &str) -> String {
     format!("Disturb {cost} {DISTURB_REMINDER}")
 }
 
-/// The back face of a disturb card (CR 702.146): an "Enchant creature" Aura
-/// with a color indicator, exiled instead of put into a graveyard from
-/// anywhere. `rules` is the text between the enchant and exile lines.
+/// The back face of a disturb card (CR 702.146): an Aura with a color
+/// indicator, exiled instead of put into a graveyard from anywhere. `rules` is the text between the enchant and exile lines.
 fn disturbed_aura(
     name: &str,
     colors: &[Color],
+    enchant: TargetSpec,
     statics: Vec<StaticAbility>,
     abilities: Vec<Ability>,
     rules: &str,
 ) -> PrintedCharacteristics {
+    let mut aura = back_aura(name, colors, enchant, statics, abilities, rules);
+    aura.replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::This,
+        to: Redirect::Exile,
+    }];
+    aura.text_box = format!(
+        "{}\nIf {name} would be put into a graveyard from anywhere, exile it instead.",
+        aura.text_box
+    );
+    aura
+}
+
+/// The Aura back face of a transforming card: "Enchant creature" or, for a
+/// Curse, "Enchant player" (CR 303.4, 702.5d), with a color indicator.
+fn back_aura(
+    name: &str,
+    colors: &[Color],
+    enchant: TargetSpec,
+    statics: Vec<StaticAbility>,
+    abilities: Vec<Ability>,
+    rules: &str,
+) -> PrintedCharacteristics {
+    let (subtypes, enchant_line) = match enchant {
+        TargetSpec::Player => (vec!["Aura".into(), "Curse".into()], "Enchant player"),
+        _ => (vec!["Aura".into()], "Enchant creature"),
+    };
     PrintedCharacteristics {
         name: name.into(),
         types: CardTypes::new([CardType::Enchantment]),
-        subtypes: vec!["Aura".into()],
+        subtypes,
         color_override: Some(colors.iter().copied().collect()),
-        spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+        spell_effects: vec![Effect::enchant(enchant)],
         statics,
         abilities,
-        replacement_effects: vec![ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::This,
-            to: Redirect::Exile,
-        }],
-        text_box: format!(
-            "Enchant creature\n{rules}\nIf {name} would be put into a graveyard from anywhere, exile it instead."
-        ),
+        text_box: format!("{enchant_line}\n{rules}"),
         ..Default::default()
     }
 }
@@ -1696,6 +1719,7 @@ fn distracting_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Clever Distraction",
             &[Color::White],
+            TargetSpec::Creature,
             enchanted(vec![Modification::GrantTriggered(Box::new(
                 attacks_tap_defender(),
             ))]),
@@ -1721,6 +1745,7 @@ fn drogskol_infantry() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Drogskol Armaments",
             &[Color::White],
+            TargetSpec::Creature,
             enchanted(vec![Modification::pump(2, 2)]),
             vec![],
             "Enchanted creature gets +2/+2.",
@@ -1748,6 +1773,7 @@ fn kindly_ancestor() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Ancestor's Embrace",
             &[Color::White],
+            TargetSpec::Creature,
             enchanted(vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Lifelink,
             ]))]),
@@ -1777,6 +1803,7 @@ fn twinblade_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Twinblade Invocation",
             &[Color::White],
+            TargetSpec::Creature,
             enchanted(vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::DoubleStrike,
             ]))]),
@@ -1817,6 +1844,7 @@ fn binding_geist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Spectral Binding",
             &[Color::Blue],
+            TargetSpec::Creature,
             enchanted(vec![Modification::pump(-2, 0)]),
             vec![],
             "Enchanted creature gets -2/-0.",
@@ -1844,6 +1872,7 @@ fn lantern_bearer() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Lanterns' Lift",
             &[Color::Blue],
+            TargetSpec::Creature,
             enchanted(vec![
                 Modification::pump(1, 1),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -1882,6 +1911,7 @@ fn mirrorhall_mimic() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Ghastly Mimicry",
             &[Color::Blue],
+            TargetSpec::Creature,
             vec![],
             vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -1931,6 +1961,7 @@ fn mischievous_catgeist() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Catlike Curiosity",
             &[Color::Blue],
+            TargetSpec::Creature,
             enchanted(vec![Modification::GrantTriggered(Box::new(
                 combat_damage_draws(),
             ))]),
@@ -2008,10 +2039,209 @@ fn dorothea_vengeful_victim() -> CardDefinition {
         back_face: Some(Box::new(disturbed_aura(
             "Dorothea's Retribution",
             &[Color::White, Color::Blue],
+            TargetSpec::Creature,
             enchanted(vec![Modification::GrantTriggered(Box::new(retribution))]),
             vec![],
             "Enchanted creature has \"Whenever this creature attacks, create a 4/4 white Spirit creature token with flying that's tapped and attacking. Sacrifice that token at end of combat.\"",
         ))),
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Enchant player Curses and omen counters
+// ---------------------------------------------------------------------------
+
+fn faithbound_judge() -> CardDefinition {
+    let judgment = || Condition::SourceCountersAtLeast {
+        kind: CounterKind::Judgment,
+        count: 3,
+    };
+    let text_box = "Defender, flying, vigilance\nAt the beginning of your upkeep, if this creature has two or fewer judgment counters on it, put a judgment counter on it.\nAs long as this creature has three or more judgment counters on it, it can attack as though it didn't have defender.";
+    let sinners_judgment = disturbed_aura(
+            "Sinner's Judgment",
+            &[Color::White],
+            TargetSpec::Player,
+        vec![],
+        vec![Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![
+                Effect::put_counters(ObjectSelector::This, CounterKind::Judgment, 1),
+                Effect::If {
+                    condition: judgment(),
+                    then: vec![Effect::ForPlayer {
+                        player: PlayerSelector::EnchantedPlayer,
+                        effects: vec![Effect::LoseGame],
+                    }],
+                    otherwise: vec![],
+                },
+            ],
+        }],
+        "At the beginning of your upkeep, put a judgment counter on this Aura. Then if there are three or more judgment counters on it, enchanted player loses the game.",
+    );
+    CardDefinition {
+        key: "vow.faithbound_judge",
+        scryfall_id: "db791fb6-b0ff-4ded-bd3d-9447cf398312",
+        printed: disturb_spirit(
+            "Faithbound Judge",
+            "{1}{W}{W}",
+            &["Spirit", "Soldier"],
+            (4, 4),
+            "{5}{W}{W}",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying, Keyword::Vigilance]),
+                abilities: vec![Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: Some(Condition::not(judgment())),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::Judgment,
+                        1,
+                    )],
+                }],
+                statics: vec![StaticAbility::CombatRule {
+                    scope: StaticScope::This,
+                    rule: CombatRule::AttacksDespiteDefender,
+                    condition: Some(judgment()),
+                }],
+                text_box: text_box.into(),
+                ..Default::default()
+            },
+        ),
+        back_face: Some(Box::new(sinners_judgment)),
+        ..Default::default()
+    }
+}
+
+fn radiant_grace() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature gets +1/+0 and has vigilance.\nWhen enchanted creature dies, return this card to the battlefield transformed under your control attached to target opponent.";
+    CardDefinition {
+        key: "vow.radiant_grace",
+        scryfall_id: "4a708243-42a1-4fa7-8b0b-9d5163da84bb",
+        printed: PrintedCharacteristics {
+            name: "Radiant Grace".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            statics: enchanted(vec![
+                Modification::pump(1, 0),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+            ]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::Attached,
+                },
+                intervening_if: None,
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: true,
+                    under: None,
+                    with_counter: None,
+                    add_type: None,
+                    linked: None,
+                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::Opponent))),
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(back_aura(
+            "Radiant Restraints",
+            &[Color::White],
+            TargetSpec::Player,
+            vec![StaticAbility::EnchantedPlayerEntersTapped(
+                CardPredicate::creature(),
+            )],
+            vec![],
+            "Creatures enchanted player controls enter tapped.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn soulcipher_board() -> CardDefinition {
+    let text_box = "This artifact enters with three omen counters on it.\n{1}{U}, {T}: Look at the top two cards of your library. Put one of them into your graveyard.\nWhenever a creature card is put into your graveyard from anywhere, remove an omen counter from this artifact. Then if it has no omen counters on it, transform it.";
+    CardDefinition {
+        key: "vow.soulcipher_board",
+        scryfall_id: "3c0fae23-1278-499f-9df7-4a29691726b1",
+        printed: PrintedCharacteristics {
+            name: "Soulcipher Board".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                condition: None,
+                kind: CounterKind::Omen,
+                count: 3.into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{U}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
+                    predicate: CardPredicate::default(),
+                    max_mana_value: None,
+                    min: 1,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
+                    if_declined: vec![],
+                }],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PutIntoGraveyard {
+                    whose: Actor::You,
+                    predicate: CardPredicate::creature(),
+                    except_from: None,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::RemoveCounters {
+                        from: ObjectSelector::This,
+                        up_to: 1,
+                        chosen: Some(CounterKind::Omen),
+                    },
+                    Effect::If {
+                        condition: Condition::not(Condition::SourceCountersAtLeast {
+                            kind: CounterKind::Omen,
+                            count: 1,
+                        }),
+                        then: vec![Effect::TransformSource],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
+                CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+            ))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}"),
+                effects: vec![Effect::draw_cards(2.into()), Effect::discard()],
+                ..Default::default()
+            }],
+            ..back_face(
+                "Cipherbound Spirit",
+                &[Color::Blue],
+                &["Spirit"],
+                3,
+                2,
+                "Flying\nThis creature can block only creatures with flying.\n{3}{U}: Draw two cards, then discard a card.",
+            )
+        })),
         ..Default::default()
     }
 }

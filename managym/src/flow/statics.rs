@@ -1933,7 +1933,7 @@ impl Game {
     /// The permanent an Aura or Equipment is attached to, if that exact
     /// object is still on the battlefield.
     pub(crate) fn attached_permanent(&self, source: PermanentId) -> Option<PermanentId> {
-        let attached = self.state.permanents[source].as_ref()?.attached_to?;
+        let attached = self.state.permanents[source].as_ref()?.attached_object()?;
         self.lookup_current_permanent(attached).ok()
     }
 

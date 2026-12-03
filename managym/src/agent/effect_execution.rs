@@ -40,7 +40,7 @@ use crate::{
         ability::{ContextRead, Effect},
         card::CardDefId,
         effect::CopyException,
-        game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
@@ -497,6 +497,24 @@ impl<'a> Projection<'a> {
         });
     }
 
+    /// An attachment names its object, or the enchanted player's seat.
+    fn attachment(&mut self, name: &str, attachment: AttachmentTarget) {
+        match attachment.object() {
+            Some(object) => self.object(name, object),
+            None => self.attachment_reference(name, attachment),
+        }
+    }
+
+    /// An attachment's reference without retaining its object.
+    fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
+        let reference = match (attachment.object(), attachment.player()) {
+            (Some(object), _) => self.game.visible_reference(object, self.viewer),
+            (None, Some(player)) => VisibleReference::player(player.0),
+            (None, None) => unreachable!("an attachment names an object or a player"),
+        };
+        self.reference(name, reference);
+    }
+
     fn object_id(&mut self, name: &str, object_id: ObjectId) {
         self.reference(name, self.game.object_reference(object_id, self.viewer));
     }
@@ -671,8 +689,8 @@ impl<'a> Projection<'a> {
             } => {
                 self.field("return", &"finish spell");
                 self.object_id("spell", *object_id);
-                if let Some(object) = attach_to {
-                    self.object("attach to", *object);
+                if let Some(attachment) = attach_to {
+                    self.attachment("attach to", *attachment);
                 }
             }
             FrameCompletion::DiscardDuringResolution(_) => {
@@ -975,10 +993,7 @@ impl<'a> Projection<'a> {
             self.field("last known entered this turn", &true);
         }
         if let Some(attached) = attached_to {
-            self.reference(
-                "last known attachment",
-                self.game.visible_reference(*attached, self.viewer),
-            );
+            self.attachment_reference("last known attachment", *attached);
         }
         self.field("last known definition", definition_id);
         if let Some(values) = copiable {
@@ -1124,8 +1139,8 @@ impl<'a> Projection<'a> {
             EntryFace::ModalBack => self.field("enters back face up", &true),
             EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
         }
-        if let Some(object) = entry.attached_to {
-            self.object("enters attached to", object);
+        if let Some(attachment) = entry.attached_to {
+            self.attachment("enters attached to", attachment);
         }
         if let Some(subject) = entry
             .attack_target
@@ -3015,7 +3030,7 @@ mod tests {
         let object = game.state.permanents[permanent].as_ref().unwrap().object;
         let frame = projected_frame(&game, |out| {
             out.entry(&ZoneEntry {
-                attached_to: Some(object),
+                attached_to: Some(AttachmentTarget::of_permanent(object)),
                 ..Default::default()
             })
         });

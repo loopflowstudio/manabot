@@ -129,7 +129,9 @@ fn aurelia_first_declaration_tracks_each_appearance() {
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(original);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        original,
+    ));
     assert!(s.game().characteristics(aurelia).abilities_lost);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, aurelia);

@@ -1710,6 +1710,9 @@ pub enum StaticAbility {
     EntersTapped(CardPredicate),
     /// Matching permanents entering under an opponent’s control enter tapped.
     OpponentsEnterTapped(CardPredicate),
+    /// Matching permanents entering under the control of the player this
+    /// Aura enchants enter tapped (Radiant Restraints).
+    EnchantedPlayerEntersTapped(CardPredicate),
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.

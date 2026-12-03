@@ -151,7 +151,7 @@ pub enum FrameCompletion {
         object: ObjectId,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
-        attach_to: Option<ObjectId>,
+        attach_to: Option<crate::state::game_object::AttachmentTarget>,
     },
 }
 
@@ -3503,7 +3503,9 @@ impl Game {
                     .as_mut()
                     .expect("entry batch")
                     .cursor_entry_mut()
-                    .attached_to = Some(attachment);
+                    .attached_to = Some(crate::state::game_object::AttachmentTarget::of_permanent(
+                    attachment,
+                ));
                 self.run_frame(suspended.frame);
                 Ok(())
             }

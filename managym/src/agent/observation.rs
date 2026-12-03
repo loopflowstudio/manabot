@@ -2087,10 +2087,16 @@ impl Observation {
                 .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
                 .map(|(kind, count)| (kind.name().to_string(), count))
                 .collect(),
-            attached_to: permanent
-                .attached_to
-                .and_then(|object| game.object_event_ref(object))
-                .map(|object| object.entity.0 as i32),
+            // An enchanted player is named by its player id, which shares
+            // the object reference space (CR 303.4, 702.5d).
+            attached_to: permanent.attached_to.and_then(|attachment| {
+                match (attachment.object(), attachment.player()) {
+                    (Some(object), _) => game
+                        .object_event_ref(object)
+                        .map(|object| object.entity.0 as i32),
+                    (None, player) => player.map(|player| game.state.players[player.0].id.0 as i32),
+                }
+            }),
             name: characteristics
                 .name_set
                 .then(|| characteristics.name.to_string()),

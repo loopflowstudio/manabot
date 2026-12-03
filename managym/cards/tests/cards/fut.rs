@@ -183,7 +183,9 @@ fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(creature);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        creature,
+    ));
 
     let equipment = cast(&mut s, "Embercleave");
     spend_colorless(&mut s);
@@ -192,13 +194,13 @@ fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     let equipment = permanent_of(&s, equipment).unwrap();
-    assert_eq!(permanent(&s, equipment).attached_to, Some(creature));
+    assert_eq!(permanent(&s, equipment).attached_object(), Some(creature));
 
     let memorial = cast(&mut s, "Akroma's Memorial");
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
-    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(permanent(&s, equipment).attached_object(), None);
     assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
     let granted = [
         Keyword::Flying,

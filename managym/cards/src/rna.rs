@@ -64,6 +64,7 @@ fn gate_colossus() -> CardDefinition {
                         with_counter: None,
                         add_type: None,
                         linked: None,
+                        attach_to: None,
                     }],
                     if_declined: vec![],
                 }],

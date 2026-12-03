@@ -231,7 +231,9 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     s.game_mut().state.permanents[equipment]
         .as_mut()
         .unwrap()
-        .attached_to = Some(source);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::of_permanent(
+        source,
+    ));
     s.game_mut().state.permanents[cecil]
         .as_mut()
         .unwrap()
@@ -285,7 +287,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
         .unwrap();
     assert_eq!((back.id, back.object_id), (front.id, front.object_id));
     assert_eq!(s.game().permanent_object(cecil), Some(source));
-    assert_eq!(permanent(&s, equipment).attached_to, Some(source));
+    assert_eq!(permanent(&s, equipment).attached_object(), Some(source));
     assert_eq!(back.plus1_counters, 1);
     assert!(!back.tapped);
     assert!(back.characteristics.keywords.has(Keyword::Lifelink));

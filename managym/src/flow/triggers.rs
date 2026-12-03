@@ -553,7 +553,7 @@ impl Game {
         };
         self.state.permanents[attachment]
             .as_ref()
-            .is_some_and(|permanent| permanent.attached_to == Some(host))
+            .is_some_and(|permanent| permanent.attached_object() == Some(host))
     }
 
     /// A permanent target's controller, or its last known controller.
@@ -3329,8 +3329,8 @@ impl Game {
                 .state
                 .permanent_of(source_object)
                 .and_then(|aura| self.state.permanents[aura].as_ref())
-                .and_then(|aura| aura.attached_to)
-                .or_else(|| self.object_lki(source_object)?.attached_to)
+                .and_then(|aura| aura.attached_object())
+                .or_else(|| self.object_lki(source_object)?.attached_to?.object())
                 .is_some_and(|attached| {
                     Some(attached) == departed && self.state.object_lki.contains(attached)
                 }),

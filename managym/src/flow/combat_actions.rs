@@ -68,7 +68,15 @@ impl Game {
                         |predicate| super::layers::matches_view(self, id, predicate, view, None),
                     )
                     && condition.as_ref().is_none_or(|condition| {
-                        self.check_static_condition(condition, source.controller)
+                        // "As long as this creature has three or more
+                        // judgment counters on it" reads its own source.
+                        self.condition_holds(
+                            condition,
+                            source.controller,
+                            None,
+                            Some(source.object),
+                            None,
+                        )
                     })
                 {
                     return std::ops::ControlFlow::Break(());

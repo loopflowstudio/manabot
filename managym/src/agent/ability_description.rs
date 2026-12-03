@@ -1276,6 +1276,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::TargetClause(_) => "target player".into(),
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
+        PlayerSelector::EnchantedPlayer => "enchanted player".into(),
     }
 }
 
@@ -2140,7 +2141,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
+        Move { what, to, tapped, transformed, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
@@ -2149,6 +2150,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     let article = if matches!(kind, CardType::Artifact | CardType::Enchantment | CardType::Instant) { "an" } else { "a" };
                     let card_type = card_type(*kind);
                     text.push_str(&format!(". It is {article} {card_type} in addition to its other types"));
+                }
+                if let Some(player) = attach_to {
+                    text.push_str(&format!(" attached to {}", player_description(player)));
                 }
                 text
             }

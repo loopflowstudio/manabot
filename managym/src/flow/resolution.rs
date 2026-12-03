@@ -36,8 +36,8 @@ use crate::{
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CopiableValues, Object, ObjectId, ObjectLki, PermanentId, PlayerId,
-            PublicId, Target,
+            AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectLki,
+            PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, Colors, ManaCost},
         payment::{How, Toward},
@@ -1182,10 +1182,20 @@ impl Game {
             return self.attached_permanent(permanent);
         }
         let attached = match self.object_lki(source) {
-            Some(lki) => lki.attached_to,
+            Some(lki) => lki.attached_to.and_then(AttachmentTarget::object),
             None => frame.attached,
         }?;
         self.lookup_current_permanent(attached).ok()
+    }
+
+    /// The player the resolving ability's Aura enchants, or enchanted as it
+    /// left the battlefield (CR 608.2h).
+    fn frame_enchanted_player(&self, frame: &EffectFrame) -> Option<PlayerId> {
+        let source = frame.source_ref()?;
+        match self.lookup_current_permanent(source) {
+            Ok(aura) => self.state.permanents[aura].as_ref()?.attached_player(),
+            Err(_) => self.object_lki(source)?.attached_to?.player(),
+        }
     }
 
     /// Put library cards into their owners' graveyards as one simultaneous
@@ -1247,6 +1257,9 @@ impl Game {
                 .filter(|seat| frame.accepting[seat.0])
                 .collect(),
             PlayerSelector::Owner => Vec::new(),
+            PlayerSelector::EnchantedPlayer => {
+                self.frame_enchanted_player(frame).into_iter().collect()
+            }
             PlayerSelector::TargetOwner => frame
                 .primary_target()
                 .and_then(|target| match target {
@@ -1553,6 +1566,7 @@ impl Game {
                 with_counter,
                 add_type,
                 linked,
+                attach_to,
             } => {
                 // Select before clearing: a `Moved` selector reads the objects
                 // the previous instruction moved (flicker's return).
@@ -1591,6 +1605,15 @@ impl Game {
                     Some(PlayerSelector::Owner) => None,
                     Some(selector) => match self.selected_players(selector, frame)[..] {
                         [player] => Some(player),
+                        _ => return None,
+                    },
+                };
+                // "Attached to target opponent": nothing to attach to once
+                // that player is no longer a legal target.
+                let attached_to = match attach_to {
+                    None => None,
+                    Some(selector) => match self.selected_players(selector, frame)[..] {
+                        [player] => Some(AttachmentTarget::of_player(player)),
                         _ => return None,
                     },
                 };
@@ -1640,6 +1663,7 @@ impl Game {
                             counters: counters.clone(),
                             type_grant,
                             controller,
+                            attached_to,
                             library_top_departure,
                             inspected_library_departure,
                             ..ZoneEntry::default()
@@ -2872,9 +2896,22 @@ impl Game {
                 None
             }
             Effect::AttachSourceTo { what } => {
+                // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
+                if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
+                    (what, self.present_primary_target(frame))
+                {
+                    if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
+                        *attach_to = Some(AttachmentTarget::of_player(player));
+                    } else {
+                        self.attach_source_to_player(frame, player);
+                    }
+                    return None;
+                }
                 for permanent_id in self.selected_permanents(what, frame) {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
-                        *attach_to = self.permanent_object(permanent_id);
+                        *attach_to = self
+                            .permanent_object(permanent_id)
+                            .map(AttachmentTarget::of_permanent);
                     } else {
                         self.attach_source_to(frame, permanent_id);
                     }
@@ -3471,6 +3508,7 @@ impl Game {
                             with_counter: None,
                             add_type: None,
                             linked: None,
+                            attach_to: None,
                         }]),
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
@@ -4118,11 +4156,32 @@ impl Game {
         {
             return;
         }
+        self.attach_source(frame, AttachmentTarget::of_permanent(object));
+    }
+
+    /// Attach the resolving Aura to `player` if it can enchant them.
+    fn attach_source_to_player(&mut self, frame: &EffectFrame, player: PlayerId) {
+        let Some(aura) = self.source_permanent_id(frame) else {
+            return;
+        };
+        let Some(permanent) = self.state.permanents[aura].as_ref() else {
+            return;
+        };
+        let controller = permanent.controller;
+        let legal = self.state[permanent.object]
+            .enchant()
+            .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
+        if legal {
+            self.attach_source(frame, AttachmentTarget::of_player(player));
+        }
+    }
+
+    fn attach_source(&mut self, frame: &EffectFrame, attachment: AttachmentTarget) {
         let timestamp = self.state.id_gen_mut().next_id();
-        if let Some(equipment) = self.source_permanent_mut(frame) {
-            equipment.attached_to = Some(object);
+        if let Some(source) = self.source_permanent_mut(frame) {
+            source.attached_to = Some(attachment);
             // CR 613.7e: an attachment receives a new timestamp.
-            equipment.timestamp = timestamp;
+            source.timestamp = timestamp;
         }
     }
 

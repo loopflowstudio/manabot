@@ -120,7 +120,7 @@ pub(crate) struct ZoneEntry {
         skip_serializing_if = "Option::is_none",
         serialize_with = "crate::state::game_object::exact"
     )]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
     /// The instruction removes the publicly identified top position.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub library_top_departure: bool,
@@ -1744,14 +1744,23 @@ impl Game {
         else {
             return None;
         };
-        if entry.attached_to.is_some() {
-            return None;
-        }
         let face = self.battlefield_entry_face(object_id, entry)?;
         if !face.has_subtype("Aura") {
             return None;
         }
         let player = self.entry_controller(object_id, entry);
+        if let Some(attachment) = entry.attached_to {
+            // CR 303.4g: an Aura that can't legally enchant the stated
+            // player stays where it is.
+            if let Some(enchanted) = attachment.player() {
+                if !face.enchant().is_some_and(|enchant| {
+                    !face.types.is_creature() && self.can_enchant_player(enchanted, enchant, player)
+                }) {
+                    pending.prevented = true;
+                }
+            }
+            return None;
+        }
         let candidates: Vec<_> = face
             .enchant()
             .filter(|_| !face.types.is_creature())
@@ -2591,6 +2600,15 @@ impl Game {
                 StaticAbility::EntersTapped(predicate) => predicate,
                 StaticAbility::OpponentsEnterTapped(predicate)
                     if source.controller != entering_controller =>
+                {
+                    predicate
+                }
+                StaticAbility::EnchantedPlayerEntersTapped(predicate)
+                    if source
+                        .permanent
+                        .and_then(|aura| self.state.permanents[aura].as_ref())
+                        .and_then(|aura| aura.attached_player())
+                        == Some(entering_controller) =>
                 {
                     predicate
                 }

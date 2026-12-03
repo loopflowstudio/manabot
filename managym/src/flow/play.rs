@@ -3111,7 +3111,7 @@ impl Game {
             targets: Vec::new(),
             attached: self.state.permanents[permanent_id]
                 .as_ref()
-                .and_then(|p| p.attached_to),
+                .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
             granted_by: ability.granted_by,

@@ -734,7 +734,9 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         .state
         .card_of(game.permanent_object(aura).unwrap())
         .unwrap();
-    game.state.permanents[aura].as_mut().unwrap().attached_to = Some(host);
+    game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
+        crate::state::game_object::AttachmentTarget::of_permanent(host),
+    );
     let ogre = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     let exiled = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
     let ability_set = AbilitySet::Printed(game.state[host].definition_id);

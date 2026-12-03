@@ -130,6 +130,7 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                                     transformed: false,
                                     under: None,
                                     linked: None,
+                                    attach_to: None,
                                 }],
                                 vec![],
                             ],

@@ -4,11 +4,12 @@ use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, inject_ability, move_card, move_from_library, pin_top,
-        plant_in_graveyard, until_end_of_turn, Scenario,
+        plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, card_of, counters, current_object, hand, keywords, now, offer_labels,
-        offered_cards, offered_cards_with_aliases, permanent, permanent_of, top_spell, zone_of,
+        can_activate, card_of, counters, counters_of, current_object, hand, keywords, now,
+        offer_labels, offered_cards, offered_cards_with_aliases, permanent, permanent_of,
+        top_spell, zone_of,
     },
     play::{
         activate, attack_with, cast, cast_card, castable, choose_mode, pass_until, resolve_top,
@@ -1629,7 +1630,10 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     assert_eq!(object.name, "Drogskol Armaments");
     assert!(object.is_transformed());
     assert_eq!(object.mana_value_with_x(0), 2);
-    assert_eq!(permanent(&s, aura).attached_to, Some(card_of(&s, ogre)));
+    assert_eq!(
+        permanent(&s, aura).attached_object(),
+        Some(card_of(&s, ogre))
+    );
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
 }
 
@@ -1827,4 +1831,192 @@ fn catlike_curiosity_draws_on_combat_damage_to_a_player() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 18);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+// Enchant player Curses and omen counters ------------------------------------
+
+/// Whether the current attack declaration offers `creature` as an attacker.
+fn offers_attack(s: &Scenario, creature: PermanentId) -> bool {
+    s.action_space().kind == ActionSpaceKind::DeclareAttacker
+        && s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == creature)
+        })
+}
+
+/// Faithbound Judge gains a judgment counter each upkeep only while it has
+/// two or fewer (an intervening "if", CR 603.4), and with three it attacks
+/// despite defender.
+#[test]
+fn faithbound_judge_counts_to_three_judgments_then_attacks() {
+    let mut s = five_color_setup(&["Faithbound Judge", "Gray Ogre"]);
+    let judge = s.force_permanent_on_battlefield(0, "Faithbound Judge");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, judge);
+    clear_summoning_sickness(&mut s, ogre);
+    for expected in [1, 2, 3, 3] {
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, judge, CounterKind::Judgment), expected);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(offers_attack(&s, ogre));
+        assert_eq!(offers_attack(&s, judge), expected >= 3, "{expected}");
+    }
+}
+
+/// Disturbed from the graveyard, Sinner's Judgment enchants a player (CR
+/// 303.4, 702.5d) and makes them lose the game at its third judgment
+/// counter.
+#[test]
+fn sinners_judgment_enchants_a_player_who_loses_at_three_judgments() {
+    let mut s = five_color_setup(&["Faithbound Judge"]);
+    let card = move_from_library(&mut s, 0, "Faithbound Judge", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "55WW");
+    refresh(&mut s);
+    assert_eq!(casts(&s, card), [(SpellProfile::BackFace, None)]);
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let curse = permanent_of(&s, card).expect("the Curse resolves");
+    assert_eq!(current_object(&s, card).name, "Sinner's Judgment");
+    assert_eq!(permanent(&s, curse).attached_player(), Some(PlayerId(1)));
+
+    for expected in [1, 2] {
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, curse, CounterKind::Judgment), expected);
+        assert!(!s.game().is_game_over());
+        s.advance_to_active_step(1, StepKind::Upkeep);
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(s.game().state.loss(1).is_some());
+    assert!(s.game().state.loss(0).is_none());
+}
+
+/// A player with protection from everything can't be enchanted (CR
+/// 702.16j); the state-based action (CR 704.5m) moves the Curse, and its
+/// disturb replacement exiles it.
+#[test]
+fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
+    let mut s = five_color_setup(&["Faithbound Judge"]);
+    let card = move_from_library(&mut s, 0, "Faithbound Judge", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "55WW");
+    refresh(&mut s);
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+    player_effect(
+        &mut s,
+        1,
+        Modification::ProtectionFromEverything,
+        EffectDuration::EndOfTurn,
+    );
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(current_object(&s, card).name, "Faithbound Judge");
+}
+
+/// Radiant Grace pumps its creature; when that creature dies it returns
+/// transformed as Radiant Restraints enchanting the opponent, whose
+/// creatures then enter tapped while its controller's do not.
+#[test]
+fn radiant_grace_returns_as_restraints_on_the_opponent() {
+    let mut s = five_color_setup(&["Radiant Grace", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let grace = cast(&mut s, "Radiant Grace");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+
+    let host = card_of(&s, ogre);
+    move_card(&mut s, host, ZoneType::Graveyard);
+    settle(&mut s);
+    let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
+    assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
+    assert!(current_object(&s, grace).is_transformed());
+    assert_eq!(
+        permanent(&s, restraints).attached_player(),
+        Some(PlayerId(1))
+    );
+    assert_eq!(permanent(&s, restraints).controller, PlayerId(0));
+
+    let theirs = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    let mine = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(permanent(&s, permanent_of(&s, theirs).unwrap()).tapped);
+    assert!(!permanent(&s, permanent_of(&s, mine).unwrap()).tapped);
+}
+
+/// Radiant Grace stays in the graveyard when it is exiled before its
+/// return resolves, and the trigger does nothing.
+#[test]
+fn radiant_grace_does_not_return_once_it_left_the_graveyard() {
+    let mut s = five_color_setup(&["Radiant Grace", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let grace = cast(&mut s, "Radiant Grace");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let host = card_of(&s, ogre);
+    move_card(&mut s, host, ZoneType::Graveyard);
+    // The state-based action puts the Aura into the graveyard before the
+    // trigger goes on the stack; exile it there.
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, grace), Some(ZoneType::Graveyard));
+    move_card(&mut s, grace, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grace), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(0, "Radiant Restraints")
+        .is_empty());
+}
+
+/// Soulcipher Board enters with three omen counters, digs two deep, and
+/// loses an omen counter for each creature card put into its controller's
+/// graveyard from anywhere, transforming into Cipherbound Spirit at none.
+#[test]
+fn soulcipher_board_counts_creature_cards_down_to_cipherbound_spirit() {
+    let mut s = five_color_setup(&["Soulcipher Board", "Gray Ogre", "Opt"]);
+    let board_card = cast(&mut s, "Soulcipher Board");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let board = permanent_of(&s, board_card).expect("the Board resolves");
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 3);
+
+    // Look at the top two, mill the chosen one; the other stays on top.
+    let top = pin_top(&mut s, &["Opt", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "1U");
+    activate(&mut s, board, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
+
+    // A noncreature card and an opponent's creature card don't count.
+    move_from_library(&mut s, 0, "Opt", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
+
+    // A creature dying counts like any other creature card.
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 1);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    settle(&mut s);
+    let spirit = permanent_of(&s, board_card).expect("the Board transforms in place");
+    assert_eq!(name(&s, spirit), "Cipherbound Spirit");
+    assert_eq!(s.game().characteristics(spirit).pt(), (3, 2));
+    assert!(keywords(&s, spirit).has(Keyword::Flying));
 }

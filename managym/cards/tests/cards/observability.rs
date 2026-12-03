@@ -669,10 +669,11 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
+        PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 11] {
+fn player_selector_witnesses() -> [PlayerSelector; 12] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -685,6 +686,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 11] {
         PlayerSelector::TargetOwner,
         PlayerSelector::Accepting,
         PlayerSelector::Owner,
+        PlayerSelector::EnchantedPlayer,
     ]
 }
 
@@ -2239,6 +2241,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "kld",
             "authority_checks_entering_control",
         ),
+        StaticAbility::EnchantedPlayerEntersTapped(_) => witnessed(
+            "StaticAbility::EnchantedPlayerEntersTapped",
+            Seen::Via("the entering permanent's tapped column"),
+            "Radiant Grace",
+            "vow",
+            "radiant_grace_returns_as_restraints_on_the_opponent",
+        ),
         StaticAbility::EntersTapped(_) => witnessed(
             "StaticAbility::EntersTapped",
             Seen::Via("the entering permanent's tapped column"),
@@ -2489,6 +2498,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
         StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
+        StaticAbility::EnchantedPlayerEntersTapped(CardPredicate::creature()),
         StaticAbility::EntersTapped(CardPredicate::creature()),
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
@@ -4935,7 +4945,7 @@ fn equipped(on_first: bool) -> (Scenario, PermanentId, [PermanentId; 2]) {
     s.game_mut().state.permanents[boomerang]
         .as_mut()
         .unwrap()
-        .attached_to = host;
+        .attached_to = host.map(managym::state::game_object::AttachmentTarget::of_permanent);
     (s, boomerang, [first, second])
 }
 
