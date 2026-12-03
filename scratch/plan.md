@@ -227,13 +227,19 @@ Host load makes the wall times unsuitable for a speed verdict. Separate CPU prof
 
 ### Slice 7 — loud guard for the selection-only land-type relation — done (`65fae756e`): `SourceRelation::SharesNoLandTypeWithYourLands` now `debug_assert!`s naming `Game::captured_selection_predicate`, with a should-panic state test; Hiveheart Shaman debug test passes. Choice of debug assertion over (a)/(b) marked for ship-review. verify_plan.py run --base 030532e41 (on 227e7a25f) passed in 165 s with a receipt in `.cache/verify-plan.json` (engine vector_env 38, pytest 218).
 
-### Slice 8 — match training against the declared attackers once (planned)
+### Slice 8 — done (`49d4c1ef7`)
 
-**Hypothesis.** Computing training eligibility once per declaration should reduce the cost of finding which abilities fire. In `flow/triggers.rs`, derive eligibility when a greater-power condition first needs it. Read the declared attackers' effective powers from the existing layer board. An attacker qualifies exactly when its power is strictly below the batch maximum. For `TriggerSubject::This`, look up the source's exact battlefield appearance in those eligible attackers. This deletes the scan of every candidate for every training source and the nested search for a stronger attacker. Keep this data local to event matching. Preserve occurrence order, member bindings and separate triggers for each ability instance.
+The event matcher computes training eligibility once from the declared attackers' layered powers. Each instance of training still produces its own occurrence. The regression in `cards/tests/cards/vow.rs` attacks with two creatures of the same printed power, gives one a +1/+1 counter, and leaves a third training creature at home.
 
-**Focused check.** Run `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- training-attack --sizes 4,8,16 --layers step:attack`. Require the focused digest above and all 7 / 11 / 19 ordering choices. Count power reads to verify they grow with declared attackers, then compare retired instructions around `env.step` alone with the original 200,609 / 354,459 / 907,709. Check that the marginal cost per added Soldier falls on the 8–16 interval from 69,156 and compare it with the 4–8 interval. Keep the slice only if the whole step improves at scale.
+| Training Soldiers | Layered power reads before → after | Final declaration instructions before → after | Trigger ordering choices |
+| ---: | ---: | ---: | ---: |
+| 4 | 322 → 8 | 200,609 → 176,583 | 7 |
+| 8 | 1,254 → 12 | 354,459 → 272,736 | 11 |
+| 16 | 6,574 → 20 | 907,709 → 432,643 | 19 |
 
-In debug, exercise equal and layered powers, a training creature that stayed home, multiple training instances, and removal of the stronger attacker after declaration. Run the VOW training tests, attack-target rules tests and `bench_states` self-tests with the normal cache assertions enabled. Recheck both uninstrumented curated benchmarks against the base above, including behavior digests and retired instructions. Keep the existing observation capacities, native decision skipping and complete action surface.
+At 16 Soldiers the entire step used 52.3% fewer retired instructions. Each added Soldier cost 24,038 instructions over 4–8 and 19,988 over 8–16 (previously 38,463 and 69,156). The instruction probe bracketed only `env.step` and used the median of three samples. A separate count probe reported one power vector of 8 / 12 / 20 entries per declaration, including the checkpoint setup and each of the three measured steps. Both probes and stock release `bench_states training-attack --sizes 4,8,16 --layers step:attack` reproduced `5c169974347ba0fa4ee808d259c7575b81f2fb9fe6873a0dd0b97c393884f51a`.
+
+The default-feature locked release builds reproduced the curated step digest and all three full search-score digests above, 117,146 steps, 8,640 / 7,360 / 6,784 simulations and zero cap hits. On the same M4 Max, steps took 35,933,289,448 retired instructions (2.92 s wall) and search took 641,258,210,163 (55.84 s wall). Those counts are 0.35% and 0.40% above the recorded `fc16e59d4` base from the engine profile, and 0.33% and 1.29% below the pre-optimization branch measurements. Wall time varied with host load.
 
 ## Review targets
 
