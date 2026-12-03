@@ -45,7 +45,7 @@ Review 3 questions, taken as recommended: fix M1 here and measure first (not its
 
 Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `5acbba123`, `f815144f3`); Pass 9 N4 (`eea5c6e2c`); gates at `ac4354565` (extension, Academy fixtures, pinned pilot, text observation 113, choice navigation 8, `public_api.py check`).
 
-**Pass 10 — M1 + M2.** One prospective entry view for every replacement filter and the defender question; Airship/Authority test; `bench_steps` on duplicate-tokens and triggers before/after. Academy count once; pending wording. Then rebuild the extension, rerun vow, kld, observability and rules `enters`/`attacking` filters in debug, text observation tests, and refresh Academy fixtures only if digests move. Teaches whether the clone is affordable per predicate entry. `prompt.test.ts`/Playwright remain CI's (no node_modules here).
+**Pass 10 — DONE `7b209adc0`, fixtures `711fbd60b`:** `ProspectiveEntry` is the one CR 614.12 view (lazy clone per discovery round, only when a filter or the defender question asks); printed-face `entry_matches_predicate` deleted; Airship/Authority test in kld.rs (h_l root). Academy count only on the Rail; pending reads "N still to sacrifice." Gates: 356 targeted debug tests (vow, kld, observability, enter/tapped/manifest/meld/copy, cr_614/305/508), extension rebuilt, text observation 122, choice navigation 8, pinned pilot, `public_api.py check`. Deferred to CI: `bench_steps` timing/digest (Engine Budget compares on one runner), `prompt.test.ts`, Playwright.
 
 **card-perf.** Section 5 shapes; measure R6's quadratic `sacrifice_payment_choices` at 4/8/16 Blood tokens and fix there if it shows.
 
