@@ -1,0 +1,30 @@
+<h1>QA: focus-scoring learning test under default QK normalization</h1>
+<p>The people this change is for are developers and CI running <code>tests/model/test_focus_scoring.py</code>. I ran the test the way they do (<code>uv run python -m pytest</code> on macOS arm64), broke the feature to confirm the test notices, and checked that CI selects the file.</p>
+
+<h2>1. Ordinary run on current defaults</h2>
+<p>The model config the test builds has <code>attention_on=True</code> and <code>attention_qk_norm=True</code>, which are the defaults on <code>main</code> that broke the old threshold.</p>
+<pre>$ OMP_NUM_THREADS=1 uv run python -m pytest tests/model/test_focus_scoring.py -q
+.....                                                                    [100%]
+5 passed in 15.92s</pre>
+
+<h2>2. Negative control: focus disabled</h2>
+<p>I copied the test to <code>.runs/qa/</code> with <code>focus_film=False</code> forced in the agent builder. Both arms became the additive head, and the learning test failed as it should:</p>
+<pre>&gt;       assert focused &lt; 0.8 * additive
+E       assert 1.292752593755722 &lt; (0.8 * 1.292752593755722)
+1 failed, 4 deselected in 15.69s</pre>
+<p>The loss matches the 1.292752594 recorded in the plan.</p>
+
+<h2>3. CI selection and hygiene</h2>
+<pre>$ printf '%s\0' tests/model/test_focus_scoring.py | bash .github/ci/select-tests.sh | grep =true
+integration=true
+$ uv run ruff check / ruff format --check
+All checks passed! / 1 file already formatted</pre>
+
+<lf-diff path="tests/model/test_focus_scoring.py" lines="140-185"></lf-diff>
+
+<h2>Outcome</h2>
+<ul>
+<li>Works: the test passes in about 16 s on macOS arm64 under the default QK normalization and fails when focus scoring is removed.</li>
+<li>Not reached here: Linux x86_64. The required <code>Integration (ubuntu-latest, model)</code> job runs once the PR is published, since no PR exists yet for this branch.</li>
+<li>Nothing found broken; no fixes were needed.</li>
+</ul>
