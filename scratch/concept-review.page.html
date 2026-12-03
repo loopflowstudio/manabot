@@ -1,113 +1,90 @@
-<h1>MTG-543 concept review: FRA Part 2 after the review fixes</h1>
+<h1>Can every player make the same legal choice?</h1>
+<p>I reviewed the rules decisions behind the 77 FRA Part 2 cards and the older cards migrated onto the same mechanisms. A single native offer has to work for a person in Academy, a policy reading v11, a text agent and a fork resuming halfway through resolution. The implementation reviewed is <code>450b455dd</code>, compared with merge base <code>cbb1bee01</code>. I also checked the parallel APIs on <code>origin/main</code> at <code>b47534d91</code>.</p>
 
-<p><strong>Area reviewed:</strong> this branch's rules vocabulary at HEAD <code>e292d3b7a</code>, against the branch base <code>ac2b7d6bb</code>. That covers <code>PaymentCost</code>, <code>Effect</code>, <code>ReplacementEffect</code>, <code>StaticAbility</code>, <code>LayerCount</code>/<code>Aggregate</code>, decisions 40–44 and the wire and observation fields they add. Pass 6 (<code>5b1e86bb8</code>) changed rules types: it folded <code>DrawCardsFor</code> into <code>DrawCards{who}</code>, deleted <code>Effect::May</code> and <code>LayerCount::ColorsAmong</code>, added a typed <code>PropertyValue</code>, renamed <code>ReplaceTokenCreation.token_name</code> to <code>token</code> while keeping its serialized spelling, and moved Yuriko's "alone" test to one owner. So this pass re-reviews the area instead of skipping it. Diffs below are against the previous review, <code>420fbad93</code>, so the hunks show exactly what Pass 6 changed.</p>
+<p><strong>One legal play disappears.</strong> Loot, the Anomaly has power −2. Craw Wurm has power 6. Destined Confrontation lets their controller keep both. The native engine sacrifices the Wurm even when the player chooses Loot first. I also found a public reveal missing from one viewer’s position, four live stages rejected by the text renderer, a reused v11 decision code, and two Academy checks that still expect the old payment sequence. MTG-542 has landed, so the planned turn-history integration now applies.</p>
 
-<p><strong>Verdict:</strong> all five fixes landed as recommended, and each removed code (Pass 6 is −297 lines net across engine and cards). One residue remains, and it is the same concept as the biggest finding last time. <code>DrawCards</code> now names its player, but seven cards still say "that player draws" as <code>ForPlayer{player, [DrawCards{You}]}</code>. One of them, <strong>Prophesied End</strong>, is a new FRA card in this Task. The draw verb is still spelled two ways, and the next card author will copy whichever one they find first.</p>
-
-<h2>Do the people's concepts and the code's concepts line up?</h2>
-
-<table>
-<thead><tr><th>Domain concept</th><th>Code concept (HEAD)</th><th>Lines up?</th><th>What's wrong</th></tr></thead>
-<tbody>
-<tr><td>Behold a card as a cost, or "unless you behold" as it enters (CR 701.64)</td><td><code>PaymentCost::Behold</code> → <code>CostComponent::Behold</code>; <code>AdditionalCost::Pay</code>, <code>EntryUnless::Pay</code>; <code>How::Beheld</code> on the receipt</td><td>Yes</td><td>Unchanged since the last review.</td></tr>
-<tr><td>Announce how to pay <code>{W/U}</code> or <code>{2/W}</code> (CR 601.2b)</td><td><code>PendingChoice::AnnounceHybrid</code>, <code>ManaCost::with_announced_hybrid</code>, code 41</td><td>Yes</td><td>Unchanged.</td></tr>
-<tr><td>A temporary copy (Hall of Echoes, CR 707.2, 613.2a)</td><td><code>Modification::Copy</code>; <code>Game::copiable_object</code> for every copy reader</td><td>Yes</td><td>Unchanged.</td></tr>
-<tr><td>"Players can't cast spells or activate nonmana abilities" (split second, Yuriko, Proft)</td><td><code>StaticAbility::Prohibit</code>; <code>nonmana_priority_locked</code> / <code>cast_prohibited</code></td><td>Yes</td><td>Unchanged.</td></tr>
-<tr><td>"Target player draws N", "its controller draws a card", "each player draws seven"</td><td><code>DrawCards{who, count}</code>, and seven cards using <code>ForPlayer{player, [DrawCards{You}]}</code></td><td><strong>Partly</strong></td><td>The verb is right and Ancestral Recall now targets. Callers were not converted: "that player draws" still has two spellings, including in new FRA code (Prophesied End). <code>ForPlayer</code>'s doc still uses "each player draws a card" as its example.</td></tr>
-<tr><td>"You may [do X]"</td><td><code>Effect::Modal{modes: [[X], []]}</code> only</td><td>Yes</td><td>Fixed. Hexhaven Invigorator uses Modal, and Verdant Kraken's creation is mandatory, matching its Oracle text.</td></tr>
-<tr><td>"The number of different colors / creature types / basic land types among …"</td><td><code>EffectValue::Property{aggregate}</code> and <code>LayerCount::Distinct</code> both fold <code>PropertyValue::{Number, Set}</code> through <code>Aggregate::properties</code>; one <code>Game::permanent_property</code> reads live permanents for resolution, statics and layers</td><td>Yes</td><td>Fixed. Sets union and numbers dedupe, with no hidden encoding in the value. Changeling counts every creature type. <code>CreatureTypes{max}</code> and Tarmogoyf's <code>GraveyardCardTypes</code> remain, waiting on the deferred algebra merge.</td></tr>
-<tr><td>A replacement that creates a specific token instead (Draconic Visitor)</td><td><code>ReplaceTokenCreation{predicate, token}</code>, serialized as <code>token_name</code></td><td>Yes</td><td>Fixed. The serialized name matches <code>CreateToken</code> and the catalog join.</td></tr>
-<tr><td>"Attacks a player alone" (Yuriko)</td><td><code>AttackSize</code> matched only in <code>attacker_matches</code>, comparing <code>AttackTarget</code> destinations</td><td>Yes</td><td>Fixed. There is one owner, and the inert <code>AttackSize::matches</code> is gone. The rules reading is still question 2.</td></tr>
-<tr><td>A non-evergreen keyword (changeling, split second)</td><td>A <code>KeywordData</code> bool, <code>open_keywords()</code> and a hand-paired <code>keyword_names</code> array</td><td>Partly</td><td>Deferred as a separate small Task (plan: "Open keywords as one list").</td></tr>
-<tr><td>Choose a value as it resolves (Kindred Judgment)</td><td><code>Effect::ChooseValue</code> → <code>Decision::ChooseEntryValue</code></td><td>Partly</td><td>"Entry" names a choice with no entering object. This is cosmetic and unchanged.</td></tr>
-<tr><td>Reveal cards from outside the game; an opponent picks one (CR 400.11)</td><td><code>ObjectSelector::OutsideGame</code> + <code>SelectCards.distinct_names</code> + <code>OpponentChoosesRevealed</code></td><td>Partly</td><td>Deferred: <code>SearchDistinctNames{end: OpponentSplits}</code> is a second owner.</td></tr>
-<tr><td>Cast without paying, under a budget (Uldaros)</td><td><code>Effect::CopyAndCast</code> beside six older cast-free verbs</td><td>Partly</td><td>Deferred cast-free family.</td></tr>
-</tbody>
-</table>
-
-<h2>Biggest mismatch: "that player draws" is still two spellings</h2>
-
-<p>Pass 6 gave the draw verb its player:</p>
-
-<lf-diff path="managym/state/src/ability.rs" lines="2108-2120"></lf-diff>
-
-<p>The older <code>ForPlayer</code> wrapper still carries draws for a non-resolving player in seven cards. Each wrapper holds exactly one <code>DrawCards{You}</code>, and its selector would fit <code>who</code> directly. One of the seven was written in this Task:</p>
-
-<lf-file path="managym/cards/src/fra.rs" lines="4276-4306"></lf-file>
-
-<pre>$ (scan of managym/cards/src for ForPlayer whose only effect is a draw)
-fdn.rs:1820  EachPlayer                  draw 1
-fra.rs:4296  TargetController            draw 1     ← Prophesied End, this Task
-fut.rs:57    TriggeringPlayer            draw 1
-jou.rs:53    TriggeringPlayer            draw 1
-ody.rs:59    TriggeringPlayersOpponents  draw 3
-scg.rs:46    EachPlayer                  draw 7
-vis.rs:55    EachOpponent                draw X</pre>
+<h2>Why the Wurm disappears</h2>
+<p>Normally, a player chooses which creatures to keep, sees the other player choose, then sees the rest sacrificed together. The existing test with three Gray Ogres verifies the positive-power case. Replacing two Ogres with this branch’s Loot and a Craw Wurm exposes a distinction the player should never have to learn: the engine permanently removes creatures that would exceed the budget on the <em>first</em> pick. The card constrains the total of the creatures kept. Wizards explicitly includes creatures with negative power in that total. <a href="https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes">Avatar release notes, Destined Confrontation</a>.</p>
 
 <lf-component name="before-after">
-<div slot="before">
-<pre>// Prophesied End
-then: vec![Effect::ForPlayer {
-    player: PlayerSelector::TargetController,
-    effects: vec![Effect::draw_cards(1.into())],
-}],
+  <div slot="before">
+    <h3>At HEAD</h3>
+    <p>A native debug scenario used the same cast, payment and resolution helpers as the card test. Seat 0 controlled just Loot and Craw Wurm. The engine advanced past the choice after the Loot pick.</p>
+    <pre>powers -2 and 6
+before pick: Loot true, Wurm false
+after Loot: Wurm offered false
+after resolution: Loot 1, Wurm 0</pre>
+    <lf-diff path="managym/src/flow/decision.rs" lines="1333-1343"></lf-diff>
+  </div>
+  <div slot="after">
+    <h3>Recommended</h3>
+    <p>Retain all eligible creatures for the chooser. Test the signed remaining budget when constructing each offer. After Loot, offer Craw Wurm and Finish. Choosing the Wurm keeps both. Finishing immediately keeps only Loot. Either path gives the next player their turn to choose before any sacrifice.</p>
+    <p>The existing per-pick calculation can do this once it receives the complete pool. Derive the selection maximum from that pool too. A one-time count of individually affordable creatures would still end this example after one pick.</p>
+    <lf-file path="managym/src/flow/decision.rs" lines="4057-4066"></lf-file>
+  </div>
+</lf-component>
+<p>At the boundary after Loot, a fork must retain the exact selected object, both remaining alternatives and the pending opponent turn. Replay the Wurm choice from that revision and compare the resulting battlefield. Reusing its old Command on the advanced position must leave that position intact. Keep the original positive-power case as a control. XMage’s card checks a candidate against the signed sum of creatures selected so far. That calculation fits the existing sequential offer API without enumerating subsets or adding a card-specific decision. <a href="https://github.com/magefree/mage/blob/3094d3759325641498c084f912e33b2149e65143/Mage.Sets/src/mage/cards/d/DestinedConfrontation.java">XMage, DestinedConfrontationTarget.canTarget</a>.</p>
 
-// ForPlayer doc
-/// Several players ("each player draws a
-/// card") each run the effects in turn …</pre>
-</div>
-<div slot="after">
-<pre>// Prophesied End
-then: vec![Effect::DrawCards {
-    who: PlayerSelector::TargetController,
-    count: 1.into(),
-}],
+<h2>What players do and what the engine owns</h2>
+<table>
+<thead><tr><th>Player interaction</th><th>Rules authority and examples</th><th>Aligned?</th></tr></thead>
+<tbody>
+<tr><td>Choose a set, see later players choose, then apply the result together</td><td><code>EachPlayerChooses</code> retains the order and selections. <code>Selected</code> means what Deadly Brew sacrifices. <code>Unselected</code> means what Destined Confrontation sacrifices.</td><td><strong>No.</strong> The initial power filter loses a legal set. The live obligation also tells a text agent to exile a permanent in both cases.</td></tr>
+<tr><td>Behold one Jace from hand or battlefield</td><td>Countersculpt offers a payable alternative cost. Theorist’s Sanctum offers a reveal or a tapped entry. Both use <code>Behold(CardPredicate)</code>. Only choosing a hand card reveals it. The native Sanctum test applies a revision-bound Command separately to the game and its clone, compares hashes, and checks exactly which card the opponent learned.</td><td><strong>Yes</strong> for payment and privacy. <strong>No</strong> for the text agent at the land’s entry decision.</td></tr>
+<tr><td>Announce how to pay, then choose targets and spend</td><td>Karn and Twinned Vision announce hybrid pips before reductions. Deadly Precision and Countersculpt announce an <code>AnyOf</code> branch. The payment owns the outstanding cost and its receipt. The pool owns available mana. Automatic spending ranks applicable classes by <code>ManaClass::spend_order</code>. Manual spending exposes the alternatives. The Prism test checks that the Angel’s receipt excludes the Prism’s own fee.</td><td><strong>Yes</strong> for native payment. <strong>No</strong> for the two Precision demo checks.</td></tr>
+<tr><td>Search privately, reveal a subset, let the opponent choose from it</td><td>Three Dreams and Elemental Teachings use a distinct-name library selection. Teachings and Extrapolate the Impossible use <code>OpponentChoosesRevealed</code> and child-scoped results. Extrapolate exposes the two announced sideboard cards to the opponent only for the public choice. Ownership travels with each candidate.</td><td><strong>No</strong> for one viewer of Teachings. Both destinations use the correct scope, but the person who found the four lands loses sight of them while the opponent chooses. The native destination test drives only the chooser’s offers.</td></tr>
+<tr><td>Decide what to cast while another instruction resolves</td><td><code>MayCast(CastWindow)</code> describes eligible objects, price and limits. <code>CastOffer</code> retains the remaining opportunity. Uldaros debits the mana value of each chosen copy. Chandra’s paid offer and a cascade under Samut’s split-second grant still ask ordinary cast legality.</td><td><strong>Yes.</strong> A free cast, a paid cast and a cast prohibited at that moment all use the casting authority.</td></tr>
+<tr><td>Order competing replacements, or copy an object for a duration</td><td>Draconic Visitor with Doubling Season and Tomik with a damage doubler go through the proposed-event ordering decision. Hall of Echoes snapshots copiable characteristics. Subsequent copy readers use layer 1, and expiration removes the temporary copy and legend exception.</td><td><strong>Yes.</strong> The order tests exercise both outcomes. The Hall fork test checks which resolved copy each branch retained.</td></tr>
+<tr><td>Count characteristics or ask what happened this turn</td><td>Tarmogoyf and Fblthp use <code>EffectValue</code> over typed properties. For damage history, Whiplash Wordsmith has a branch-only boolean, while Grim Repriser on main already reads the same damage through a shared count.</td><td><strong>Yes</strong> for characteristic values. <strong>No</strong> for the two damage histories at integration.</td></tr>
+<tr><td>Act on the exact card or result named by an earlier instruction</td><td>Chandra and Confidant can recover a card that the surveil actually moved. Prophesied End reads the departed target’s controller and combat status. Fblthp can still finish the shuffle after the resolving spell’s original appearance is gone.</td><td><strong>Yes.</strong> The resolving frame carries the result through the next choice. Looking up a card by name at resumption could choose a different copy.</td></tr>
+<tr><td>Use a permission only while its conditions hold</td><td>Null Summoner checks its linked exile grant and threshold. Stingcaster’s flashback names the exact card and expires. Yuriko locks nonmana actions for both players in combat. Samut’s split second applies while the spell is on the stack. Spell and activation admission read those restrictions.</td><td><strong>Yes.</strong> Rechecking ordinary legality also covers a cast offered during resolution.</td></tr>
+<tr><td>Carry out each proliferation, attachment, optional effect or prepare instruction</td><td>Tam repeats the counter choice for each planeswalker type. Returning Auras choose legal attachments before the simultaneous entry. Arc of Fortune collects both answers before acting. Wordsmith and Bloodline Recollector prepare the linked spell. Chandra’s emblem keeps its own trigger after its source leaves.</td><td><strong>Yes</strong> for the native scenarios. <strong>No</strong> for rendering the three new suspended stages alongside behold.</td></tr>
+</tbody></table>
 
-// ForPlayer doc: an example with a real
-// "as you" body, e.g. "its controller may
-// search their library …"</pre>
-</div>
+<h2>What the boundaries showed</h2>
+<p>In a live text-agent position, playing Theorist’s Sanctum with The Theorist, Jace Beleren in hand raised <code>TextEncodingError("unsupported continuation stage")</code>. The native frame was still awaiting a choice. The contrast within the same mechanic isolates the error: Countersculpt’s cast payment uses the recognized <code>additional_cost</code> stage, while the land’s entry payment uses <code>behold</code>. Admitting the native stage preserves both the reveal and decline offers. Rendering that same revision after admitting the stage should let the agent submit either offer.</p>
+<lf-file path="managym/src/decision_context.rs" lines="571-578"></lf-file>
+
+<p>Deadly Brew reached <code>each_player_chooses</code> through the normal text API. Its rendered frame said both “choose a permanent to exile” and “each player sacrifices the selected cards they control.” The native frame writes decision 26 to the v11 relations table. The base assigned 26 to choosing a permanent to exile. A checkpoint or old capture that read that number has already learned or recorded the old meaning. The text label table still describes that meaning correctly for historical rows.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="65-75"></lf-diff>
+
+<p>In Academy’s <code>precision-mana</code> demo, casting Deadly Precision offered <code>CHOOSE_MODE</code> for sacrifice or “Pay {4}”. Submitting the mana offer paid with five Swamps, resolved the spell and advanced the demo to attackers. The same session accepted Study return, duplicate submission and stale-revision checks. The Python and browser scenarios still search for <code>PAY_COST</code> after targeting. In this fixture, a forced target can be skipped after announcement.</p>
+<lf-file path="tests/academy/test_decision_surface.py" lines="207-226"></lf-file>
+
+<p>Main records applied noncombat damage on the recipient, increments the history revision and lets the layer dependency read that revision. Its player-turn columns 16, 20 and 21 already mean cards discarded, noncombat damage taken this turn, and damage taken last turn. This branch puts a boolean at 16 and invalidates the life revision. Wordsmith needs exactly the same <code>Opponent / ThisTurn</code> query as Grim Repriser. The landed counter also covers damage when life totals cannot change. <a href="https://github.com/loopflowstudio/manabot/commit/b47534d91844120702603d10b7a5700e5ad8d489">MTG-542 on main</a>.</p>
+<lf-diff path="managym/src/agent/observation_layout.rs" lines="281-284"></lf-diff>
+
+<p>At Elemental Teachings’ opponent choice, I inspected both native observations in the same game. Seat 0 had just publicly revealed Forest, Plains, Swamp and Island from its library. Seat 1 saw four library rows with those names. Seat 0 saw zero. The observation builder restricts <code>Decision::revealed_objects()</code> to the deciding seat’s information, and <code>exposed_library</code> uses the same restriction. This is correct for a private look. The opponent choosing from an already revealed set is a public interval. Extrapolate’s public sideboard subset has the complementary privacy requirement: the other copies stay private.</p>
+
+<h2>Execution and evidence</h2>
+<p>The retained selection belongs to its suspended game or fork. An eligibility scan of the current player’s objects can recompute remaining signed power once per offer list. The proposal needs neither a process-global cache nor a search over all possible subsets. Existing membership checks when building the unchosen set can grow quadratically with board size. The signed-power fix can use the existing per-pick membership set. Hall’s copy-presence bit and the board’s static flags already scope expensive checks to relevant boards. The earlier 4/8/16-object measurements and curated search comparison predate the final rules edits. Timing at this HEAD remains unmeasured.</p>
+<p>Debug checks exercised the FRA suite, catalog, observability, conformance, scenarios, and directed payment, resolution and selection rules. The pinned pilot, input readings, LLM field checks, Academy schema and fixture checks, and public API snapshot passed on this checkout. The broader Python run failed at <code>test_precision_four_mana_branch</code>. The positive-power Rust test and the text label-count check both passed alongside the independent failures above. The browser scenario was source-reviewed only.</p>
+<p>The FRA rulings also settle the earlier Yuriko question. A creature can attack a player alone while another attacks that player’s planeswalker. The destination comparison can stand. <a href="https://magic.wizards.com/en/news/feature/reality-fracture-release-notes">Reality Fracture release notes, Jiang Yanggu, Alone</a>.</p>
+
+<h2>Findings for this Task</h2>
+<lf-component name="decision" id="f1" title="Keep all legal total-power selections reachable" recommendation="Fix here">
+<p>Reproduce with Loot and Craw Wurm as above. Change <code>Game::walk_selection</code> and its interaction with <code>available_selections</code> in <code>managym/src/flow/decision.rs</code>. Keep the original eligibility pool and use its size for an unbounded maximum. Extend the Destined Confrontation test to verify both finish choices, exact surviving objects, and fork recovery. A card-specific exemption would leave the shared rule wrong.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="Render every reachable suspended stage" recommendation="Fix here">
+<p>Drive <code>priority_root(("Theorist's Sanctum", "The Theorist, Jace Beleren"), ())</code>, submit Play and call <code>capture_text_decision</code>. In <code>manabot/semantic/text_observation.py</code>, <code>_STAGES</code> rejects <code>behold</code>, <code>proliferate</code>, <code>attach_on_entry</code> and <code>each_player_may</code>. Keep <code>split_revealed</code> readable in retained captures alongside the new spelling. Include the resolution stages in <code>managym/academy/recording.py::RESOLVING_STAGES</code> where consecutive choices belong to one recorded move. Verify Tam choosing two recipients, an Aura choosing its attachment and Arc of Fortune answering for each seat. Render both Sanctum branches and submit their actual offer IDs on separate forks.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Give the generalized choice an append-only obligation code" recommendation="Fix here">
+<p>Reproduce with <code>test_retarget_and_each_player_chooses_surface_in_text_and_academy</code> and inspect its complete Deadly Brew continuation. Append the walk’s new code after 44 on this HEAD. Preserve historical code 26 and its exile label. Update <code>agent/continuation.rs</code>, <code>_OBLIGATIONS</code>, and the native decision-code and text witnesses. Verify the relations row and prompt for a sacrifice, a keep and an exile, plus a retained 26 row. The heuristic also maps every walk to <code>SelectForLoss</code>, including choosing what to keep. A separate playing-strength change would score the kept or sacrificed objects using the effect visible to the heuristic and compare its choices on Brew and Confrontation. Earlier review accepted this approximation. Shipping a second meaning for the numeric code would make old and new v11 records ambiguous.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="Exercise the announced mana branch through Academy and Study" recommendation="Fix here">
+<p>Run <code>uv run --no-sync pytest -q tests/academy/test_decision_surface.py::test_precision_four_mana_branch</code>. It raises <code>StopIteration</code> at the obsolete offer lookup. Update that scenario and <code>academy/ui/e2e/decision-surface.spec.ts</code> to choose the offered “Pay {4}” mode first, then any target choice the engine actually publishes. Assert mana spent, target disposition, recovery and Study return. Keep the sacrifice-only demo as the control. Matching any payable-looking offer would weaken the test.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="Sync the landed damage history before publishing the new input layout" recommendation="Fix here">
+<p>Compare the <code>player_turn_state</code> declarations on the two refs at column 16. During sync use <code>Condition::DealtNoncombatDamage { who: Actor::Opponent, turn: HistoryTurn::ThisTurn }</code> for Wordsmith. Remove the redundant boolean, writer, token and branch-only projection from Rust, Python, text and the generated schemas. Preserve main’s complete named column prefix and its history revision invalidation. Warm Wordsmith’s characteristics, then compare combat damage, prevented damage, applied noncombat damage with life locked, and the next turn. Check v11 column names and readings, main’s card registrations, the pinned pilot and regenerated live fixture parity together. The published numeric layout is the hard-to-reverse decision here.</p>
 </lf-component>
 
-<p><strong>Recommendation (this work):</strong> convert all seven to <code>DrawCards{who}</code> and rewrite <code>ForPlayer</code>'s doc example. <code>ForPlayer</code> stays for bodies that need a different "you", such as searches, choices and multi-step sequences. Draws for <code>EachPlayer</code> keep APNAP order through <code>selected_players</code>, so nothing changes in play. The six older cards' learning programs and definition digests move, so the change needs the pinned pilot, the touched card suites and an Academy fixture refresh. That is one more pass of the Pass 6 shape. Otherwise "a player draws" stays two concepts, and a card's spelling depends on which file its author copied.</p>
-
-<p><strong>Passed over:</strong> converting only Prophesied End. It is free because the card has not shipped, but it leaves the older six as precedent in the catalog. Also passed over: making <code>ForPlayer{p, [DrawCards]}</code> canonical and deleting <code>who</code>. That would bring back the per-player sequencing problem from the last review (Arc of Fortune: all discards before any draws).</p>
-
-<h2>What Pass 6 changed, as built</h2>
-
-<h3>Properties have a typed value</h3>
-<lf-diff path="managym/state/src/ability.rs" lines="1001-1092"></lf-diff>
-<p>Every reader now returns a <code>PropertyValue</code>, and only <code>Aggregate::properties</code> decides between union, sum and max. The set is <code>[u32; SUBTYPES.len()/32]</code>, about 56 bytes on the stack per object and with no allocation, so layer evaluation is cheaper than the <code>BTreeSet&lt;String&gt;</code> it replaced. Mixing <code>Number</code> and <code>Set</code> in one fold cannot happen, because a fold reads one <code>ObjectProperty</code>.</p>
-
-<h3>Yuriko's destination test has one owner</h3>
-<lf-diff path="managym/src/flow/triggers.rs" lines="2700-2735"></lf-diff>
-<p>An attack on a player defaults to <code>AttackTarget::Player(next_player(active))</code>. Like <code>EachOpponent</code> everywhere else in the engine, it assumes two players. That is consistent, and it is not a new constraint.</p>
-
-<h2>Separate outcomes (unchanged)</h2>
-<ul>
-<li><strong>Open keywords as one list.</strong> <code>Keyword::FACT_KEYWORDS</code>, iterated by the encoder (<code>agent/observation.rs</code>, <code>agent/observation_encoder.rs</code>). Small.</li>
-<li><strong>Distinct-name selection and opponent split, one owner.</strong> <code>SearchDistinctNames{end: OpponentSplits}</code> onto <code>SelectCards{distinct_names}</code> + <code>OpponentChoosesRevealed</code>, with renames and a replay check.</li>
-<li><strong>Cast-free family</strong> → one <code>CastWithoutPaying{what, budget, copy}</code>, about 15 cards.</li>
-<li><strong>F15 cost migration</strong>, the <code>EachPlayer*</code> migration, and the <code>EffectValue</code>/<code>LayerValue</code> merge (which would retire <code>CreatureTypes{max}</code>, <code>GraveyardCardTypes</code> and <code>LayerValue::Scaled</code>).</li>
-<li><strong>Prior art</strong> for behold receipts, hybrid announcement and temporary copies in Forge/XMage has still not been checked.</li>
-</ul>
-
-<h2>Findings</h2>
-
-<lf-component name="decision" id="f1" title="Convert the seven ForPlayer{[DrawCards]} wrappers to DrawCards{who}" recommendation="Fix here">
-<p>Narrowest repro: <code>grep -n "ForPlayer" managym/cards/src/fra.rs</code> finds Prophesied End drawing through a wrapper, while Ancestral Craving uses <code>DrawCards{who: target}</code> for the same verb. Targets: <code>cards/src/{fdn,fra,fut,jou,ody,scg,vis}.rs</code> at the lines listed above; the doc example on <code>Effect::ForPlayer</code> (<code>state/src/ability.rs</code>); <code>tests/model/test_pinned_pilot.py</code>; <code>scripts/refresh_academy_fixtures.py</code>. Test: Prophesied End on a non-attacking creature, where the target's controller draws one. The existing FRA test should cover this unchanged.</p>
+<lf-component name="decision" id="f6" title="Keep publicly revealed library cards visible to both players during the split" recommendation="Fix here">
+<p>Start <code>priority_root(("Elemental Teachings",), ("Forest", "Plains", "Swamp", "Island", "Mountain"))</code>. Resolve the spell, select four different lands, then compare <code>env.observation_for_player(0)</code> and <code>(1)</code> at <code>choose_revealed</code>. Both should see exactly those four library objects while only seat 1 has offers. Give the public subset one visibility rule shared by <code>Game::exposed_library</code> in <code>flow/selection_sampling.rs</code> and <code>Observation::populate_cards</code> in <code>agent/observation.rs</code>. Preserve chooser-only inspection during the preceding search and keep library order private. Verify both projections across the opponent’s first pick, a fork, and final movement. Add that check beside the Elemental Teachings card test and the closed-decklist sampling witness.</p>
 </lf-component>
-
-<lf-component name="decision" id="f2" title="Heuristic ignores non-targeted, non-you draws" recommendation="Drop">
-<p><code>agent/heuristic/knowledge.rs</code> counts cards only when <code>who</code> is <code>You</code> or a target. <code>EachPlayer</code> and <code>EachOpponent</code> draws score zero. That is a neutral approximation, the same as before when <code>DrawCardsFor</code> fell through. Noted, not proposed.</p>
-</lf-component>
-
-<h2>Verification</h2>
-<p>This pass ran no tests. Pass 6 recorded 247 debug FRA, LEA, Earthen Ally and observability checks at <code>5b1e86bb8</code>, plus the pinned pilot, effect vocabulary, public API and 27 Academy checks on the rebuilt extension. Since then, HEAD has added only the fixture refresh (<code>809533655</code>) and notes (<code>e292d3b7a</code>), so rerunning would repeat the same work. f1 must rerun those checks.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>f1: convert all seven draw wrappers here (recommended), or only Prophesied End and file the six older cards with the deferred cleanups?</li>
-<li>Yuriko: under CR 506.5, does a creature "attack a player alone" when another creature attacks that player's planeswalker? The build says yes (headless default from Pass 6). The alternative counts planeswalker attackers against the player.</li>
-<li><code>managym.Keywords.split_second</code> stays published following <code>changeling</code> (Pass 6 default). Should it stay native-only instead?</li>
+<li>Should sequential selection permit an over-budget first pick that a later negative-power creature could offset? I recommend keeping each prefix within the signed budget. Picking negative power first makes every legal final set reachable and keeps Finish meaningful at each step.</li>
+<li>For historical decision data, can a saved exile row and a fresh each-player choice be decoded independently after the fix? I recommend making that pair the acceptance check for the new code.</li>
+<li>Does the public Python <code>Keywords.split_second</code> field stay alongside <code>changeling</code>? The current API snapshot includes it. Keeping that surface is the existing choice.</li>
 </ol>
