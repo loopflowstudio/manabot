@@ -1,5 +1,13 @@
-at: 89834795fced3901e0f50329d1f9d756d19ef298
+at: 3bd6423f9ab1f02aed36a83cec3276d3e8effeda
 first:
+  - path: experiments/reports/tla-scene-v11-medium.md
+    why: Shows retained Scene progress and the matched-control gap
+  - path: scratch/score-scene.py
+    why: Declares fixed deals and reads replay-verified outcomes
+  - path: experiments/tla_frontier.py
+    why: Binds frontier evaluation to the versioned heuristic
+  - path: tests/eval/test_experiment_files.py
+    why: Verifies frontier heuristic seats through the real builder
   - path: docs/training.md
     why: Explains the unreadable-game allowance and receipt replay
   - path: manabot/training/state/game_errors.py

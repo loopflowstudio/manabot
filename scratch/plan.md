@@ -26,8 +26,9 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R7 admission** `13821863b` raises the rental cap. Etude submission `bc449ca637d9` assigned four single-run RunPod L4s at `2dea9c7fc`.
 - **R7 measurement** `18e95bfb4`: both Scene seeds reached u400 and all four rentals ended. Both v11 controls stopped on missing `HybridAnnouncement` tokens. The sole matched pair, u50 at seed 40902, replayed 64/64 legs. Scene scored 3/64 and took 1.26× v11's active time. [Report](../experiments/reports/tla-scene-v11-medium.md).
 - **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
+- **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
 
-Spend so far: ≈USD 0.07 of the USD 50 cap.
+Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
 
 ## Earlier review dispositions (settled, do not re-litigate)
 
@@ -39,7 +40,7 @@ Spend so far: ≈USD 0.07 of the USD 50 cap.
 ## Concept review 2026-12-03 (second, at `6953c71a5`; page `scratch/concept-review.html`)
 
 The node, edge, ask, offer and committed-answer concepts match the code. R6
-closed the ownership and vocabulary findings. R8 closed F1, F2 and F4.
+closed the ownership and vocabulary findings. R8 closed F1, F2 and F4. R9 closed F3.
 
 - **F1 An unreadable decision ends the run.** Engine step failures settle one
   game (`GameAttempt(outcome="engine_error")`, bound 0.25); capacity overflow
@@ -352,11 +353,14 @@ item without private operands.
 
 ## Next passes
 
-- **R9 (next): Scene's own curve (local CPU, no rental).** F3 scoring with
-  `.runs/mtg-609-r7/evaluate-medium.py` scoped to the experiment; decide the
-  MEDIUM rerun (fresh seeds, both arms with fixed anchors) from it. The rerun
-  itself, under the USD 50 cap (≈USD 18 reserved per four-L4 MEDIUM), follows
-  only if Scene improves against its own u50.
+- **R10 (next): matched MEDIUM rerun.** Declare a fresh experiment in
+  `experiments/tla_frontier.py` with fresh matched seeds, R8's hybrid vocabulary
+  fix and Scene unreadable-game allowance. Keep the matched-update comparison.
+  Score both arms against the fixed first-64 `native-v4` heuristic and retained
+  v11 u50@40902 as checkpoints arrive, with each arm's own u50 as an endpoint
+  anchor. Use the same four deck and seat crossings within each deal. Freeze
+  the report and verify admission before launching under the remaining USD 50
+  Task budget (the prior four-L4 comparison reserved USD 18).
 - Remaining done-when checks folded in where cheap: done-when 3 over five
   seeds, 4–6 on the current view (40 focused tests pass; the six-case execution
   matrix and five-seed held-out criterion have no new result). Full Rust debug

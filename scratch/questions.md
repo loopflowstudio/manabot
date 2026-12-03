@@ -898,3 +898,11 @@ update 50 and 400 for each Scene seed, with the same v11 u50 checkpoint as
 the fixed learned anchor. Require above 50% against its own u50 on both
 seeds before recommending a renewed MEDIUM comparison. Keep the original
 matched u50 result, which covers sixteen deals, in its own panel.
+
+The first local pass settled 48 checkpoint matches and rejected 32 heuristic
+matches before play. The frontier declaration lacked the native heuristic
+version. The shared `trophy_heuristic` declaration binds `native-v4` and its
+engine source bundle. Versioned seating names let Etude add the repaired
+matches and reuse all 48 completed checkpoint matches. Both frontier
+declaration tests passed. The local panel replayed all 320 games with zero
+dropped actions. See the MEDIUM report for the comparison and receipts.
