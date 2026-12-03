@@ -11,9 +11,10 @@ Wave 1 measures the control-to-control noise floor and the effect of the raw
 own-turn trace. Wave 2 compares own-turn λ = 0.00, 0.10 and 0.50 while fixing
 selection on decision λ = 0.50. It also tests action-type stratification and
 a longer critic trace separately. Wave 3 tests phase-segment λ = 0.70 with
-the same fixed selection trace. The three scale constants in the declaration
-are provisional. Before launching the scaled arms, measure the update-400
-parent with `filter-replay --population tla-fdn` and commit the scale ratios.
+the same fixed selection trace. The four entries in `ADVANTAGE_SCALES` are
+provisional. Before launching the scaled arms, measure the update-400 parent
+with `filter-replay --population tla-fdn` and commit each trace's
+`advantage_scale` from `summary.json` under the matching key.
 
 The [Etude declaration](../credit_assignment_forks.py) selects these arms with
 `--wave wave1`, `--wave wave2` or `--wave wave3`. The nine initial runs have a

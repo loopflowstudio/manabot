@@ -408,8 +408,19 @@ def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:
     assert traces["fork-strat"].filter_stratify == "action_type"
     assert traces["fork-v095"].value_lambda == 0.95
 
+    scale_keys = {
+        "fork-round-fixed": "own-turn-0.50",
+        "fork-round-000": "own-turn-0.00",
+        "fork-round-010": "own-turn-0.10",
+        "fork-segment-070": "phase-segment-0.70",
+    }
     for job in forks.training_jobs():
         config = job.config
+        if job.name in scale_keys:
+            assert (
+                config.learning.advantage_scale
+                == forks.ADVANTAGE_SCALES[scale_keys[job.name]]
+            )
         assert (config.updates, config.checkpoint_every) == (100, 25)
         assert config.learning.kickstart is None
         assert config.learning.rates(1) == pytest.approx((1e-4, 0.01023057))

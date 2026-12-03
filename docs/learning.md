@@ -293,20 +293,26 @@ uv run python scripts/credit_assignment_probe.py filter-replay \
   --streams 4 --transitions 16 --out-dir /tmp/probe-demo/filter-replay
 ```
 
+A small Elemental test checkpoint produced these rows.
+
 ```text
-| trace             | adv_std | scale_vs_d050 | kept_global | kept_decoupled | kept_action_type | kept_within_round |
-| ---               |    ---: |          ---: |        ---: |           ---: |             ---: |              ---: |
-| decision-0.50     |   0.084 |         1.000 |       0.250 |          0.250 |            0.254 |             0.261 |
-| own-turn-0.10     |   0.179 |         0.469 |       0.250 |          0.250 |            0.255 |             0.259 |
-| phase-segment-0.70|   0.151 |         0.556 |       0.250 |          0.250 |            0.253 |             0.260 |
+| trace | adv_std | advantage_scale | kept_global | kept_decoupled | kept_action_type | kept_within_round |
+| --- | --- | --- | --- | --- | --- | --- |
+| decision-0.50 | 0.0042 | 1.0000 | 0.0312 | 0.0312 | 0.0312 | 0.0312 |
+| own-turn-0.10 | 0.0036 | 1.4737 | 0.0156 | 0.0312 | 0.0156 | 0.0156 |
+| phase-segment-0.70 | 0.0036 | 1.4737 | 0.0156 | 0.0312 | 0.0156 | 0.0156 |
 ```
 
-`filter-replay` reports each trace's `advantage_std` and its ratio against
-`decision-0.50` (the empirical `advantage_scale` that matches gradient scale),
-observed round size (each round weighted equally and each row weighted equally),
-`bootstrapped_tail_fraction`, and retention sliced by action type, terminal
-distance (`terminal`, `1-4`, `5+`, `censored`), position within the round, and
-cast timing across four filter variants (global, decoupled
+`filter-replay` reports `advantage_std` over the whole batch. The empirical
+`advantage_scale` divides the mean absolute `decision-0.50` advantage by the
+trace's mean absolute advantage on the same rows retained by `decision-0.50`.
+The scale is `null` in `summary.json` when no rows are retained or the trace's
+advantages on those rows are all zero.
+
+The probe also reports observed round size (each round weighted equally and
+each row weighted equally), `bootstrapped_tail_fraction`, and retention sliced
+by action type, terminal distance (`terminal`, `1-4`, `5+`, `censored`), position
+within the round, and cast timing across four filter variants (global, decoupled
 `decision-0.50` selection, action-type stratified, and stratified by position
 within a round). Each filter keeps ties at the 75th percentile and applies
 the training floor of 0.01. Rounds at a batch boundary can be partial.

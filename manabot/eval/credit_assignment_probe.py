@@ -25,7 +25,7 @@ from manabot.policy.cast_timing import (
     CastTimingBucket,
     cast_timing_rows,
 )
-from manabot.policy.credit_clock import Clock, clock_counter
+from manabot.policy.credit_clock import Clock, clock_counter, trace_name
 from manabot.policy.returns import selection_mask, terminal_distances, transition_gae
 import managym
 from managym.enums import ActionEnum
@@ -43,7 +43,7 @@ TRACE_SETTINGS: tuple[tuple[Clock, float], ...] = (
     ("game-turn", 0.70),
     ("non-pass", 0.50),
 )
-BASELINE_TRACE = "decision-0.50"
+BASELINE_TRACE = trace_name("decision", 0.50)
 FILTER_FRACTION = 0.25
 FILTER_FLOOR = 0.01
 # The arena's ordinary per-game command limit.
@@ -68,7 +68,7 @@ class CreditRows:
             for clock, _ in TRACE_SETTINGS
         }
         return {
-            f"{clock}-{lam:.2f}": transition_gae(
+            trace_name(clock, lam): transition_gae(
                 self.rewards,
                 self.values,
                 self.dones,
@@ -374,7 +374,7 @@ def branch_summary(roots: Sequence[PairedCredit]) -> dict[str, BranchSummary]:
         with_variance = [root for root in rows if len(root.outcomes) >= 2]
         traces: dict[str, BranchTrace] = {}
         for clock, lam in TRACE_SETTINGS:
-            name = f"{clock}-{lam:.2f}"
+            name = trace_name(clock, lam)
             cast, passing = (
                 [
                     credit_error(
@@ -448,7 +448,7 @@ class FilterResult(TypedDict):
 
 class FilterTrace(TypedDict):
     advantage_std: float
-    scale_vs_d050: float | None
+    advantage_scale: float | None
     filters: dict[str, FilterResult]
 
 
@@ -540,12 +540,13 @@ def filter_replay(
     traces = credit.advantages()
     all_rows = np.ones(len(action_types), bool)
     baseline = traces[BASELINE_TRACE].ravel()
-    baseline_std = float(baseline.std(dtype=np.float64))
     decoupled = select(baseline, [all_rows])
+    # Both means use the same retained rows, so their row counts cancel.
+    baseline_magnitude = float(np.abs(baseline[decoupled]).sum(dtype=np.float64))
     readouts: dict[str, FilterTrace] = {}
     for name, raw in traces.items():
         advantages = raw.ravel()
-        std = float(advantages.std(dtype=np.float64))
+        magnitude = float(np.abs(advantages[decoupled]).sum(dtype=np.float64))
         filters: dict[str, FilterResult] = {}
         for kind, retained in (
             ("global", select(advantages, [all_rows])),
@@ -568,8 +569,8 @@ def filter_replay(
                 cast_timing=slices(timing_masks),
             )
         readouts[name] = FilterTrace(
-            advantage_std=std,
-            scale_vs_d050=baseline_std / std if std > 0 and baseline_std > 0 else None,
+            advantage_std=float(advantages.std(dtype=np.float64)),
+            advantage_scale=baseline_magnitude / magnitude if magnitude > 0 else None,
             filters=filters,
         )
     return FilterReplay(

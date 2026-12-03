@@ -323,14 +323,14 @@ def main(argv: Sequence[str] | None = None) -> None:
             [
                 "trace",
                 "adv_std",
-                "scale_vs_d050",
+                "advantage_scale",
                 *(f"kept_{name}" for name in filters),
             ],
             (
                 [
                     name,
                     row["advantage_std"],
-                    row["scale_vs_d050"],
+                    row["advantage_scale"],
                     *(
                         row["filters"][kind]["overall"]["retention_rate"]
                         for kind in filters

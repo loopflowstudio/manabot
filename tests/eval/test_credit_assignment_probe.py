@@ -134,12 +134,9 @@ def test_filter_replay_censors_at_cuts_and_decouples_actor_selection() -> None:
     assert replay["bootstrapped_tail_fraction"] == 0.5
     traces = replay["traces"]
     baseline = traces["decision-0.50"]
-    assert baseline["scale_vs_d050"] == 1
+    assert baseline["advantage_scale"] == 1
     low = traces["own-turn-0.00"]
     assert "own-turn-0.10" in traces
-    assert low["advantage_std"] * low["scale_vs_d050"] == pytest.approx(
-        baseline["advantage_std"]
-    )
     baseline_filter = baseline["filters"]["global"]
     low_decoupled = low["filters"]["decoupled"]
     low_global = low["filters"]["global"]
@@ -153,6 +150,36 @@ def test_filter_replay_censors_at_cuts_and_decouples_actor_selection() -> None:
         != low_global["cast_timing"]["main2"]["retained"]
     )
     assert low_decoupled["cast_timing"]["main2"]["advantage_mean"] == 1.0
+
+
+def test_filter_replay_scales_on_decision_trace_kept_rows() -> None:
+    rewards = np.array([0, 1, 0, 1, 0, 1, 0, -1], np.float32)[:, None]
+    values = np.array([0.25, 0.75, -0.25, 0.5, 0, 0.25, -0.5, 0], np.float32)[:, None]
+    credit = CreditRows(
+        rewards,
+        values,
+        rewards != 0,
+        np.zeros(1, np.float32),
+        np.zeros((8, 1, 3), np.int64),
+        np.full((8, 1), ActionEnum.PRIORITY_PASS_PRIORITY),
+    )
+    traces = filter_replay(credit, [None] * 8)["traces"]
+    baseline = traces["decision-0.50"]
+    own_turn = traces["own-turn-0.00"]
+
+    # Decision-0.50 keeps rows 2 and 7, whose advantages are +1 and -1.
+    # Own-turn gives those same rows +1.25 and -1.
+    assert own_turn["filters"]["decoupled"]["overall"]["retained"] == 2
+    assert own_turn["advantage_scale"] == pytest.approx(2 / 2.25)
+    assert baseline["advantage_std"] == pytest.approx(
+        np.std([0.625, 0.25, 1, 0.5, 0.625, 0.75, 0, -1])
+    )
+    assert own_turn["advantage_std"] == pytest.approx(
+        np.std([0.75, 0.25, 1.25, 0.5, 1, 0.75, -0.5, -1])
+    )
+    assert own_turn["advantage_scale"] != pytest.approx(
+        baseline["advantage_std"] / own_turn["advantage_std"]
+    )
 
 
 def test_directional_kl_and_cast_probability_use_only_legal_offers() -> None:
@@ -228,9 +255,14 @@ def test_probe_cli_writes_summary(
         ]
     )
     output = json.loads((out / "summary.json").read_bytes())
+    printed = capsys.readouterr().out
     assert output["checkpoint_sha256"] == file_sha256(checkpoint)
-    assert "| own-turn-0.10 |" in capsys.readouterr().out
+    assert "| own-turn-0.10 |" in printed
     if verb == "filter-replay":
+        assert "| advantage_scale |" in printed
+        baseline = output["traces"]["decision-0.50"]
+        retained = baseline["filters"]["decoupled"]["overall"]["retained"]
+        assert baseline["advantage_scale"] == (1.0 if retained else None)
         assert output["deck_group_sizes"] == [2, len(decks) - 2]
         assert output["rows"] == 16
         assert output["bootstrapped_tail_fraction"] == 1

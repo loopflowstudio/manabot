@@ -33,7 +33,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
-from manabot.policy.credit_clock import Clock
+from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES, move_learning
 from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
@@ -68,11 +68,14 @@ PRECISION = "bf16"
 EVAL_EXTRAS = ("artifacts", "evaluation", "mlx")
 EVAL_SETUP = machine_setup(" --extra artifacts --extra evaluation --extra mlx")
 
-# Replace these noise-model estimates with the parent filter-replay ratios
+# Replace these noise-model estimates with the parent's filter-replay advantage_scale
 # before launching the scaled arms.
-ROUND_SCALE = 0.35
-LOW_ROUND_SCALE = 0.45
-SEGMENT_SCALE = 0.55
+ADVANTAGE_SCALES = {
+    "own-turn-0.00": 0.45,
+    "own-turn-0.10": 0.45,
+    "own-turn-0.50": 0.35,
+    "phase-segment-0.70": 0.55,
+}
 
 # Match the frozen champion recipe at the last parent update. Keeping the
 # rates constant prevents the fresh optimizer's clock from resetting tau.
@@ -94,14 +97,14 @@ BASE_LEARNING = move_learning().model_copy(
 )
 
 
-def scaled_trace(clock: Clock, decay: float, scale: float) -> DampedPolicyLearning:
+def scaled_trace(clock: Clock, lam: float) -> DampedPolicyLearning:
     return BASE_LEARNING.model_copy(
         update={
             "policy_lambda_clock": clock,
-            "policy_lambda": decay,
+            "policy_lambda": lam,
             "selection_lambda_clock": "decision",
             "selection_lambda": 0.5,
-            "advantage_scale": scale,
+            "advantage_scale": ADVANTAGE_SCALES[trace_name(clock, lam)],
         }
     )
 
@@ -115,16 +118,16 @@ WAVES = {
         ),
     },
     "wave2": {
-        "fork-round-fixed": scaled_trace("own-turn", 0.5, ROUND_SCALE),
-        "fork-round-000": scaled_trace("own-turn", 0.0, LOW_ROUND_SCALE),
-        "fork-round-010": scaled_trace("own-turn", 0.1, LOW_ROUND_SCALE),
+        "fork-round-fixed": scaled_trace("own-turn", 0.5),
+        "fork-round-000": scaled_trace("own-turn", 0.0),
+        "fork-round-010": scaled_trace("own-turn", 0.1),
         "fork-strat": BASE_LEARNING.model_copy(
             update={"filter_stratify": "action_type"}
         ),
         "fork-v095": BASE_LEARNING.model_copy(update={"value_lambda": 0.95}),
     },
     "wave3": {
-        "fork-segment-070": scaled_trace("phase-segment", 0.7, SEGMENT_SCALE),
+        "fork-segment-070": scaled_trace("phase-segment", 0.7),
     },
 }
 

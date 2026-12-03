@@ -10,6 +10,11 @@ Clock = Literal["decision", "own-turn", "phase-segment", "game-turn", "non-pass"
 ENGINE_CLOCKS = ("own-turn", "phase-segment", "game-turn")
 
 
+def trace_name(clock: Clock, lam: float) -> str:
+    """Name a trace in probe output and fork scale declarations."""
+    return f"{clock}-{lam:.2f}"
+
+
 def clock_counter(
     clock: Clock,
     readings: np.ndarray | None,
