@@ -52,6 +52,7 @@ fn walk_values(
                         "Arithmetic"
                             | "Objects"
                             | "Player"
+                            | "TurnHistory"
                             | "Property"
                             | "SpellsCastBeforeTriggering"
                     )

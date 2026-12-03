@@ -1,8 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -30,6 +30,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         devout_decree(),
         empyrean_eagle(),
         rapacious_dragon(),
+        colossus_hammer(),
     ]
 }
 
@@ -185,7 +186,11 @@ fn gnarlback_rhino() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
-                    targets: SpellTargetFilter::TargetsThis,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::This),
+                    },
                 },
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
@@ -447,6 +452,34 @@ fn angel_of_vitality() -> CardDefinition {
                     25,
                 )),
                 vec![Modification::pump(2, 2)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn colossus_hammer() -> CardDefinition {
+    use managym_state::card::{ActivatedAbilityDefinition, Keyword, Keywords, StaticScope};
+
+    let text_box = "Equipped creature gets +10/+10 and loses flying.\nEquip {8}";
+    CardDefinition {
+        key: "m20.colossus_hammer",
+        scryfall_id: "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
+        printed: PrintedCharacteristics {
+            name: "Colossus Hammer".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{8}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(10, 10),
+                    Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                ],
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -1,13 +1,15 @@
 //! A JSON header binds the configuration and packed schema. In table-name order,
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
+//! Earlier v11 archives expand into the current layout. Appended columns
+//! default to zero and fact kinds are checked against the writer's schema.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout,
+        detail, effect, fact, history, member, name, permanent, relation, turn_state, ArrayLayout,
         ObservationLayoutConfig, Storage,
     },
     observation_limits::ObservationLimits,
@@ -107,6 +109,29 @@ fn schema(layout: &ObservationLayout) -> String {
         .expect("native schema serializes");
     }
     format!("{:x}", digest.finalize())
+}
+
+fn prior_layout(
+    layout: &ObservationLayout,
+    turn_width: usize,
+    permanent_width: usize,
+) -> PyResult<ObservationLayout> {
+    let mut saved = layout.clone();
+    for (key, width) in [
+        ("name_candidates", name::ARTIFACT_ONLY),
+        ("player_turn_state", turn_width),
+        ("agent_permanents", permanent_width),
+        ("opponent_permanents", permanent_width),
+    ] {
+        let array = saved.arrays.get_mut(key).unwrap();
+        array.columns.truncate(width);
+        *array.shape.last_mut().unwrap() = Some(width);
+        *saved.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+    }
+    let facts = saved.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
+    facts.row_kind_names.remove("chosen_opponent");
+    Ok(saved)
 }
 
 pub(super) fn encode<'py>(
@@ -275,37 +300,66 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
-    require(
-        header.schema == schema(&layout),
-        "incompatible packed observation layout",
-    )?;
+    let legacy;
+    let saved = if header.schema == schema(&layout) {
+        &layout
+    } else {
+        let fra = prior_layout(
+            &layout,
+            turn_state::SPELLS_CAST_LAST_TURN,
+            permanent::DOUBLE_FACED_ORIENTATION,
+        )?;
+        legacy = if header.schema == schema(&fra) {
+            fra
+        } else {
+            let earlier = prior_layout(
+                &layout,
+                turn_state::CARDS_DISCARDED,
+                permanent::DEALT_COMBAT_DAMAGE,
+            )?;
+            require(
+                header.schema == schema(&earlier),
+                "incompatible packed observation layout",
+            )?;
+            earlier
+        };
+        &legacy
+    };
     let mut input = &body[boundary + 1..];
     let mut tables = BTreeMap::new();
-    for (key, &spec) in &layout.packed {
+    for (key, &spec) in &saved.packed {
         tables.insert(
             key.as_str(),
-            Table::read(
-                &mut input,
-                key,
-                &layout.arrays[key],
-                spec,
-                header.batch_size,
-            )?,
+            Table::read(&mut input, key, &saved.arrays[key], spec, header.batch_size)?,
         );
     }
     require(input.is_empty(), "trailing observation batch data")?;
     for game in 0..header.batch_size {
-        validate_game(&tables, game, layout.config.policy_history)?;
+        validate_game(&tables, game, saved)?;
     }
     let tables = tables
         .into_iter()
         .map(|(key, table)| {
+            let stride = layout.packed[key].stride;
+            let values = if stride == table.stride {
+                PyBytes::new_bound(py, table.values)
+            } else {
+                let mut values = vec![0; table.values.len() / table.stride * stride];
+                for (source, row) in table
+                    .values
+                    .chunks_exact(table.stride)
+                    .zip(values.chunks_exact_mut(stride))
+                {
+                    row[..table.stride].copy_from_slice(source);
+                }
+                PyBytes::new_bound(py, &values)
+            };
             (
                 key.to_owned(),
                 FrozenTable {
                     offsets: PyBytes::new_bound(py, table.offsets).unbind(),
-                    values: PyBytes::new_bound(py, table.values).unbind(),
-                    stride: table.stride,
+                    values: values.unbind(),
+                    stride,
                     seat_axis: table.seat_axis,
                 },
             )
@@ -321,7 +375,8 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
 
 type Tables<'a> = BTreeMap<&'a str, Table<'a>>;
 
-fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult<()> {
+fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyResult<()> {
+    let policy_history = saved.config.policy_history;
     let count = |key: &str| tables[key].range(game).len();
     require(
         count("agent_player") == 1
@@ -415,6 +470,14 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     for row in names.rows(game) {
         let first = names.integer(row, name::GROUP_FIRST);
         let last = names.integer(row, name::GROUP_LAST);
+        let artifact_only = names
+            .columns
+            .get(name::ARTIFACT_ONLY)
+            .is_some_and(|&offset| row[offset] != 0);
+        require(
+            !artifact_only || (first > 0 && names.integer(row, name::NAME) == 0),
+            "invalid artifact naming group",
+        )?;
         require(
             first >= 0 && last >= first && (first == 0) == (last == 0),
             "invalid name group span",
@@ -422,8 +485,13 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     }
     let mut program = None;
     let facts = &tables["facts"];
+    let fact_kinds = &saved.arrays["facts"].row_kinds;
     for row in facts.rows(game) {
         let code = facts.integer(row, fact::KIND);
+        require(
+            u8::try_from(code).is_ok_and(|code| fact_kinds.contains_key(&code)),
+            "invalid fact kind",
+        )?;
         let kind = FactKind::ALL
             .iter()
             .find(|k| **k as i32 == code)

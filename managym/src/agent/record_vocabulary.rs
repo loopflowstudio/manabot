@@ -165,6 +165,8 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
     out.variant("StaticAbility::Protection");
+    out.variant("ChosenOpponent::Viewer");
+    out.variant("ChosenOpponent::OtherPlayer");
     for quality in SourceQuality::ALL {
         out.variant(&quality.token_name());
     }
@@ -282,7 +284,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "None",
                 "ThisWay",
                 "Surveil",
-                "Discard",
                 "Countered",
                 "Destroyed",
                 "OwnSacrifices",
@@ -311,6 +312,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Remove",
                 "Exile",
                 "Behold",
+                "DiscardMatching",
             ][..],
         ),
         // What a payment's contributing objects did and paid for.
@@ -341,7 +343,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
             ][..],
         ),
-        ("EntryChoice", &["Color", "CreatureType", "CardName"][..]),
+        (
+            "EntryChoice",
+            &["Color", "CreatureType", "CardName", "Opponent"][..],
+        ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
         (
             "SpendPredicate",
@@ -589,6 +594,12 @@ mod tests {
         }
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
+        check(&CostComponent::DiscardMatching(Box::new(
+            crate::state::predicate::CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            },
+        )));
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

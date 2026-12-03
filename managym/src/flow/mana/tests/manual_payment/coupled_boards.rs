@@ -11,7 +11,7 @@ use crate::{
     state::{
         ability::{
             Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-            PaymentCost, PlayerQuantity, PlayerSelector,
+            PaymentCost, PlayerSelector, TurnCount,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
@@ -216,6 +216,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
             Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(1),
             },
@@ -237,10 +238,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
         condition: Condition::at_least(
-            EffectValue::player(
-                PlayerSelector::EachOpponent,
-                PlayerQuantity::LifeLostThisTurn,
-            ),
+            EffectValue::this_turn_count(PlayerSelector::EachOpponent, TurnCount::LifeLost),
             amount,
         ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
@@ -1165,10 +1163,7 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::at_least(
-                EffectValue::player(
-                    PlayerSelector::You,
-                    PlayerQuantity::PermanentsSacrificedThisTurn,
-                ),
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
                 1,
             ),
             then: vec![Effect::add_mana(Mana::parse("GG"))],

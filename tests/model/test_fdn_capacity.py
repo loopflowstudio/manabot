@@ -1,4 +1,4 @@
-"""Replay the MTG-540 FDN capacity receipts through policy input v11."""
+"""Exercise the stack and fact limits found by MTG-540 through policy input v11."""
 
 from contextlib import closing
 import json
@@ -29,6 +29,7 @@ from manabot.training.loops.self_play import (
     teacher_policy,
 )
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
+from manabot.verify.text_observation import keep_opening_hands
 import managym
 from tests.training.backend_fixtures import installed_backend
 
@@ -55,26 +56,80 @@ def replay_position(attempt: GameAttempt) -> managym.Observation:
     return obs
 
 
+def stack_position() -> managym.Observation:
+    """Put 34 Authority triggers on the stack with an instant still in hand."""
+    env = managym.Env(seed=7, skip_trivial=False, decision_memory=False)
+    decks = [
+        managym.PlayerConfig(
+            "goblins",
+            {
+                "Mountain": 5,
+                "Krenko, Mob Boss": 1,
+                "Goblin Boarders": 33,
+                "Burst Lightning": 1,
+            },
+        ),
+        managym.PlayerConfig("consuls", {"Plains": 39, "Authority of the Consuls": 1}),
+    ]
+    obs, _ = env.reset(decks)
+    keep_opening_hands(env, obs)
+    env.scenario_clear_hand(0)
+    env.scenario_force_card_in_hand(0, "Burst Lightning")
+    env.scenario_force_battlefield(0, "Mountain")
+    env.scenario_force_battlefield(0, "Krenko, Mob Boss")
+    for _ in range(33):
+        env.scenario_force_battlefield(0, "Goblin Boarders")
+    env.scenario_force_battlefield(1, "Authority of the Consuls")
+    obs = env.scenario_refresh()
+
+    activate = next(
+        i
+        for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_ACTIVATE_ABILITY
+        and not action.is_mana_ability
+    )
+    obs = env.step(activate)[0]
+    for _ in range(2):
+        passed = next(
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+        )
+        obs = env.step(passed)[0]
+    for _ in range(34):
+        if obs.action_space.action_space_type != managym.ActionSpaceEnum.ORDER_TRIGGERS:
+            break
+        obs = env.step(0)[0]
+
+    assert len(obs.stack_objects) == 34
+    assert obs.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY
+    assert len(obs.action_space.actions) > 1
+    return obs
+
+
 @pytest.fixture(
     scope="module",
     params=[
-        pytest.param((65868, "stack", "max_stack_objects", 34, 128), id="stack"),
-        pytest.param((113993, "facts", "max_facts", 599, 2048), id="facts"),
+        pytest.param((65868, "stack", "max_stack_objects", 34, 32, 128), id="stack"),
+        pytest.param((113993, "facts", "max_facts", 599, 512, 2048), id="facts"),
     ],
 )
 def sized_batch(
     request: pytest.FixtureRequest, receipts: dict[int, GameAttempt]
 ) -> tuple[ObservationSpace, managym.ObservationBatch]:
-    seed, field, limit, count, capacity = request.param
+    seed, field, limit, count, original_capacity, capacity = request.param
     attempt = receipts[seed]
     config = attempt.observation
     assert config is not None
-    obs = replay_position(attempt)
-    small = ObservationSpace(config.model_copy(update={limit: count - 1}))
-    with pytest.raises(
-        managym.ObservationCapacity, match=f"{field} {count} > {count - 1}"
-    ):
-        encode_policy_batch(small, [obs])
+    # The historical stack tape's action slots depend on the old combat
+    # offers. Build the capacity boundary directly.
+    obs = stack_position() if field == "stack" else replay_position(attempt)
+    for cap in (original_capacity, count - 1):
+        small = ObservationSpace(config.model_copy(update={limit: cap}))
+        with pytest.raises(
+            managym.ObservationCapacity, match=f"{field} {count} > {cap}"
+        ):
+            encode_policy_batch(small, [obs])
     space = ObservationSpace(config.model_copy(update={limit: capacity}))
     batch = encode_policy_batch(space, [obs])
     assert np.frombuffer(batch.tables()[field][1], np.int32).tolist() == [0, count]
@@ -84,16 +139,11 @@ def sized_batch(
     return space, restored
 
 
-@pytest.mark.parametrize(
-    "seed,error", [(65868, "stack 34 > 32"), (113993, "facts 599 > 512")]
-)
-def test_recorded_fdn_capacity_failure(
-    receipts: dict[int, GameAttempt], seed: int, error: str
-) -> None:
-    report = replay_attempt(receipts[seed])
+def test_recorded_fdn_fact_capacity_failure(receipts: dict[int, GameAttempt]) -> None:
+    report = replay_attempt(receipts[113993])
     assert report["at_retained_failure"] and report["matches_binding"]
     assert report["error_class"] == "ObservationCapacity" and report["matches_error"]
-    assert report["error"] == f"observation capacity exceeded: {error}"
+    assert report["error"] == "observation capacity exceeded: facts 599 > 512"
 
 
 def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:

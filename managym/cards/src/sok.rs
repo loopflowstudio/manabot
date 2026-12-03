@@ -31,6 +31,7 @@ fn hidetsugus_second_rite() -> CardDefinition {
                     10,
                 ),
                 then: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: player(),
                     amount: EffectValue::Fixed(10),
                 }],

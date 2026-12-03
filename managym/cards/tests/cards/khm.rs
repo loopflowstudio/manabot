@@ -343,3 +343,64 @@ fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
     );
     assert_eq!(content.token_noun("token.boo"), "Boo token");
 }
+
+#[test]
+fn cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, keywords, observed},
+        play::{activate, cast, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Rune of Flight",
+        "Colossus Hammer",
+        "Spectral Sailor",
+        "Gray Ogre",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let equip = |s: &mut crate::support::game::Scenario, target| {
+        s.set_player_mana_pool(0, "8");
+        activate(s, hammer, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(s);
+        settle(s);
+    };
+    equip(&mut s, sailor);
+    assert!(!keywords(&s, sailor).has(Keyword::Flying));
+    assert_eq!(observed(&s, sailor).power, 11);
+
+    s.set_player_mana_pool(0, "1U");
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Rune of Flight");
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert!(keywords(&s, sailor).has(Keyword::Flying));
+
+    equip(&mut s, ogre);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(observed(&s, ogre).power, 12);
+    assert_eq!(observed(&s, sailor).power, 1);
+}
+
+#[test]
+fn rune_grants_flying_directly_to_an_enchanted_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Rune of Flight", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Rune of Flight");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}

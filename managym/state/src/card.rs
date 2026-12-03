@@ -510,19 +510,38 @@ impl DamageTransform {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GraveyardMover {
     This,
+    ThisPermanent,
     Matching(CardPredicate),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Redirect {
     Exile,
-    OwnerLibraryShuffled { reveal: bool },
+    OwnerLibrary {
+        /// An unspecified position shuffles the card into the library.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        end: Option<crate::ability::LibraryEnd>,
+        /// Reveal the card before it is shuffled into the library.
+        reveal: bool,
+    },
 }
 
-/// Which prospective permanent receives entry counters (CR 614.12).
+/// Which prospective permanent an entry replacement affects (CR 614.12).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
+    OtherYouControl(Box<CardPredicate>),
+}
+
+/// Which permanent enters as whose copy (CR 614.12, 707.5).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntryCopyScope {
+    /// This permanent may copy a matching model chosen by its controller.
+    This {
+        scope: crate::ability::Scope,
+        predicate: CardPredicate,
+    },
+    /// Other matching permanents you control enter as copies of this one.
     OtherYouControl(Box<CardPredicate>),
 }
 
@@ -601,6 +620,7 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    Opponent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -689,17 +709,17 @@ pub enum ReplacementEffect {
         #[serde(rename = "token_name")]
         token: String,
     },
-    /// "You may have this creature enter as a copy of [a creature in
-    /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
-    /// controller chooses before the move commits, and the copy's own entry
-    /// replacements then apply (CR 614.12, 616.1c). `exceptions` become part
+    /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
+    /// `exceptions` become part
     /// of the copiable values ("except it has this card's other abilities",
     /// CR 707.9b). It leaves the battlefield as its printed card.
     EntersAsCopy {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
+        on: EntryCopyScope,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
+        /// CR 707.9e: these counters belong to this entry instruction.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        additional_counters: Option<(CounterKind, EffectValue)>,
     },
 }
 
@@ -950,7 +970,7 @@ impl ActivatedAbilityDefinition {
     }
 
     /// "Station" (CR 702.184a): the effects read the tapped creature's power
-    /// from the activation's receipt (`ObjectSelector::Paid(How::Tapped)`).
+    /// from the activation's receipt (`EffectValue::StationAmount`).
     pub fn stations(&self) -> bool {
         self.chosen_tap()
             .is_some_and(|(_, toward)| toward == crate::payment::Toward::Station)
@@ -1004,6 +1024,7 @@ impl ActivatedAbilityDefinition {
         matches!(
             cost,
             PaymentCost::Discard
+                | PaymentCost::DiscardMatching(_)
                 | PaymentCost::Object { .. }
                 | PaymentCost::Tap(..)
                 | PaymentCost::TapPower { .. }
@@ -1089,7 +1110,9 @@ impl ActivatedAbilityDefinition {
 
     /// "Discard a card": a chosen card from hand.
     pub fn discards_card(&self) -> bool {
-        self.costs.contains(&PaymentCost::Discard)
+        self.costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::Discard | PaymentCost::DiscardMatching(_)))
     }
 
     /// Whether paying the cost removes the source permanent from the
@@ -1380,6 +1403,7 @@ pub enum SourceQuality {
     Everything,
     Color(Color),
     CardType(CardType),
+    ChosenColor,
 }
 
 impl SourceQuality {
@@ -1406,6 +1430,7 @@ impl SourceQuality {
     pub const fn wire_name(self) -> &'static str {
         match self {
             Self::Everything => "everything",
+            Self::ChosenColor => "chosen color",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -1441,14 +1466,27 @@ impl SourceQuality {
     pub fn token_name(self) -> String {
         match self {
             Self::Everything => "SourceQuality::Everything".into(),
+            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
             Self::Color(color) => format!("Color::{color:?}"),
             Self::CardType(kind) => format!("CardType::{kind:?}"),
+        }
+    }
+
+    /// Bind a linked entry choice before using this quality in a game query.
+    pub fn with_entry_choice(self, choice: Option<&crate::permanent::EntryChoice>) -> Option<Self> {
+        match (self, choice) {
+            (Self::ChosenColor, Some(crate::permanent::EntryChoice::Color(color))) => {
+                Some(Self::Color(*color))
+            }
+            (Self::ChosenColor, _) => None,
+            (quality, _) => Some(quality),
         }
     }
 
     pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
         match self {
             Self::Everything => true,
+            Self::ChosenColor => false,
             Self::Color(color) => colors.contains(&color),
             Self::CardType(card_type) => types.types.contains(&card_type),
         }
@@ -1460,11 +1498,14 @@ pub enum CombatRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
+    StationWithToughnessWhenGreater,
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// During your turn, reuse an exhaust ability if you have begun none this turn.
+    ReuseExhaustOnceEachTurn,
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
@@ -1570,6 +1611,8 @@ pub enum StaticAbility {
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
+    /// This permanent's controller sees their opponents' hands (CR 402.3).
+    OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
     CantCast {
         who: crate::ability::Actor,
@@ -1694,6 +1737,17 @@ impl StaticAbility {
 
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
+    }
+
+    /// Resolve a printed ability that refers to its linked entry choice.
+    pub fn with_entry_choice(
+        &self,
+        choice: Option<&crate::permanent::EntryChoice>,
+    ) -> Option<Self> {
+        match self {
+            Self::Protection(quality) => quality.with_entry_choice(choice).map(Self::Protection),
+            _ => Some(self.clone()),
+        }
     }
 
     /// A battlefield effect applying its modifications together across layers (CR 613.6).

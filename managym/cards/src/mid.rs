@@ -3,14 +3,16 @@ use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
         EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
         StaticAbility,
     },
-    mana::{Mana, ManaCost},
+    effect::CopyException,
+    mana::{Color, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -20,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         cathar_commando(),
         consider(),
+        croaking_counterpart(),
         eaten_alive(),
         join_the_dance(),
         stromkirk_bloodthief(),
@@ -58,13 +61,42 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
+fn croaking_counterpart() -> CardDefinition {
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Frog")),
+    };
+    CardDefinition {
+        key: "mid.croaking_counterpart",
+        scryfall_id: "9847b22f-6660-4654-91a9-e0adb8606bab",
+        printed: PrintedCharacteristics {
+            name: "Croaking Counterpart".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(target),
+                exceptions: vec![
+                    CopyException::SetCreatureTypes(vec!["Frog".into()]),
+                    CopyException::SetColors([Color::Green].into_iter().collect()),
+                    CopyException::SetBasePt {
+                        power: Some(1.into()),
+                        toughness: Some(1.into()),
+                    },
+                ],
+            }],
+            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{G}{U}"), extra: Vec::new() }],
+            text_box: "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.
 fn opponent_lost_life() -> Option<Condition> {
-    Some(Condition::at_least(
-        EffectValue::player(
-            PlayerSelector::EachOpponent,
-            PlayerQuantity::LifeLostThisTurn,
-        ),
+    Some(Condition::this_turn_at_least(
+        PlayerSelector::EachOpponent,
+        TurnCount::LifeLost,
         1,
     ))
 }

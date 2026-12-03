@@ -977,6 +977,7 @@ fn target_player(spec: &TargetSpec) -> bool {
             | TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::PlayerOrPlaneswalker
+            | TargetSpec::OpponentOrPlaneswalker
     )
 }
 
@@ -1037,7 +1038,9 @@ fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
         TargetSpec::AnyTarget => {
             value::is_creature(p) || p.card_types.is_planeswalker || p.card_types.is_battle
         }
-        TargetSpec::PlayerOrPlaneswalker => p.card_types.is_planeswalker,
+        TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
+            p.card_types.is_planeswalker
+        }
         TargetSpec::Permanent { predicate: rule } => predicate(p, rule),
         TargetSpec::PermanentYouControl { predicate: rule }
         | TargetSpec::PermanentYouOwn { predicate: rule } => own && predicate(p, rule),
@@ -1090,6 +1093,7 @@ fn observed_predicate_atoms(
         with_counter,
         attacking,
         tapped,
+        entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         subtypes_any,
@@ -1130,6 +1134,7 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !tapped
+            && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
             && supertype.is_none()
@@ -1160,6 +1165,7 @@ fn observed_predicate_atoms(
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
         || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)

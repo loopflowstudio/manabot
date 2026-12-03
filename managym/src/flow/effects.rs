@@ -38,11 +38,7 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let changes_control = modification == Modification::Control;
         self.record_continuous(source, None, controller, affected, modification, duration);
-        if changes_control {
-            self.refresh_control_with(Some(false), None);
-        }
     }
 
     /// [`Game::apply_continuous`], naming the exact source object a
@@ -56,12 +52,23 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let source_object = source_object.filter(|_| {
-            matches!(
-                duration,
-                EffectDuration::WhileYouControlSource | EffectDuration::UntilSourceCastFromExile
-            )
-        });
+        // CR 611.2b: the effect cannot start if its duration has already ended.
+        let source_object = if duration == EffectDuration::WhileYouControlSource {
+            let Some(source) = source_object.filter(|source| {
+                self.lookup_current_permanent(*source)
+                    .ok()
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .is_some_and(|permanent| permanent.controller == controller)
+            }) else {
+                return;
+            };
+            Some(source)
+        } else if duration == EffectDuration::UntilSourceCastFromExile {
+            source_object
+        } else {
+            None
+        };
+        let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_id();
         let pt_delta = self
@@ -105,6 +112,9 @@ impl Game {
                 self.remove_permanent_from_combat(id);
             }
         }
+        if changes_control {
+            self.refresh_control_with(Some(false), None);
+        }
     }
 
     /// Earthbend's animation (CR 702.182a): the object becomes a 0/0 creature
@@ -140,7 +150,7 @@ impl Game {
         }));
     }
 
-    fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
+    pub(super) fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
         let mut records = records.into_iter().peekable();
         // Test emptiness before borrowing tracked state mutably: an empty
         // batch must preserve the derived caches.
@@ -440,6 +450,16 @@ impl Game {
             effect.duration == EffectDuration::UntilSourceCastFromExile
                 && effect.source_object == Some(source)
         });
+    }
+
+    /// An indefinite copy supersedes older copy effects for this appearance.
+    pub(super) fn supersede_copy_effects(&mut self, object: ObjectId) {
+        if self.state.effects.copy_on(object).is_some() {
+            self.end_effects(|effect| {
+                effect.affects_object(object)
+                    && matches!(effect.modification, Modification::Copy(_))
+            });
+        }
     }
 
     fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {

@@ -16,7 +16,7 @@ use crate::{
     },
     state::{
         card::{CardDefId, PrintedCharacteristics, StaticAbility},
-        effect::CopyException,
+        effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
@@ -408,7 +408,7 @@ impl Game {
     }
 
     pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         for _ in 0..amount {
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
@@ -419,13 +419,17 @@ impl Game {
             }
             let drawn = self.put_library_top_in_hand(object);
             self.capture_drawing = None;
-            self.state.turn.history[player.0].cards_drawn += 1;
+            let nth_this_turn = {
+                let history = self.state.turn_history_mut(player);
+                history.cards_drawn += 1;
+                history.cards_drawn
+            };
             self.emit(GameEvent::CardDrawn {
                 player,
-                nth_this_turn: self.state.turn.history[player.0].cards_drawn,
+                nth_this_turn,
             });
             self.presentation_drawn(player, drawn, draw_step);
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
     }
 
@@ -687,8 +691,23 @@ impl Game {
                 *gain_ordinal = ordinal;
             }
         }
-        if let GameEvent::LoyaltyAbilityActivated { player, .. } = &event {
-            self.state.turn.history[player.0].loyalty_abilities_activated += 1;
+        match &event {
+            GameEvent::LoyaltyAbilityActivated { player, .. } => {
+                self.state
+                    .turn_history_mut(*player)
+                    .loyalty_abilities_activated += 1;
+            }
+            GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
+            GameEvent::Surveilled { player } => {
+                self.state.turn_history_mut(*player).surveilled = true;
+            }
+            GameEvent::Proliferated { player } => {
+                self.state.turn_history_mut(*player).proliferated = true;
+            }
+            GameEvent::LibrarySearched { player } => {
+                self.state.turn_history_mut(*player).searched_library = true;
+            }
+            _ => {}
         }
         if self.public_facts.is_some() {
             self.record_public_event(&event);
@@ -870,7 +889,12 @@ impl Game {
     }
 
     /// Reposition an arrival both players could follow from its zone move.
-    fn place_library_arrival(&mut self, owner: PlayerId, object: ObjectId, index: usize) {
+    pub(super) fn place_library_arrival(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+        index: usize,
+    ) {
         let from = self
             .library_from_top(owner)
             .position(|card| card == object)
@@ -889,7 +913,7 @@ impl Game {
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
         let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         arrival
     }
 
@@ -924,22 +948,13 @@ impl Game {
         &self,
         object_id: ObjectId,
         to_zone: ZoneType,
-        mut entry: ZoneEntry,
+        entry: ZoneEntry,
     ) -> ProposedEvent {
-        let from = self.state.zones.zone_of(object_id);
-        entry = entry.for_zone(to_zone);
-        if to_zone == ZoneType::Battlefield
-            && self
-                .battlefield_entry_face(object_id, &entry)
-                .is_some_and(PrintedCharacteristics::is_saga)
-        {
-            entry.counters.change(CounterKind::Lore, 1);
-        }
         ProposedEvent::ZoneMove {
             object_id,
-            from,
+            from: self.state.zones.zone_of(object_id),
             to: to_zone,
-            entry,
+            entry: entry.for_zone(to_zone),
         }
     }
 
@@ -952,6 +967,8 @@ impl Game {
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
         let face: &PrintedCharacteristics = match entry.face {
+            EntryFace::Manifested => &MANIFESTED,
+            _ if entry.entry_copy => object,
             EntryFace::Front => object,
             EntryFace::ModalBack => {
                 &default_content_pack()
@@ -964,7 +981,6 @@ impl Game {
                 let back = pack.transforming_faces(object)?.back.0;
                 &pack.definition(back)?.printed
             }
-            EntryFace::Manifested => &MANIFESTED,
             EntryFace::Melded { result, .. } => {
                 default_content_pack().definition(result)?.printed.as_ref()
             }
@@ -1069,8 +1085,15 @@ impl Game {
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
-        let owner = self.state.entry_object(prior_object).owner;
-        let definition = self.state.entry_object(prior_object).definition_id;
+        let object = self.state.entry_object(prior_object);
+        let owner = object.owner;
+        let definition = object.definition_id;
+        if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
+        {
+            self.state
+                .turn_history_mut(owner)
+                .cards_from_library_to_graveyard += 1;
+        }
         let public_source = old_zone.is_some_and(|zone| {
             !matches!(zone, ZoneType::Hand | ZoneType::Library)
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -1083,7 +1106,7 @@ impl Game {
         let entry_face_down = entry.is_face_down();
         let event_controller = departing_lki.as_ref().map_or(holder, |lki| lki.controller);
         let second = departing_lki.and_then(|lki| {
-            let history = &mut self.state.turn.history[lki.controller.0];
+            let history = self.state.turn_history_mut(lki.controller);
             history.permanents_left += 1;
             history.nonland_permanents_left += u32::from(!lki.was_land());
             history.creatures_died +=
@@ -1177,17 +1200,16 @@ impl Game {
         }
 
         let discard = entry.discard;
+        let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
+            || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
                 EntryFace::Front => {}
-                EntryFace::ModalBack => {
+                EntryFace::ModalBack | EntryFace::Transformed => {
                     // A resolving spell copy already holds its selected face.
                     if !self.state[object_id].is_transformed() {
                         self.show_back_face(object_id);
                     }
-                }
-                EntryFace::Transformed => {
-                    self.turn_over(object_id, FormTransition::Transform);
                 }
                 EntryFace::Manifested => {
                     self.state[object_id].turn_face_down(MANIFESTED.clone());
@@ -1195,18 +1217,36 @@ impl Game {
                 EntryFace::Melded { partner, result } => {
                     let partner_slot = self.state.zones.join_melded_card(object_id, partner);
                     self.capture_object_move(partner_slot, old_zone, Some(to_zone), holder);
-                    let row = default_content_pack()
-                        .definition(result)
-                        .expect("meld result");
-                    self.state[object_id].show_melded(result, row.printed.clone());
+                    if !entry.entry_copy {
+                        let row = default_content_pack()
+                            .definition(result)
+                            .expect("meld result");
+                        self.state[object_id].show_melded(result, row.printed.clone());
+                    }
                 }
             }
             let prepared = entry.prepared;
+            let type_grant = entry.type_grant;
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
-            if self.state[object_id].types.is_land() {
-                self.state.turn.history[holder.0].land_entered = true;
+            if let Some(grant) = type_grant {
+                // CR 611.2e: install the record before any entry observers run.
+                self.push_effects([ContinuousEffect {
+                    timestamp: self.live_permanent(permanent_id).timestamp,
+                    source: grant.source,
+                    controller: grant.controller,
+                    affected: Affected::Object(object_id),
+                    modification: Modification::AddTypes(vec![grant.card_type]),
+                    duration: EffectDuration::Indefinite,
+                    source_object: None,
+                }]);
+            }
+            if self.state[object_id].types.is_land()
+                || type_grant
+                    .is_some_and(|grant| grant.card_type == crate::state::card::CardType::Land)
+            {
+                self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
                 self.prepare_inset(object_id);
@@ -1223,6 +1263,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             face_down: entry_face_down,
+            visible,
         };
         self.emit(event);
         if discard == Some(crate::flow::proposed_event::DiscardCause::Cleanup) {
@@ -1264,6 +1305,19 @@ impl Game {
                 self.state
                     .turn
                     .record_graveyard_arrival(arrival, old_zone == Some(ZoneType::Battlefield));
+                // CR 713.8: a second physical card arrives, with no second
+                // permanent departing. The primary move represents both in
+                // the public event history.
+                self.emit_trigger_event(GameEvent::CardMoved {
+                    object_id: arrival,
+                    departed: None,
+                    from: old_zone,
+                    to: to_zone,
+                    controller: event_controller,
+                    discarded: false,
+                    face_down: false,
+                    visible: true,
+                });
             }
             self.capture_object_move(arrival, old_zone, Some(to_zone), event_controller);
             arrival
@@ -1279,7 +1333,7 @@ impl Game {
     /// `player` bent: record the kind in their turn history and emit the
     /// event "whenever you waterbend, earthbend, firebend, or airbend" reads.
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
-        self.state.turn.history[player.0].bent |= kind as u8;
+        self.state.turn_history_mut(player).bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
     }
 
@@ -1306,6 +1360,10 @@ impl Game {
                 .as_mut()
                 .unwrap()
                 .transforms += 1;
+            self.refresh_control();
+            self.emit(GameEvent::PermanentTransformed { permanent });
+            // Match on the resulting face while it is still showing.
+            self.process_game_events();
         }
     }
 
@@ -1323,7 +1381,9 @@ impl Game {
                 else {
                     return false;
                 };
-                if faces.shown().1.types.is_instant_or_sorcery() {
+                if !self.state[object].copy_overrides_faces()
+                    && faces.shown().1.types.is_instant_or_sorcery()
+                {
                     return false;
                 }
                 self.state[object].show_transforming_face(faces);

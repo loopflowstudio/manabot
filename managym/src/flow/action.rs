@@ -299,6 +299,14 @@ impl Game {
                         CastOption::Kicker => None,
                     }
                 }
+                Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
+                    CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
+                        "Finish saddling".into()
+                    } else {
+                        "Finish crewing".into()
+                    }),
+                    _ => None,
+                },
                 _ => None,
             },
             Action::SelectCard {
@@ -313,6 +321,7 @@ impl Game {
                         "Remove {count} {} from {name}",
                         counter_description(*kind)
                     )),
+                    CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
                     CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
@@ -344,6 +353,7 @@ impl Game {
                         Some(format!("Remove a counter from {name}"))
                     }
                     CostComponent::Discard
+                    | CostComponent::DiscardMatching(_)
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
@@ -390,6 +400,10 @@ impl Game {
                                 LibraryEnd::Bottom => "bottom",
                             }
                         )),
+                        Decision::OrderSpellCopies { .. } => {
+                            let recipient = self.observed_object_name(*object_id);
+                            Some(format!("Resolve the copy targeting {recipient} next"))
+                        }
                         Decision::ManifestDread { .. } => {
                             Some(format!("Manifest {}", self.state[*object_id].name))
                         }
@@ -438,7 +452,20 @@ impl Game {
     /// " — event: Gray Ogre (object 7)": what a trigger's event is about,
     /// as `viewer` sees it, for its placement offer and its stack entry.
     pub(crate) fn trigger_event_label(&self, context: Target, viewer: PlayerId) -> Option<String> {
-        let reference = self.target_reference(context, viewer);
+        let visible = self.visible_target(context, viewer);
+        // Event descriptions use the recorded object appearance, including
+        // the card that produced an ability on the stack.
+        let source = match context {
+            Target::StackSpell(object)
+                if self.state.zones.zone_of(object) == Some(ZoneType::Stack) =>
+            {
+                Some(object)
+            }
+            _ => visible.stack.map(|entry| entry.source_object()),
+        };
+        let reference = source.map_or(visible.reference, |object| {
+            self.object_reference(object, viewer)
+        });
         if let Some(seat) = reference.player {
             return Some(format!(" — event: Seat {}", seat + 1));
         }
@@ -511,12 +538,38 @@ impl Game {
                 Some(format!("Assign {mode} to {target_name} ({rest} remaining)"))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
-            Some(Decision::PartitionPiles { looked, next, .. }) => {
-                let pile = ["face-up", "face-down"].get(mode)?;
+            Some(Decision::PartitionPiles {
+                looked,
+                next,
+                public,
+                ..
+            }) => {
+                let labels = if *public {
+                    ["first", "second"]
+                } else {
+                    ["face-up", "face-down"]
+                };
+                let pile = labels.get(mode)?;
                 Some(format!(
                     "Put {} in the {pile} pile",
                     self.observed_object_name(looked[*next])
                 ))
+            }
+            Some(Decision::ChoosePile {
+                looked,
+                face_up,
+                public: true,
+                ..
+            }) => {
+                let pile = ["first", "second"].get(mode)?;
+                let names = super::decision::pile_members(looked, face_up, mode)
+                    .map(|object| self.observed_object_name(object))
+                    .collect::<Vec<_>>();
+                Some(if names.is_empty() {
+                    format!("Choose empty {pile} pile")
+                } else {
+                    format!("Choose {pile} pile ({})", names.join(", "))
+                })
             }
             Some(Decision::ChoosePile {
                 looked, face_up, ..
@@ -571,6 +624,7 @@ impl Game {
                     card::EntryChoiceKind, mana::Color, subtype::creature_type_names,
                 };
                 Some(match (question.kind, scope.option(mode)?) {
+                    (EntryChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (EntryChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
@@ -585,12 +639,20 @@ impl Game {
                     _ => return None,
                 })
             }
-            Some(Decision::NameCard { names, scope, .. }) => match scope.option(mode)? {
-                NameOption::Group(group) => Some(format!(
-                    "Names {} through {}",
-                    names.get(group.start)?.name,
-                    names.get(group.end - 1)?.name
-                )),
+            Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
+                NameOption::Group(group) => {
+                    let [first, last] = names.bounds(group);
+                    let label = if group.artifact_only {
+                        "Artifact names"
+                    } else {
+                        "Names"
+                    };
+                    Some(format!(
+                        "{label} {} through {}",
+                        names.get(first)?.name,
+                        names.get(last)?.name
+                    ))
+                }
                 NameOption::Name(row) => Some(format!("Name {}", names.get(row)?.name)),
             },
             Some(Decision::ManaSpend { player, cost, .. }) => {
@@ -894,7 +956,11 @@ impl Game {
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
-                    || permanent.activation_used(ability_index, ability)
+                    || permanent.activation_used(
+                        ability_index,
+                        ability,
+                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                    )
                 {
                     continue;
                 }
@@ -919,7 +985,7 @@ impl Game {
                     continue;
                 }
                 if ability.tap_power().is_some_and(|(power, _)| {
-                    self.crew_power_available(player, permanent_id) < power
+                    self.crew_power_available(player, permanent_id) < i64::from(power)
                 }) {
                     continue;
                 }
@@ -1189,6 +1255,7 @@ impl Game {
                 permanent,
                 ability_index,
                 ability,
+                ..
             } => Some(x_action_space(
                 *player,
                 self.legal_activation_x_values(*player, *permanent, *ability_index, ability),
@@ -1346,19 +1413,19 @@ impl Game {
             }
         };
         let (kind, actions, focus) = match &payment.owed[0] {
-            CostComponent::TapPower { .. } => {
-                let Operation::Activation {
-                    source: ActivationSource::Permanent(vehicle),
-                    ..
-                } = payment.operation
-                else {
-                    unreachable!("a permanent's ability taps creatures for power")
-                };
-                (
-                    ActionSpaceKind::LookAndSelect,
-                    select(permanents(self.crew_candidates(player, vehicle))),
-                    Vec::new(),
-                )
+            CostComponent::TapPower {
+                power, selected, ..
+            } => {
+                let mut actions = select(permanents(
+                    self.crew_candidates(player, payment, *power, selected)
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect(),
+                ));
+                if *power <= 0 {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
@@ -1370,14 +1437,15 @@ impl Game {
                 )),
                 Vec::new(),
             ),
-            CostComponent::Discard => (
+            CostComponent::Discard | CostComponent::DiscardMatching(_) => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player, payment.operation.spell())),
+                select(self.announced_discard_candidates(player, payment)),
                 Vec::new(),
             ),
             component @ (CostComponent::Exile { .. }
             | CostComponent::Remove { .. }
-            | CostComponent::Behold(_)) => (
+            | CostComponent::Behold(_)
+            | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 source_focus(),
@@ -1505,7 +1573,7 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         self.presentation_cut();
         Ok(())
     }

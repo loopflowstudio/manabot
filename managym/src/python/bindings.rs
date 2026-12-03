@@ -962,9 +962,13 @@ pub struct PyPlayer {
     /// What this player has done this turn.
     #[pyo3(get, set)]
     pub turn_history: PlayerTurnHistory,
+    #[pyo3(get, set)]
+    pub noncombat_damage_taken_last_turn: u32,
     /// Spells this player cast this turn.
     #[pyo3(get, set)]
     pub spells_cast: u32,
+    #[pyo3(get, set)]
+    pub spells_cast_last_turn: u32,
     #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
@@ -1226,7 +1230,9 @@ impl From<PlayerData> for PyPlayer {
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
+            noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1271,7 +1277,9 @@ impl From<PyPlayer> for PlayerData {
             remaining_sideboard_counts: value.remaining_sideboard_counts,
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
+            noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1307,6 +1315,8 @@ pub struct PyTurn {
     pub active_player_id: i32,
     #[pyo3(get, set)]
     pub agent_player_id: i32,
+    #[pyo3(get, set)]
+    pub last_turn_player_id: Option<i32>,
 }
 
 impl From<TurnData> for PyTurn {
@@ -1318,6 +1328,7 @@ impl From<TurnData> for PyTurn {
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1331,6 +1342,7 @@ impl From<PyTurn> for TurnData {
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1784,6 +1796,14 @@ impl PyPermanent {
         self.data.keyword_counter_timestamps = value;
     }
     #[getter]
+    fn back_face_up(&self) -> Option<bool> {
+        self.data.back_face_up
+    }
+    #[setter]
+    fn set_back_face_up(&mut self, value: Option<bool>) {
+        self.data.back_face_up = value;
+    }
+    #[getter]
     fn transforms(&self) -> u32 {
         self.data.transforms
     }
@@ -1892,6 +1912,10 @@ impl PyPermanent {
         self.data.first_strike_participant
     }
     #[getter]
+    fn dealt_combat_damage(&self) -> bool {
+        self.data.dealt_combat_damage
+    }
+    #[getter]
     fn attacking(&self) -> bool {
         self.data.attacking
     }
@@ -1934,6 +1958,7 @@ impl PyPermanent {
             EntryChoice::Color(c) => format!("color {c:?}"),
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
+            EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
         })
     }
     #[getter]
@@ -2138,6 +2163,8 @@ pub struct PyAction {
     #[pyo3(get, set)]
     pub name_group: Option<[usize; 2]>,
     #[pyo3(get, set)]
+    pub name_group_artifact_only: bool,
+    #[pyo3(get, set)]
     pub ability_index: Option<usize>,
     #[pyo3(get)]
     pub continuation_index: Option<usize>,
@@ -2270,6 +2297,7 @@ impl From<ActionOption> for PyAction {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2295,6 +2323,7 @@ impl From<PyAction> for ActionOption {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,

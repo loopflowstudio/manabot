@@ -7,7 +7,7 @@ use crate::{
     state::{
         ability::{
             Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
-            PlayerSelector,
+            PlayerSelector, TurnCount,
         },
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -47,7 +47,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 15] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 17] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -60,7 +60,10 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
-        ManaSpentToCast => ManaSpentToCast, "the amount of mana spent to cast it";
+        ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
+        StationAmount => StationAmount, "the tapped creature’s contribution to station";
+        TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
+            "the number of creatures that died this turn";
         ColorsSpentToCast => ColorsSpentToCast, "the number of colors of mana spent to cast it";
         SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(CardPredicate::default()),
             "the number of spells you cast before the triggering spell this turn";
@@ -167,14 +170,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
     for (quantity, token, text) in witnesses!(PlayerQuantity {
         LifeTotal => LifeTotal, "each opponent's life total";
         StartingLife => StartingLife, "each opponent's starting life total";
-        LifeGainedThisTurn => LifeGainedThisTurn, "the life gained this turn by each opponent";
-        LifeLostThisTurn => LifeLostThisTurn, "the life lost this turn by each opponent";
-        LoyaltyActivationsThisTurn => LoyaltyActivationsThisTurn, "the number of loyalty abilities activated this turn by each opponent";
-        CardsDrawnThisTurn => CardsDrawnThisTurn, "the number of cards drawn this turn by each opponent";
-        PermanentsSacrificedThisTurn => PermanentsSacrificedThisTurn, "the number of permanents sacrificed this turn by each opponent";
-        SpellsCastThisTurn => SpellsCastThisTurn, "the number of spells cast this turn by each opponent";
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
-        CreaturesDiedThisTurn => CreaturesDiedThisTurn, "the number of creatures that died this turn under the control of each opponent";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

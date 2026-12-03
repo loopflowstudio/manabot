@@ -4,8 +4,8 @@
 use super::{decision::EffectFrame, game::Game};
 use crate::state::{
     ability::{
-        Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
-        PlayerSelector, ValueNeeds,
+        Aggregate, ArithmeticOp, EffectValue, HistoryTurn, ObjectProperty, ObjectSelector,
+        PlayerQuantity, PlayerSelector, TurnCount, ValueNeeds,
     },
     game_object::{PlayerId, Target},
     predicate::CardPredicate,
@@ -28,6 +28,13 @@ pub(super) trait ValueEnv {
     ) -> Option<i32>;
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32>;
     fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32>;
+    fn turn_history(
+        &self,
+        who: &PlayerSelector,
+        count: TurnCount,
+        turn: HistoryTurn,
+        aggregate: Aggregate,
+    ) -> Option<i32>;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -59,6 +66,12 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         } => env.property(of, *property, *aggregate),
         EffectValue::Objects { of, in_zone } => env.objects(of, *in_zone),
         EffectValue::Player { who, quantity } => env.player(who, *quantity),
+        EffectValue::TurnHistory {
+            who,
+            count,
+            turn,
+            aggregate,
+        } => env.turn_history(who, *count, *turn, *aggregate),
         _ => env.atom(value),
     }
 }
@@ -93,23 +106,27 @@ impl Game {
         )
     }
 
+    pub(super) fn turn_history_value(
+        &self,
+        who: &PlayerSelector,
+        count: TurnCount,
+        turn: HistoryTurn,
+        aggregate: Aggregate,
+        controller: PlayerId,
+        frame: Option<&EffectFrame>,
+    ) -> Option<i32> {
+        let players = self.players_for_selector(who, controller, frame)?;
+        Some(
+            aggregate
+                .evaluate(players.map(|player| self.state.turn.count(player, turn, count) as i32)),
+        )
+    }
+
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
-        let history = &self.state.turn.history[player.0];
         match quantity {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
-            PlayerQuantity::LifeGainedThisTurn => history.life_gained as i32,
-            PlayerQuantity::LifeLostThisTurn => history.life_lost as i32,
-            PlayerQuantity::LoyaltyActivationsThisTurn => {
-                history.loyalty_abilities_activated as i32
-            }
-            PlayerQuantity::CardsDrawnThisTurn => history.cards_drawn as i32,
-            PlayerQuantity::PermanentsSacrificedThisTurn => history.permanents_sacrificed as i32,
-            PlayerQuantity::SpellsCastThisTurn => {
-                self.state.turn.spells_cast[player.0].len() as i32
-            }
             PlayerQuantity::CardsInHand => self.hand_size(player),
-            PlayerQuantity::CreaturesDiedThisTurn => history.creatures_died as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
                     self.state.turn.attacks_this_turn.len() as i32

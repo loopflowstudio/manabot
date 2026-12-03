@@ -1,15 +1,40 @@
 //! Amonkhet.
-use managym_state::ability::{Ability, Actor, Effect, ObjectSelector, TriggerSubject};
+use managym_state::ability::ObjectSelector;
+use managym_state::ability::{
+    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject,
+};
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
-    StaticScope,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+    ReplacementEffect, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![enigma_drake(), regal_caracal(), vizier_of_the_menagerie()]
+    vec![
+        enigma_drake(),
+        regal_caracal(),
+        vizier_of_the_menagerie(),
+        anointed_procession(),
+        dispossess(),
+    ]
+}
+
+fn anointed_procession() -> CardDefinition {
+    CardDefinition {
+        key: "akh.anointed_procession",
+        scryfall_id: "9a52c265-6920-4929-ba0a-70da08df01f1",
+        printed: PrintedCharacteristics {
+            name: "Anointed Procession".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            replacement_effects: vec![ReplacementEffect::MultiplyTokens { multiplier: 2 }],
+            text_box: "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn enigma_drake() -> CardDefinition {
@@ -92,6 +117,27 @@ fn vizier_of_the_menagerie() -> CardDefinition {
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dispossess() -> CardDefinition {
+    let text_box = "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles.";
+    CardDefinition {
+        key: "akh.dispossess",
+        scryfall_id: "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
+        printed: PrintedCharacteristics {
+            name: "Dispossess".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::NameAndExileFromTargetPlayer {
+                count: None,
+                artifact_only: true,
+            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

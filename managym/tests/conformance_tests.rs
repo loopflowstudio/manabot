@@ -183,22 +183,29 @@ fn normalize_whitespace(text: &str) -> String {
         .join("\n")
 }
 
-/// Any printed value with a star (`*`, `1+*`) is defined by a CDA, whose
-/// offset the engine holds in the ability rather than the printed number.
-fn scryfall_pt(value: Option<&String>) -> Option<String> {
-    value.map(|v| {
-        if v.contains('*') {
-            "*".into()
-        } else {
-            v.to_string()
-        }
-    })
-}
-
+/// Render the fixed offset of an additive CDA as part of its printed P/T.
 fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> {
     match cda {
-        Some(_) => Some("*".to_string()),
-        None => printed.map(|v| v.to_string()),
+        Some(EffectValue::Arithmetic {
+            op: managym::state::ability::ArithmeticOp::Add,
+            left,
+            right,
+        }) => {
+            let offset: i32 = [left, right]
+                .into_iter()
+                .filter_map(|term| match term.as_ref() {
+                    EffectValue::Fixed(value) => Some(*value),
+                    _ => None,
+                })
+                .sum();
+            Some(if offset == 0 {
+                "*".to_owned()
+            } else {
+                format!("{offset}+*")
+            })
+        }
+        Some(_) => Some("*".to_owned()),
+        None => printed.map(|value| value.to_string()),
     }
 }
 
@@ -278,14 +285,14 @@ fn every_registered_real_card_matches_scryfall() {
         // Printed power/toughness ("*" = CDA).
         let cda = def.pt_cda();
         let power = engine_pt(def.power, cda.and_then(|(power, _)| power));
-        if power != scryfall_pt(fx.power.as_ref()) {
+        if power != fx.power {
             failures.push(format!(
                 "{name}: power {power:?} != Scryfall {:?}",
                 fx.power
             ));
         }
         let toughness = engine_pt(def.toughness, cda.and_then(|(_, toughness)| toughness));
-        if toughness != scryfall_pt(fx.toughness.as_ref()) {
+        if toughness != fx.toughness {
             failures.push(format!(
                 "{name}: toughness {toughness:?} != Scryfall {:?}",
                 fx.toughness
@@ -301,7 +308,14 @@ fn every_registered_real_card_matches_scryfall() {
         }
 
         // Engine-supported keyword flags.
-        let kw = |k: &str| fx.keywords.iter().any(|f| f == k);
+        let kw = |k: &str| {
+            fx.keywords.iter().any(|f| f == k)
+                // Scryfall omits the Protection tag when the quality is chosen.
+                || (k == "Protection"
+                    && fx.oracle_text.as_ref().is_some_and(|text| {
+                        text.contains("protection from the chosen color")
+                    }))
+        };
         let qualified_hexproof = def
             .statics
             .iter()

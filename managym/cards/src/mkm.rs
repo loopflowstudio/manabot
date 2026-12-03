@@ -1,8 +1,8 @@
 //! Murders at Karlov Manor.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity,
-        PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
     mana::ManaCost,
@@ -36,22 +36,17 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                    intervening_if: Some(Condition::at_least(
-                        EffectValue::player(
-                            PlayerSelector::You,
-                            PlayerQuantity::CardsDrawnThisTurn,
-                        ),
+                    intervening_if: Some(Condition::this_turn_at_least(
+                        PlayerSelector::You,
+                        TurnCount::CardsDrawn,
                         2,
                     )),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::CreatureYouControl),
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::player(
-                            PlayerSelector::You,
-                            PlayerQuantity::CardsDrawnThisTurn,
-                        )
-                        .minus(1)
-                        .non_negative(),
+                        EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn)
+                            .minus(1)
+                            .non_negative(),
                     )],
                 },
             ],

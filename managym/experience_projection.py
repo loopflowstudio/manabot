@@ -231,6 +231,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "blocked": bool(permanent.blocked) or None,
         "entry_controller_id": permanent.entry_controller_id,
         "first_strike_participant": bool(permanent.first_strike_participant) or None,
+        "dealt_combat_damage": bool(permanent.dealt_combat_damage) or None,
         "attacking": bool(permanent.attacking) or None,
         "blocking": permanent.blocking,
         "attacked_permanent": permanent.attacked_permanent,
@@ -238,6 +239,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "protection_from": list(permanent.protection_from) or None,
         "abilities_lost": bool(permanent.abilities_lost) or None,
         "face_down": bool(permanent.face_down) or None,
+        "back_face_up": permanent.back_face_up,
         "keywords": _keywords(permanent.characteristics.keywords) or None,
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
@@ -269,11 +271,18 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "mana_spent_casting": history.mana_spent_casting,
         "life_gained": history.life_gained,
         "creatures_died": history.creatures_died,
-        "was_dealt_noncombat_damage": history.was_dealt_noncombat_damage,
         "permanents_left": history.permanents_left,
         "nonland_permanents_left": history.nonland_permanents_left,
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
+        "exhaust_abilities_activated": history.exhaust_abilities_activated,
+        "cards_discarded": history.cards_discarded,
+        "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
+        "scried": history.scried,
+        "surveilled": history.surveilled,
+        "proliferated": history.proliferated,
+        "searched_library": history.searched_library,
+        "noncombat_damage_taken": history.noncombat_damage_taken,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -451,6 +460,11 @@ def _serialize_player(
         },
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
+        **(
+            {"spells_cast_last_turn": player.spells_cast_last_turn}
+            if player.spells_cast_last_turn
+            else {}
+        ),
         **({"extra_turns": player.extra_turns} if player.extra_turns else {}),
         **(
             {"additional_combats": player.additional_combats}
@@ -460,6 +474,11 @@ def _serialize_player(
         **(
             {"turn_history": turn_history}
             if (turn_history := _turn_history(player.turn_history))
+            else {}
+        ),
+        **(
+            {"noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn}
+            if player.noncombat_damage_taken_last_turn
             else {}
         ),
         **(
@@ -482,6 +501,7 @@ def _serialize_player(
 def serialize_observation(
     obs: managym.Observation, *, include_details: bool = False
 ) -> dict[str, Any]:
+    last_turn_player_id = obs.turn.last_turn_player_id
     data = {
         "game_over": bool(obs.game_over),
         "won": bool(obs.won),
@@ -492,6 +512,11 @@ def serialize_observation(
             "step": enum_name(StepEnum, obs.turn.step),
             "active_player_id": int(obs.turn.active_player_id),
             "agent_player_id": int(obs.turn.agent_player_id),
+            **(
+                {"last_turn_player_id": last_turn_player_id}
+                if last_turn_player_id is not None
+                else {}
+            ),
         },
         "agent": _serialize_player(
             obs.agent,
@@ -568,11 +593,25 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
-    data["definition_names"] = {
-        str(definition): name for definition, name in definition_names(env).items()
-    }
+    names = definition_names(env)
+    data["stack_objects"] = stack_entries(env, observation, names)
+    # The manifest covers both decklists, so a closed opponent narrows it.
+    visible = (
+        names.keys()
+        if observation.opponent.main_counts is not None
+        else _definitions_known_to_viewer(observation)
+    )
+    data["definition_names"] = {str(key): names[key] for key in visible if key in names}
+    redact_observation(data)
+    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def stack_entries(
+    env: managym.Env, observation: managym.Observation, names: dict[int, str]
+) -> list[dict[str, Any]]:
+    """Public stack rows with the native IDs used in decision references."""
     subjects = json.loads(env.presentation_subjects_json())
-    data["stack_objects"] = [
+    return [
         {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
             "ability_resolutions": entry.ability_resolutions,
@@ -586,7 +625,7 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             or (
                 entry.characteristics.name
                 if entry.characteristics is not None
-                else data["definition_names"][str(entry.source_card_registry_key)]
+                else names[entry.source_card_registry_key]
             ),
             "object_id": (
                 entry.object_id if entry.characteristics is not None else None
@@ -602,15 +641,40 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
         }
         for entry in observation.stack_objects
     ]
-    # The manifest covers both decklists, so a closed opponent narrows it.
-    if observation.opponent.main_counts is None:
-        data["definition_names"] = {
-            str(definition): name
-            for definition in _definitions_known_to_viewer(observation)
-            if (name := data["definition_names"].get(str(definition))) is not None
-        }
-    redact_observation(data)
-    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def label_target_offers(
+    offers: list[dict[str, Any]], context: dict[str, Any] | None
+) -> None:
+    """Name exact stack choices and inherited targets from native offer subjects."""
+    assignment = context.get("retarget") if context is not None else None
+    for offer in offers:
+        keep = (
+            offer["action_type"] == "DECLINE_CHOICE"
+            and assignment is not None
+            and assignment.get("keep") is not None
+        )
+        if not keep and offer["action_type"] != "CHOOSE_TARGET":
+            continue
+        target = next(
+            (
+                subject["object"]
+                for subject in offer.get("subjects", ())
+                if subject["role"] == "target"
+            ),
+            None,
+        )
+        if keep:
+            offer["focus"] = [] if target is None else [target["display_id"]]
+            verb = "Keep"
+        elif target is not None and target["subject"]["kind"] == "stack":
+            verb = "Target"
+        else:
+            continue
+        label = "unavailable target" if target is None else target["label"]
+        if target is not None and target["subject"]["kind"] != "player":
+            label += f" · #{target['display_id']}"
+        offer["label"] = offer["confirm_label"] = f"{verb} {label}"
 
 
 def stack_source(
@@ -848,7 +912,11 @@ def redact_observation(observation: dict[str, Any]) -> None:
     agent = observation.get("agent", {})
     if isinstance(context, dict) and context.get("actor") != agent.get("player_index"):
         observation["decision_context"] = {
-            **{key: value for key, value in context.items() if key != "paid"},
+            **{
+                key: value
+                for key, value in context.items()
+                if key not in {"paid", "copy_order", "retarget"}
+            },
             "source": None,
             "targets": [],
             "reserved_sacrifice": None,

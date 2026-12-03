@@ -46,9 +46,11 @@ for seed-and-action replays) for unrelated concepts, even internally, and avoid
 duplicating module filenames across packages. When renaming or replacing a
 published API, rename surviving core modules and functions into the new
 vocabulary, convert callers, and keep the old names only on thin compatibility
-wrappers emitting a `DeprecationWarning` targeting the next minor release (e.g.
-`0.3.0` on `0.2.x`), tagged as one deletable compatibility graph; serialized
-keys, checkpoint fields and frozen evidence keep their spelling.
+wrappers emitting a `DeprecationWarning` targeting the next minor release.
+Tag each removal site, including temporary readers for older checkpoints and
+training saves, with the release-tested `# compatibility: remove in X.Y.Z (graph name)`
+marker (`//` in Rust).
+Serialized keys, checkpoint fields and frozen evidence keep their spelling.
 
 Published library API and patch-clean `main`: `manabot`'s published surface is
 the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in
@@ -190,6 +192,54 @@ it.
   regime, digest check or schedule test suite. Put reusable machinery in
   `manabot/` or Etude. Keep paired deals, replay verification, checkpoint
   compatibility and training seeds as the unit of evidence.
+- **Explicit saved configs and run records:** Active fields on `ModelConfig`,
+  `ObservationConfig`, `DampedPolicyLearning`, `Learning`, `Kickstart`, and
+  `SelfPlay` (except retired `world`) serialize explicitly—do not hide active
+  model or training fields with `exclude_if`. Keep `exclude_if` only on stored
+  eval/replay/wire identity models (`MatchConfig`, `UniformDecks`, `Deal`,
+  `AuthoredMatchup`/`DeckMatchup`, `EvaluationKey`/`PlayerRegistration`/
+  `MonitorProtocol`, `Counts`, `GameErrorPolicy`/`GameAttempt`/
+  `GameErrorState`, `GameInputs`) and Etude declaration models (`RunSettings`,
+  `SelfPlayRecipe`). Preserve historical `architecture_identity` hashes in
+  `manabot/model/architecture.py` through its historical-omission projection,
+  and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
+  `self_play` / `fresh_iteration` run commits `attempts/<start_update>.json`
+  after root validation and materializes `config.json` from the first
+  committed attempt. Etude runs write these under
+  `out/runs/<etude-address>/_training/`, using the stored `RunRecord.id`
+  verbatim. The reserved leaf keeps compact and qualified addresses distinct.
+  Standalone iterations write directly under `out/`. Each attempt carries
+  its settings and input references, with earlier attempts at that update in
+  `prior_attempts`. `out/inputs/` holds content-addressed companions for
+  sampled rosters (`decks-<digest>.json`) and input policies
+  (`policy-<sha256>.safetensors`). Continued children retain their
+  starting save (`state-<sha256>/`) after root validation and record Etude's
+  continuation source key. Ordinary retries follow Etude's rolling retention.
+  Remote fetch is eventually consistent. Verify referenced inputs before use.
+  Load from the same admitted policy bytes used for the recorded checksums.
+  On retry, verify and load the first committed attempt's policy companions.
+  A recipe path with different bytes needs a new run address. Repair invalid
+  roster companions atomically from the admitted roster.
+  The first attempt and portable save share one admitted setup with the full
+  authored match or sampled roster reference, policy references, readings,
+  lookup-buffer digests, rollout behavior and collection procedure. The first
+  attempt also binds model, observation and learning settings before the first
+  save. `Counts.inputs_sha256` binds the save's setup, which governs a child's
+  first admission. Older saves use recipe values for fields they did not
+  record. Read historic counts readings and header buffer digests for older
+  layouts. Require a selected save at or beyond the latest committed starting
+  update once an attempt starts past zero. A surviving save folder or positive
+  policy milestone also requires Etude's selection. On a child retry, verify
+  the inherited digest until the child writes its own save. Counts bind the
+  producing run so a child's save can resume at the inherited update. Name
+  the child's inherited archive if the selection is missing or differs.
+  Resume compares `Counts.learning` and refuses changed learning settings
+  or record-less old saves.
+- **Promote proven wins to defaults:** Turn proven training and architecture
+  wins on by default at the deepest config layer
+  (`ModelConfig.attention_qk_norm=True` when `attention_on=True`,
+  `DampedPolicyLearning.logit_z_loss=1e-4`); reproducing an old training recipe
+  runs its commit rather than keeping stale defaults on `main`.
 
 ### Python structure and documentation
 
@@ -279,6 +329,9 @@ avoid; write the loop as a function whose body shows each step
 That step updates the learner, EMA and counters in place. Etude restores the
 registered counts before calling the self-play restore callback. Register the
 live exporter with `run.save(export=...)` once the collector has opened.
+Etude 0.5.1 declares implicit `track()` clocks on first use. Log the restored
+coordinates before reading `run.until` or publishing the initial policy.
+Recipes declaring their clocks in `track(clocks=...)` already have them.
 
 Where classes are valuable here, with the examples to copy:
 
@@ -366,7 +419,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   `scripts/pinned_pilot.py record --reason`. Do not bump the input version for
   a layout change.
 - The engine has no world label. New checkpoints, recordings, decision captures
-  (v6) and evaluation records write none; a reader ignores one in an older file
+  (v6 onward) and evaluation records write none; a reader ignores one in an older file
   (`manabot.model.world.current_binding_form`, optional `world` fields omitted
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
@@ -453,13 +506,13 @@ change already touches it; do not rewrite a module only for style. Rust in
   `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
-  sorted names, and only a name choice commits. `name_candidates[A,4]` at
+  eligible names, and only a name choice commits. `name_candidates[A,5]` at
   ordinary action capacity holds the name row, an optional definition
-  reference, then a group's first and last name rows, all one-based. Names are
+  reference, then a group's first and last name rows, all one-based, and an
+  artifact-only flag. Policy group means use the eligible name rows. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
-  (`ModelConfig.record_vocabulary="catalog"`, the fresh default, omitted from
-  regimes). Register hashed fact and shared-effect names in native
+  (`ModelConfig.record_vocabulary="catalog"`, the fresh default). Register hashed fact and shared-effect names in native
   `agent/record_vocabulary.rs`. Program admission uses the union of
   `catalog_tokens()` and `runtime_tokens()`, including every program token
   aliased by a record name. Decision-memory names live in native
@@ -848,6 +901,10 @@ or inspecting a newly cast spell. Call `spend_colorless` explicitly to preserve
 the colors in `five_color_setup`; tests of color, restriction, rider or expiry
 choices select their intended native offer.
 
+Drive a resolving spell or ability to test a zone move with a mandatory
+choice, such as ordering a departing meld pair. Its resolution frame retains
+the move until the choice commits.
+
 An `ObjectId` names one appearance of a card, token or copy in one zone (CR
 109) and goes stale when that object changes zones (CR 400.7), stack to
 battlefield included; a `CardId` names the physical `Card` (CR 108: owner and
@@ -1016,7 +1073,8 @@ rejects a mismatch with `experiment_differs_from_launch` before the first update
 changing the launch label does not rename the recipe's tracking label.
 
 For a training warm start, `run.input("start")` inside `with track(...) as run`
-returns the delivered `Path` directly (Etude 0.4.3).
+returns the staged `Path` directly. Verify the producer's exact raw or EMA
+output on the local Etude track before recording an Etude `Input` locator.
 
 Etude preserves a checkpoint's source suffix. Worker tests wait for a registered
 checkpoint through the SDK, rather than assuming the file ends in `.pt`.

@@ -102,6 +102,7 @@ fn stack(
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
                     .clone(),
@@ -2530,8 +2531,9 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
             decision: Decision::SearchNamed {
                 player,
                 owner: opponent,
-                name: "Mountain".into(),
-                remaining: 1,
+                name: Some("Mountain".into()),
+                remaining: Some(1),
+                any_number: false,
             },
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);
@@ -2789,7 +2791,10 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     source.keep_opening_hands();
     for to in [
         Redirect::Exile,
-        Redirect::OwnerLibraryShuffled { reveal: false },
+        Redirect::OwnerLibrary {
+            end: None,
+            reveal: false,
+        },
     ] {
         let permanent = source
             .scenario_force_battlefield(viewer, "Gray Ogre", true)
@@ -2885,6 +2890,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 zone: ActivationZone::Hand,
                 ..Default::default()
             },
+            &Default::default(),
         )
         .unwrap();
     let deck = Deck::new(
@@ -6826,7 +6832,7 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
                 .opponent_cards
                 .iter()
                 .all(|card| card.id != game.state[entering].id.0 as i32));
-            assert!(game.pending_public_entries().is_empty());
+            assert!(game.pending_public_objects().is_empty());
             assert_eq!(game.pending_movers(), vec![entering]);
             assert!(!game.pinned_objects(owner).contains(&entering));
             assert!(!game.pinned_objects(viewer).contains(&entering));
@@ -8009,17 +8015,15 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
 #[test]
 fn effect_value_delayed_counter_binds_only_departed_source_properties() {
     use crate::state::ability::{
-        Aggregate, EntryCounters, ObjectProperty, PlayerQuantity, PlayerSelector,
+        Aggregate, EntryCounters, ObjectProperty, PlayerSelector, TurnCount,
     };
 
     let controller = PlayerId(0);
     let source_count = ObjectSelector::This
         .property(ObjectProperty::Power, Aggregate::Sum)
         .non_negative();
-    let life_gained = EffectValue::player(
-        PlayerSelector::EachOpponent,
-        PlayerQuantity::LifeGainedThisTurn,
-    );
+    let life_gained =
+        EffectValue::this_turn_count(PlayerSelector::EachOpponent, TurnCount::LifeGained);
     let count = source_count.floor_at(life_gained.clone());
     for departed in [false, true] {
         let (mut game, _, _) = fixture(controller);

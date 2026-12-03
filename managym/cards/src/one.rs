@@ -1,8 +1,8 @@
 //! Phyrexia: All Will Be One.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
-        TriggerCondition,
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, PlayWindow,
+        TargetSpec, TriggerCondition,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -14,7 +14,11 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![ovika_enigma_goliath(), offer_immortality()]
+    vec![
+        ovika_enigma_goliath(),
+        offer_immortality(),
+        blazing_crescendo(),
+    ]
 }
 
 fn ovika_enigma_goliath() -> CardDefinition {
@@ -73,6 +77,31 @@ fn offer_immortality() -> CardDefinition {
                     Keyword::Indestructible,
                 ])),
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blazing_crescendo() -> CardDefinition {
+    let mut effects = vec![Effect::until_end_of_turn(
+        ObjectSelector::Target(TargetSpec::Creature),
+        Modification::pump(3, 1),
+    )];
+    effects.extend(Effect::exile_top_to_play(
+        1,
+        PlayWindow::ThroughYourNextTurn,
+    ));
+    let text_box = "Target creature gets +3/+1 until end of turn.\nExile the top card of your library. Until the end of your next turn, you may play that card.";
+    CardDefinition {
+        key: "one.blazing_crescendo",
+        scryfall_id: "d6bfc16a-2871-40a4-b279-636b80491a06",
+        printed: PrintedCharacteristics {
+            name: "Blazing Crescendo".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: effects,
             text_box: text_box.into(),
             ..Default::default()
         },

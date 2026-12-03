@@ -82,7 +82,10 @@ def test_world_pool_reports_registered_kind_and_fixture() -> None:
     ):
         assert (rows[name]["kind"], rows[name]["fixture"]) == (kind, fixture)
     ragnarok = rows["Ragnarok, Divine Deliverance"]
-    assert ragnarok["card_def_id"] == 1249
+    named = next(
+        row for row in managym.naming_catalog() if row.name == ragnarok["registry_name"]
+    )
+    assert ragnarok["card_def_id"] == named.definition
     assert ragnarok["eligibility"] == "unsupported"
     assert ragnarok["reason"] == "A meld result formed on the battlefield"
 

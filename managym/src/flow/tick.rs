@@ -177,7 +177,7 @@ impl Game {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -420,7 +420,7 @@ impl Game {
                     let mut attackers = Vec::with_capacity(declared.len());
                     let mut permanent_defenders = Vec::new();
                     let mut visible_defenders = Vec::new();
-                    self.state.turn.history[active.0].attacked = true;
+                    self.state.turn_history_mut(active).attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
@@ -508,10 +508,12 @@ impl Game {
                     || self.has_functioning_static(Some(player), |_, ability| {
                         matches!(ability, StaticAbility::NoMaximumHandSize)
                     });
-                if !unlimited && self.state.zones.size(ZoneType::Hand, player) > 7 {
+                let hand_size = self.state.zones.size(ZoneType::Hand, player);
+                if !unlimited && hand_size > 7 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: 1,
+                        remaining: hand_size - 7,
+                        selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();
                 }
@@ -616,7 +618,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
-                    self.refresh_visible_library_tops();
+                    self.refresh_visible_cards();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.

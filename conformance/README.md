@@ -19,14 +19,16 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The current receipts cover the Comprehensive Rules examples catalog, composed
-card predicates, scoped blocking restrictions, derived token names, and the
-Reality Fracture choices, costs and replacements. The semantic-kernel receipt
-also covers composed numeric card values. Its catalog, trace and state hashes
-changed while all 14 cases kept their command counts and outcomes.
-The authored trace takes two explicit keep Commands, then follows the seeded
-priority line.
-Generate its authority with `scripts/generate_authored_match_receipt.py`
+The `fra-rules-examples` receipts use match-state hash version 41 and
+bind the rules examples, FRA choices and turn history together. The earlier
+`cr-effects-fra-history` receipts retain version 40. The completed turn
+records its active seat, casts and player histories. The earlier
+`cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain
+version 39. The `cr-effects-token-names` and `cr-effects-pending-copies`
+receipts retain version 38. The `cr-effects-announcement` receipts retain
+version 37. The authored trace takes two explicit keep Commands, then
+follows the seeded priority line.
+Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
 that recorded them.

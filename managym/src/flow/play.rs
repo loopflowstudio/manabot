@@ -34,16 +34,16 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{EffectValue, TargetRequirement},
+        ability::{Effect, EffectValue, TargetRequirement},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
             TargetCostReduction,
         },
-        effect::Modification,
+        effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
-        payment::PaymentReceipt,
+        payment::{How, PaymentReceipt},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::ActivatedAbilityOnStack,
@@ -77,6 +77,16 @@ fn find_payable_hybrid(
         cost.clone()
             .with_announced_hybrid(prefix.count(), prefix.mana),
     )
+}
+
+/// CR 707.9b acquires the ability as written. Its new source supplies the
+/// grant identity and spending context when the copy is activated.
+fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+    let mut retained = ability.clone();
+    retained.granted_by = None;
+    retained.acquired = None;
+    retained.mana_cost.purpose = SpendingContext::Resolving;
+    Arc::new(CopyException::GrantActivated(Box::new(retained)))
 }
 
 impl CastChoices {
@@ -811,13 +821,15 @@ impl Game {
             };
             if reduction.first_on_own_turn
                 && (self.active_player() != player
-                    || self.state.turn.spells_cast[player.0].iter().any(|cast| {
-                        self.recorded_cast_matches_predicate(
-                            *cast,
-                            &reduction.predicate,
-                            Asker::Source(source.object),
-                        )
-                    }))
+                    || self.state.turn.casts.this_turn[player.0]
+                        .iter()
+                        .any(|cast| {
+                            self.recorded_cast_matches_predicate(
+                                *cast,
+                                &reduction.predicate,
+                                Asker::Source(source.object),
+                            )
+                        }))
             {
                 return;
             }
@@ -1049,7 +1061,7 @@ impl Game {
         targets: Option<&[Target]>,
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
-        if !self.nonmana_parts_payable(player, object, extra) {
+        if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
             return None;
         }
         if self.uses_exile_alternative(object, cast)
@@ -2144,7 +2156,7 @@ impl Game {
         };
         // Recorded before the move, so its invalidation precedes the move's
         // board reads; the move then names the stack appearance.
-        self.state.turn.spells_cast[player.0].push(crate::flow::turn::RecordedCast {
+        self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
         });
@@ -2171,7 +2183,7 @@ impl Game {
         spell.mode = mode;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;
-        let total = &mut self.state.turn.history[player.0].mana_spent_casting;
+        let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
         let spend_after = *total;
@@ -2260,7 +2272,11 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(ability_index, ability) {
+        if permanent.activation_used(
+            ability_index,
+            ability,
+            ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+        ) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.taps_source() && !self.permanent_can_tap(permanent_id) {
@@ -2269,33 +2285,72 @@ impl Game {
         if !self.can_tap_grantor(ability) {
             return Err(AgentError("grantor cannot tap".into()));
         }
+        let copiable_ability = ability
+            .effects
+            .iter()
+            .any(Effect::retains_copy_ability)
+            .then(|| {
+                // Payment can change the board. Bind the unpriced layer view
+                // alongside the finalized ability at announcement.
+                let raw = self.layer_view(permanent_id);
+                copiable_activation(&raw.activated_abilities[ability_index])
+            });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
                 if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {
                     return Err(AgentError("no payable value of X".into()));
                 }
+                game.record_activation_start(player, ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
                     permanent: permanent_id,
                     ability_index,
                     ability: Box::new(ability.clone()),
+                    copiable_ability,
                 });
                 return Ok(());
             }
-            if ability
-                .tap_power()
-                .is_some_and(|(power, _)| game.crew_power_available(player, permanent_id) < power)
-            {
+            if ability.tap_power().is_some_and(|(power, _)| {
+                game.crew_power_available(player, permanent_id) < i64::from(power)
+            }) {
                 return Err(AgentError("not enough power to crew or saddle".into()));
             }
+            let source = ActivationSource::Permanent(permanent_id);
+            if ability.restrictions.exhaust
+                && (!game.activation_payable(player, permanent_id, ability_index, ability, 0)
+                    || !game.activation_targets_available(
+                        player,
+                        source,
+                        ability_index,
+                        ability,
+                        0,
+                    ))
+            {
+                return Err(AgentError("exhaust activation cannot be completed".into()));
+            }
+            game.record_activation_start(player, ability);
             game.begin_activation_targets(
                 player,
-                ActivationSource::Permanent(permanent_id),
+                source,
                 ability_index,
                 Box::new(ability.clone()),
+                copiable_ability,
                 0,
             )
         })
+    }
+
+    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    pub(super) fn record_activation_start(
+        &mut self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        if ability.restrictions.exhaust {
+            self.state
+                .turn_history_mut(player)
+                .exhaust_abilities_activated += 1;
+        }
     }
 
     /// CR 606.5 combines the printed symbol, additional loyalty costs and
@@ -2441,6 +2496,7 @@ impl Game {
             permanent,
             ability_index,
             ability,
+            ..
         }) = &self.pending_choice
         else {
             return Err(AgentError("no value of X is pending".into()));
@@ -2461,12 +2517,13 @@ impl Game {
         let Some(PendingChoice::ActivationX {
             ability_index,
             ability,
+            copiable_ability,
             ..
         }) = self.pending_choice.take()
         else {
             unreachable!("validated activation X")
         };
-        self.begin_activation_targets(player, source, ability_index, ability, x)
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -2491,15 +2548,22 @@ impl Game {
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
+        let copiable_ability = ability
+            .effects
+            .iter()
+            .any(Effect::retains_copy_ability)
+            .then(|| copiable_activation(ability));
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
         self.announce(Announcement::Ability, |game| {
+            game.record_activation_start(player, &ability);
             game.begin_activation_targets(
                 player,
                 ActivationSource::Card(card),
                 ability_index,
                 ability,
+                copiable_ability,
                 0,
             )
         })
@@ -2619,6 +2683,7 @@ impl Game {
         source: ActivationSource,
         ability_index: usize,
         ability: Box<ActivatedAbilityDefinition>,
+        copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
         let targeting = ActivatedTargeting {
@@ -2626,6 +2691,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            copiable_ability,
             x,
             chosen: Vec::new(),
             target_req_indices: Vec::new(),
@@ -2681,6 +2747,7 @@ impl Game {
                                 source,
                                 ability_index,
                                 ability,
+                                copiable_ability: None,
                                 requirement: index,
                                 x,
                                 chosen: Vec::new(),
@@ -2920,6 +2987,7 @@ impl Game {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
                 ability: targeting.ability,
+                copiable_ability: targeting.copiable_ability,
                 targets: targeting.chosen,
                 target_req_indices: targeting.target_req_indices,
                 target_divisions: targeting.target_divisions,
@@ -2973,6 +3041,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
+            copiable_ability: None,
             effects: ability.effects,
             program,
             source_transforms,
@@ -3003,11 +3072,15 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: ActivatedAbilityDefinition,
+        receipt: &PaymentReceipt,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
         if !self
             .state
             .zones
             .contains(self.state.object_of(card), ability.zone.zone(), player)
+            && !receipt
+                .paid_as(How::Discarded)
+                .any(|object| object == self.state.object_of(card))
         {
             return Err(AgentError("activation source left its zone".into()));
         }
@@ -3021,6 +3094,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
+            copiable_ability: None,
             effects: ability.effects,
             program: false,
             source_transforms: 0,

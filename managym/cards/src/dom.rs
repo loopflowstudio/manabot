@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tatyova_benthic_druid(),
         run_amok(),
         muldrotha(),
+        yargle_glutton_of_urborg(),
     ]
 }
 
@@ -324,6 +325,24 @@ fn tempest_djinn() -> CardDefinition {
                 }],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yargle_glutton_of_urborg() -> CardDefinition {
+    CardDefinition {
+        key: "dom.yargle_glutton_of_urborg",
+        scryfall_id: "645cfc1b-76f2-4823-9fb0-03cb009f8b32",
+        printed: PrintedCharacteristics {
+            name: "Yargle, Glutton of Urborg".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Frog".into(), "Spirit".into()],
+            power: Some(9),
+            toughness: Some(3),
             ..Default::default()
         },
         ..Default::default()

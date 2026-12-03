@@ -12,8 +12,8 @@ use crate::{
     state::{
         ability::{
             Ability, AbilityOrigin, Aggregate, Condition, Effect, EffectValue, EffectiveTrigger,
-            Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity, PlayerSelector,
-            PropertyValue, Scope, ValueNeeds,
+            Except, GrantKey, HistoryTurn, ObjectProperty, ObjectSelector, PlayerQuantity,
+            PlayerSelector, PropertyValue, Scope, ValueNeeds,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -25,7 +25,7 @@ use crate::{
             PlayerId, PublicId,
         },
         mana::{Colors, Mana, SpendingContext, SpendingObject},
-        permanent::{CounterKind, Counters, Permanent},
+        permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::{CardPredicate, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
@@ -50,7 +50,9 @@ impl Game {
         match self.state.effects.copy_on(object) {
             Some((values, timestamp)) => {
                 let mut copy = printed.clone();
-                copy.become_copy_of_values(values, &[]);
+                let faces =
+                    crate::cards::content_pack::default_content_pack().transforming_faces(printed);
+                copy.become_copy_of_values(values.clone(), faces, &[]);
                 (Cow::Owned(copy), Some(timestamp))
             }
             None => (Cow::Borrowed(printed), None),
@@ -228,6 +230,7 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub counters: bool,
+    pub history: bool,
 }
 
 impl StateReads {
@@ -237,10 +240,11 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.counters |= other.counters;
+        self.history |= other.history;
     }
 
     pub(super) fn any(self) -> bool {
-        self.mana || self.hand || self.tapped || self.life || self.counters
+        self.mana || self.hand || self.tapped || self.life || self.counters || self.history
     }
 
     pub(super) fn overlaps(self, other: Self) -> bool {
@@ -249,6 +253,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.counters && other.counters)
+            || (self.history && other.history)
     }
 }
 
@@ -457,6 +462,7 @@ impl ReadSet {
         }
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter;
+        self.state.history |= p.entered_this_turn;
         for child in p.any_of.iter().chain(&p.none_of) {
             self.predicate(child);
         }
@@ -508,13 +514,14 @@ impl ReadSet {
                 ..
             } => self.state.hand = true,
             EffectValue::Player {
-                quantity:
-                    PlayerQuantity::LifeTotal
-                    | PlayerQuantity::StartingLife
-                    | PlayerQuantity::LifeGainedThisTurn
-                    | PlayerQuantity::LifeLostThisTurn,
+                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife,
                 ..
             } => self.state.life = true,
+            EffectValue::TurnHistory { .. }
+            | EffectValue::Player {
+                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
+                ..
+            } => self.state.history = true,
             _ => {}
         }
     }
@@ -541,7 +548,9 @@ impl ReadSet {
                 self.predicate(predicate);
                 self.fields |= NAME;
             }
-            Condition::SourceMatches(predicate) => self.predicate(predicate),
+            Condition::SourceMatches(predicate) | Condition::AttachedMatches(predicate) => {
+                self.predicate(predicate)
+            }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 for condition in conditions {
                     self.condition(condition);
@@ -549,8 +558,15 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::AttackedThisTurn
+            | Condition::LandEnteredThisTurn
+            | Condition::BentAllFourThisTurn
+            | Condition::PermanentLeftThisTurn { .. }
+            | Condition::WarpedThisTurn { .. }
+            | Condition::DealtNoncombatDamage { .. }
+            | Condition::PerformedThisTurn { .. }
+            | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::WasDealtNoncombatDamageThisTurn(_) => self.state.life = true,
             _ => {}
         }
     }
@@ -1399,11 +1415,13 @@ fn build_seed(
         .statics
         .iter()
         .enumerate()
-        .map(|(i, ability)| StaticEntry {
-            origin: AbilityOrigin::Own,
-            key: NodeKey::from_2(id.0, i),
-            timestamp,
-            ability: ability.clone(),
+        .filter_map(|(i, ability)| {
+            Some(StaticEntry {
+                origin: AbilityOrigin::Own,
+                key: NodeKey::from_2(id.0, i),
+                timestamp,
+                ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
+            })
         })
         .collect();
     let controller = permanent.entry_controller();
@@ -1697,12 +1715,22 @@ impl LayerValueEnv<'_, '_, '_, '_> {
                         | Scope::OpponentsControl
                         | Scope::YouOwnOpponentsControl
                         | Scope::Battlefield
+                        | Scope::ChosenPlayerControls
                 ) || !matches!(except, None | Some(Except::This | Except::Matching { .. }))
                 {
                     return None;
                 }
                 let exact = exact_mana_value.as_ref().map(|n| evaluate_value(self, n));
                 let max = max_mana_value.as_ref().map(|n| evaluate_value(self, n));
+                let chosen = self
+                    .source
+                    .and_then(|source| source.permanent)
+                    .and_then(
+                        |source| match game.live_permanent(source).chosen.as_deref() {
+                            Some(EntryChoice::Opponent(player)) => Some(*player),
+                            _ => None,
+                        },
+                    );
                 for &id in eval.live {
                     let player = eval.controller(id);
                     let object = game.live_permanent(id).object;
@@ -1712,6 +1740,7 @@ impl LayerValueEnv<'_, '_, '_, '_> {
                             player != controller
                         }
                         Scope::Battlefield => true,
+                        Scope::ChosenPlayerControls => chosen == Some(player),
                         _ => unreachable!(),
                     };
                     if in_scope
@@ -1816,6 +1845,18 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
         self.eval
             .game
             .player_value(who, quantity, self.controller, None)
+    }
+
+    fn turn_history(
+        &self,
+        who: &PlayerSelector,
+        count: crate::state::ability::TurnCount,
+        turn: HistoryTurn,
+        aggregate: Aggregate,
+    ) -> Option<i32> {
+        self.eval
+            .game
+            .turn_history_value(who, count, turn, aggregate, self.controller, None)
     }
 
     fn atom(&self, _: &EffectValue) -> Option<i32> {
@@ -2293,6 +2334,11 @@ impl Eval<'_, '_, '_> {
                     self.view(id).name.as_str()
                 })
             }
+            Condition::AttachedMatches(predicate) => source
+                .permanent
+                .and_then(|id| self.game.attached_permanent(id))
+                .filter(|&id| self.get(id).is_some() && !self.game.is_phased_out(id))
+                .is_some_and(|id| self.matches(id, predicate, Some(source))),
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
                     self.game.off_battlefield_matches(
@@ -3134,7 +3180,7 @@ struct CharacteristicView<'a> {
     counters: &'a Counters,
 }
 
-/// Mana value and combat status, which few predicates read: a live
+/// Mana value, combat and arrival status, which few predicates read: a live
 /// permanent computes them only when asked, a departure recorded them.
 enum DerivedStatus<'a> {
     Live {
@@ -3143,7 +3189,10 @@ enum DerivedStatus<'a> {
         object: ObjectId,
         view: &'a Characteristics,
     },
-    Departed(&'a BattlefieldFacts),
+    Departed {
+        facts: &'a BattlefieldFacts,
+        turn: u32,
+    },
 }
 
 impl DerivedStatus<'_> {
@@ -3152,21 +3201,30 @@ impl DerivedStatus<'_> {
             Self::Live {
                 game, object, view, ..
             } => view.has_abilities(statics_present, &game.state[*object]),
-            Self::Departed(facts) => !facts.has_no_abilities,
+            Self::Departed { facts, .. } => !facts.has_no_abilities,
         }
     }
 
     fn mana_value(&self) -> u8 {
         match self {
             Self::Live { game, object, .. } => game.object_mana_value(*object),
-            Self::Departed(facts) => facts.mana_value,
+            Self::Departed { facts, .. } => facts.mana_value,
         }
     }
 
     fn in_combat(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_in_combat(*id),
-            Self::Departed(facts) => facts.in_combat,
+            Self::Departed { facts, .. } => facts.in_combat,
+        }
+    }
+
+    fn entered_this_turn(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game
+                .live_permanent(*id)
+                .entered_this_turn(game.state.turn.turn_number),
+            Self::Departed { facts, turn } => facts.entered_this_turn(*turn),
         }
     }
 }
@@ -3177,6 +3235,7 @@ pub(super) fn matches_departure(
     lki: &ObjectLki,
     p: &CardPredicate,
     source: Option<PredicateSource<'_>>,
+    turn: u32,
 ) -> bool {
     let facts = &lki.battlefield;
     CharacteristicView {
@@ -3194,7 +3253,7 @@ pub(super) fn matches_departure(
         token: facts.token,
         attacking: facts.attacking,
         tapped: facts.tapped,
-        derived: DerivedStatus::Departed(facts),
+        derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
     .matches(p, source)
@@ -3222,6 +3281,7 @@ impl CharacteristicView<'_> {
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
+                && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {
                     if s.eq_ignore_ascii_case("legendary") {

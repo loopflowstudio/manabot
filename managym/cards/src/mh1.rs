@@ -1,8 +1,8 @@
 //! Modern Horizons.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerQuantity,
-        PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -108,9 +108,9 @@ fn fists_of_flame() -> CardDefinition {
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::ModifyPt {
-                        power: EffectValue::player(
+                        power: EffectValue::this_turn_count(
                             PlayerSelector::You,
-                            PlayerQuantity::CardsDrawnThisTurn,
+                            TurnCount::CardsDrawn,
                         ),
                         toughness: EffectValue::Fixed(0),
                     },
@@ -234,6 +234,7 @@ fn ravenous_giant() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::You,
                     amount: 1.into(),
                 }],

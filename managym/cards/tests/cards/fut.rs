@@ -369,7 +369,7 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
 }
 
 #[test]
-fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
+fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     use crate::support::{
         inspect::can_activate,
         play::{play_land, tap_for_mana},
@@ -381,6 +381,8 @@ fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
     let arbor = play_land(&mut s, "Dryad Arbor");
     let view = s.game().characteristics(arbor);
     assert!(view.is_land() && view.is_creature());
+    assert!(view.has_subtype("Forest"));
+    assert_eq!(view.creature_types.listed(), ["Dryad"]);
     assert_eq!(view.colors, [Color::Green].into());
     assert!(s.game().state.stack_objects.is_empty());
     assert!(!can_activate(&s, arbor));

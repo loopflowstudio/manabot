@@ -4,14 +4,14 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
         StaticAbility, StaticContinuous, StaticScope,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::ManaCost,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
@@ -29,7 +29,28 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         jade_mage(),
         sorin_s_thirst(),
         garruks_horde(),
+        master_thief(),
+        rusted_sentinel(),
     ]
+}
+
+fn rusted_sentinel() -> CardDefinition {
+    CardDefinition {
+        key: "m12.rusted_sentinel",
+        scryfall_id: "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+        printed: PrintedCharacteristics {
+            name: "Rusted Sentinel".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Golem".into()],
+            power: Some(3),
+            toughness: Some(4),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: "This creature enters tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn sundial_of_the_infinite() -> CardDefinition {
@@ -305,6 +326,32 @@ fn garruks_horde() -> CardDefinition {
                 StaticAbility::RevealLibraryTop,
                 StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn master_thief() -> CardDefinition {
+    let text_box = "When this creature enters, gain control of target artifact for as long as you control this creature.";
+    CardDefinition {
+        key: "m12.master_thief",
+        scryfall_id: "77c273d3-ef0f-40c6-baf5-e39279d10509",
+        printed: PrintedCharacteristics {
+            name: "Master Thief".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::GainControl {
+                player: PlayerSelector::You,
+                what: ObjectSelector::Target(TargetSpec::Permanent {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                }),
+                duration: EffectDuration::WhileYouControlSource,
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

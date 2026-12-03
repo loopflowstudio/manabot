@@ -122,3 +122,12 @@
   page. The incoming changes were scratch files only. MTG-543's Pass 13
   and FRA choice review remain at `46994a5e3:scratch/plan.md` and
   `46994a5e3:scratch/concept-review.page.html`.
+
+## Publication sync onto MTG-543 at `d2af7dfac`
+
+- Keep MTG-543's serialized `TurnHistory` for committed turn counts and its
+  `StationAmount` receipt read for the power-or-toughness rule. Both use the
+  shared evaluator. `PlayerQuantity` keeps life totals, hand size and the
+  current turn's attacker count.
+- Refresh Academy from MTG-543's opening Commands and re-record the composed
+  values evidence with the combined catalog. Keep MTG-543's frozen receipts.

@@ -4,7 +4,8 @@ use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
     ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
-    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+    TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -984,10 +985,7 @@ fn cackling_prowler() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::at_least(
-                    EffectValue::player(PlayerSelector::EachPlayer, PlayerQuantity::CreaturesDiedThisTurn),
-                    1,
-                )),
+                intervening_if: Some(Condition::this_turn_at_least(PlayerSelector::EachPlayer, TurnCount::CreaturesDied, 1)),
                 effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1)],
             }],
             text_box: "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nMorbid — At the beginning of your end step, if a creature died this turn, put a +1/+1 counter on this creature.".into(),
@@ -1331,9 +1329,9 @@ fn midnight_snack() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: EffectValue::player(
+                    amount: EffectValue::this_turn_count(
                         PlayerSelector::You,
-                        PlayerQuantity::LifeGainedThisTurn,
+                        TurnCount::LifeGained,
                     ),
                 }],
                 ..Default::default()
@@ -1641,11 +1639,9 @@ fn tragic_banshee() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
                     effects: vec![Effect::If {
-                        condition: Condition::at_least(
-                            EffectValue::player(
-                                PlayerSelector::EachPlayer,
-                                PlayerQuantity::CreaturesDiedThisTurn,
-                            ),
+                        condition: Condition::this_turn_at_least(
+                            PlayerSelector::EachPlayer,
+                            TurnCount::CreaturesDied,
                             1,
                         ),
                         then: vec![Effect::until_end_of_turn(
@@ -1715,11 +1711,9 @@ fn needletooth_pack() -> CardDefinition {
             toughness: Some(5),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::at_least(
-                    EffectValue::player(
-                        PlayerSelector::EachPlayer,
-                        PlayerQuantity::CreaturesDiedThisTurn,
-                    ),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachPlayer,
+                    TurnCount::CreaturesDied,
                     1,
                 )),
                 effects: vec![Effect::TargetClause {
@@ -1757,11 +1751,9 @@ fn slumbering_cerberus() -> CardDefinition {
             })],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                intervening_if: Some(Condition::at_least(
-                    EffectValue::player(
-                        PlayerSelector::EachPlayer,
-                        PlayerQuantity::CreaturesDiedThisTurn,
-                    ),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachPlayer,
+                    TurnCount::CreaturesDied,
                     1,
                 )),
                 effects: vec![Effect::untap(ObjectSelector::This)],
@@ -1787,11 +1779,9 @@ fn wardens_of_the_cycle() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::at_least(
-                    EffectValue::player(
-                        PlayerSelector::EachPlayer,
-                        PlayerQuantity::CreaturesDiedThisTurn,
-                    ),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachPlayer,
+                    TurnCount::CreaturesDied,
                     1,
                 )),
                 effects: vec![Effect::TriggerModes {
@@ -1884,6 +1874,7 @@ fn firespitter_whelp() -> CardDefinition {
                 ),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 }],
@@ -2843,6 +2834,7 @@ fn boltwave() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::EachOpponent,
                 amount: 3.into(),
             }],
@@ -3661,6 +3653,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         transformed: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
+                        add_type: None,
                         linked: None,
                     }],
                     otherwise: vec![],
@@ -3983,6 +3976,7 @@ fn nine_lives_familiar() -> CardDefinition {
                                 .minus(1)
                                 .non_negative(),
                         }),
+                        add_type: None,
                         linked: None,
                         library_end: None,
                     }],
@@ -4232,7 +4226,7 @@ fn curator_of_destinies() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
                 intervening_if: None,
-                effects: vec![Effect::SeparatePiles { look: 5 }],
+                effects: vec![Effect::SeparatePiles { look: 5, public: false }],
             }],
             text_box: "This spell can't be countered.\nFlying\nWhen this creature enters, look at the top five cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.".into(),
             ..Default::default()

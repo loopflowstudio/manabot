@@ -1,6 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
-use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
+use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
@@ -836,6 +836,7 @@ fn airbender_ascension() -> CardDefinition {
                                 transformed: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
+                                add_type: None,
                                 linked: None,
                             },
                         ],
@@ -1156,6 +1157,7 @@ fn avatar_aang() -> CardDefinition {
                                 4,
                             ),
                             Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::EachOpponent,
                                 amount: EffectValue::Fixed(4),
                             },
@@ -1229,6 +1231,7 @@ fn avatar_destiny() -> CardDefinition {
                             transformed: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
+                            add_type: None,
                             linked: None,
                         }],
                         if_declined: vec![],
@@ -2156,6 +2159,7 @@ fn callous_inspector() -> CardDefinition {
                 },
                 effects: vec![
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(1),
                     },
@@ -2303,6 +2307,7 @@ fn combustion_man() -> CardDefinition {
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::default()),
                             if_paid: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::You,
                                 amount: ObjectSelector::This
                                     .property(ObjectProperty::Power, Aggregate::Sum),
@@ -4258,8 +4263,9 @@ fn foggy_swamp_hunters() -> CardDefinition {
             toughness: Some(4),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
-                condition: Some(Condition::at_least(
-                    EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsDrawnThisTurn),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
                     2,
                 )),
                 keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
@@ -5658,10 +5664,9 @@ fn june_bounty_hunter() -> CardDefinition {
             subtypes: vec!["Human".into(), "Mercenary".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::at_least(
-                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsDrawnThisTurn),
-                2,
-            ))],
+            statics: vec![StaticAbility::CantBeBlockedIf(
+                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
@@ -6461,8 +6466,9 @@ fn messenger_hawk() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::at_least(
-                    EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsDrawnThisTurn),
+                Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
                     2,
                 )),
                 vec![Modification::pump(2, 0)],
@@ -6846,17 +6852,15 @@ fn obsessive_pursuit() -> CardDefinition {
                             Effect::put_counters(
                                 ObjectSelector::Target(attacking_creature()),
                                 CounterKind::PlusOnePlusOne,
-                                EffectValue::player(
+                                EffectValue::this_turn_count(
                                     PlayerSelector::You,
-                                    PlayerQuantity::PermanentsSacrificedThisTurn,
+                                    TurnCount::PermanentsSacrificed,
                                 ),
                             ),
                             Effect::If {
-                                condition: Condition::at_least(
-                                    EffectValue::player(
-                                        PlayerSelector::You,
-                                        PlayerQuantity::PermanentsSacrificedThisTurn,
-                                    ),
+                                condition: Condition::this_turn_at_least(
+                                    PlayerSelector::You,
+                                    TurnCount::PermanentsSacrificed,
                                     3,
                                 ),
                                 then: vec![Effect::until_end_of_turn(
@@ -7178,11 +7182,9 @@ fn phoenix_fleet_airship() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::at_least(
-                    EffectValue::player(
-                        PlayerSelector::You,
-                        PlayerQuantity::PermanentsSacrificedThisTurn,
-                    ),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::PermanentsSacrificed,
                     1,
                 )),
                 effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
@@ -9664,7 +9666,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                     2,
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
-                        effects: vec![Effect::NameAndExileFromTargetPlayer { count: 4 }],
+                        effects: vec![Effect::NameAndExileFromTargetPlayer {
+                            count: Some(4),
+                            artifact_only: false,
+                        }],
                     }],
                 ),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
@@ -10583,6 +10588,7 @@ fn vindictive_warden() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 }],
@@ -11124,6 +11130,7 @@ fn wolfbat() -> CardDefinition {
                         transformed: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
+                        add_type: None,
                         linked: None,
                     }],
                     if_declined: vec![],
@@ -11376,6 +11383,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 transformed: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
+                                add_type: None,
                                 linked: None,
                             },
                         ]),
