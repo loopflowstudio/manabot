@@ -499,15 +499,67 @@ The share of the increase due to threshold lookup or batch setup is unknown.
 A debugger check for map insertion stopped at macOS authorization before it
 produced a hit count.
 
-**Next pass.** In `managym/src/flow/layers.rs`, measure how often curated
-search builds an ability batch with zero or one eligible threshold, and how
-often the answer is reused. Compare the pass-start evaluator with a version
-that keeps the ordinary path cheap and remembers a repeated threshold without
-a tree allocation. Keep the change only if it recovers the curated cost
-and preserves the four-size Comber gains. Use `managym/examples/bench_search.rs`,
-`bench_steps.rs`, the `comber-aura` recipe in `bench_states.rs`, and the
-two-seat threshold test in `managym/cards/tests/cards/vow.rs`. Shared
-dependency scans and event allocation remain follow-ups for `engine-performance`.
+### Slice 10 — Keep one threshold answer in an ability-layer batch — DONE `00c85442e`
+
+At pass start `32e8788b3`, a temporary counter classified each completed
+ability batch by the number of eligible type-threshold requests and counted
+map hits. Default `bench_search` completed 2,366,049 batches with zero
+requests, zero with one, and zero with more than one. It reproduced all three
+unprobed search results. This rules out tree searches and allocation on
+insertion as the cause of the curated regression. The probe does not separate
+batch setup, teardown and code generation.
+
+The evaluator now remembers the last (effective controller, card type, count)
+answer inline. A different key reads the board again. A batch with one pending
+node skips sharing. The debug reference, dependency probes and entry views
+continue to enumerate afresh. The Haunting test places the opposing grant
+between two of the acting player's grants to exercise eviction.
+
+| Hauntings | Before threshold sharing | Pass start | Inline answer | Reduction vs. before sharing |
+|---:|---:|---:|---:|---:|
+| 4 | 66,721 | 51,975 | 52,912 | 20.7% |
+| 8 | 104,972 | 71,230 | 72,164 | 31.3% |
+| 16 | 190,946 | 119,128 | 120,345 | 37.0% |
+| 24 | 290,652 | 180,640 | 182,084 | 37.4% |
+
+Counts are median retired instructions across three cold characteristics
+reads at priority. The first column of counts comes from Slice 9. The two measured arms
+used the same temporary macOS `proc_pid_rusage` brackets.
+The inline answer cost 0.8–1.8% more on these reads than the map. All 124
+ordinary rows and 16 probed rows matched the Slice 9 work and digests.
+Trigger ordering still offered 7, 11, 19 and 27 actions.
+
+The default release examples used locked dependencies and no benchmark
+feature. Pass start and candidate were built in this checkout. The synced-main
+arm reused the review's build of `fc16e59d4` on the same Mac. Each binary
+ran once under `/usr/bin/time -l`, sequentially, in candidate, pass-start,
+main order. Builds overlapped portions of these runs, so the comparison uses
+retired instructions.
+
+| Workload | Synced main | Pass start | Candidate | vs. pass start | vs. main | Seconds (main / start / candidate) |
+|---|---:|---:|---:|---:|---:|---:|
+| `bench_search` | 639,225,273,527 | 652,635,258,879 | 644,865,600,799 | −1.19% | +0.88% | 136.98 / 82.95 / 125.20 |
+| `bench_steps` | 35,804,118,437 | 36,252,364,763 | 36,086,752,185 | −0.46% | +0.79% | 7.19 / 3.19 / 11.27 |
+
+Every non-timing field matched in all three arms. Search completed 40
+decisions for each of three seeds with identical full score digests, action
+counts and simulations, with zero cap hits. Steps completed 512 games and
+117,146 steps with digest `14376018159429316568`. Both curated workloads
+are within the 2% card-perf budget. Marginal cold rebuild cost per added
+Haunting still rose from 4,813 to 6,023 to 7,717 instructions, consistent
+with the earlier unconditional-grant control. The full Comber comparison
+covers sizes 4–24. Dependency scans and event allocation remain outside
+this card batch. No further performance implementation pass is planned.
+
+The extended two-seat Haunting test passed in 0.024 s, both payment-cache
+tests in 0.015 s and all four debug `bench_states` self-tests in 6.00 s.
+Including builds, these checks took 102.13 s, 65.11 s and 76.87 s.
+`cargo check -p managym-cards` passed in 0.09 s.
+
+The scoped verifier passed at `c5025b2dd` with `--base 32e8788b3` in
+362.205 s. It ran 3 conformance, 293 rules, 2,082 card, 38 vector and
+218 Python tests. Two rules tests were skipped. The same-machine output,
+temporary probes and comparison script are in `/tmp/mtg579-threshold10/`.
 
 ---
 
