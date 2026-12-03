@@ -1,0 +1,149 @@
+{
+  "players": [
+    {
+      "slug": "hamtv",
+      "name": "HamTV",
+      "aliases": ["TheHamTV", "Kyle Rose"],
+      "shares": [],
+      "searched": [
+        "TheHamTV YouTube channel (https://www.youtube.com/channel/UCpjcbkItgz8jyqutJPgl0_w), public video-description search, and the Art of Draft podcast references on the channel.",
+        "TheHamTV Twitch about page and public Nightbot lookup (no Nightbot channel returned).",
+        "HamTV, TheHamTV, and Kyle Rose combined with 17Lands share paths in public Reddit, social, and article searches. Results pointed to the stream or 17Lands statistics."
+      ]
+    },
+    {
+      "slug": "chord_o_calls",
+      "name": "Alex Nikolic",
+      "aliases": ["Chord_O_Calls", "Limited Level-Ups"],
+      "shares": [
+        {
+          "url": "https://www.17lands.com/deck/5fb59aff1fde453aa956a9727ed0a674/0?view=deck",
+          "published_at": "https://limitedlevelups.libsyn.com/limited-level-ups-207-everything-you-need-to-know-about-drafting-jeskai-in-tarkir",
+          "published_in": "Limited Level-Ups #207 show notes, Jeskai draft log #1"
+        },
+        {
+          "url": "https://www.17lands.com/deck/e71d6cfa5d8e46a39818926343d04ee9/0?view=deck",
+          "published_at": "https://limitedlevelups.libsyn.com/limited-level-ups-207-everything-you-need-to-know-about-drafting-jeskai-in-tarkir",
+          "published_in": "Limited Level-Ups #207 show notes, Jeskai draft log #2"
+        }
+      ],
+      "searched": [
+        "Limited Level-Ups public RSS (https://limitedlevelups.libsyn.com/rss): #210 repeats #207's second draft; #205 labels a replayable event as an example without identifying the player; #110 identifies Simon Nielsen's draft; #106 presents two of Alex's drafts without game replays.",
+        "Limited Level-Ups YouTube descriptions, Chord_O_Calls Twitch and public Nightbot commands, and public Reddit and social searches did not establish an openly published history share.",
+        "The Patreon post Alex's 17lands.com Event History (https://www.patreon.com/limitedlevelups/posts/alexs-17lands-88817327) requires joining to read."
+      ]
+    },
+    {
+      "slug": "lsv",
+      "name": "Luis Scott-Vargas",
+      "aliases": ["LSV", "lsvee"],
+      "shares": [
+        {
+          "url": "https://www.17lands.com/user_history/801e23dc3ae44fa6b236a5ee215302d3",
+          "account": "LSV#13201",
+          "published_at": "https://lrcast.com/limited-resources-648-streets-of-new-capenna-format-overview/",
+          "published_in": "Limited Resources #648 show notes, Luis 17lands"
+        }
+      ],
+      "searched": [
+        "Limited Resources show notes and the r/lrcast thread Luis’s 17lands data (https://www.reddit.com/r/lrcast/comments/uizbkk/) led to the history share in episode #648.",
+        "lsvee Twitch about page, public Nightbot lookup, and Limited Resources YouTube and public Cube/social searches. The selected history link comes from the podcast."
+      ]
+    },
+    {
+      "slug": "justlolaman",
+      "name": "JustLolaMan",
+      "shares": [],
+      "searched": [
+        "JustLolaman Twitch about page and public Nightbot commands (https://nightbot.tv/t/justlolaman/commands); no 17Lands share in the command list.",
+        "JustLolaman YouTube channel (https://www.youtube.com/channel/UCeClyXNkHLRxS3vzRVCNHZQ), Magic Jank profile (https://magicjank.com/justlolaman/), and the podcast appearance discussed at https://www.reddit.com/r/MagicArena/comments/u2rbih/.",
+        "Public Reddit, social, and article searches for JustLolaman with 17Lands share paths found recommendations and card evaluations without first-party game shares."
+      ]
+    },
+    {
+      "slug": "dafore",
+      "name": "Dafore",
+      "aliases": ["dafore_"],
+      "shares": [
+        {
+          "url": "https://www.17lands.com/user_history/b042c2c5728a44b1b0a6bcdf4d6dfc9b",
+          "account": "Dafore — 5E1E",
+          "published_at": "https://nightbot.tv/t/dafore_/commands",
+          "published_in": "Dafore's Twitch Nightbot !b2m command, Bronze to Mythic results"
+        }
+      ],
+      "searched": [
+        "dafore_ Twitch about page (https://www.twitch.tv/dafore_/about) and public Nightbot commands; !b2m links the history including Powered Cube.",
+        "Public YouTube, Reddit, and social searches for Dafore and Bronze to Mythic/Cube did not establish a separately published game link."
+      ]
+    },
+    {
+      "slug": "haumph",
+      "name": "Paul Cheon",
+      "aliases": ["Haumph"],
+      "shares": [],
+      "searched": [
+        "Paul Cheon YouTube channel (https://www.youtube.com/@haumph), public draft-video descriptions, Twitch about page and public Nightbot lookup (no Nightbot channel returned).",
+        "Paul Cheon Patreon index, Limited Resources #749 appearance, and public social and Reddit searches. The r/lrcast discussion https://www.reddit.com/r/lrcast/comments/1cmkovo/ references 17Lands statistics without a game or history share."
+      ]
+    },
+    {
+      "slug": "nequam",
+      "name": "nequam / goldslime",
+      "aliases": ["goldslime"],
+      "shares": [],
+      "searched": [
+        "Both handles in public Twitch and Nightbot lookups, and in YouTube, Bluesky, X, Reddit (r/lrcast, r/mtgcube, r/spikes), and article searches for Arena Cube and 17Lands share paths. No first-party replay or history publication surfaced."
+      ]
+    },
+    {
+      "slug": "eken",
+      "name": "eken",
+      "aliases": ["Eken."],
+      "shares": [],
+      "searched": [
+        "Public Twitch and Nightbot lookups, YouTube, Bluesky, X, and Reddit (r/lrcast, r/mtgcube, r/spikes) with the eken handle and Arena Cube share paths.",
+        "The game shown at https://www.youtube.com/watch?v=hcRWdA3dfBo and the 17Lands replay in https://www.reddit.com/r/lrcast/comments/1cx97ne/ are from opponents' perspectives.",
+        "A suggested history share resolved to a different account."
+      ]
+    },
+    {
+      "slug": "nlaframboise",
+      "name": "nlaframboise",
+      "aliases": ["nlaframbroise"],
+      "shares": [],
+      "searched": [
+        "Bluesky profile (https://bsky.app/profile/nlaframboise.bsky.social) and both spellings in public Twitch/Nightbot, YouTube, X, Reddit (r/lrcast, r/mtgcube, r/spikes), and Arena Cube searches.",
+        "A suggested history share resolved to a different account."
+      ]
+    },
+    {
+      "slug": "jirock",
+      "name": "JiRock",
+      "aliases": ["Jean-Emmanuel Depraz"],
+      "shares": [],
+      "searched": [
+        "JiRock Twitch about page and public Nightbot commands (https://nightbot.tv/t/jirock/commands); no 17Lands share in the command list.",
+        "Depraz's Bluesky profile (https://bsky.app/profile/jedepraz.bsky.social), YouTube and X searches, the La secte du Cube podcast appearance, and Cube/17Lands searches in r/lrcast, r/mtgcube and r/spikes. The MH3 draft discussed at https://www.reddit.com/r/lrcast/comments/1dim606/ has third-party provenance."
+      ]
+    },
+    {
+      "slug": "veveil",
+      "name": "Bryan Hohns",
+      "aliases": [
+        "Veveil"
+      ],
+      "shares": [
+        {
+          "url": "https://www.17lands.com/user_history/8749f8e34a9c4b69a878968d35818dac",
+          "account": "Veveil#04357",
+          "published_at": "https://x.com/Veveil/status/2124025580723007695",
+          "published_in": "Bryan Hohns’s public post links his 17Lands Direct runs with filters on this history share"
+        }
+      ],
+      "searched": [
+        "Public posts by Bryan Hohns (Veveil) link his 17Lands history; the first history page verifies the Arena account."
+      ]
+    }
+  ]
+}

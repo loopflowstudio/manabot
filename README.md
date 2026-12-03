@@ -467,7 +467,7 @@ know and where the code lives.
 | `managym/` | Rust rules engine, vectorized env, and PyO3 bindings ([README](managym/README.md)) |
 | `manabot/` | Agents: models, training, search, beliefs, evaluation, verification ([README](manabot/README.md)) |
 | `experiments/` | Experiment modules, their reports, and data |
-| `content/` | Deck lists and card content notes |
+| `content/` | Deck lists, card content notes, and [public 17Lands sources](content/seventeenlands/README.md) |
 | `conformance/` | Active rules and replay fixtures; [historical corpora in S3](docs/development.md#retained-evidence-and-archived-corpora) |
 | `docs/` | The guides above and their diagrams |
 | `paper/` | A working paper draft |

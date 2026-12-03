@@ -236,7 +236,7 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
         "Jet Collector",
         "Malcolm, Alluring Scoundrel",
         "Swamp",
-        "Brazen Borrower",
+        "Brazen Borrower // Petty Theft",
         "Fallen Shinobi",
     ]
     hidden_again = board_at(game, 138, cards).opponent
