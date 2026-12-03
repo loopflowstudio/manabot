@@ -248,7 +248,7 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 ### Slice 6 — 8 remaining cards + Scryfall/printing rows — DONE `0fe7041d1`..HEAD (cards `vow.rs`, tests, fixture 56 faces, boosters/reprints 41 rows, ledger 41/41)
 - Checks: `cargo test -p managym-cards --test vow` 176/176; `--test conformance_tests` 3/3; `--test catalog scryfall::` 11/11; `managym-engine --lib state_edit` 23/23; `cargo fmt --check` clean.
 - Findings: Brinebound Gift's Oracle exile line says "this Aura" (text override); `refresh_card_fixture.py` now credits a face only with keywords on keyword lines (Katilda's Rising Dawn's granted lifelink); the sync merged unformatted engine code (formatting commit).
-- Remaining (next pass): rebuild the extension (release build was interrupted), run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, the Python handoff checks (text_observation label/every_observed_field, input_scales, effect_vocabulary/admission/pinned_pilot, named_observation_layout/game_state_edits), observability nextest, and `scripts/verify_plan.py run --base 5af97a4a4`; record results below.
+- Handoff checks done (see record below).
 
 ---
 
@@ -263,3 +263,8 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 ## Handoff Verification Record
 
 *(Populated by `card-implement` and updated by fix/compress passes.)*
+
+Tested at `a6b3d6655` (cards) + fixture refresh commit; dev extension built by verify_plan at 04:26 from that tree.
+- `scripts/verify_plan.py run --base 5af97a4a4`: EXIT 0 (~18 min): conformance 3/3, engine 291/291, card roots incl. observability + vow 2076/2076, engine lib 38/38, Python 218 passed. First run caught `definitions::resolution_only_conditions_appear_only_in_effect_if` on Faithbound Judge's `CombatRule` condition; the guard now reads `CombatRule` conditions as source statics (the engine evaluates them with the source), commit `a6b3d6655`.
+- `refresh_academy_fixtures.py`: 5 fixtures refreshed, every offer label rechecked (24 s).
+- `test_text_observation -k "label or every_observed_field"` 14/14 (1 s); `test_input_scales` + `test_pinned_pilot` + `test_game_state_edits` 45/45 (105 s); `test_effect_vocabulary` + `test_admission` + `test_named_observation_layout` 32/32 (53 s).
