@@ -1,4 +1,4 @@
-at: ae39ea3a71d7e651b8ecea47c665e57fa85660ea
+at: 6da1b07ce7e45d7fa96201dfaab06b65becfe76f
 first:
   - path: docs/engine.md
     why: Card author examples and rules for available bindings
@@ -30,3 +30,8 @@ first:
     why: Every numeric value form reaches tokens and descriptions
   - path: managym/cards/tests/cards/observability.rs
     why: Printed program tokens and Station stack text
+  - path: conformance/README.md
+    why: Seeded replay evidence for the composed catalog
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated digests and frame identities from existing commands

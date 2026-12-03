@@ -57,8 +57,10 @@ uv run --no-project --python 3.13 python scripts/engine_budget.py compare
 Expected result:
 - `EffectValue` has 15 variants (0 per-card arithmetic, aggregate, or
   single-object shortcut variants; no compatibility aliases).
-- No `Condition` or `StaticAbility` variant whose meaning is "a composable
-  number compared or subtracted"; `LayerValue`/`LayerCount` no longer exist.
+- `Condition::Compare` and `StaticAbility::CostsLess` take composed values in
+  place of the retired comparisons and per-count reductions. Dedicated rules
+  queries listed in the collapse map remain. `LayerValue` and `LayerCount`
+  are gone.
 - Every Rust lib, rules, card, and observability test passes in debug.
 - `tests/model/test_pinned_pilot.py` passes without recording a break (all
   retired tokens classified in `managym/src/cards/token_renames.rs`).
@@ -74,7 +76,7 @@ Expected result:
   across resolution (`flow/resolution.rs`), layer evaluation (`flow/layers.rs`),
   and static/cost evaluation (`flow/statics.rs`, `flow/play.rs`).
 - **Dependency analysis**: `managym/src/flow/layers.rs` (`ReadSet` / `Deps::value`)
-  and `managym/state/src/ability.rs` (`EffectValue::{reads, reads_source, is_resolution_only}`).
+  and `managym/state/src/ability.rs` (`EffectValue::needs` / `ValueNeeds`).
 - **Observability & compatibility**: `managym/src/cards/tokens.rs`,
   `managym/src/cards/token_renames.rs`, `managym/src/agent/ability_description.rs`,
   and `managym/cards/tests/cards/observability.rs`.
@@ -246,9 +248,9 @@ hot paths.
 | `LayerCount::{ColorsAmong, CreatureTypes, GraveyardCardTypes}` | `Distinct` over `Colors`, `Subtypes(Creature)`, `CardTypes` |
 | `LayerValue::ManaValue` | `Affected.property(ManaValue, Sum)` |
 
-Stay as they are: `ControlsAtLeast { distinct_names: true }`,
-`AnyGraveyardAtLeast`, `UnspentManaAtLeast` (add a player quantity only if
-cheap). Card usage today: `ControlsAtLeast` 21, `GraveyardAtLeast` 18,
+Dedicated queries that remain: `ControlsDistinctNamesAtLeast`,
+`AnyGraveyardAtLeast`, and `UnspentManaAtLeast`. Before migration, card usage
+was `ControlsAtLeast` 21, `GraveyardAtLeast` 18,
 `SourceCountersAtLeast` 14, `CardsDrawnAtLeast` 4, `BattlefieldAtLeast` 3, cost
 variants 8, `LayerValue`/`LayerCount` 37 (~110 sites total).
 
@@ -413,9 +415,21 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 ### Pass 6 — Final acceptance
 
-Re-check the acceptance list against the code after Pass 5; leave the full
-debug suite and Engine Budget timing to CI. MTG-543 coordination items stay
-open (see `scratch/questions.md`).
+After syncing `450b455dd`, checked the 15 value variants, the catalog's value
+bindings and token dispositions, and the passing heavy-match fixture and
+search-state contract. Corrected the Zookeeper example and dropped a stale
+catalog audit branch in `858bff671`. The rebuilt CPython 3.13 extension passed
+the pinned pilot and public API checks against the existing fixtures.
+
+The combined catalog needed a new conformance receipt (`4cb3edfae`). The
+same 14 seeded cases exercised 3,055 commands and kept their command counts
+and terminal outcomes. Their trace and final-state hashes bind the new
+catalog digest. All 39 focused debug checks passed, including the refreshed
+inventory and a frozen replay. Live Academy fixtures replayed the existing
+commands to the same decision kinds (`6da1b07ce`). All eight targeted
+navigation and Learn checks passed. Full debug suites and Engine Budget
+timing remain for CI. Stack coordination with MTG-543 remains open in
+`scratch/questions.md`.
 
 ## Deferred findings
 

@@ -102,3 +102,10 @@
 - FRA uses the incoming single-pick Behold cost alongside the composed player
   quantities. `revealed lands` retires independently because stored writers
   can already have distinct learned rows for `revealed lands` and `revealed cards`.
+
+## Pass 6 fixture choice
+
+- Keep the MTG-543 conformance receipt as recorded. The shared manifest and
+  Phase matrix can generate a new receipt for the combined catalog. Refresh
+  live Academy fixtures by replaying their recorded commands with the same
+  setups and decision kinds.
