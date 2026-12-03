@@ -1,45 +1,41 @@
-<h1>Concept review: the rename table and checkpoint token binding (MTG-681), after the build</h1>
+<h1>Concept review: the rename table and checkpoint token binding (MTG-681), after pass 2</h1>
 
 <p><strong>Area taken:</strong> how a checkpoint's learned token rows find their rows on a newer engine:
 <code>managym/src/cards/token_renames.rs</code> (the ledger an engine author edits),
 <code>manabot/policy/binding.py</code> (the binder every checkpoint reader goes through), and the tests that
-stop a PR from stranding a checkpoint. <strong>Use served:</strong> someone opens a weeks-old TLA checkpoint on
-today's <code>main</code> for evaluation, search profiling (MTG-677) or Academy, after card and engine PRs have
-renamed, removed and folded serialized names. Reviewed at <code>a24df9bfd</code> with the whole change in
-it.</p>
+stop a PR from stranding a checkpoint. <strong>Use served:</strong> someone opens a days-old TLA checkpoint on
+today's <code>main</code> for evaluation, search profiling (MTG-677) or Academy, while card and engine PRs
+rename, remove and fold serialized names several times a day. Reviewed at <code>b006d3159</code> with the whole
+branch in it.</p>
 
-<p><strong>Verdict:</strong> the concepts now line up. The author writes "X became Y" and the checkpoint
-decides whether that was a rename or a fold. All six review targets hold. One thing is left in this work: the
-champion guard checks that every key is <em>classified</em>, which is half of what broke; it passes with the
-binder fix removed. Running the same fixture through the real binder closes that with a shorter test.</p>
+<p><strong>Verdict:</strong> the concepts line up and all three review targets hold. One small thing is left in
+this work: the champion guard now asserts two exact counts (<code>109</code> retired, <code>9</code> renamed)
+that describe today's ledger, not the champion. The next correct ledger entry for a token the champion learned
+fails the guard, and two such PRs landing together leave <code>main</code> red. The bind succeeding is the
+guard; the counts should go.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Writer with old + live successor admits; old-only inherits</td><td>yes</td>
-<td><code>test_program_rename_preserves_learned_vectors</code>, 4 pairs × both cases, distinct rows; asserts the
-runtime row's vector and the retired/renamed counts.</td></tr>
-<tr><td>2</td><td>Three retired keys carry distinct rows</td><td>yes</td>
-<td><code>test_program_keeps_each_retired_discard_and_offset_vector</code>: rows 1, 2, 3, <code>retired_keys == 3</code>.</td></tr>
-<tr><td>3</td><td>Rust: duplicate successor and unclassified legacy name fail</td><td>yes</td>
-<td>Both ledger tests insert into a <code>successors</code> set; <code>legacy_execution_tokens_are_live_or_classified</code>
-added. Read, not re-run here (the pass recorded 5 passing; only notes changed since).</td></tr>
-<tr><td>4</td><td>Champion key fixture, live-or-classified</td><td>yes, as worded</td>
-<td>3,464 token and 1,841 name keys with writer revision. See f1 for what the wording missed.</td></tr>
-<tr><td>5</td><td>Module comment and docs state the rule</td><td>yes</td>
-<td>Both say: inherits unless the checkpoint learned the successor; one predecessor per successor.</td></tr>
-<tr><td>6</td><td>Acceptance on four checkpoints; pilot unchanged</td><td>yes</td>
-<td>Re-run at <code>HEAD</code>, below.</td></tr>
+<tr><td>1</td><td>Champion token keys run through <code>rebind_program_tokens</code> against the running catalog</td><td>yes</td>
+<td><code>test_champion_checkpoint_token_vocabulary_binds</code>: rows <code>1..n</code>, zero weights, no programs,
+the binder's own <code>definition_ref</code> handling. Passes at <code>HEAD</code>.</td></tr>
+<tr><td>2</td><td>Record names stay on the live-or-classified set check; no fixture change</td><td>yes</td>
+<td>Second half of the same test; fixture untouched since pass 1.</td></tr>
+<tr><td>3</td><td>Break-it check</td><td>yes</td>
+<td>Repeated here, below. The file was restored afterwards.</td></tr>
 </tbody>
 </table>
 
-<pre><code>OK mtg681-champion-u800.safetensors      retired 109   renamed 9    value -0.180
-OK mtg677-aligned.safetensors            retired 113   renamed 52   value  0.186
-OK mtg677-w384.safetensors               retired 1510  renamed 46   value -0.899
-OK mtg677-value-050@40902.safetensors    retired 96    renamed 10   value  0.565
-tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py: 21 passed, no re-record</code></pre>
+<pre><code>HEAD                         -k "champion or rename_preserves or retired_discard"   10 passed
+fold rule reverted locally   -k champion   1 failed
+  ValueError: ambiguous or invalid learned token row 633 for runtime row 577</code></pre>
+
+<p>Row 577 is the runtime row the plan names for the MTG-677 failure. The four real checkpoints were not
+re-fetched for this pass; nothing they read changed after the earlier acceptance run (pass 2 touched one test
+and the notes).</p>
 
 <h2>Do the concepts line up?</h2>
 
@@ -49,83 +45,74 @@ tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py: 21 pass
 <tr><td>"The engine stopped emitting this name."</td><td>A <code>TOKENS</code> / <code>RECORDS</code> row</td><td>yes</td><td></td></tr>
 <tr><td>"Its meaning now lives under that name" (rename or fold)</td>
 <td><code>Some(new)</code>; the binder moves the row unless the writer learned <code>new</code> itself</td><td>yes</td>
-<td>Was the biggest mismatch. The author no longer researches whether <code>new</code> predates the change.</td></tr>
+<td>The author no longer researches whether <code>new</code> predates the change.</td></tr>
 <tr><td>"Two old names became one."</td><td>One <code>Some</code>, the rest <code>None</code>; Rust test refuses a second claimant</td><td>yes</td>
-<td>Which old name gets the <code>Some</code> is the author's pick (<code>SpellsCastThisTurn</code> over
-<code>SpellsCastLastTurn</code>). It only matters for a writer that predates <code>TurnHistory</code>; none is
-known. Note, no change.</td></tr>
+<td></td></tr>
 <tr><td>"It is gone; nothing replaces it."</td><td><code>None</code></td><td>yes</td><td></td></tr>
-<tr><td>"Give the new spelling the old vector unless the checkpoint learned the new one."</td>
-<td>The rename branch and <code>seeds</code> from <code>renamed_name_texts()</code></td><td>yes</td>
-<td>Same rule in two places, for inputs that differ for a reason: a seed's old spelling stays live as other
-text, a rename's does not. Not worth merging.</td></tr>
 <tr><td>"A PR that strands the champion fails before it lands."</td>
-<td><code>test_champion_checkpoint_vocabulary_is_live_or_classified</code></td><td><strong>half</strong></td>
-<td>Catches an unclassified key. Does not catch a classified key the binder then refuses, which is the error
-MTG-677 actually reported. See below.</td></tr>
+<td><code>test_champion_checkpoint_token_vocabulary_binds</code> calls the binder</td><td>yes</td>
+<td>Was half in the last review. A missing entry and a fold collision both raise the binder's own error.</td></tr>
+<tr><td>"A PR that classifies its rename correctly passes."</td>
+<td><code>assert binding.retired_keys == 109</code>, <code>renamed_keys == 9</code></td><td><strong>no</strong></td>
+<td>The counts change every time a name the champion learned is retired or renamed, which is the correct
+workflow. See below.</td></tr>
 <tr><td>"My checkpoint was refused; what do I fix?"</td>
-<td><code>unexplained … key; classify it in token_renames.rs</code> / <code>ambiguous or invalid learned token row</code></td><td>yes</td>
-<td>The second is no longer reachable from an honest ledger. Already dropped in the plan.</td></tr>
+<td><code>unexplained … key; classify it in token_renames.rs</code></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest remaining mismatch: the champion guard re-implements the binder and checks less</h2>
+<h2>Biggest remaining mismatch: the guard pins the ledger's size, not the champion's admission</h2>
 
-<p>The guard copies the binder's <code>definition_ref</code> skip and then asks a set question. Break the
-feature in your head: revert the one-line fold rule in <code>binding.py</code>. The ledger is unchanged, so
-every key is still classified and the guard passes, while the champion is refused. Probe at <code>HEAD</code>,
-feeding the fixture's token keys (rows 1..n, zero weights, no programs) to
-<code>rebind_program_tokens</code>:</p>
+<p>Walk the author's next day. A card PR folds a variant the champion learned and adds the ledger row, as the
+docs ask. The champion still loads. The guard fails with <code>assert 110 == 109</code>, which names no key, no
+file and no rule, and the fix is to edit an integer. Nothing was stranded.</p>
 
-<pre><code>binder at HEAD            OK    TokenBinding(changed_programs=0, new_tokens=862, retired_keys=109, renamed_keys=9)
-binder without fold rule  FAIL  ValueError: ambiguous or invalid learned token row 633 for runtime row 577</code></pre>
+<p>How often: the champion's writer commit <code>0625cde56f</code> is from 2026-12-02. Five commits have
+touched the ledger on <code>main</code> since, and together they account for all 118 moved keys. That is one
+day. The ledger changed in 17 commits in the last 30 days.</p>
 
-<p>Runtime row 577 is the row the plan names for the MTG-677 failure, and 109 / 9 are the counts the real
-champion file reports above. So the committed keys already reproduce the real admission, offline, in the real
-code path.</p>
+<p>The likely failure is worse than the annoyance. Two card PRs each retire one champion-learned name. Each
+bumps <code>109</code> to <code>110</code> on its own branch and passes. Git merges both without conflict (same
+line, same edit). <code>main</code> now binds 111 and asserts 110, and every open PR inherits a red test that
+none of them caused.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built:</strong> a second copy of the skip, a set difference.</p>
-<lf-file path="tests/model/test_checkpoint_binding.py" lines="528-547"></lf-file>
+<p><strong>Built:</strong> the bind, then a snapshot of today's ledger.</p>
+<lf-file path="tests/model/test_checkpoint_binding.py" lines="548-558"></lf-file>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built):</strong> bind the token keys the way a load does.</p>
-<pre><code>def test_champion_checkpoint_vocabulary_binds() -> None:
-    writer = json.loads(fixture.read_text())
-    running = dict(catalog_tables(
-        managym.WORLD_SETUP, records=True,
-        decision_memory=writer["decision_memory"],
-    ).buffers)
-    names = set(writer["record_name_keys"]).difference(
-        running.pop("record_name_keys"), successors()["record_name"]
-    )
-    assert not names, f"{writer['writer_revision']}: unclassified record_name {sorted(names)}"
-    del running["record_name_rows"], running["record_number_rows"]
-    keys = np.array(writer["record_token_keys"])
+<p><strong>Proposed (not built):</strong> the bind is the assertion.</p>
+<pre><code>    # Raises on a key the ledger does not classify and on two learned rows
+    # reaching one runtime row.
     rebind_program_tokens(
-        np.zeros((len(keys) + 1, 2), dtype=np.float32),
-        {"record_token_keys": keys, "record_token_rows": np.arange(1, len(keys) + 1),
-         "tokens": np.zeros((1, 1), dtype=np.int64), "lengths": np.zeros(1, dtype=np.int64)},
-        running, int(running["record_token_rows"].max()) + 1, [], lambda value: value,
+        np.zeros((len(token_keys) + 1, 1), dtype=np.float32),
+        saved,
+        running,
+        catalog.embedding_rows,
+        [],
+        lambda value: value,
     )</code></pre>
-<p>An unclassified key raises the binder's own message naming the key and the file; a collision raises too.
-The <code>definition_ref</code> skip is the binder's, not a copy.</p>
 </slot>
 </lf-component>
 
 <h3>Tested against the cases</h3>
 <ul>
-<li><strong>A PR drops a ledger row the champion needs.</strong> Both versions fail. The proposed one fails
-with <code>unexplained record_token key …; classify it in managym/src/cards/token_renames.rs</code>.</li>
-<li><strong>A PR regresses the fold rule, or adds a path where two champion rows reach one runtime row.</strong>
-Only the proposed version fails. The synthetic pair test covers four named pairs; the fixture covers every
-pair the champion has.</li>
-<li><strong>Record names.</strong> Name rows alias token rows in the shared embedding, so synthetic name rows
-collide by construction (the probe hit this first). Names stay on the set check unless the fixture also stores
-the writer's rows, which would double it for a family with no defect in this Task. Kept as built.</li>
-<li><strong>A new champion.</strong> Same as today: add its key tables.</li>
+<li><strong>A PR drops or forgets a ledger row the champion needs.</strong> Both versions fail with
+<code>unexplained record_token key …; classify it in managym/src/cards/token_renames.rs</code>. The count never
+gets a say.</li>
+<li><strong>A PR regresses the fold rule.</strong> Both versions fail with the row 633 → 577 error above, before
+the counts are read.</li>
+<li><strong>A PR correctly retires a champion-learned name.</strong> Built version fails; proposed passes.</li>
+<li><strong>What the counts could catch that the bind cannot:</strong> a binder regression that skips keys
+without raising. <code>test_program_rename_preserves_learned_vectors</code> and
+<code>test_program_keeps_each_retired_discard_and_offset_vector</code> already assert the retired and renamed
+counts and the bound vectors on constructed writers, where the numbers are a property of the test's own input
+and never move. That is the right home for them. Note, no change.</li>
 </ul>
+
+<p>The last review's own target wording asked for the two counts, so this is a correction to that review as
+much as to the pass.</p>
 
 <h2>The change</h2>
 
@@ -137,32 +124,30 @@ the writer's rows, which would double it for a family with no defect in this Tas
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Run the champion's token keys through the binder" recommendation="Fix here">
-<p>Replace the token half of <code>test_champion_checkpoint_vocabulary_is_live_or_classified</code> with a call
-to <code>rebind_program_tokens</code> on the fixture's keys. No fixture change. It removes the duplicated
-<code>definition_ref</code> skip and makes the guard fail on the error MTG-677 reported, not only on the three
-missing keys. Passed over: storing writer rows for both families so names also go through the binder (doubles
-a 673-line fixture for a family that had no defect); leaving it, on the grounds that the Rust unique-successor
-test plus the four synthetic pairs already fence collisions (true for the ledger, not for a binder
-regression). Python only; no rebuild.</p>
+<lf-component name="decision" id="f1" title="Drop the exact retired and renamed counts from the champion guard" recommendation="Fix here">
+<p>Delete <code>assert binding.retired_keys == 109</code> and <code>assert binding.renamed_keys == 9</code> and
+call the binder for its errors. Two lines, Python only, no rebuild. Update the plan's target 1 wording to
+match. Passed over: <code>&gt;=</code> bounds (still a number nobody can explain, and a new champion fixture
+resets it); a comment telling authors to bump the integers (keeps the false failure and the silent double-bump
+on <code>main</code>).</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="One rule, two code paths: rename and name-text seed" recommendation="Drop">
-<p>Note only. Both now say "inherit unless the writer learned the new key". Merging them would make every
-rename leave an extra retired row and change exported table layouts for no reader's benefit.</p>
+<p>Note only, unchanged from the last review. Both say "inherit unless the writer learned the new key"; their
+inputs differ for a reason.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="Which of two folded names keeps the successor" recommendation="Drop">
-<p>Note only. A writer from before <code>EffectValue::TurnHistory</code> that learned only
-<code>SpellsCastLastTurn</code> gets the mean row at <code>TurnHistory</code>. No such checkpoint is in use.</p>
+<p>Note only, unchanged. A writer from before <code>EffectValue::TurnHistory</code> that learned only
+<code>SpellsCastLastTurn</code> gets the mean row. No such checkpoint is in use.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Champion guard">
-<p>1. Strengthen the champion guard to run through the binder (f1) before this lands?</p>
+<div data-choice="q1" data-label="1. Champion counts">
+<p>1. Remove the two exact counts from the champion guard (f1) before this lands?</p>
 <button data-value="a">1a. Yes, here (recommended)</button>
-<button data-value="b">1b. Land as built</button>
+<button data-value="b">1b. Keep them as a change detector</button>
 </div>
 
 <div data-choice="q2" data-label="2. Binder exclusion">
