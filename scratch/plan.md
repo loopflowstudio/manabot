@@ -1,27 +1,8 @@
 # MTG-677: High-Throughput Batched Neural Search & Ataraxos Parameter Sweep
 
-## Next pass
-
-**Ataraxos-budget comparison and paired strength.** Express the Academy
-presets in total root rollouts per decision, with worlds and legal-offer
-counts visible. Benchmark approximately 1,000 total rollouts across the
-complete native offer set at depth 40 on M4 Max and rented CUDA. Report the
-actual counts and compare against the paper's 1.26 s/move H100 result with
-the hardware, open-decklist and uniform physical-deal assumptions stated.
-Use the hosted TLA Trophies w64l2 update-1000 checkpoint
-(`e99899b91d7a20a86…`). The CUDA entry point in
-`experiments/search_sweep.py` currently requires bf16. Admit and record the
-hosted width-64 checkpoint's float32 precision in the worker, seatings and
-job declaration. Reuse the held-out TLA deals and compare beta 0.02 with
-beta 1 under the USD 5 total cap, inclusive of startup and cleanup. Commit
-the prediction and refutation for the revised comparison before scoring.
-Report the launcher's recorded cost once. Publish results in
-`experiments/reports/search_sweep.md`. MTG-681 covers optional wider
-checkpoints.
-
 ## User-visible outcome
 
-Neural local search scales from 4–16 single-threaded CPU worlds (0.9–3.5 s/decision in [`experiments/reports/search-mirror.md`](../experiments/reports/search-mirror.md)) to 64–1,000+ worlds through **one** framework-free rollout loop: parallel Rust branch stepping (`VectorEnv`) plus one batched MLX bf16 / CUDA bf16 forward per ply. Academy and the arena search call the same loop. People see:
+Neural local search scales from 4–16 single-threaded CPU worlds (0.9–3.5 s/decision in [`experiments/reports/search-mirror.md`](../experiments/reports/search-mirror.md)) to 64–1,000+ worlds through **one** framework-free rollout loop: parallel Rust branch stepping (`VectorEnv`) plus batched forwards at the checkpoint's admitted precision. Academy and the arena search call the same loop. People see:
 - **Academy Play / Watch (and MTG-373's Belief Lab):** on the M4 Max, search computes a 16-world probe in `<1.0 s` and a refined 64–128-world answer in `~2–4 s`; Academy shows the final stage, and the probe stands if the deadline hits after it (streaming both stages is MTG-373).
 - **Paired-deal evaluation:** search seats run inside Etude's existing `play_pairings` arena, pooling every waiting search root into one forward per ply.
 - **Speed-strength frontier:** [`experiments/reports/search_sweep.md`](../experiments/reports/search_sweep.md) measures laptop latency, scores every smaller budget offline from one largest-budget pass, plays paired deals for two or three finalists on a rented GPU, recommends the Academy laptop preset and a high-budget GPU preset, and answers whether Academy needs remote GPU serving.
@@ -129,9 +110,11 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 6. **Profile rollouts and test batched legal softmax.** Complete in `afdf287d0` from `de8406fe8`, using the profile in `b5d070d7f`. Forward accounted for 66–70% of rollout time. The candidate matched all nine Command traces, but the 128-world median improved only 0.5%, so it was reverted. Candidate checks passed (12 rollout tests in 0.47 s, 33 downstream tests in 59.39 s, Ruff). The scoped runner selected a dev-extension rebuild for the report-only diff, so that build was stopped and its checks were left to CI. Benchmark receipts are in `.runs/search-profile/`.
 
+7. **Ataraxos budget and paired beta scores.** Complete in `fa8cdb70c` from `23f00f523`. Academy shows root rollout totals. At depth 40 and 1,000–1,002 rollouts, the hosted width-64 float32 checkpoint averaged 22.13 s on M4 Max and 16.79 s on L4. Etude finished all 24 matches and confirmed rental cleanup under the USD 5 cap. Beta 0.02 scored 70.8% against raw, beta 1 scored 62.5%, and the paired interval spans zero. The scoped verifier passed 224 Python tests in 13.473 s. All 36 focused Academy tests, Ruff, and the artifact tracking check passed.
+
 ## Review targets
 
-Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 tests passed in 3.46 s) and the pass-4 targets still holding. Keep `sampling: "physical_deal"` as recorded (questions 20, 24). After the rollout phase profile and software comparison, the depth-40 Ataraxos budget, CUDA benchmark and paired strength remain to be measured. Review another forward optimization after a profile identifies a GPU cost inside the forward.
+Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 tests passed in 3.46 s) and the pass-4 targets still holding. Keep `sampling: "physical_deal"` as recorded (questions 20, 24). Review the matched depth-40 workload, retained softmax and paired beta evidence in [the report](../experiments/reports/search_sweep.md). MTG-681 covers optional wider checkpoint admission.
 
 ## Deferred findings
 
