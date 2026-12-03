@@ -380,3 +380,10 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   selects an integration build for the report path. That build and its
   tests go to CI for this prose-only pass. The prior code pass passed 228
   scoped tests in 25.669 seconds.
+
+# Built-branch concept review (`b18cfd5b0`), answered headless (2026-12-02)
+
+- Q1 → 1a: drop `HandTrajectoryRoot.viewer`/`step`; join on `decision_index`
+  only. Alternative 1b keeps `step: int | None` and always records `viewer`.
+- Q2 → 2a: keep `LogSource` in `manabot/` for PR 3; f3 deferred. Alternative
+  2b moves log sources into the experiment file.

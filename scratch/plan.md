@@ -167,19 +167,29 @@ leads with one chart: nats/card by arm, overall and per slice.
 
 ## Review targets
 
-The next concept review passes when:
-1. No end-of-game slice, `truncate_public_groups`, fact-id interleaving or
-   mirrored IntEnums exist; history steps come from per-decision `since=`
-   reads inside the existing extractor, and a test shows tokens before a
-   root are byte-identical when later actions change.
-2. Every arm, `none` included, runs through the same `HandHistoryPredictor`
-   head; an arm is a tuple of `TokenSource`s with no per-arm forward class.
-3. No second extractor, root type or scoring harness: `HandTrajectoryRoot`
-   carries `step`, and the experiment reuses `experiments/hand_belief.py`
-   scoring.
-4. Slice predicates live in the experiment, not `manabot/belief/`.
-5. The first scored result (`none`, `keyframes`, `keyframes_plus_log` on
-   `w160l8`) can be produced before `BoardSource` exists.
+Concept review of the built branch (`b18cfd5b0`, `scratch/concept-review.html`)
+found prior targets 1, 2, 4, 5 met; target 3 partly. It asks for no rerun and
+changes no reported number. Pass 11 must make true:
+1. **One join key (f1, headless choice 1a).** `HandTrajectoryRoot` is back to
+   its `main` shape (no `viewer`, no `step`, no `-1` sentinels). `seats()`
+   assigns roots to the seat whose steps contain `root.decision_index`;
+   `tag_roots`, `history_prefix` and `root_ends` join on `decision_index`
+   only. Passed over: 1b (`step: int | None`, always record `viewer`), which
+   keeps two keys. Reverses the earlier "root carries `step`" target because
+   readers ended up joining on `decision_index` once seats were merged.
+2. **One instant-rich fact (f2).** A `Config` validator sets
+   `instant_rich=True` when `policy == "planted"`; every reader uses that one
+   field; `mana_at_pass` is computed for every root and
+   `tag_roots(instant_readout=...)` is gone.
+3. **Guide states the finding (f4).** `docs/belief-and-memory.md` Track 2
+   item 2 says in about three sentences: on `w160l8` and `w384l8-qk` the log
+   did not beat shuffled history; the planted hand-dependent control showed
+   the harness recovers such a signal (−0.014 nats/card overall); PR 3 keeps
+   keyframes and the board arm is deferred; link the report. Mechanism stays
+   in module docstrings.
+4. Leak test, smoke-sized tests for the experiment, `scripts/public_api.py
+   check` and `tests/test_package_boundaries.py` pass; `tests/public_api.json`
+   unchanged.
 
 ## Docs written before implementation
 
@@ -210,8 +220,23 @@ The next concept review passes when:
 8. **Instant timing.** `b6ba1a241` verified all four frozen timing samples. None of the 927 casts occurred at end step.
 9. **Expanded planted control and direct readout.** `b35016956` scored the paired smoke on identical deals. `860c9ba6a` fixed casts from opposing exile.
 10. **Scored control and recommendation.** `136548f85` reports the verified full run, instant probabilities and cast timing. PR 3 keeps keyframes and defers testing commit boards.
+11. **Concept-review cleanup (next).** f1 join by `decision_index` only, f2
+    one instant-rich field, f4 guide states the finding. No rerun; frozen
+    runs reproduce from their commits.
 
 ## Deferred findings
+
+- **f3: `LogSource` hard-codes native enum sizes** (`nn.Embedding(7/8/7/4)`,
+  `manabot/backends/torch/hand_history.py:107`). Owner is PR 1's
+  `_public_groups` layout exporting cardinalities. File against PR 3's first
+  fact-log change (export sizes, or drop the log source with the log).
+  Review recommends keeping `LogSource`/`ChosenActionSource` in `manabot/`
+  for PR 3 to retry (choice 2a over moving them into the experiment).
+- Review notes, no change asked: `none` keeps a `current_only` path (n1);
+  "teacher" names the journal producer and `teacher.safetensors` is a recorded
+  Etude input (n2); `play_journals` and `sensitivity_policy` build the
+  producer differently, so unify before measuring planted hand sensitivity
+  (n3); keep `reuse_vast_journals` unless journals become atomic (n4).
 
 - Three slices cover 29–53% of roots: broad subsets, not rare decisive
   moments. Keeping the probed definitions; narrowing them is a later
