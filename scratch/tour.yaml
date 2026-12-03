@@ -1,13 +1,17 @@
-at: 01721f14154f56aa941be0d150b492d51ac517c0
+at: a9753ed144d341366c2add5cc91a82f7dbaf3223
 first:
   - path: docs/engine.md
-    why: Describes the Scene graph and Deadly Precision payment
+    why: Describes surveil, payments, and the Scene graph
   - path: managym/src/scene/nodes.rs
     why: Declares learned nodes, edges, and offer operands
+  - path: managym/src/scene/offers.rs
+    why: Projects native surveil choices and sacrifice prices
+  - path: managym/src/scene/execution.rs
+    why: Identifies the resolving item and completion event
+  - path: tests/model/test_scene_surveil.py
+    why: Scores both destinations and orders the kept cards
   - path: managym/src/scene/mod.rs
     why: Projects standing board links and the prompt subject
-  - path: managym/src/scene/offers.rs
-    why: Prices sacrifice and mana from the native payment
   - path: manabot/scene/input.py
     why: Prepares nodes and edges against shared programs
   - path: manabot/backends/torch/scene_policy.py
@@ -19,5 +23,5 @@ first:
   - path: tests/model/test_scene_programs.py
     why: Checks batched parity and gradients along both directions
   - path: scratch/plan.md
-    why: Records integration results and the next decision
+    why: Records the Foundations walk and remaining coverage
 hide: []
