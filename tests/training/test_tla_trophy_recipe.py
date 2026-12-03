@@ -4,6 +4,7 @@ import pytest
 
 from experiments import (
     tla_aligned_bf16,
+    tla_compile,
     tla_learning_utilization,
     tla_trial_template,
     tla_trophies,
@@ -107,6 +108,32 @@ def test_retained_control_experiments_keep_their_training_settings(
     v1_large = tla_trophies_colab.settings(v1_large_config)
     assert v1_large.model.num_attention_heads == 8
     assert v1_large.precision == "float32"
+
+
+def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
+    large = tla_compile.v3()
+    small = tla_compile.v2()
+    assert small.model == large.model.model_copy(
+        update={
+            "hidden_dim": 160,
+            "num_attention_heads": 5,
+            "attention_feedforward_dim": 1280,
+            "attention_qk_norm": False,
+        }
+    )
+    assert small.learning == large.learning.model_copy(
+        update={"epochs": 2, "logit_z_loss": 0.0}
+    )
+    assert small.model_dump(exclude={"model", "learning"}) == large.model_dump(
+        exclude={"model", "learning"}
+    )
+    assert large.device == "cuda"
+    assert large.precision == "bf16"
+    assert large.streams == 256
+    assert large.learning.minibatch_rows == 256
 
 
 def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:

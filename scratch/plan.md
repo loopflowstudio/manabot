@@ -28,9 +28,9 @@ The published 7,198 / 12,908 / 9,960 games/h average the six individual update r
 
 The biggest observed phase difference is in collection inference. Lower launch overhead is a hypothesis. The raw rows already differ in games, actions sampled per update and idle work. Selected pre-step log-ratio peaks at u3–8 were 0.00310 eager and 0.00749 compiled, with zero rejected steps. These metrics compare collection and learner within an arm. They do not quantify between-arm policy differences. The 400-update strength screen used eager execution. The former w384 bench used 8×48; standing v3 uses 6×64. There is no measured compiled-256 speed, long-run strength result, or paired-host memory headroom for either target. See also the fixed-hardware caveats in [training update time](../experiments/reports/training-update-time.md).
 
-## Deferred one-host comparison
+## One-host comparison
 
-On December 3 the checkout host was Darwin arm64. Etude listed the two `mtg344-l4` rentals running `tla_scene_parity` seeds 50903/50904 and the Colab L4 running `tla_fdn_champion` seed 65501. MTG-689 has no assigned CUDA host or rental cap. No workers or rentals were started.
+On December 3 the checkout host was Darwin arm64. Etude listed the two `mtg344-l4` rentals running `tla_scene_parity` seeds 50903/50904 and the Colab L4 running `tla_fdn_champion` seed 65501. The measurement pass started no workers or rentals. The December 3 steer then approved a dedicated L4 under USD 10. Prioritize v3 solo, v2 solo, same-row numerical parity, then packed headroom. The [solo timing protocol](../experiments/reports/tla_compile.md) records the Etude driver and its limits.
 
 Freeze both arms at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2` including Rust preparation from `c20901af44`, one release engine build, locked CPython 3.13 / Torch 2.15.0+cu132 / Etude 0.5.1. Record actual installed versions, engine binary and lock digests, GPU UUID, driver, CPU model, schedulable CPUs, quota and memory limit with every cell (the host fields formerly recorded in TrainingRun.host). Repeat both arms after any source or machine change. Use the pinned pools-v2 corpus SHA-256 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`; retain each run's admitted roster, vocabulary, input readings and lookup digests.
 
