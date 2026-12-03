@@ -4858,6 +4858,26 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     offered.sort();
     offered.dedup();
     assert_eq!(offered, ["Island", "Swamp"]);
+    // Sampling reads the land types captured as the search began.
+    let Some(managym::flow::decision::Decision::SelectCards {
+        from: Some(from), ..
+    }) = s
+        .game()
+        .state
+        .suspended_decision
+        .as_ref()
+        .map(|d| &d.decision)
+    else {
+        panic!("the search is a zone selection");
+    };
+    assert_eq!(from.predicate.source_relation, None);
+    let excluded: Vec<_> = from
+        .predicate
+        .none_of
+        .iter()
+        .filter_map(|p| p.subtype.as_deref())
+        .collect();
+    assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
     let island = offered_cards(&s)
         .into_iter()
         .find(|object| s.game().state[*object].name == "Island")

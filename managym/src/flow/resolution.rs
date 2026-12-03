@@ -42,7 +42,7 @@ use crate::{
         mana::{Color, Colors, ManaCost},
         payment::{How, Toward},
         permanent::{CounterKind, Counters, Permanent},
-        predicate::CardPredicate,
+        predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
@@ -1289,6 +1289,27 @@ impl Game {
         }
     }
 
+    /// A zone selection's predicate as a sampling commitment, readable
+    /// without its source: "doesn't share a land type with a land you
+    /// control" becomes the land types the resolving player controls as
+    /// the selection is made (CR 205.3i).
+    fn captured_selection_predicate(
+        &self,
+        predicate: &CardPredicate,
+        controller: PlayerId,
+    ) -> CardPredicate {
+        let mut captured = predicate.clone();
+        if captured.source_relation == Some(SourceRelation::SharesNoLandTypeWithYourLands) {
+            captured.source_relation = None;
+            for &land_type in crate::state::subtype::land_type_names() {
+                if self.controls_land_type(controller, land_type) {
+                    captured = captured.and_not(CardPredicate::subtype(land_type));
+                }
+            }
+        }
+        captured
+    }
+
     /// The owner and zone a zone selector reads: the resolving player's,
     /// or the clause's target player's.
     fn selection_zone(
@@ -2012,7 +2033,7 @@ impl Game {
                                         .into_iter()
                                         .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
                                         .min(),
-                                    ..predicate.clone()
+                                    ..self.captured_selection_predicate(predicate, frame.controller)
                                 },
                             })
                         }),
