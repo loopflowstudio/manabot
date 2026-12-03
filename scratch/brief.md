@@ -87,3 +87,7 @@ On how to run the sweep, Jack Heart said: "we might want to pick our best guesse
 On seeds per arm, Jack Heart said: "i think 3 seeds is more than enough"
 
 On ordering, Jack Heart said: "Lets make sure to do some optimization passes on a realistic large model before doing too much oomparative training"
+
+On the probe recipe (600 updates of 4 decisions), Jack Heart said: "6 updates of 4 decisions eac is kinda tiny"
+
+On how to judge encoder and depth choices, Jack Heart said: "should we be doing more "normal" trianing" … "rather htan trying to design the right probe"
