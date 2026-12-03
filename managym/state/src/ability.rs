@@ -4341,7 +4341,9 @@ impl EffectValue {
             Self::SourcePower => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Sum(values) | Self::Min(values) => values.iter().any(Self::reads_source),
-            Self::Property { of, .. } | Self::Objects { of, .. } | Self::DistinctKeywords { of, .. } => of.reads_source(),
+            Self::Property { of, .. }
+            | Self::Objects { of, .. }
+            | Self::DistinctKeywords { of, .. } => of.reads_source(),
             _ => false,
         }
     }
@@ -4358,7 +4360,9 @@ impl EffectValue {
                     PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
                 )
             }
-            Self::Property { of, .. } | Self::Objects { of, .. } | Self::DistinctKeywords { of, .. } => match of.as_ref() {
+            Self::Property { of, .. }
+            | Self::Objects { of, .. }
+            | Self::DistinctKeywords { of, .. } => match of.as_ref() {
                 ObjectSelector::This
                 | ObjectSelector::Triggering
                 | ObjectSelector::Affected

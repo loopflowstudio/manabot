@@ -15,8 +15,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn, LinkedAbilitySource, ObjectProperty,
-            ObjectSelector, PaymentCost, PropertyValue, Scope,
+            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
