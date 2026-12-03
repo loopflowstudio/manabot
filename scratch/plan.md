@@ -194,63 +194,50 @@ cards.
   before the drop. R4: docs fixed. Passing: vow 135, tla+tdm+a_c+d_g 763,
   `rules_tests` 296, `managym-engine --lib flow::` 360.
 
-## Review findings (concept review of the built branch at `32a784517`, 2026-12-03)
+## Review findings (concept review after Slice 6, `f74c5eb1f`, 2026-12-03)
 
-The replan's F1–F5 were all built (see Build progress). The built-branch
-review (`scratch/concept-review.html`) found:
+R1–R4 and all six prior review targets are met (review page: #719 files
+untouched, one CR 614.12 reader on `ProspectiveEntry`, counter-granted
+daybound witness, `Mana` leaves `owed`, docs fixed, evidence re-recorded with
+a stated cause). Two Fix-here cleanups of code this branch added remain:
 
-- **R1 - branch reverted #719 (fixed in realign):** the MTG-676 sync merge
-  `ddabe3e5d` resolved eleven files to pre-#719 versions (WebSocket Origin
-  check, website headers/TLS 1.3, release action SHA pins). None changed
-  between `87905b30c` and `origin/main`, so they were restored exactly from
-  `87905b30c` in the realign commit; `tests/academy/test_ws_origin.py`
-  `test_card_art.py` 11 passed.
-- **R2 - two CR 614.12 readers after sync:** Fix here, next pass (sync).
-  Main's `61f1e79d8` deleted `land_type_overwrites` and added
-  `ProspectiveEntry` / `EnteringPermanent` (full layer evaluation of the
-  entrant, `entering_characteristics(.., EntryMoment::Replacement)`); trial
-  merge conflicts in `layers.rs`, `statics.rs`, `proposed_event.rs`,
-  `day_night.rs`. *Recommended, taken (reversible):* resolve onto main's
-  `ProspectiveEntry`; keep the CR 616.1d check in `member_question` after
-  copy choices (and the re-ask after each replacement), reading the
-  prospective view's keywords; delete `AbilityChange`,
-  `EntryAbilityChange`, `record_entry_ability_changes`, `entry_has_keyword`,
-  `entry_covered_by`, `predicate_for`. Alternative passed over: keep both
-  readers (two answers to one rules question plus a per-rebuild anthem cost).
-  This also removes the Engine Budget anthem watch.
-- **R3 - zeroed `Mana` component:** Fix here. `complete_announced_payment`
-  zeroes the still-present `Mana` component and reinserts the graveyard-exile
-  picks at index 0, breaking `Payment`'s "exactly one Mana component until
-  spent" invariant. Have the advance step drop `Mana` once fully spent so
-  the picks become `owed[0]`; check `advance_payment`'s Mana arm and
-  `mana_step()` callers.
-- **R4 - misplaced docs:** Fix here. `complete_announced_payment`'s doc sits
-  on `fn delve`; `pending_receipt` has two stacked paragraphs.
-- Notes, no fix: delve arrivals counted by priority and live play through
-  one predicate (`joins_graveyard_unreplaced`); a chosen-not-made discard
-  shows on the receipt while still in hand (truthful if labeled "chosen").
+- **F1 - "after the mana" routed in two places:** Fix here (Slice 7).
+  `advance_payment` (`flow/payment.rs` ~1688) and `complete_announced_payment`
+  (~2335) both test "no mana owed and first component is not an exile pick",
+  and bounce control between them. *Recommended, taken (reversible):* the
+  `SpendCompletion::Announced` arm in `flow/mana.rs` (~6544), or a `Payment`
+  method it calls, records waterbending (before the drop: `waterbends()` reads
+  the `Mana` help), drops `Mana`, then calls `advance_payment`, the only
+  router. `complete_announced_payment` only pays the rest and casts. Document
+  that `NO_MANA`'s `purpose` is never read. Alternative passed over: keep both
+  checks (every new post-mana component must change both).
+- **F2 - "feeds delve" predicate written twice:** Fix here (Slice 7).
+  `sacrifices_payable` (`flow/mana.rs` ~4834) and `sacrifice_payment_choices`
+  (~4933) repeat `permanent_object(id).is_some_and(|o| joins_graveyard_unreplaced(o, Battlefield))`.
+  Name it once (e.g. `Game::sacrifice_feeds_graveyard(PermanentId)`).
+- Notes, no fix: `sacrifices_payable` tries each fed count (bounded at real
+  sacrifice counts 1–2; watch only if "sacrifice X" with delve is authored);
+  chosen-not-made discard on the receipt is truthful if labeled "chosen".
 
 ## Review targets
 
-The next pass (sync with `origin/main`, then implement) must make true:
+Slice 7 must make true:
 
-1. `git diff origin/main...HEAD` touches none of #719's eleven files, and
-   `grep -c _is_allowed_ws_origin managym/academy/server.py` is 2.
-2. After the sync, one CR 614.12 reader: `rg 'EntryAbilityChange|entry_has_keyword|entry_covered_by|predicate_for|land_type_overwrites' managym/` is empty; night entry reads `ProspectiveEntry`.
-3. Slice 4's five `vow.rs` witnesses and
-   `cr_614_replacement::an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped`
-   pass on the synced engine; add the counter-granted daybound test if a test
-   static can grant daybound to creatures with a +1/+1 counter (main's
-   `EnteringPermanent` carries entry counters).
-4. No `Payment` holds a zero-cost `Mana` component: graveyard-exile picks
-   follow the spent mana by `owed` order alone; Kessig Wolfrider witnesses
-   (`vow::kessig_wolfrider_*`) still pass.
-5. `complete_announced_payment` and `pending_receipt` carry one correct doc
-   each.
-6. Card roots touched (vow, tla, tdm, a_c, d_g), `rules_tests`,
-   `managym-engine --lib flow::`, `cargo check -p managym --features python`
-   green; conformance/pinned-pilot digests re-checked after the sync and
-   re-recorded only with a stated cause.
+1. Exactly one function decides "graveyard-exile picks next, or complete":
+   `complete_announced_payment` has no `ExileFromGraveyard` check and does not
+   call `advance_payment`; the spend completion drops `Mana` and calls
+   `advance_payment`.
+2. Waterbending is recorded once per payment (tla waterbend tests), and
+   `vow::kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf` /
+   `vow::kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana` pass.
+3. `rg 'joins_graveyard_unreplaced\(object, ZoneType::Battlefield\)' managym/src/flow/mana.rs`
+   finds one site (the named predicate); delve sacrifice witnesses
+   (`afr::deadly_dispute_delves_the_creature_it_sacrifices`,
+   `blb::feed_the_cycle_*`, `tdm::teval_*`) pass.
+4. `NO_MANA` documents that its purpose is never read.
+5. vow, tla, tdm, a_c, d_g roots, `rules_tests`, `managym-engine --lib flow::`
+   and `cargo check -p managym --features python` green; semantic
+   conformance unchanged (pure refactor: no digest re-record).
 
 ## Deferred findings
 
@@ -356,6 +343,8 @@ The next pass (sync with `origin/main`, then implement) must make true:
 
 
 ### Slice 6 — done (`c6ec227f9` merge, `e37d813ec` witness, `0fa4e063a` R3/R4, evidence `145c3b2d2`): synced `origin/main` (`88a57c219`); night entry reads `ProspectiveEntry`; spent `Mana` leaves `owed`. See Build progress and Handoff Checks Record.
+
+### Slice 7 — next (sync, then ~20 min): F1 one payment router, F2 one "feeds delve" predicate, `NO_MANA` doc. Pure refactor; teaches nothing new about rules, closes the review. Targets above.
 
 ---
 
