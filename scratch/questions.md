@@ -33,3 +33,5 @@
 - Slice 9 keeps the canonical payment search for casting and uses the first graveyard card as the representative only for a Boolean delve offer on independent fixed-source boards. This retains an executable proof on the actual board, preserves witness order, and lets debug builds compare every other card against its own exile.
 
 - Slice 10 uses the pass-start checkout `501dc7c7d` to reproduce the Slice 9 baseline. Only scratch notes changed after `35516101d`. The matched search prefix changes only the seed list and decision count in a temporary copy of the CI example.
+
+- The performance review extended the payment recipes by doubling the board until the benchmark limit of 64. Each reported row must reach the same native choice. Wolfrider at 64 gave priority to the other seat, so its last comparable size is 32.

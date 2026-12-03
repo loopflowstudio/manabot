@@ -452,6 +452,37 @@ All 68 operations across the seven sized recipes matched on work counters, witne
 
 The 44 directed debug checks passed in 103.03 s including compilation. These covered borrowing and positive credit, the coupled payment and fixed-source oracles, layer-cache checks, and the benchmark self-tests. The pass verifier against `501dc7c7d` passed at `06360eab9` in 385.084 s (2,386 Rust and 218 Python tests), including Teval/Thrill, Feed, flashback, Bargain and Fiend Artisan. The separate Thrill negative with a graveyard-exiling mana ability still has no representable fixture, as recorded under Slice 3c. The full debug suite and CI Engine Budget remain with CI.
 
+#### Performance review after Slice 10 — iterate
+
+The three planned changes delivered their measured local gains. At size 16, opening Wolfrider fell from 92.48M to 7.49M retired instructions, and choosing a Food fell from 4.17M to 1.71M. Borrowing the unchanged cost saved 0.52% on the matched search prefix against Slice 9. Two costs remain on the branch.
+
+**Curated games.** A fresh comparison on the M4 Max used stack parent `fe619c490` and checkout `bc696715c`, whose engine tree is identical to `06360eab9`. The CI example sources and curated setup match on both revisions. Both executables used rustc 1.98.1, release defaults and no benchmark instrumentation. The table gives process instructions from `/usr/bin/time -l`. The one-minute load average was 11.44 before the comparison.
+
+| Workload | Parent instructions | Candidate instructions | Change | Wall seconds, parent / candidate |
+|---|---:|---:|---:|---:|
+| 499 games with matching action and result digests | 35,177,923,712 | 35,627,178,725 | +1.28% | 2.53 / 2.52 |
+| Seed 1, four matching search decisions | 29,920,547,990 | 31,232,025,940 | +4.38% | 2.26 / 1.86 |
+| All 512 games | 36,159,247,902 | 36,480,994,150 | +0.89% | 2.77 / 2.89 |
+| All 120 search decisions | 631,171,496,108 | 693,269,497,475 | +9.84% | 41.01 / 49.64 |
+
+The matched games reproduced 114,052 steps and digest `13008220047611024992`. The search prefix reproduced offers of 2/2/6/2 actions, 768 simulations, zero cap hits and the recorded `1444c945…` score digest. Both full runs reproduced their respective four digests above. The rules change altered trajectories on the full workloads, so only the two matched rows support a per-workload regression.
+
+A separate CPU-time sampling run reproduced both matched results. Layer-board construction appeared in 159/1,608 parent and 307/2,475 candidate search samples. Of those, 50 and 142 respectively included `sync_day_night`. In the matched games, construction appeared in 90/1,834 and 91/1,583 samples. These inclusive stacks identify where to count rebuilds around announcement and payment. They do not establish how much of the instruction difference those rebuilds explain. General layer evaluation and priority enumeration remain `engine-performance` follow-ups.
+
+**Large payments.** A temporary copy of `bench_states` read retired instructions immediately around the first native operation, excluding setup and fork. Both the counter reader and the allocation run produced digest `d5b5ce64e606c7bb64b64ff72b0e39137da5f2490bdde27d4781c969d408a5c5` for the two recipes at 4/8/16/32/64. At 64 Clones the fixture gave priority to seat 1 and offered only pass, so the Wolfrider comparison ends at 32.
+
+| Native operation, millions of instructions | 8 | 16 | 32 | 64 |
+|---|---:|---:|---:|---:|
+| Enumerate Wolfrider shortfall at priority | 2.07 | 5.59 | 17.03 | — |
+| Open Wolfrider payment | 3.11 | 7.49 | 23.81 | — |
+| Tap the first Swamp during payment | 2.86 | 7.54 | 23.42 | — |
+| Cast Feed to the forage choice | 2.49 | 5.67 | 15.68 | 51.26 |
+| Choose a Food and open delve | 0.82 | 1.71 | 4.30 | 13.06 |
+
+Doubling from 32 to 64 Foods raised casting allocations from 6.13 MB to 19.97 MB and board rebuilds from 73 to 137. Choosing a Food rebuilt the board once at each size, yet allocations grew from 1.69 MB to 5.49 MB. The original seven recipes reproduced both combined digests. Twelve directed debug tests passed, covering ownership and redirection, layer-dependent improvise, cost borrowing, Wolfrider replay, and night entry across copying, ability removal, counters and restore. Full debug, CI Engine Budget and Academy e2e remain deferred to CI.
+
+**Next slice.** Start with Feed's cast-to-forage step in `managym/src/flow/payment.rs::forage_objects` and `managym/src/flow/mana.rs::sacrifice_payment_choices`. Test whether the remaining payment proof can be reused for Foods with equivalent reservations and graveyard arrivals on a fixed-source board. Keep the exact search wherever ownership, a replacement, a mana source or an ability can distinguish the candidate. Measure the 16/32/64 instruction curve, step every offered Food and delve choice against this revision, and compare observations, receipts and witness digests. Recheck the matched curated controls alongside that slice. Attribution of the remaining search overhead and Wolfrider's per-source board work is still open.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
