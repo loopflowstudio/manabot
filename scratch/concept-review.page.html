@@ -1,19 +1,19 @@
-<h1>Concept review — pro-game corpus as built (MTG-539, after Passes 1–3)</h1>
+<h1>Concept review 3 — pro-game corpus after four admitted games (MTG-539)</h1>
 
-<p><strong>Area reviewed:</strong> everything this branch adds over MTG-535 as it stands at <code>7c2166cd1</code>: the catalog, the card table, <code>GameTranscript</code>, the validator, object identity, the compiler, the shared <code>managym.arena_log</code> writer with its two callers, and the <code>transcribe</code> command. I took the whole chain rather than the last pass because the last pass was a benchmark that changed what one of its links means: the automatic draft does not produce a transcript, and the code still says it does.</p>
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>c4c367335</code> against MTG-535: catalog, card table, the reviewed track and the committed transcript, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, and what a person sees when the log opens in Academy. I took the chain rather than Passes 4–6 alone because those passes were the first time the record was used four times, on three kinds of broadcast, and that is what tests a record.</p>
 
-<p><strong>Verdict:</strong> the earlier review's five concepts were built as recommended and held up on a real game: states as the record, one card table, domain game ids, one writer in managym, and a watch gate that was passed. One concept is now wrong and is this Task's work before any scale-up: <code>transcribe</code> is one verb for two things, and the one it defaults to has failed three times. Four smaller mismatches sit beside it.</p>
+<p><strong>Verdict:</strong> all seven findings of review 2 were built and hold: <code>look</code> and <code>admit</code> replaced the draft, the validator reads the two states, seats are in the transcript, the writer owns zone ids and step names, the Markdown is checked. Four games in, one concept is still doubled: the game a reviewer writes and the game the repository keeps are two files, and only the derived one is committed. Three smaller things follow from the same four games. None of it blocks the watch criterion, which is met; all of it is cheap at four games and costly at forty.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>The next thing anyone does with this branch: get a second game into the corpus.</p>
+<p>Suppose a reader of <code>readable/worlds-2026/qf/huschenbeth-sajgalik/g1.md</code> finds one play narrated out of order and wants to fix it.</p>
 
 <ol>
-  <li><strong>Normal path, as the code offers it.</strong> <code>transcribe worlds-2017/final/dominguez-jensen/g1</code> samples a frame every 20 s across the chapter, sends them with the captions in one call capped at USD 2.50, resolves names, validates, and writes <code>content/pro_games/transcripts/…/g1.json</code>.</li>
-  <li><strong>What actually happens.</strong> On the one game with a reviewed answer, that call returned 11 of 26 states and 4 of 58 plays. Eight bounded windows returned 46 state rows and 88 play rows that disagreed on whose turn it was and missed the concession. Neither can be compiled as a game.</li>
-  <li><strong>Failure the code does not see.</strong> The whole-chapter draft was stopped only because two plays were misplaced. A draft with eleven self-consistent states passes: the validator checks that what is present is explained, never that the game is there. It would be written next to the reviewed pilot, counted by <code>report</code> as "transcribed" and compiled to a log, with nothing saying it is a draft.</li>
-  <li><strong>Worse.</strong> <code>transcribe --selected</code> starts with <code>pt-phyrexia-2023/qf/duke-steuer/g5</code> and writes its result to the same path as the reviewed pilot.</li>
-  <li><strong>Recovery, as it really went.</strong> A reviewer looked at dense frames around each change, wrote a <code>GameTrack</code> of card names, and ran <code>transcribe --observations</code>. That is the only path that has produced a transcript, and the code treats it as the exception.</li>
+  <li><strong>Normal path, on the machine that reviewed it.</strong> Open <code>.runs/pro-games/cache/review/EbJLZGhmmNQ.track.json</code>, move the play, run <code>admit worlds-2026/qf/huschenbeth-sajgalik/g1 …track.json</code>. The transcript, the Markdown and the index are rewritten together. This works.</li>
+  <li><strong>The same fix anywhere else.</strong> The track is under <code>.runs/</code>, which is ignored. A fresh checkout, CI, or the same checkout after a cache clear has only <code>transcripts/…/g1.json</code>, where every card is an integer such as <code>"card": 75745</code>. <code>admit</code> takes a track of names and will not take that file. The reader edits integers by hand, then must regenerate the Markdown, which only <code>admit</code> writes; <code>test_committed_markdown_matches_transcripts</code> fails until they call <code>play_by_play</code> from a Python prompt.</li>
+  <li><strong>Finding the track at all.</strong> The four tracks are named <code>EbJLZGhmmNQ</code>, <code>MqZT1s-tyuQ</code>, <code>y-qJV5NtaUc</code> and <code>duke-steuer-g5</code>: three by video, one by players, none by game id. Game 2 of a match in the same video would collide with Game 1's.</li>
+  <li><strong>A failure that passes.</strong> A fifth game has an Illusion token from another card. The reviewer writes <code>"Illusion"</code>. <code>resolve_cards</code> finds the name in the table and returns <code>-5</code>, the 1/1 from Jace. Validation passes; the log shows the wrong token. Pass 5 already met the mirror of this (Scryfall's exact-name answer was a 3/3 artifact Illusion) and fixed it by editing <code>cards.json</code>, which only works while one game uses the name.</li>
+  <li><strong>Recovery today.</strong> For 2: there is none in the repository. For 4: nobody is told.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -21,118 +21,128 @@
 <table>
   <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
   <tbody>
-    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> derived in <code>Catalog.games()</code></td><td>yes</td><td></td></tr>
-    <tr><td>Where to watch it</td><td><code>CatalogGame.sources</code>; <code>CatalogMatch.videos</code> for a match not yet cut into games</td><td>yes</td><td>22 of 61 matches have only <code>videos</code>; <code>report</code> says so.</td></tr>
-    <tr><td>"We looked and there is no recording"</td><td><code>CatalogEvent.searched_without_vod</code></td><td>no</td><td>No event uses it. What is really unknown is which day feeds were searched for which players, and that lives in a docs paragraph. Finding 6.</td></tr>
-    <tr><td>People talked about this match</td><td><code>Chatter</code> on the match; <code>Selection</code> with a reason</td><td>yes</td><td>No score was built.</td></tr>
-    <tr><td>A card</td><td><code>cards.json</code> keyed by Arena id or a negative corpus id</td><td>yes</td><td><code>Card.arena_id</code> repeats the key and a check keeps them equal. Finding 5.</td></tr>
-    <tr><td>What the board looked like at a moment</td><td><code>Observation</code></td><td>yes</td><td></td></tr>
-    <tr><td>What happened between two looks</td><td><code>Play</code></td><td>partly</td><td>Each play also carries <code>zones</code> and <code>life</code>, a list of what it claims to explain. Finding 2.</td></tr>
-    <tr><td>Which player is which seat</td><td>the order of <code>players</code> in <code>catalog.json</code></td><td><strong>no</strong></td><td>The transcript never says. Finding 3.</td></tr>
-    <tr><td>A reviewed transcript</td><td rowspan="2"><code>transcripts/&lt;game_id&gt;.json</code></td><td rowspan="2"><strong>no</strong></td><td rowspan="2">One name and one path for two ideas. Finding 1.</td></tr>
-    <tr><td>A model's first guess at one</td></tr>
-    <tr><td>Looking closely at part of a game</td><td><code>bounded_probe.py</code> and <code>refine_probe.py</code> in the gitignored cache</td><td><strong>no</strong></td><td>The action the reviewer actually takes has no owner in the repository. Finding 1.</td></tr>
-    <tr><td>An Arena log</td><td><code>managym.arena_log</code>: one writer, two callers</td><td>yes</td><td>Both callers invent zone ids; the phase and step names live in <code>manabot</code>. Finding 4.</td></tr>
-    <tr><td>Watching the game</td><td>the log opened in Academy from the MTG-666 checkout</td><td>yes</td><td>Done once, by hand; the reader is MTG-666's.</td></tr>
+    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> from <code>Catalog.games()</code></td><td>yes</td><td></td></tr>
+    <tr><td>Where to watch it</td><td><code>CatalogGame.sources</code>, <code>CatalogMatch.videos</code></td><td>yes</td><td>No game has a second source; <code>look</code> and <code>admit</code> take the first. Fine until one does.</td></tr>
+    <tr><td>Why a game was picked</td><td><code>Chatter</code>, <code>Selection.reason</code></td><td>yes</td><td></td></tr>
+    <tr><td>Every on-camera game of the ten</td><td>61 matches from a targeted search</td><td>no</td><td>Unchanged from review 2 and already a deferred outcome in the plan: no record of what was searched.</td></tr>
+    <tr><td>The game as the reviewer wrote it</td><td><code>GameTrack[str]</code> in the ignored cache</td><td rowspan="2"><strong>no</strong></td><td rowspan="2">One game, two records; the edited one is not kept. Finding 1.</td></tr>
+    <tr><td>The game in the corpus</td><td><code>GameTranscript</code> = <code>GameTrack[int]</code> + id, video, decks</td></tr>
+    <tr><td>A card on camera</td><td>a name in the track; an id in <code>cards.json</code></td><td><strong>no</strong></td><td>A name stands for one printing per corpus, for ever. Finding 2.</td></tr>
+    <tr><td>A player's registered deck</td><td>a URL on each match's player; the 75 copied into each transcript</td><td>partly</td><td>One fact with two owners and a copy per game. Finding 1.</td></tr>
+    <tr><td>Whose turn it is</td><td><code>Observation.turn</code>, <code>active_seat</code>, and a required <code>turn</code> play</td><td>no</td><td>One fact under two names; 45 of 282 plays. Finding 3.</td></tr>
+    <tr><td>How the game ended</td><td>a <code>concede</code> play hung on a repeated last state; <code>WinningReason: null</code> in the log</td><td>no</td><td>Finding 4.</td></tr>
+    <tr><td>What the board looked like; what happened between looks</td><td><code>Observation</code>, <code>Play</code>, <code>unexplained_changes</code></td><td>yes</td><td>The check now reads the states. It held on four games, including a camera cut and a hidden hand.</td></tr>
+    <tr><td>Which player is which seat</td><td><code>GameTrack.players</code> in seat order</td><td>yes</td><td></td></tr>
+    <tr><td>An Arena log</td><td><code>managym.arena_log</code></td><td>yes</td><td>Byte-identical pilot log across the rewrite.</td></tr>
+    <tr><td>Watching the game</td><td>the log plus <code>cards.json</code>, chosen as two files in Academy's History</td><td>partly</td><td>The viewer shows 77 positions; the 282 plays are in the Markdown. Finding 5, and a question.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: <code>transcribe</code> drafts and admits under one name</h2>
+<h2>Biggest mismatch: the reviewed game is not the committed game</h2>
 
-<lf-file path="manabot/pro_games/__main__.py" lines="40-57"></lf-file>
+<p><code>admit</code> reads one record and writes another. The second differs from the first in three ways: names became integers, the catalog's first source was copied in, and two 75-card lists were fetched and copied in.</p>
 
-<p>The default branch is the paid one-shot draft. The reviewed path is a flag on it. Both end in the same write:</p>
+<lf-file path="manabot/pro_games/schema.py" lines="242-264"></lf-file>
 
-<lf-file path="manabot/pro_games/transcribe.py" lines="153-165"></lf-file>
+<lf-file path="manabot/pro_games/admit.py" lines="51-87"></lf-file>
+
+<p>Nothing in that step is the reviewer's judgement, and nothing in it can be undone from the result without the table. So the file a person can read and edit is build input kept in a cache, and the file in git is build output:</p>
+
+<pre>track (cache, ignored)                transcript (committed)
+{"kind": "cast", "seat": 1,           {"kind": "cast", "seat": 1,
+ "card": "Abrade",                     "card": 75745,
+ "targets": ["Longtusk Cub"], …}       "targets": [75784], …}</pre>
 
 <lf-component name="before-after">
   <slot name="before">
     <p><strong>Built</strong></p>
-    <pre>transcribe &lt;game&gt;              # model, 20 s frames, ≤ USD 2.50
-transcribe --selected          # 39 of them, pilot first
-transcribe &lt;game&gt; --observations track.json
+    <pre>.runs/…/cache/review/&lt;video&gt;.track.json   GameTrack[str]   edited, ignored
+content/…/transcripts/&lt;game&gt;.json         GameTranscript   derived, committed
+  + game_id, video, decks[2] × 75 cards
+content/…/readable/&lt;game&gt;.md              derived, committed
 
-all three → content/pro_games/transcripts/&lt;game&gt;.json
-
-close looks: two scripts in .runs/…/cache/review/</pre>
+admit &lt;game&gt; track.json    names → ids, fetch decks, write three files
+fix a play                 needs the cache file</pre>
   </slot>
   <slot name="after">
     <p><strong>Proposed</strong></p>
-    <pre>look &lt;game&gt; [--from s --to s --every n]
-    frames + captions for a range → cache
-    prints the paths; no model, no corpus write
+    <pre>content/…/transcripts/&lt;game&gt;.json   the reviewed game, card names as written
+content/…/decks/…                    each registered list once, by its link
+content/…/readable/&lt;game&gt;.md         derived, committed, checked
 
-admit &lt;game&gt; track.json
-    reviewed GameTrack of names → resolve cards,
-    attach decks, validate, write the transcript
-
-content/pro_games/transcripts/ holds reviewed games only.
-A model draft is a file the reviewer may start from,
-in the cache, made however the reviewer likes.</pre>
+admit &lt;game&gt; [file]   validate; add new names to cards.json;
+                      write the transcript (if given a file),
+                      the Markdown and the index
+fix a play            edit the committed file, admit &lt;game&gt;
+compile               names → ids through cards.json, as it
+                      already joins ids → printings</pre>
   </slot>
 </lf-component>
 
-<p><strong>What survives.</strong> <code>transcript_from_track</code> unchanged, as <code>admit</code>. <code>sources.frames</code> and <code>sources.captions</code> unchanged, as <code>look</code>. The corpus, the pilot, the validator and the compiler.</p>
+<p><strong>What survives.</strong> Every field the reviewer writes, the validator, object identity, the writer, the log bytes (ids are still looked up, one step later), the card table and its negative ids, the Markdown test.</p>
 
-<p><strong>What goes.</strong> <code>extract</code>, its prompt, <code>--selected</code> and the budget flag: about 65 lines whose only measured output was rejected. No "reviewed" status field is needed, because nothing unreviewed can reach the corpus.</p>
+<p><strong>What goes.</strong> The <code>[CardId]</code> type parameter on five records, the id-rewriting half of <code>transcript_from_track</code>, <code>GameTranscript.game_id</code> (the path already is the id, and <code>load_transcripts</code> checks they agree), and the deck copy in each transcript. About 15 KB of 264 KB today; the selection draws 39 games from 28 matches, so the same lists would be stored up to three times each.</p>
 
-<p><strong>Tested.</strong> Normal: a reviewer runs <code>look</code> over the opening, authors states, runs <code>admit</code>. Failure: <code>admit</code> rejects an unexplained change; the track file is still on disk and is corrected. Recovery from a bad admitted game: fix the track and admit again; git shows the difference. Counterexample: a later model does pass the benchmark. Then it is a caller of <code>look</code> that writes a track for review, and the corpus rule still holds.</p>
+<p><strong>What changes on purpose.</strong> A transcript diff reads <code>"Abrade"</code>, not <code>75745</code>. The chosen source stays in the transcript, because the reviewer chose it and every <code>at_s</code> is an offset in it.</p>
 
-<p><strong>Passed over.</strong> Keeping <code>transcribe</code> and adding a <code>reviewed: bool</code> to the transcript. It keeps the overwrite, keeps a default that spends on a failed method, and makes every reader filter on a flag.</p>
+<p><strong>Tested.</strong> Normal: write a file, <code>admit</code>, three outputs. Failure: an unexplained change is rejected and nothing is written; the file is still where the reviewer left it. Recovery on any machine: edit the committed transcript, <code>admit &lt;game&gt;</code>. Counterexample 1: a card is renamed upstream. The name in the transcript is what was on camera; <code>cards.json</code> keeps the id it was given. Counterexample 2: MTG-665 or MTG-666 already read transcripts by integer. They do not: both read logs and <code>cards.json</code>. Counterexample 3: two tokens share a name. That breaks names as built too, and is finding 2.</p>
 
-<p>This does not settle the open question in the plan, which is cost. The pilot's review was an agent session over dense frames and its cost was never measured; the plan records only the USD 0.41 of probes. Question 1.</p>
+<p><strong>Passed over.</strong> (a) Commit the tracks beside the transcripts: two committed records of one game and a test to keep them equal. (b) Keep integers and add an <code>export</code> that turns a transcript back into a track: a round trip to maintain so that people can edit a file that is not the record. (c) Leave it: the four tracks exist on one laptop today, and thirty-five more are about to be written the same way.</p>
+
+<p>This can be changed later, but each admitted game makes it a larger rewrite of committed JSON. Four games is the cheap moment.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Split transcribe into look and admit; drafts never enter the corpus" recommendation="Fix here">
-  <p>As above. This Task: it is the realignment Pass 3 is waiting on, and without it <code>--selected</code> can replace the reviewed pilot. Update <code>docs/pro-games.md</code>, which still presents the model draft as the way to transcribe a game.</p>
+<lf-component name="decision" id="f1" title="1. Commit the game the reviewer wrote; derive ids and decks from it" recommendation="Fix here">
+  <p>As above. This Task, before the remaining queue: one record per game with card names, decks stored once per decklist link under the corpus, <code>admit &lt;game&gt;</code> re-checks a committed game in place. Re-admit the four games from their tracks while the tracks still exist; the four logs must come out byte-identical, which is the test that nothing was lost.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. A play declares what it explains; the validator believes it" recommendation="Fix here">
-  <lf-file path="manabot/pro_games/validate.py" lines="139-151"></lf-file>
-  <p>55 of the pilot's 58 plays carry a <code>zones</code> list such as <code>cast → Hand, Stack, Battlefield</code>. The check is that every changed zone appears in some play's list. Whoever writes the play writes the list, so the check confirms bookkeeping, and the prompt told the model to do exactly that bookkeeping. It would not notice a <code>land</code> play naming a card that never left the hand.</p>
-  <p>Recommended: delete <code>Play.zones</code>, <code>Play.life</code> and <code>ZoneChange</code>. Compute the difference from the two states and require that each card that appeared in or left a visible zone is the <code>card</code> or a <code>targets</code> entry of a play in that interval, and that a change in count or life for a seat has a play by or against that seat. Tap-only changes need none. The record gets smaller and the check starts reading the game.</p>
-  <p>Counterexamples kept: a draw of an unseen card (count changes, no identity) is covered by a <code>draw</code> play for that seat; a token created by a resolving spell needs the token as a target or the rule relaxed to "a play in the interval names its source", which the pilot's Shark and Treasures will decide. Passed over: leaving it, since the pilot passes. It is cheap now with one transcript and expensive at forty.</p>
+<lf-component name="decision" id="f2" title="2. A card name can mean only one printing in the whole corpus" recommendation="Fix here">
+  <lf-file path="manabot/pro_games/cards.py" lines="117-140"></lf-file>
+  <p><code>by_name</code> maps a name to the first identity that ever took it. A name already in the table is never looked up again, so the second token called Illusion, Spirit, Shark or Soldier silently becomes the first. The docs ask the reviewer to "check the token printing against the effect that created it", but a track has no way to say which one, and the only fix so far was to hand-edit the shared table.</p>
+  <p>Recommended: a card reference is a name, or a Scryfall <code>set/number</code> such as <code>tfra/4</code> when the name is not enough. <code>cards.json</code> allows two entries with one name, and a bare name that matches two entries is an admission error that lists both. Cards are unaffected; only tokens share names in practice. Passed over: a per-game alias map (a second place to look), and leaving it until it bites (it then bites as a wrong board that validates).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The transcript does not say who sits in which seat" recommendation="Fix here">
-  <lf-file path="manabot/pro_games/compile.py" lines="45-47"></lf-file>
-  <p>Seat 1 is whoever is first in the match's <code>players</code> in <code>catalog.json</code>. The game id sorts the two slugs, so nothing fixes that order. Swapping two entries in the catalog reverses every hand, life total and the winner of an admitted game, and <code>validate</code> passes. Record <code>players: [slug, slug]</code> in seat order on <code>GameTranscript</code> and check it against the match.</p>
+<lf-component name="decision" id="f3" title="3. The turn is recorded twice and the validator insists on both" recommendation="Fix here">
+  <lf-file path="manabot/pro_games/validate.py" lines="166-167"></lf-file>
+  <p>Every state has <code>turn</code> and <code>active_seat</code>. The validator also requires a <code>turn</code> play wherever the number changes: 45 of the corpus's 282 plays are "Domínguez begins turn 5", printed directly under a heading the renderer made from the state:</p>
+  <lf-file path="content/pro_games/readable/worlds-2017/final/dominguez-jensen/g2.md" lines="54-58"></lf-file>
+  <p>It is the same bookkeeping review 2 removed from <code>Play.zones</code>: the writer restates what the states say and the check confirms the restatement. Delete the kind and the check. A reviewer who wants to remark on a turn has <code>Observation.note</code>. Counterexample: an extra turn. The state's <code>active_seat</code> already shows the same player twice.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Both writers' callers invent zone ids and GRE vocabulary" recommendation="Fix here">
-  <p><code>compile.py</code> numbers zones <code>seat * 10 + n</code>; <code>export_arena.py</code> numbers them <code>(seat − 1) * 10 + n</code>; each then repeats the id on every <code>ArenaObject</code>. The <code>Phase_*</code> and <code>Step_*</code> names are a <code>Literal</code> in <code>manabot.pro_games.schema</code> while the writer takes <code>phase: str</code>. These belong to the format. Have <code>ArenaZone</code> hold its objects and let <code>write_log</code> assign ids; move the phase and step literals to <code>managym.arena_log</code>. MTG-665 is about to become the third caller, so this is cheapest before it copies a scheme.</p>
+<lf-component name="decision" id="f4" title="4. The end of the game has no place of its own" recommendation="Fix here">
+  <p>A play leads to a state, so a concession with no board change needs a state made for it. The 2017 final ends with two states two seconds apart that differ only in time and a note; the log carries both and Academy merges them. Meanwhile the writer has a field for exactly this and the compiler never sets it:</p>
+  <lf-file path="manabot/pro_games/compile.py" lines="89-97"></lf-file>
+  <p>All four logs say <code>"WinningReason": null</code> though all four transcripts know the game ended by concession. Recommended: the transcript states its ending once (<code>at_s</code>, how, text, evidence) next to <code>result</code> and <code>winner_seat</code>; the compiler passes the reason; the repeated state goes. Counterexample: lethal damage on camera is a real state change and stays an ordinary <code>damage</code> play; the ending then names it as the reason.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Small duplicates in the card path" recommendation="Fix here">
-  <p><code>Card.arena_id</code> equals the table key when positive and is absent otherwise, with a loop in <code>load_corpus</code> to keep it so; drop the field. <code>compile.py</code> parses Scryfall's <code>type_line</code> string per object per state with a hand list of supertypes to skip; parse once into <code>Card</code>. <code>Play.kind</code> includes <code>observe</code>, unused by the pilot and the source of 43 commentary rows in the bounded draft; <code>Observation.note</code> already holds remarks, so remove the kind.</p>
+<lf-component name="decision" id="f5" title="5. Watching shows the positions; the plays are somewhere else" recommendation="File Task">
+  <p>The success criterion is "watch those games in academy", and it is met: four logs open and step. What a person steps through is one position for every 3.7 plays, and up to 11 plays between two stops (Kaldheim G1: 17 positions, 14 turns, 90 plays). The narration, the gaps, the uncertainty notes and the VOD links are in the Markdown, which Academy does not show. Opening a game also takes two file choices, the log and <code>cards.json</code>.</p>
+  <p>Not this Task: a log cannot carry narration without inventing Arena messages (decided in review 1 and still right), and the reader is MTG-666's. The separate outcome, stated plainly: <em>Academy shows a pro game's plays between its positions and opens it from one choice.</em> It would take <code>compile</code> writing, beside each log, the game's own cards and its plays keyed by state number, and the MTG-666 reader showing that file when it is present. Whether it is wanted is question 2.</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="6. Search coverage is prose; the field for it is unused" recommendation="File Task">
-  <p><code>searched_without_vod</code> is set on no event. The real gap, from the docs: roster appearances are unconfirmed inside the Arena Championship 10 and 13 day feeds, and older day streams are not indexed. "All the premiere games they've played on camera" needs a record of what was searched per player per event. That is more behaviour, so a separate outcome: an exhaustive appearance index for the ten players. Here, delete the unused field or use it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="7. Readable Markdown is committed and nothing checks it is current" recommendation="Fix here">
-  <p><code>compile</code> writes the gitignored log and the committed <code>readable/</code> and <code>INDEX.md</code> in one command, with <code>--logs-only</code> to stop the second. The test compiles logs but does not compare the committed Markdown with what the transcript renders. Either <code>admit</code> writes the readable file with the transcript and a test compares them, or the Markdown stops being committed. Recommended: the first; reading the game on GitHub was asked for.</p>
+<lf-component name="decision" id="f6" title="6. Exhaustive appearance index" recommendation="File Task">
+  <p>Carried from review 2 and already in the plan's deferred list. "All the premiere games they've played on camera" still rests on a search described in a docs paragraph. Nothing built since changes it.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. How the remaining games get transcribed">
-  <p>1. The only method that produced a correct game is a reviewer working through dense frames. Its cost per game is unmeasured. How should the remaining ~49 games proceed?</p>
-  <button data-value="a">a. Review three more games first, one per broadcast style (Arena client, tabletop with overlays, classic tabletop), measure each, then decide the rest (recommended)</button>
-  <button data-value="b">b. Commit to reviewer sessions for all 39 selected games now</button>
-  <button data-value="c">c. Stop at the pilot; the pipeline is proven and the eval design comes next</button>
+<div data-choice="q1" data-label="1. The committed record of a game">
+  <p>1. Which file is the game?</p>
+  <button data-value="a">a. The reviewer's file with card names, committed; ids and decks derived (recommended; findings 1–4 land together and the four games are re-admitted)</button>
+  <button data-value="b">b. Keep integer transcripts; add a command that exports an editable track</button>
+  <button data-value="c">c. Leave as built and commit the four tracks beside them</button>
 </div>
 
-<div data-choice="q2" data-label="2. Fidelity of a transcribed game">
-  <p>2. The pilot records every draw, land, cast, trigger and attack. Classic tabletop coverage with hidden hands and side-camera cuts will not support that. What is the least a game must have to count?</p>
-  <button data-value="a">a. Every visible change narrated; cuts marked as gaps; hidden hands counted, never named (recommended, and what the validator enforces)</button>
-  <button data-value="b">b. Positions at each turn's end are enough to watch; plays where captions give them</button>
+<div data-choice="q2" data-label="2. What watching a pro game means">
+  <p>2. In Academy a pro game is about one position per turn, with the plays in a separate Markdown file. Is that the watch you wanted?</p>
+  <button data-value="a">a. Yes for this Task; file the outcome in finding 5 under MTG-666 (recommended)</button>
+  <button data-value="b">b. Yes, and no further Task; the Markdown is enough</button>
+  <button data-value="c">c. No: a reviewer should record a position after every play, at roughly three to four times the review time per game</button>
 </div>
 
-<div data-choice="q3" data-label="3. The automatic draft">
-  <p>3. What happens to the one-shot model draft?</p>
-  <button data-value="a">a. Delete it; a reviewer may still use a model on <code>look</code> output (recommended)</button>
-  <button data-value="b">b. Keep it as <code>draft</code>, writing only to the cache</button>
+<div data-choice="q3" data-label="3. Order of work">
+  <p>3. Thirty-five selected games are waiting, at a measured 5–13 minutes each.</p>
+  <button data-value="a">a. Fix the record first (findings 1–4), then review the five games covering the six players at zero (recommended)</button>
+  <button data-value="b">b. Review the five now in the current format and convert nine games afterwards</button>
 </div>
