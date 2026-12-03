@@ -1,10 +1,8 @@
 # Open questions (MTG-622)
 
-- **Coordinate the value algebra work in MTG-543 Pass 12.** This Task merges
-  `LayerValue`/`LayerCount` into `EffectValue` (concept review Q2, option a,
-  taken headless). The parent plan at `330e73322:scratch/plan.md` still queues
-  the same merge among its other Pass 12 work. Coordinate ownership before
-  either task lands.
+- **Value algebra ownership (settled).** MTG-543's plan at `450b455dd`
+  records Pass 12a (`b853e9083`, in this branch) as the `LayerValue`/
+  `LayerCount` deletion; nothing remains queued twice.
 - **Sync choice.** Keep MTG-622's plan, questions and concept review at the
   shared scratch paths. The incoming MTG-543 plan and its fixture refresh
   notes are at `cefb1b29e:scratch/plan.md`. Keep the Bloom Tender checkpoint
@@ -109,3 +107,11 @@
   Phase matrix can generate a new receipt for the combined catalog. Refresh
   live Academy fixtures by replaying their recorded commands with the same
   setups and decision kinds.
+
+## Concept review at `5035eb902` (taken headless, for ship-review)
+
+- **Q1 (taken: a)** both findings (unclassified value slot, damage
+  replacement bindings) in Pass 7. Alternative: deliver as built and file one
+  small Task.
+- **Q2 (taken: a)** MTG-622 owns the merge; MTG-543's plan already records it
+  done in Pass 12a.

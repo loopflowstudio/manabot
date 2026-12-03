@@ -428,8 +428,44 @@ catalog digest. All 39 focused debug checks passed, including the refreshed
 inventory and a frozen replay. Live Academy fixtures replayed the existing
 commands to the same decision kinds (`6da1b07ce`). All eight targeted
 navigation and Learn checks passed. Full debug suites and Engine Budget
-timing remain for CI. Stack coordination with MTG-543 remains open in
-`scratch/questions.md`.
+timing remain for CI.
+
+Stack coordination is settled: MTG-543's plan at `450b455dd` records its
+Pass 12a (`b853e9083`, in this branch's history) as the `LayerValue`/
+`LayerCount` deletion, so neither Task builds the merge again.
+
+### Pass 7 — Sites state what they supply (concept review at `5035eb902`)
+
+The review found the concepts aligned and the last review's three findings
+built. Two findings remain, both taken headless as recommended (Q1 a: both
+here; no card, token or digest changes):
+
+1. **Unclassified value slot fails the catalog guard.**
+   `walk_values` in `managym/cards/tests/cards/definitions.rs:84-117` finds
+   numbers by seventeen field names; an unnamed slot is skipped silently. In
+   the fall-through, report a node that parses as a composed `EffectValue`
+   (`Property`, `Objects`, `Player`, `Arithmetic`,
+   `SpellsCastBeforeTriggering`) under an unnamed key as
+   `unclassified value slot: <pointer>`. Add one engineered case to the
+   existing `value_slots_report…` test. Unit reads (`"X"`) stay
+   undetectable by shape. Passed over: a typed visitor over every `Effect`
+   variant (larger, goes stale the same way).
+2. **Damage replacement's added amount uses its real bindings.**
+   `managym/src/flow/proposed_event.rs:2482-2493` builds an empty
+   `EffectFrame` so `GameValueEnv::bindings()` claims a full resolution.
+   Evaluate with `self.bound_value(additional, controller, Some(source),
+   None)` so engine and guard (`(_, "ModifyDamage") => Needs::SOURCE`) agree.
+   Check the two authored uses (`fra.rs:5696`, `tla.rs:3632`) with their
+   directed tests. Leave `announcement_division_total` and the two
+   mana-output previews (partial frames standing for a real resolution).
+3. **One spelling for value needs.** Convert the remaining
+   `is_resolution_only()` / `reads_source()` callers (`statics.rs` ~1845,
+   ~1879, `Condition` doc comment) to `needs().fits(..)` and delete the two
+   helpers if nothing else uses them.
+
+Verify: the catalog guard test, the FRA/TLA damage-replacement card tests,
+and `cargo check` of the cards crate in debug. This pass should teach whether
+any authored slot is unnamed today (expected none).
 
 ## Deferred findings
 
@@ -438,3 +474,8 @@ timing remain for CI. Stack coordination with MTG-543 remains open in
   needs a trace of the division path; out of scope here.
 - A player aggregate (`Player { who, quantity, aggregate }`) for "a graveyard
   has N" — only when a second card needs it.
+- `ContextRead` (`SourcePower`, `TriggeringObject`, `PaidCost`, `SourceLki`,
+  `Remembered`) walks programs with wildcard arms. It answers what a stack
+  object must keep and show, not `ValueNeeds`. Making its matches exhaustive
+  would take a pass over `Effect::reads` and its observation and trigger
+  callers; no token changes.
