@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "Permanents record lifetime damage history (dealt and was dealt damage), which policy input exposes; copies with different damage histories are no longer game-identical, so combat declaration offers fold differently. Weights and the read input columns are unchanged.",
-  "revision": "ace9f44cbb64f9cbd40059e3c256a22f583c61f4"
+  "reason": "Reshape TargetSpec into one clause over ZoneSet with controlled_by and owned_by (MTG-685)",
+  "revision": "89d6ecde278f7145dbdd2ca85791e44c19bb705e"
 }
