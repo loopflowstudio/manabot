@@ -487,3 +487,9 @@ Scene's supervised identity dropout for the frontier smoke so collection and
 the learner see the same initial behavior distribution. The CPU diagnostic
 used two streams and 32-row logical minibatches to find projection gaps at
 zero rental cost. Reuse the confirmed TLA workload for the CUDA timing pass.
+
+## X announcements in Scene
+
+Spell and ability announcements share the X prompt and carry the amount
+directly from the native action. The activation node uses the effective
+public program locked in at announcement, including its cost and instructions.

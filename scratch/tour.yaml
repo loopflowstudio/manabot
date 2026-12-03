@@ -1,17 +1,11 @@
-at: 2dd665e6c29632b53289fb954ab29d2de9fa3a32
+at: 6137e258441795985ecf238ed1e7dcb31540f10a
 first:
   - path: docs/engine.md
-    why: Describes Scene inputs and offer identity during self-play
-  - path: manabot/scene/rows.py
-    why: Keeps native scenes and offer metadata in rollout order
-  - path: managym/src/python/vector_env_bindings.rs
-    why: Separates buffered outcomes from v11 row encoding
-  - path: manabot/training/rollout/collection.py
-    why: Collects whole games and stores Scene decisions
-  - path: manabot/backends/torch/scene_policy.py
-    why: Prepares and scores the learner's Scene batches
-  - path: tests/training/test_scene_self_play.py
-    why: Runs a TLA collection and checks optimizer progress
+    why: Describes the X prompt and Katara's waterbend outcome
+  - path: managym/src/scene/offers.rs
+    why: Shares X offers between spells and activated abilities
+  - path: tests/model/test_scene_activations.py
+    why: Scores and resolves every offered X for Katara
   - path: scratch/scene-activation-x.json
-    why: Replays the first unsupported TLA prompt during training
+    why: Replays the training position that exposed the gap
 hide: []
