@@ -755,3 +755,20 @@ Frontier declarations, mixed checkpoint registration, corpus queries,
 report helpers, the pinned v11 pilot and the public API check passed.
 The full Rust and Engine Budget checks remain in CI, as does the
 MLX-dependent check deferred in R6.
+
+## R7 L4 admission
+
+I kept the single-slot Colab offer so each arm has the L4 to itself, and
+retried once after Etude confirmed the first refusal acquired no machine.
+The retry hit the same capacity limit. The experiment status and run list
+were empty after both refusals. [MEDIUM report](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
+
+The matched-seed declaration test passed. When supply changes, quote this
+frozen source with the same caps. On the selected Etude server, pass the
+storage URI explicitly and get its credentials from Doppler.
+
+```sh
+doppler run -p manabot -c prd -- uv run etude launch experiments/tla_frontier.py \
+  --experiment mtg-609-scene-v11-medium --revision 2dea9c7fc1a465fdbddfa347925457d2f69b6d50 \
+  --rent colab-l4 --source r2://manabot/jobs --quote
+```

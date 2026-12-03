@@ -49,3 +49,18 @@ Preparation builds its encoder's schedule, reuses the installed catalog's
 bound word and card indices and gathers native numeric columns by node kind.
 The benchmark times NumPy preparation from packed Scene rows. CUDA transfers,
 forwards, backwards and whole updates remain for the L4 comparison.
+
+## L4 admission on 2026-12-03
+
+Etude validated all four six-hour jobs at revision `2dea9c7fc` and stored
+the USD 14 experiment limit. The single-slot Colab L4 preview deferred
+pricing until assignment. Colab refused both submissions (`91e7bdbe0e4c`
+and `af48ae2840c6`) with an active-session or capacity limit. Etude
+confirmed neither submission acquired a machine and reported USD 0
+committed for the experiment.
+
+RunPod quoted USD 0.69 per L4 hour, or USD 4.14 for six hours before
+startup, above the USD 3 limit per run. Vast returned zero matching L4
+offers for both on-demand and spot rentals. Etude could not validate Lium's
+inventory reply. No MEDIUM training job entered the queue. The CUDA timing
+ratio, checkpoint scores and replay counts remain unmeasured.

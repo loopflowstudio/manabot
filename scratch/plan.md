@@ -318,16 +318,16 @@ item without private operands.
 
 ## Next passes
 
-- **R7 measurement — comparison at MEDIUM.** Run `experiments/tla_frontier.py`
-  as `mtg-609-scene-v11-medium` from the frozen implementation and
-  [report](../experiments/reports/tla-scene-v11-medium.md). Use the stored
-  Etude cap of USD 14, quote a single-slot L4, and record the actual launcher
-  spend once. The Colab single-slot preview scheduled one run at a time and
-  returned an unknown rental cost until assignment. No medium run has
-  started. Compare matched seeds at raw checkpoints, replay the four crossed
-  legs per deal, and report completion and active CUDA time along with
-  head-to-head score. The v11 comparator disables decision memory, event
-  history and belief.
+- **R7 measurement — comparison at MEDIUM.** Blocked on an L4 within the
+  frozen limits. Colab refused two submissions. The fallback checks found
+  unavailable capacity, pricing above the cap, or an unreadable inventory
+  reply. [Admission results](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
+  Resume `experiments/tla_frontier.py` at `2dea9c7fc` as
+  `mtg-609-scene-v11-medium` with one run per L4 and the stored USD 14
+  Etude cap. Compare matched seeds at raw checkpoints, replay the four
+  crossed legs per deal, and record launcher spend, completion, active CUDA
+  time and head-to-head score in the report. The v11 comparator disables
+  decision memory, event history and belief.
 
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 
