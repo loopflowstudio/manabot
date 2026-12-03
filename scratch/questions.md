@@ -35,3 +35,8 @@ From concept review 3 (2026-12-03, at `bc25c4cad`), headless defaults for pass 5
 22. **Built-in "Search N" random-playout bot rename filed as its own Task** (`d6e1ed`).
 
 23. **CPU target parity allows a `1e-7` absolute tolerance.** The two float32 preparation paths differed by about `9e-10` on Quick's target. World digests, branch seeds, searched offers and the sampled action compare exactly.
+
+From concept review 4 (2026-12-03, at `2ae72c761`), no findings; two ship-review choices with recommended defaults:
+
+24. **Keep `sampling: "physical_deal"`** as the stored spelling; it freezes when the GPU run records its first registration. Alternative: rename before the rental.
+25. **Publish now with strength pending behind MTG-681** (reaffirms 16). Alternative: hold the PR until the 24 matches run.

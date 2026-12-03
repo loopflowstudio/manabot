@@ -110,14 +110,12 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 ## Review targets
 
-What the next concept-review must find true (pass-4 targets were all met at `bc25c4cad` and stay as regressions: measured grids and presets, MLX-or-CPU selection, floor only on `LocalSearchConfig` with floor-0 digest kept, batched offer analysis, report states strength pending):
-1. A pooled `local_update` seat's stored registration says `"sampling": "physical_deal"`; a pooled seat with `compatible_prior` is refused with an error naming `physical_deal`; the teacher refuses `physical_deal`; an existing `compatible_prior` config keeps its digest.
-2. A CPU test fails if Academy's `search_decision` and the arena seat's search diverge in floor, world source, reference or draw on the same position and seed.
+Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 targets tests passed in 3.46 s) and the pass-4 targets still holding, with no new findings for this work. No further implementation pass is planned; what remains is Pass 6 measurement (below), gated on MTG-681. For ship-review: keep `sampling: "physical_deal"` before it becomes frozen evidence in the GPU run (questions 20, 24), and publish with strength pending (questions 16, 25).
 
 ## Deferred findings
 
 - **Pass 6, deferred strength.** MTG-681 (`2fb07f`, unstarted at 2026-12-03) blocks CUDA throughput, paired strength and a GPU preset for Done-when 6. Recently trained checkpoints fail on orphaned record-token key `5219941014` or ambiguous row `1480`→`563`. Once its admission fix lands, sync it, run the 24 matches declared in `experiments/search_sweep.py` under `--max-usd 5`, and record the measurements in `experiments/reports/search_sweep.md`. The report is ready for review with those measurements pending.
-- **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as `d6e1ed` (pending Linear sync).
+- **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.
 - **Drop — teacher refuses `prior_floor`:** honouring it means teaching v3/v4 receipt validators a restricted support nobody uses.
 - **Watch on rental — arena wall-clock deadline:** a timeout drops that deal's four legs; check here first if the rental reports dropped deals. Also `local_world_count` and branch seeds share `seed ^ 0x98BCDA` (unused at `full_probability=1`).
 - **Drop — arena seat keeps no search evidence:** replay-verified Commands suffice for a strength number.
