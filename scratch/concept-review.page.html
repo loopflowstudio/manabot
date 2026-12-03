@@ -1,4 +1,4 @@
-<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks, third pass</h1>
+<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks, fourth pass</h1>
 
 <p><strong>Area taken:</strong> how a researcher picks the unit in which an outcome's credit decays
 (the <em>clock</em>), measures it offline on the parent checkpoint, trains a fork arm with it, and reads
@@ -9,43 +9,40 @@ the probe, the drift readout and the nine-arm declaration.</p>
 <p><strong>Setup served:</strong> one researcher; the laptop or <code>mini-r2</code> for the probe; rented GPUs
 for nine short forks of one parent.</p>
 
-<p><strong>Verdict:</strong> the three review targets hold. The probe now measures the scale on the rows a
-scaled arm trains on, under the learner field's name, and the experiment stores it under the probe's
-trace names. Every concept a researcher handles has one owner in the code. One small gap is left at
-the far end of the same hand-off: a fork run does not log the quantity the scale exists to equalize,
-so the report cannot show that it stayed equal (finding 1). The rename question for PR #708 still
-needs a person (question 1).</p>
+<p><strong>Verdict:</strong> the three review targets hold and no concept finding is left for this branch.
+The advantage scale is now measured (probe), set (experiment) and read back (run metric and ML chart)
+under one meaning: the surrogate's size on the rows the actor trains on. The only open item is the
+landing place of the <code>clock_readings</code> rename against PR #708, which needs a person
+(question 1).</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. The probe measures the scale the arm trains with</td><td><strong>Yes</strong></td>
-<td><code>filter_replay</code> divides the summed <code>|A|</code> of <code>decision-0.50</code> by the trace's on the
-<code>decoupled</code> mask; the field and Markdown column are <code>advantage_scale</code>; whole-batch
-<code>advantage_std</code> stays beside it. <code>test_filter_replay_scales_on_decision_trace_kept_rows</code>
-builds eight rows where the kept-row ratio is <code>2 / 2.25</code>, and asserts it differs from the
-whole-batch std ratio.</td></tr>
-<tr><td>2. Scales are keyed by trace</td><td><strong>Yes</strong></td>
-<td>One <code>ADVANTAGE_SCALES</code> dict with the four probe names; <code>scaled_trace(clock, lam)</code> looks
-up <code>trace_name(clock, lam)</code>, the same function the probe names its output with. The three
-<code>*_SCALE</code> constants are gone. The experiment test binds each scaled arm to its key.</td></tr>
+<tr><td>1. A run reports the scaled advantage magnitude on the actor's rows</td><td><strong>Yes</strong></td>
+<td><code>update_damped_iteration</code> writes <code>actor_advantage_abs_mean = advantage_scale * mean|A[actor_rows]|</code>
+when any row is retained, for every arm. <code>A</code> is the policy trace's advantage (what
+<code>clipped_surrogate</code> multiplies) and <code>actor_rows</code> is the selection mask, so with a decoupled
+selection trace it still measures the trained rows. The filter test runs with
+<code>advantage_scale=0.5</code> on a known mask, asserts <code>0.5 * (1.4 + 1.2 + 0.7) / 3</code> and that it
+differs from <code>advantage_abs_mean</code>; the empty-filter test asserts the key is absent; the
+self-play loop test reads it back from Etude at both updates.</td></tr>
+<tr><td>2. The ML overview charts it</td><td><strong>Yes</strong></td>
+<td>One <code>Series</code> "Actor advantage magnitude" in <code>ML</code>, two panels after "Retained rows".
+<code>experiments/credit_assignment_forks.py</code> passes <code>ml=ML</code> to its report, so every arm
+draws against <code>fork-control-a</code>.</td></tr>
 <tr><td>3. Docs say the same</td><td><strong>Yes</strong></td>
-<td><code>docs/learning.md</code> shows the <code>advantage_scale</code> column and defines it as the mean absolute
-ratio on the rows <code>decision-0.50</code> retains, with the <code>null</code> case. The experiment report tells
-the launcher to copy each value from <code>summary.json</code> under the matching key.</td></tr>
+<td><code>docs/experiment-metrics.md</code> defines the key, the omission rule, its difference from
+<code>advantage_abs_mean</code>, and what similar values across forks mean.</td></tr>
 </tbody>
 </table>
 
-<lf-diff path="manabot/eval/credit_assignment_probe.py" lines="540-575">
-<lf-note line="543">The mask a scaled arm selects with.</lf-note>
-<lf-note line="573">Null when nothing is kept or the trace is zero there.</lf-note>
+<lf-diff path="manabot/training/updates/damped_policy.py" lines="246-252">
+<lf-note line="249">Omitted on an empty filter, like the cast-timing means.</lf-note>
 </lf-diff>
 
-<lf-diff path="experiments/credit_assignment_forks.py" lines="71-110">
-<lf-note line="107">An arm for a trace with no entry fails at import.</lf-note>
-</lf-diff>
+<lf-diff path="manabot/training/panels.py" lines="150-155"></lf-diff>
 
 <h2>Do the concepts line up?</h2>
 
@@ -65,9 +62,9 @@ the launcher to copy each value from <code>summary.json</code> under the matchin
 <td><code>filter_kind</code>, <code>filter_scope</code>, <code>filter_stratify</code>, <code>advantage_quantile</code>, <code>min_advantage</code>; <code>select_sources(..., action_types=)</code></td>
 <td><strong>Yes</strong></td><td>The probe repeats the quantile and floor as its own constants (note F).</td></tr>
 <tr><td><strong>Advantage scale</strong>: the factor that keeps the surrogate's size on the trained rows equal across arms</td>
-<td><code>DampedPolicyLearning.advantage_scale</code>; probe <code>advantage_scale</code> per trace; <code>ADVANTAGE_SCALES[trace]</code></td>
-<td><strong>Yes</strong> at measure and set; <strong>No</strong> at read-back</td>
-<td>One name on all three surfaces now. A run logs the configured constant and the whole-batch <code>advantage_abs_mean</code>, neither of which says whether the scaled surrogate matched the control's (finding 1).</td></tr>
+<td><code>DampedPolicyLearning.advantage_scale</code>; probe <code>advantage_scale</code> per trace; <code>ADVANTAGE_SCALES[trace]</code>; <code>actor_advantage_abs_mean</code> per update</td>
+<td><strong>Yes</strong></td>
+<td>Measured, set and read back: probe <code>advantage_scale</code>, <code>ADVANTAGE_SCALES[trace]</code>, run metric <code>actor_advantage_abs_mean</code>.</td></tr>
 <tr><td><strong>Probe</strong>: before spending, what each trace's bias and variance are and what the filter keeps</td>
 <td><code>scripts/credit_assignment_probe.py</code> (two verbs) over <code>manabot/eval/credit_assignment_probe.py</code></td>
 <td><strong>Yes</strong></td><td></td></tr>
@@ -83,67 +80,42 @@ the launcher to copy each value from <code>summary.json</code> under the matchin
 </tbody>
 </table>
 
-<h2>The remaining mismatch: the scale is measured once and never read back</h2>
+<h2>The last mismatch, closed: the scale is read back from the run</h2>
 
-<p>Walk the hand-off to its end. The researcher runs <code>filter-replay</code> on the parent, copies four
-numbers and launches Waves 2 and 3. A hundred updates later a scaled arm beats or loses to
-<code>fork-control-a</code>. The first thing to rule out is the confound the scale was added for: did the
-surrogate carry the same weight against the magnet, critic and gradient clip in both arms? The
-scale was fixed on the parent's batch; the fork's policy and critic have moved since.</p>
-
-<p>The update logs two advantage numbers:</p>
-
-<lf-file path="manabot/training/updates/damped_policy.py" lines="198-201"></lf-file>
-<lf-file path="manabot/training/updates/damped_policy.py" lines="234-237"></lf-file>
-
-<p><code>advantage_abs_mean</code> is over every collected row before the filter and before the scale,
-the same whole-batch quantity the last review found was the wrong one for the probe.
-<code>advantage_scale</code> repeats the run's configuration. The quantity that should be flat across
-arms, the scaled mean <code>|A|</code> on the actor's rows, is not logged; the actor mask
-(<code>actor_rows</code>) is on the next line.</p>
+<p>Walked end to end: the researcher runs <code>filter-replay</code> on the parent, copies four numbers
+under their trace names, launches, and a hundred updates later opens the fork report. The first
+confound to rule out, whether the surrogate carried the same weight in a scaled arm as in control,
+is now one chart.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong></p>
+<p><strong>Third pass</strong></p>
 <pre><code>"advantage_abs_mean": mean|A| over all rows   # unfiltered, unscaled
 "advantage_scale": learning.advantage_scale  # the configured constant</code></pre>
 <p>To check a finished arm: download its checkpoint and run <code>filter-replay</code> on it.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed</strong></p>
+<p><strong>Built</strong></p>
 <pre><code>"advantage_abs_mean": mean|A| over all rows
 "advantage_scale": learning.advantage_scale
-"actor_advantage_abs_mean":                   # what the surrogate saw
+"actor_advantage_abs_mean":
     advantage_scale * mean|A[actor_rows]|</code></pre>
-<p>One overview <code>Series</code> in <code>ML</code>: scaled arms sit on the control's line or they do not.</p>
+<p>"Actor advantage magnitude" in <code>ML</code>: scaled arms sit on the control's line or they do not.</p>
 </slot>
 </lf-component>
 
-<p><strong>Traced through.</strong> Learner: one reduction over a mask it already holds, omitted when no
-row is retained (same rule as the cast-timing means). Metrics: one key through <code>metric_row</code>,
-one line in <code>docs/experiment-metrics.md</code>. Report: the fork report already includes <code>ML</code>.
-Probe and experiment: unchanged. Counterexample checked: the unscaled arms (<code>fork-round-raw</code>,
-<code>fork-strat</code>) log it too, which is the point: <code>fork-round-raw</code> shows how far the raw trace
-sits from control, and <code>fork-strat</code> shows what stratification does to the trained magnitude
-with the trace held fixed. What survives: a fixed scalar, no per-batch normalization.</p>
+<p><strong>Failure walked.</strong> A fork update whose filter keeps nothing trains the critic only and
+omits the key, so the chart shows a gap, not a zero. A resumed run logs it from its first new
+update; nothing is back-filled and nothing needs to be.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Log the scaled advantage magnitude on the actor's rows" recommendation="Fix here">
-<p>As above. This branch added the scale and its per-update echo, and the experiment's claim that
-confound 2 is removed rests on a number no run reports. It is a metric and a panel line, not a
-mechanism. Passed over: re-running <code>filter-replay</code> on each fork checkpoint (works today with
-no code, but it is nine downloads and a manual table, and measures the fork's fresh self-play
-rather than the batches it trained on); dropping the echoed constant (other coefficients are
-echoed the same way). Reversible at any time; cheapest before Wave 2 launches, since metrics
-are not back-filled.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. The clock_readings rename still needs its landing place chosen" recommendation="Fix here">
-<p>Unchanged from the last two reviews. PR #708 is open and publishes
-<code>RolloutBatch.own_turn_rounds</code>; this branch renames it to <code>clock_readings</code> and records it in
-<code>tests/public_api.json</code>. The order of merges decides whether a published name needs a deprecated
-alias for a release (question 1). Irreversible once #708 ships alone.</p>
+<lf-component name="decision" id="f1" title="1. The clock_readings rename still needs its landing place chosen" recommendation="Fix here">
+<p>Unchanged from the last three reviews, and not something another build pass can settle. PR #708
+is open and publishes <code>RolloutBatch.own_turn_rounds</code>; this branch renames it to
+<code>clock_readings</code> and records it in <code>tests/public_api.json</code>. The order of merges decides
+whether a published name needs a deprecated alias for a release (question 1). Irreversible once
+#708 ships alone.</p>
 </lf-component>
 
 <h2>Notes (no change asked)</h2>
@@ -163,6 +135,10 @@ stops a Wave 2 launch with the provisional values, and I would not add a guard f
 researcher.</li>
 <li><strong>H. Trace names round to two decimals.</strong> <code>trace_name</code> formats lambda as
 <code>.2f</code>; two lambdas closer than 0.01 would share a key. No compared trace is.</li>
+<li><strong>I. One key is scaled, its sibling is not.</strong> <code>actor_advantage_abs_mean</code> includes
+<code>advantage_scale</code>; <code>advantage_abs_mean</code> does not. They differ in rows as well, the doc says
+both, and the chart title names the actor. A <code>scaled_</code> prefix would be more literal; not worth
+a pass, and the key freezes with the first launched run.</li>
 <li>Earlier notes A to E (drift seating, second vector loop, experiments importing experiments,
 engine counter grouping, MLX/bf16 on <code>mini-r2</code> unverified) stand as recorded under the plan's
 deferred findings.</li>
@@ -175,10 +151,4 @@ deferred findings.</li>
 <button data-value="a">(a) move the rename into #708 before it merges</button>
 <button data-value="b">(b) hold #708 and merge both together</button>
 <button data-value="c">(c) #708 merges as is; add a deprecated own_turn_rounds property here</button>
-</div>
-
-<div data-choice="q2" data-label="2. Read the scale back from the run">
-<p>2. Finding 1. Recommended: (a).</p>
-<button data-value="a">(a) log the scaled actor-row magnitude and chart it in ML</button>
-<button data-value="b">(b) leave it; re-run filter-replay on fork checkpoints when a result needs explaining</button>
 </div>
