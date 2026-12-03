@@ -1,17 +1,21 @@
-at: 18f0c2e7badd2d2526c07b01ea1cc463e92bdaf1
+at: 8b35330b4eefc2a444b15f2afb5dc1439fed23f1
 first:
   - path: experiments/reports/offline_hand_belief.md
-    why: Prediction, scoring protocol and L4 admission evidence
+    why: Frozen scores, interpretation and producer comparisons
   - path: experiments/README.md
     why: Smoke, scored launch and journal reuse commands
   - path: manabot/belief/hand_trajectories.py
-    why: Replay boundaries, per-seat steps and root admission
+    why: Root admission and recorded choices during replay
   - path: manabot/belief/public_history.py
     why: Cursor deltas and commit-board role joins
   - path: manabot/backends/torch/hand_history.py
-    why: Token sources, causal reads and conditional scoring
+    why: Causal tokens and the privileged choice source
+  - path: experiments/hand_sensitivity.py
+    why: Constrained redraws and semantic choice comparisons
+  - path: experiments/planted_hand_tell.py
+    why: Quench reserve heuristic used as a control
   - path: experiments/offline_hand_belief.py
-    why: Journal generation, matched controls and paired intervals
+    why: Frozen inputs, producer selection and paired intervals
   - path: tests/belief/test_hand_history.py
-    why: Replay suffix and causal readout invariance
+    why: Replay invariance, draw isolation and planted behavior
 hide: []
