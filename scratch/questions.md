@@ -60,3 +60,12 @@ Pass 7 choices, each reversible:
   the receipt text lists every reserved object.
 - R7: Blood makers call `Effect::create_tokens(BLOOD, n)` with one `BLOOD`
   key constant.
+
+Realign after concept review 2 (decision pass 2):
+
+- Superseded Pass 7 choices: R3 (offer vs installation may differ under a static
+  animation) and R5 (one-card selection pins a position) and R6 (remainder in
+  `mode`) are reversed in Pass 8 as N4, N1, N3.
+- Olivia's CR 603.8 timing stays deferred to its own Task (review 2 asked for
+  it here); alternative was folding an engine-wide trigger-timing change into a
+  card Task. Marked for ship-review.
