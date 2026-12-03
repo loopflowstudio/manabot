@@ -720,6 +720,13 @@ fn this_turn_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::PlusOneCountersPutOnCreatures => format!(
+            "{subject} put {}",
+            amount(
+                "one or more +1/+1 counters on a creature",
+                "+1/+1 counters on creatures"
+            )
+        ),
         TurnCount::CreaturesDied => {
             let creatures = amount("a creature", "creatures");
             match who {
@@ -1018,6 +1025,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtype,
         max_power,
         max_toughness,
+        toughness_greater_than_power,
         attacked_this_turn,
         min_mana_value,
         max_mana_value,
@@ -1089,6 +1097,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ExiledWithSourceName => {
                     "with the same name as a card exiled with this"
                 }
+                SourceRelation::SharesNoLandTypeWithYourLands => {
+                    "that doesn't share a land type with a land you control"
+                }
             }
             .into(),
         );
@@ -1113,6 +1124,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = max_toughness {
         terms.push(format!("with toughness {n} or less"));
+    }
+    if *toughness_greater_than_power {
+        terms.push("with toughness greater than its power".into());
     }
     if *no_abilities {
         terms.push("with no abilities".into());
@@ -1796,6 +1810,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 TurnCount::CardsDrawn => format!("the number of cards drawn {turn} by {who}"),
                 TurnCount::PermanentsSacrificed => {
                     format!("the number of permanents sacrificed {turn} by {who}")
+                }
+                TurnCount::PlusOneCountersPutOnCreatures => {
+                    format!("the number of +1/+1 counters put on creatures {turn} by {who}")
                 }
             }
         }
@@ -2604,6 +2621,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
+        EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
     }
 }
 
@@ -2726,6 +2744,9 @@ fn continuous_description_in(
         Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
+        Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
+            format!("{subject} doesn't untap during its controller's next untap step")
+        }
         Modification::DoesntUntap => {
             format!("{subject} doesn't untap during its controller's untap step{until}")
         }
@@ -2963,6 +2984,13 @@ mod tests {
                 TurnCount::PermanentsSacrificed,
                 3,
                 "you sacrificed 3 or more permanents this turn",
+            ),
+            // Sigardian Paladin.
+            (
+                PlayerSelector::You,
+                TurnCount::PlusOneCountersPutOnCreatures,
+                1,
+                "you put one or more +1/+1 counters on a creature this turn",
             ),
             // Darklight Phoenix.
             (

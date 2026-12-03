@@ -537,6 +537,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileYouControlSource => 3.0,
         EffectDuration::UntilYourNextTurn => 4.0,
         EffectDuration::UntilSourceCastFromExile => 5.0,
+        EffectDuration::ControllersNextUntapStep => 6.0,
     }
 }
 
@@ -745,6 +746,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         scried: _,
         surveilled: _,
         proliferated: _,
+        plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
         life_lost: _,
@@ -3016,6 +3018,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::Indefinite,
         EffectDuration::UntilYourNextTurn,
         EffectDuration::UntilSourceCastFromExile,
+        EffectDuration::ControllersNextUntapStep,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
@@ -3999,6 +4002,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         scried => [column(PlayerTurnState, turn_state::SCRIED)],
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
+        plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
 

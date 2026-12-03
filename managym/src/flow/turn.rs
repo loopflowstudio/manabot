@@ -198,6 +198,10 @@ pub struct PlayerTurnHistory {
     pub noncombat_damage_taken: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub proliferated: bool,
+    /// +1/+1 counters this player put on creatures (CR 122.6), including
+    /// those a creature entered the battlefield with.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub plus_one_counters_put_on_creatures: u32,
 }
 
 impl PlayerTurnHistory {
@@ -212,6 +216,7 @@ impl PlayerTurnHistory {
             TurnCount::CreaturesDied => self.creatures_died,
             TurnCount::CardsDrawn => self.cards_drawn,
             TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
+            TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
         })
     }
 

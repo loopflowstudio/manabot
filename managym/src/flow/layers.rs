@@ -20,8 +20,8 @@ use crate::{
         },
         effect::Modification,
         game_object::{
-            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki, PermanentId,
-            PlayerId, PublicId,
+            BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
+            PermanentId, PlayerId, PublicId,
         },
         mana::{Colors, Mana, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
@@ -400,7 +400,15 @@ impl EnteringPermanent {
         (self.record.statics.is_empty()
             && self.permanent.counters.is_empty()
             && self.type_grant.is_none())
-        .then(|| build_seed(self.id, &self.permanent, &self.record, self.permanent.timestamp).view)
+        .then(|| {
+            build_seed(
+                self.id,
+                &self.permanent,
+                &self.record,
+                self.permanent.timestamp,
+            )
+            .view
+        })
     }
 
     fn predicate_view<'a>(&'a self, view: &'a Characteristics) -> CharacteristicView<'a> {
@@ -658,7 +666,9 @@ impl ReadSet {
                 | SourceRelation::ChosenName
                 | SourceRelation::ExiledWithSourceName,
             ) => NAME,
-            Some(SourceRelation::ChosenSubtype) => SUBTYPES,
+            Some(SourceRelation::ChosenSubtype | SourceRelation::SharesNoLandTypeWithYourLands) => {
+                SUBTYPES
+            }
             Some(SourceRelation::ChosenColor) => COLORS,
             None => 0,
         };
@@ -687,6 +697,7 @@ impl ReadSet {
             || p.max_power.is_some()
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
+            || p.toughness_greater_than_power
         {
             self.fields |= POWER;
         }
@@ -2555,19 +2566,25 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.zone_cards(*zone, *owner, predicate, at)
                         .filter_map(|object| self.card_property(object, *property)),
                 ),
-                ObjectSelector::Affected if at.affected_permanent(self.input).is_none() => aggregate
-                    .properties(
+                ObjectSelector::Affected if at.affected_permanent(self.input).is_none() => {
+                    aggregate.properties(
                         at.affected
                             .and_then(|object| self.card_property(object, *property))
                             .into_iter(),
-                    ),
+                    )
+                }
                 _ => aggregate.properties(self.selected_permanents(of, at).map(|id| {
                     match property {
-                        ObjectProperty::ManaValue => PropertyValue::Number(self.input.mana_value(id)),
+                        ObjectProperty::ManaValue => {
+                            PropertyValue::Number(self.input.mana_value(id))
+                        }
                         ObjectProperty::Counters(kind) => {
                             PropertyValue::Number(self.input.permanent(id).counter_count(*kind))
                         }
-                        property => self.input.game().permanent_property(id, *property, || self.view(id)),
+                        property => self
+                            .input
+                            .game()
+                            .permanent_property(id, *property, || self.view(id)),
                     }
                 })),
             },
@@ -2730,8 +2747,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             Condition::AnyOf(conditions) => conditions.iter().any(|c| self.condition(c, source)),
             Condition::Not(condition) => !self.condition(condition, source),
             Condition::GraveyardAtLeast { count, predicate } if self.input.entering().is_some() => {
-                self.zone_cards(ZoneType::Graveyard, Actor::You, predicate, ValueAt::source(self, source))
-                    .count() >= *count
+                self.zone_cards(
+                    ZoneType::Graveyard,
+                    Actor::You,
+                    predicate,
+                    ValueAt::source(self, source),
+                )
+                .count()
+                    >= *count
             }
             Condition::AnyGraveyardAtLeast { count } if self.input.arrival().is_some() => {
                 [PlayerId(0), PlayerId(1)]
@@ -2786,6 +2809,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 name: &self.view(id).name,
                 chosen: self.input.permanent(id).chosen.as_deref(),
                 has_exiled_name: None,
+                you_control_land_type: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -3829,6 +3853,7 @@ impl CharacteristicView<'_> {
                     .is_none_or(|min| self.toughness >= i32::from(min))
                 && p.max_power.is_none_or(|max| self.power <= max)
                 && p.max_toughness.is_none_or(|max| self.toughness <= max)
+                && (!p.toughness_greater_than_power || self.toughness > self.power)
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
                         let mana_value = self.derived.mana_value();

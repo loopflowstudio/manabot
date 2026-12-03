@@ -1115,6 +1115,7 @@ fn observed_predicate_atoms(
         min_power,
         min_toughness,
         max_toughness,
+        toughness_greater_than_power,
         attacked_this_turn,
         card_type: _,
         card_types_any: _,
@@ -1151,6 +1152,7 @@ fn observed_predicate_atoms(
             && max_power.is_none()
             && min_toughness.is_none()
             && max_toughness.is_none()
+            && !toughness_greater_than_power
             && min_mana_value.is_none()
             && max_mana_value.is_none()
             && !even_mana_value;
@@ -1174,6 +1176,7 @@ fn observed_predicate_atoms(
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
         || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)

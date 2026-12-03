@@ -14,7 +14,7 @@ use managym_state::{
         ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
         StaticRestriction, StaticScope,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
     payment::How,
     permanent::CounterKind,
@@ -79,6 +79,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         magma_pummeler(),
         patchwork_crawler(),
         geralf_visionary_stitcher(),
+        chill_of_the_grave(),
+        catapult_fodder(),
+        hiveheart_shaman(),
+        sigardian_paladin(),
         falkenrath_forebear(),
         restless_bloodseeker(),
         olivia_crimson_bride(),
@@ -2231,6 +2235,188 @@ fn geralf_visionary_stitcher() -> CardDefinition {
                 "{2}{U}",
                 &["Human", "Wizard"],
                 1,
+                4,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Next-untap-step freezes, relational P/T, land types and counter history
+// ---------------------------------------------------------------------------
+
+fn chill_of_the_grave() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast if you control a Zombie.\nTap target creature. It doesn't untap during its controller's next untap step.\nDraw a card.";
+    let target = ObjectSelector::Target(TargetSpec::Creature);
+    CardDefinition {
+        key: "vow.chill_of_the_grave",
+        scryfall_id: "60222e91-a688-4113-a8c2-ab08f52bb6e1",
+        printed: PrintedCharacteristics {
+            name: "Chill of the Grave".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![StaticAbility::CostsLess {
+                amount: 1.into(),
+                condition: Some(Condition::ControlsAtLeast {
+                    count: 1,
+                    distinct_names: false,
+                    predicate: CardPredicate::subtype("Zombie"),
+                }),
+            }],
+            spell_effects: vec![
+                Effect::tap(target.clone()),
+                Effect::ApplyContinuous {
+                    affected: target,
+                    modification: Modification::DoesntUntap,
+                    duration: EffectDuration::ControllersNextUntapStep,
+                },
+                Effect::draw_cards(1.into()),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn catapult_fodder() -> CardDefinition {
+    let front = "At the beginning of combat on your turn, if you control three or more creatures that each have toughness greater than their power, transform this creature.";
+    let back = "{2}{B}, {T}, Sacrifice another creature: Target opponent loses life equal to the sacrificed creature's toughness.";
+    CardDefinition {
+        key: "vow.catapult_fodder",
+        scryfall_id: "e61b3afa-66e0-4f7b-84bc-7ae2cc6d28d4",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: Some(Condition::ControlsAtLeast {
+                    count: 3,
+                    distinct_names: false,
+                    predicate: CardPredicate {
+                        toughness_greater_than_power: true,
+                        ..CardPredicate::creature()
+                    },
+                }),
+                effects: vec![Effect::TransformSource],
+            }],
+            ..creature("Catapult Fodder", "{2}{B}", &["Zombie"], 1, 5, front)
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{B}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::creature(),
+                        another: true,
+                    }),
+                ],
+                // The sacrificed creature's toughness as it last existed (CR 608.2h).
+                effects: vec![Effect::LoseLife {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                    amount: ObjectSelector::Paid(How::Sacrificed)
+                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                }],
+                ..Default::default()
+            }],
+            ..back_face("Catapult Captain", &[Color::Black], &["Zombie"], 2, 6, back)
+        })),
+    }
+}
+
+fn hiveheart_shaman() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, you may search your library for a basic land card that doesn't share a land type with a land you control, put that card onto the battlefield, then shuffle.\n{5}{G}: Create a 1/1 green Insect creature token. Put X +1/+1 counters on it, where X is the number of basic land types among lands you control. Activate only as a sorcery.";
+    let basic_land_types =
+        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+            .property(ObjectProperty::BasicLandTypes, Aggregate::Distinct);
+    CardDefinition {
+        key: "vow.hiveheart_shaman",
+        scryfall_id: "33efdb5a-7667-4475-9905-95f8fc9be2d3",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::Modal {
+                    modes: vec![
+                        vec![Effect::search_library(
+                            CardPredicate {
+                                source_relation: Some(
+                                    SourceRelation::SharesNoLandTypeWithYourLands,
+                                ),
+                                ..CardPredicate::basic_land()
+                            },
+                            1.into(),
+                            vec![Effect::put_onto_battlefield(
+                                ObjectSelector::Selected,
+                                false,
+                            )],
+                        )],
+                        vec![],
+                    ],
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{G}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::create_tokens("token.insect_1_1_g", 1),
+                    Effect::put_counters(
+                        ObjectSelector::CreatedThisWay,
+                        CounterKind::PlusOnePlusOne,
+                        basic_land_types,
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..creature(
+                "Hiveheart Shaman",
+                "{3}{G}",
+                &["Human", "Shaman"],
+                3,
+                5,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn sigardian_paladin() -> CardDefinition {
+    let text_box = "As long as you've put one or more +1/+1 counters on a creature this turn, this creature has trample and lifelink.\n{1}{G}{W}: Target creature you control with a +1/+1 counter on it gains trample and lifelink until end of turn.";
+    let trample_lifelink = || Keywords::of(&[Keyword::Trample, Keyword::Lifelink]);
+    CardDefinition {
+        key: "vow.sigardian_paladin",
+        scryfall_id: "34228fdd-e466-488e-84b2-4c595e758688",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::PlusOneCountersPutOnCreatures,
+                    1,
+                )),
+                keywords: trample_lifelink(),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::PermanentYouControl {
+                        predicate: CardPredicate {
+                            with_counter: true,
+                            ..CardPredicate::creature()
+                        },
+                    }),
+                    Modification::AddKeywords(trample_lifelink()),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Sigardian Paladin",
+                "{2}{G}{W}",
+                &["Human", "Knight"],
+                4,
                 4,
                 text_box,
             )

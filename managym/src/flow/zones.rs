@@ -1343,6 +1343,7 @@ impl Game {
                 .counters
                 .clone();
             for (kind, count) in counters.iter() {
+                self.record_counters_put(permanent, kind, count, holder);
                 self.emit(GameEvent::CountersPut {
                     permanent,
                     kind,

@@ -478,6 +478,17 @@ pub fn creature_type_names() -> &'static [&'static str] {
     &NAMES
 }
 
+/// Sorted land type names (CR 205.3i).
+pub fn land_type_names() -> &'static [&'static str] {
+    static NAMES: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
+        SUBTYPES
+            .iter()
+            .filter_map(|&(name, kind)| (kind == Land).then_some(name))
+            .collect()
+    });
+    &NAMES
+}
+
 /// The list `subtype` is on, or `None` for a name outside the table.
 pub fn subtype_category(subtype: &str) -> Option<SubtypeCategory> {
     subtype_index(subtype).map(|index| SUBTYPES[index].1)

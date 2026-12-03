@@ -123,6 +123,17 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    let mut before_plus_one_counters = layout.clone();
+    truncate_columns(
+        &mut before_plus_one_counters,
+        "player_turn_state",
+        turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
+    )?;
+    if writer_schema == schema(&before_plus_one_counters) {
+        return Ok(before_plus_one_counters);
+    }
+    // Every earlier layout also predates the +1/+1 counter column.
+    let layout = &before_plus_one_counters;
     let mut before_proliferate = layout.clone();
     truncate_columns(
         &mut before_proliferate,

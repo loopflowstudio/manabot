@@ -18,6 +18,9 @@ pub enum SourceRelation {
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
+    /// Shares no land type with a land the asking ability's controller
+    /// controls (CR 205.3i). A land with no land type shares none.
+    SharesNoLandTypeWithYourLands,
 }
 
 #[derive(Clone, Copy)]
@@ -25,6 +28,9 @@ pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
     pub has_exiled_name: Option<&'a dyn Fn(&str) -> bool>,
+    /// Whether the asking ability's controller controls a land with this
+    /// land type.
+    pub you_control_land_type: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 impl SourceRelation {
@@ -33,7 +39,7 @@ impl SourceRelation {
         source: PredicateSource<'_>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
-        has_subtype: impl FnOnce(&str) -> bool,
+        has_subtype: impl Fn(&str) -> bool,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -45,6 +51,13 @@ impl SourceRelation {
             }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
+            }
+            Self::SharesNoLandTypeWithYourLands => {
+                source.you_control_land_type.is_some_and(|yours| {
+                    !crate::subtype::land_type_names()
+                        .iter()
+                        .any(|land_type| has_subtype(land_type) && yours(land_type))
+                })
             }
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
@@ -145,6 +158,10 @@ pub struct CardPredicate {
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_toughness: Option<i32>,
+    /// "with toughness greater than its power" (CR 208.1), compared on
+    /// effective power and toughness on the battlefield.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub toughness_greater_than_power: bool,
     /// Card must have this card type.
     pub card_type: Option<CardType>,
     /// Card must have at least one of these card types ("artifact,
@@ -299,6 +316,7 @@ impl CardPredicate {
     pub fn reads_power(&self) -> bool {
         self.min_power.is_some()
             || self.max_power.is_some()
+            || self.toughness_greater_than_power
             || self.children().any(Self::reads_power)
     }
 
@@ -343,7 +361,7 @@ impl CardPredicate {
         source: Option<PredicateSource<'_>>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
-        has_subtype: impl FnOnce(&str) -> bool,
+        has_subtype: impl Fn(&str) -> bool,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| relation.matches(source, name, has_color, has_subtype))
@@ -410,6 +428,7 @@ impl CardPredicate {
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
                 && p.max_toughness
                     .is_none_or(|max| object.toughness.unwrap_or(0) <= max)
+                && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && (p.subtypes_any.is_empty()
@@ -480,6 +499,7 @@ mod tests {
             name: "",
             chosen: None,
             has_exiled_name: None,
+            you_control_land_type: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =

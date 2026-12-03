@@ -4692,3 +4692,214 @@ fn wedding_invitation_draws_then_frees_a_vampire_with_lifelink() {
     assert!(s.game().cant_be_blocked(epicure));
     assert!(inspect::keywords(&s, epicure).has(Keyword::Lifelink));
 }
+
+// ---------------------------------------------------------------------------
+// Next-untap-step freezes, relational P/T, land types and counter history
+// ---------------------------------------------------------------------------
+
+fn chill(s: &mut Scenario, target: PermanentId) {
+    let card = force_new_card_in_hand(s, 0, "Chill of the Grave");
+    cast_card(s, card);
+    drive(s, Target::Permanent(target));
+}
+
+fn freezes(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .effects
+        .iter()
+        .filter(|effect| effect.duration == EffectDuration::ControllersNextUntapStep)
+        .count()
+}
+
+/// Chill of the Grave costs {1} less with a Zombie. Its target misses only
+/// its controller's next untap step (CR 502.3), and two freezes cast in one
+/// turn end together after that one step.
+#[test]
+fn chill_of_the_grave_skips_only_controllers_next_untap_step() {
+    let mut s = five_color_unfunded_setup(&["Chill of the Grave", "Catapult Fodder", "Gray Ogre"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Chill of the Grave");
+    s.set_player_mana_pool(0, "1U");
+    assert!(!castable(&mut s, card), "{{2}}{{U}} without a Zombie");
+    s.force_permanent_on_battlefield(0, "Catapult Fodder");
+    assert!(castable(&mut s, card), "{{1}}{{U}} with a Zombie");
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "20UUUU");
+    cast_card(&mut s, card);
+    drive(&mut s, Target::Permanent(ogre));
+    assert!(inspect::tapped(&s, ogre));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "drew a card");
+    chill(&mut s, ogre);
+    assert_eq!(freezes(&s), 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(inspect::tapped(&s, ogre), "skipped one untap step");
+    assert_eq!(freezes(&s), 0, "both end after that step");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!inspect::tapped(&s, ogre), "untaps on the following one");
+}
+
+/// "Its controller's next untap step" follows control (CR 611.2b): a frozen
+/// creature that changes controllers misses its new controller's untap step,
+/// not the old one's.
+#[test]
+fn chill_of_the_grave_follows_a_control_change() {
+    let mut s = five_color_setup(&["Chill of the Grave", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    chill(&mut s, ogre);
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(freezes(&s), 1, "not its controller's untap step");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(inspect::tapped(&s, ogre));
+    assert_eq!(freezes(&s), 0);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!inspect::tapped(&s, ogre));
+}
+
+/// Catapult Fodder counts effective toughness against effective power
+/// (CR 208.1) when its trigger would trigger and again as it resolves
+/// (CR 603.4); Catapult Captain drains the sacrificed creature's toughness.
+#[test]
+fn catapult_fodder_checks_layered_pt_and_captain_drains_toughness() {
+    let names = [
+        "Catapult Fodder",
+        "Geralf, Visionary Stitcher",
+        "Hiveheart Shaman",
+    ];
+    let setup = || {
+        let mut s = five_color_setup(&names);
+        let ids: Vec<PermanentId> = names
+            .iter()
+            .map(|name| s.force_permanent_on_battlefield(0, name))
+            .collect();
+        (s, ids)
+    };
+
+    // A pumped Geralf (4/4) leaves two: no trigger.
+    let (mut s, ids) = setup();
+    until_end_of_turn(&mut s, ids[1], Modification::pump(3, 0));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(stack_len(&s), 0);
+    assert_eq!(name(&s, ids[0]), "Catapult Fodder");
+
+    // Pumped in response: the intervening "if" fails on resolution.
+    let (mut s, ids) = setup();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(stack_len(&s), 1);
+    until_end_of_turn(&mut s, ids[1], Modification::pump(3, 0));
+    settle(&mut s);
+    assert_eq!(name(&s, ids[0]), "Catapult Fodder");
+
+    let (mut s, ids) = setup();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let captain = ids[0];
+    assert_eq!(name(&s, captain), "Catapult Captain");
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 6));
+
+    clear_summoning_sickness(&mut s, captain);
+    s.set_player_mana_pool(0, "2B");
+    activate(&mut s, captain, 0);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    let sacrificed = [ids[1], ids[2]]
+        .into_iter()
+        .find(|id| s.game().state.permanents[*id].is_none())
+        .expect("another creature was sacrificed");
+    let toughness = if sacrificed == ids[1] { 4 } else { 5 };
+    assert_eq!(s.life(1), 20 - toughness);
+}
+
+/// CR 205.3i: Hiveheart Shaman finds a basic land sharing no land type with
+/// any land you control, reading layered subtypes. Its Insect gets a counter
+/// per basic land type among your lands.
+#[test]
+fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
+    let mut s = five_color_setup(&["Hiveheart Shaman"]);
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in s.battlefield_permanents_named(0, land) {
+            let object = s.game().permanent_object(id).unwrap();
+            move_card(&mut s, object, ZoneType::Library);
+        }
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    let dual = s.force_permanent_on_battlefield(0, "Forest");
+    until_end_of_turn(
+        &mut s,
+        dual,
+        Modification::AddSubtypes(vec!["Mountain".into(), "Plains".into()]),
+    );
+    let shaman = s.force_permanent_on_battlefield(0, "Hiveheart Shaman");
+    clear_summoning_sickness(&mut s, shaman);
+
+    activate(&mut s, shaman, 0);
+    settle(&mut s);
+    let insect = only(&s, 0, "Insect Token");
+    assert_eq!(counters(&s, insect), 3, "Forest, Mountain and Plains");
+
+    attack(&mut s, &[shaman]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let mut offered: Vec<String> = offered_cards(&s)
+        .into_iter()
+        .map(|object| s.game().state[object].name.clone())
+        .collect();
+    offered.sort();
+    offered.dedup();
+    assert_eq!(offered, ["Island", "Swamp"]);
+    let island = offered_cards(&s)
+        .into_iter()
+        .find(|object| s.game().state[*object].name == "Island")
+        .unwrap();
+    select_card(&mut s, island);
+    settle(&mut s);
+    let island = only(&s, 0, "Island");
+    assert!(!inspect::tapped(&s, island));
+}
+
+/// CR 122.6: Sigardian Paladin reads +1/+1 counters you put on creatures
+/// this turn, including those a creature enters with, but not an
+/// opponent's. The grant ends with the turn.
+#[test]
+fn sigardian_paladin_tracks_plus_one_counters_you_put_on_creatures() {
+    let mut s = five_color_setup(&["Sigardian Paladin", "Hiveheart Shaman", "Mossborn Hydra"]);
+    let paladin = s.force_permanent_on_battlefield(0, "Sigardian Paladin");
+    let has_both = |s: &Scenario| {
+        let k = keywords(s, paladin);
+        k.has(Keyword::Trample) && k.has(Keyword::Lifelink)
+    };
+    assert!(!has_both(&s));
+
+    // An opponent's Hydra enters with a counter they put on it.
+    let theirs = game::put_onto_battlefield(&mut s, 1, "Mossborn Hydra");
+    assert_eq!(counters(&s, theirs), 1);
+    assert_eq!(
+        s.game().state.turn.history[1].plus_one_counters_put_on_creatures,
+        1
+    );
+    assert!(!has_both(&s));
+
+    // Mossborn Hydra enters with a +1/+1 counter.
+    let hydra = force_new_card_in_hand(&mut s, 0, "Mossborn Hydra");
+    cast_card(&mut s, hydra);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(
+        s.game().state.turn.history[0].plus_one_counters_put_on_creatures,
+        1
+    );
+    assert!(has_both(&s), "the grant follows immediately");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!has_both(&s), "a new turn");
+}

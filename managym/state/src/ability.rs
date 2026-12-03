@@ -1097,6 +1097,9 @@ pub enum TurnCount {
     PermanentsSacrificed,
     /// Spells cast (CR 601), excluding copies put directly on the stack.
     SpellsCast,
+    /// +1/+1 counters the player put on creatures (CR 122.6), including
+    /// counters a creature entered with.
+    PlusOneCountersPutOnCreatures,
 }
 
 /// The turn whose completed events a condition reads.

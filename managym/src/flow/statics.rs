@@ -15,8 +15,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn, LinkedAbilitySource, ObjectProperty,
-            ObjectSelector, PaymentCost, PropertyValue, Scope,
+            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -1564,6 +1564,7 @@ impl Game {
                 name: &face.name,
                 chosen: None,
                 has_exiled_name: None,
+                you_control_land_type: None,
             });
         }
         let object = asker.object()?;
@@ -1586,6 +1587,7 @@ impl Game {
             name,
             chosen,
             has_exiled_name: None,
+            you_control_land_type: None,
         })
     }
 
@@ -1614,8 +1616,29 @@ impl Game {
                 })
             })
         };
+        // "A land you control" names the resolving player's lands.
+        let you = match asker {
+            Asker::Frame(frame) => Some(frame.controller),
+            _ => asker
+                .object()
+                .and_then(|object| self.state.permanent_of(object))
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map(|permanent| permanent.controller),
+        };
+        let you_control_land_type = |land_type: &str| {
+            you.is_some_and(|you| {
+                self.battlefield_permanents(you).into_iter().any(|id| {
+                    let view = self.layer_view(id);
+                    view.types
+                        .types
+                        .contains(&crate::state::card::CardType::Land)
+                        && view.subtypes.iter().any(|s| s == land_type)
+                })
+            })
+        };
         matches(source.map(|source| PredicateSource {
             has_exiled_name: Some(&has_exiled_name),
+            you_control_land_type: Some(&you_control_land_type),
             ..source
         }))
     }

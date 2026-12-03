@@ -1241,14 +1241,20 @@ impl Game {
                     let mut choice = self.meld_order_choice(pending, effect_controller);
                     if choice.is_none() {
                         let attack = entering.as_ref().and_then(|entry| {
-                            let (player, defenders) = self.attacking_entry_defenders(binding, entry)?;
+                            let (player, defenders) =
+                                self.attacking_entry_defenders(binding, entry)?;
                             Some((entry.object, player, defenders))
                         });
                         if let Some((object, player, defenders)) = attack {
                             if defenders.len() > 1 {
-                                choice = Some(Decision::EnterAttacking { player, object, defenders });
+                                choice = Some(Decision::EnterAttacking {
+                                    player,
+                                    object,
+                                    defenders,
+                                });
                             } else {
-                                let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
+                                let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event
+                                else {
                                     unreachable!("an attacking entry is a zone move");
                                 };
                                 entry.attack_target = defenders.first().copied();
@@ -1261,7 +1267,8 @@ impl Game {
                             object_id,
                             from: Some(ZoneType::Stack),
                             ..
-                        } = pending.event {
+                        } = pending.event
+                        {
                             pending.event = self.zone_move_proposal(
                                 object_id,
                                 ZoneType::Graveyard,
@@ -3114,6 +3121,7 @@ impl Game {
             return false;
         };
         if let Some(by) = by.filter(|_| delta > 0) {
+            self.record_counters_put(permanent_id, kind, delta, by);
             self.emit(GameEvent::CountersPut {
                 permanent: permanent_id,
                 kind,
@@ -3124,6 +3132,25 @@ impl Game {
             });
         }
         true
+    }
+
+    /// Turn history of `by` putting counters on a permanent (CR 122.6):
+    /// "if you've put one or more +1/+1 counters on a creature this turn".
+    pub(crate) fn record_counters_put(
+        &mut self,
+        permanent: PermanentId,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    ) {
+        if kind == CounterKind::PlusOnePlusOne
+            && count > 0
+            && self.layer_view(permanent).is_creature()
+        {
+            self.state
+                .turn_history_mut(by)
+                .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        }
     }
 
     /// Remove up to `amount` `kind` counters from a current permanent and
