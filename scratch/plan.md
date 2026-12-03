@@ -93,11 +93,7 @@ Pass 11 made each play a watched step, but a play can only move a card or change
 
 *Passed over:* (b) turn-entry forgetting only — the Army stays stale; (c) document it — the watched board contradicts the narration beside it; Q3 (b) land now and open the 30-game Task with these findings.
 
-### Pass 12 — next: card state on plays, forgetting at turns, moves on their plays
-
-Delivers: the schema change above with mechanical conversion of the 155 detail keys; card states added to plays where the narration already states them (Schütz game ≈13 Army sizes; "plays X tapped"; attacks); misplaced moves fixed in all nine games, found by reading the new move lines in the Markdown; tests for name/`nth` addressing, turn forgetting and a look overriding a play; regenerate Markdown and compile all nine logs (pinned parser). Re-run the stale-tap probe (expect ~0 of 127) and the erasure report; record both in `broadcast-review.md`. Academy check of the Army sizes and the Phyrexia Breeding Pool through MTG-666's checkout. Update `docs/pro-games.md`.
-
-Teaches: whether the stepped board now agrees with the narration line by line — the last open question before landing at nine games. After this, the next review should advance unless promised behaviour is broken; further record polish goes to the 30-game Task.
+### Pass 12 — Complete in `06e3b5ecf`: name-addressed card state, turn resets, and the nine-game move audit. [Parser, erasure and Academy checks](broadcast-review.md#pass-12)
 
 ## Scope (Q3 (a))
 

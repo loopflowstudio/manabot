@@ -106,3 +106,9 @@ Concept review 6 (`13f2c437a`), answered headless with the recommended option:
 18. Plays carry card state (one name-addressed type shared with look details, optional `nth`); turn entries forget the active seat's taps and all attacks. *Passed over:* forget only; document as built.
 19. Read all nine games for moves on the wrong play, fix, and print moves under each play in the Markdown. *Passed over:* fix the two confirmed games; a name-in-text validator.
 20. Fix 1–3 on the nine games, then land. *Passed over:* land now and hand the findings to the 30-game Task.
+
+Pass 12 uses one-based `nth` in visible order when a resolved printing has
+multiple copies in the addressed zone. An omitted attribute carries forward.
+An explicit null clears an optional attribute. Erasure removes the play's
+card states alongside its moves and life changes so a play cannot check its
+own arrivals.

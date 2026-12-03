@@ -1,19 +1,19 @@
-at: ba3afa4c2ed0611212ca5b55ac200ab55c526f5e
+at: 06e3b5ecf7ceb1370b6349f2a74d622d8872923b
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
-    why: Nine reviewed games covering the ten roster players
+    why: Nine reviewed games covering all ten roster players
   - path: scratch/broadcast-review.md
-    why: Migration comparison, erasure coverage and Academy results
+    why: Parser, tap audit, erasure coverage and Academy results
   - path: manabot/pro_games/schema.py
-    why: Turns, plays, looks and named game endings
-  - path: content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json
-    why: Turn boundaries, hidden counts and final combat
+    why: Turns, plays, looks and name-addressed card state
+  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
+    why: Separate Army growth, Mission draws and attack declarations
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
   - path: manabot/pro_games/positions.py
-    why: Narrated moves and confirmed facts produce each position
+    why: Apply moves, update card state and reset turns
   - path: manabot/pro_games/validate.py
     why: Timeline checks and play erasure diagnostics
   - path: manabot/pro_games/admit.py
@@ -23,7 +23,7 @@ first:
   - path: managym/arena_log.py
     why: Shared GRE zone IDs and result labels
   - path: tests/pro_games/test_transcript.py
-    why: Terminal plays, turn progression and pinned parser conformance
+    why: Card targeting, turn resets and pinned parser conformance
 hide:
   - path: content/pro_games/readable/
     why: Generated from the reviewed timeline files

@@ -323,3 +323,52 @@ The pinned parser accepted all nine logs. All 26 focused corpus and Arena
 export tests passed after restoring missing local test dependencies from the
 lock. The public API matched its snapshot and every pro-game module and both
 Arena exporters imported with Torch and MLX blocked.
+
+## Pass 12
+
+The nine transcripts use name-addressed card states in plays and looks.
+All 155 index-keyed details migrated. The move audit reviewed all 641
+plays. It moved the four-card draws and separate mill triggers to their
+own steps in Kaldheim, separated the Army's growth from Mission's draws
+in the Worlds semifinal, and put removal, triggers, and damage at the
+corresponding plays in the other broadcasts. Cached frames at 231s and
+338s show the same four Huschenbeth lands in the Worlds quarterfinal.
+The Seam Rip play no longer removes an unnamed land. The Karlov final
+keeps Nielsen's 4737s draw in his turn and starts Manfield's turn at the
+5120s look. Details without clear evidence, such as the name of the
+fourth land in the Karlov final, stay unknown.
+
+All 879 GRE states passed the pinned parser and projected to 785 Academy
+stops through MTG-666 at `67db43774`. A per-object check of the GRE logs
+counted a state when it showed an active player's tapped permanent and
+that visible object's last recorded tap came from an earlier turn. The
+same check found 148 of 879 states in the Pass 11 logs and zero of 879 in
+Pass 12. The concept review reported 127 with an unretained probe.
+
+Chromium stepped through all 67 Phyrexia stops and all 120 Worlds semifinal
+stops. Breeding Pool moved from Steuer's hand to the tapped battlefield on
+the first play and lost its tap marker when he began turn 3. The Army
+displayed all thirteen sizes from 1/1 through 13/13 and was marked attacking
+at the finish. Neither recording raised a browser console or page error.
+The compiled logs, diagnostics and screenshots are under
+`.runs/pro-games/pass12/`.
+
+The erasure report now removes card states, moves and life changes together.
+It found 234 of 587 plays with recorded changes that can be removed
+individually without a validation failure. This includes attributes that
+later looks can overwrite and does not measure placement accuracy.
+
+| Game | Academy stops | Erasure unnoticed |
+|---|---:|---:|
+| Kaldheim upper final G1 | 98 | 22/70 |
+| Neon Dynasty upper quarterfinal G1 | 162 | 46/130 |
+| Final Fantasy final G1 | 35 | 8/29 |
+| Karlov final G4 | 70 | 22/55 |
+| Karlov quarterfinal G4 | 91 | 30/67 |
+| Phyrexia quarterfinal G5 | 67 | 11/42 |
+| Worlds 2017 final G2 | 58 | 12/36 |
+| Worlds 2026 quarterfinal G1 | 84 | 11/57 |
+| Worlds 2026 semifinal G4 | 120 | 72/101 |
+
+The 24 transcript checks and the framework-free package import check passed.
+The public API matched its snapshot.
