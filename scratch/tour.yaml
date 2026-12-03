@@ -1,7 +1,7 @@
-at: 7b148c2941ecc4b445ba7648b15e90c307049939
+at: d43eaa334853b127d2bcda372ae851490f7c5dae
 first:
   - path: experiments/reports/tla-scene-v11-medium.md
-    why: Records the frozen comparison and RunPod launch
+    why: Records matched replay, completion, timing and settled spend
   - path: experiments/tla_frontier.py
     why: Declares rental limits and matched training and evaluation
   - path: manabot/scene/input.py
