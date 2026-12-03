@@ -96,6 +96,7 @@ fn duress() -> CardDefinition {
                     ],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Duress".into(),
             types: CardTypes::new([CardType::Sorcery]),

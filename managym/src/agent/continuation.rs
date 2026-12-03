@@ -31,7 +31,7 @@ use crate::{
 
 /// Relation row width, with columns named by `observation_layout::relation`.
 /// Overflow is an admission error, never truncation. Zero is padding/absence
-/// for selectors. Granted keywords follow `KeywordData` field order.
+/// for selectors. Granted keywords follow `Keyword::ALL` order.
 pub const RELATION_DIM: usize = relation::WIDTH;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
@@ -182,7 +182,7 @@ pub struct ContinuationFrame {
     /// Amount actually dealt in the damage event that fired this trigger.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub trigger_damage: i32,
-    /// Transform count captured for this ability's source (CR 701.27f).
+    /// Transform count captured for this ability's source (CR 701.27g).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// 1 spell, 2 activated stack ability, 3 triggered stack ability,
@@ -231,7 +231,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub division_remaining: i32,
     /// Keywords a static grants this spell on the stack (a Lesson's lifelink),
-    /// in `KeywordData` field order.
+    /// in `Keyword::ALL` order.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_keywords: [bool; KEYWORD_COUNT],
     /// Waiting frequency: 1 once, 2 each match. Missing historical data is unknown.
@@ -1822,6 +1822,7 @@ mod tests {
                 player,
                 owner: player,
                 predicate: predicate.clone(),
+                optional: false,
             },
             Decision::PartitionPiles {
                 player,

@@ -493,6 +493,7 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,
                 turn_number,

@@ -1078,6 +1078,8 @@ class Keywords:
     indestructible: bool
     changeling: bool
     split_second: bool
+    daybound: bool
+    nightbound: bool
 
 class Player:
     player_index: int
@@ -1348,6 +1350,8 @@ class Permanent:
 
 class Turn:
     creature_died_this_turn: bool
+    # "day", "night", or None while it is neither (CR 732.1).
+    day_night: str | None
     turn_number: int
     phase: PhaseEnum
     step: StepEnum

@@ -452,6 +452,22 @@ pub enum TriggerCondition {
         source: TriggerSubject,
         to: DamageRecipientFilter,
     },
+    /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
+    /// matching permanent dealt damage in one simultaneous damage event,
+    /// however many sources dealt it (CR 510.2), with prevented damage
+    /// excluded. The total is the triggering amount ("that much damage")
+    /// and the damaged permanent is the triggering object.
+    IsDealtDamage {
+        subject: TriggerSubject,
+        kind: DamageKind,
+    },
+    /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
+    /// played or a spell cast (on its cast, CR 601.2i) from exile while it
+    /// is linked to this exact object's ability. A later incarnation of the
+    /// source has no link (CR 400.7).
+    PlaysExiledWithThis {
+        who: Actor,
+    },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
@@ -483,6 +499,9 @@ pub enum Condition {
         right: Box<EffectValue>,
     },
     AtMostHalfStartingLife,
+    /// "If it's day" / "if it's night" (CR 732.1): false while it is
+    /// neither.
+    DayNight(DayNight),
     OwnsMeldPair {
         partner: String,
     },
@@ -673,6 +692,32 @@ impl TriggerCondition {
             attacked: Actor::AnyPlayer,
             attacked_kind: AttackedKind::PlayerOrPlaneswalker,
             nth: None,
+        }
+    }
+}
+
+/// The game's day/night designation (CR 732.1). A game starts as neither;
+/// once it is day or night it stays one of the two for the rest of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum DayNight {
+    Day,
+    Night,
+}
+
+impl DayNight {
+    /// The wire name (`"day"`, `"night"`) of observations and Python views.
+    pub fn name(self) -> &'static str {
+        match self {
+            DayNight::Day => "day",
+            DayNight::Night => "night",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "day" => Some(DayNight::Day),
+            "night" => Some(DayNight::Night),
+            _ => None,
         }
     }
 }
@@ -871,6 +916,7 @@ impl Condition {
             | Condition::OpponentControlsMoreCreatures
             | Condition::OpponentHasMoreCardsInHand
             | Condition::YourTurn
+            | Condition::DayNight(_)
             | Condition::Always
             | Condition::DuringCombat
             | Condition::GraveyardAtLeast { .. }
@@ -1497,6 +1543,12 @@ pub enum PaymentCost {
     /// A loyalty symbol: add or remove loyalty counters from this
     /// planeswalker (CR 606.4). Only a planeswalker's activation pays it.
     Loyalty(crate::card::LoyaltyCost),
+    /// Exile matching cards from your graveyard as an announced cost.
+    /// Choices are reserved and exiled together when the cost is paid.
+    ExileFromGraveyard {
+        predicate: CardPredicate,
+        count: u8,
+    },
 }
 
 impl PaymentCost {
@@ -1577,6 +1629,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::Forage
+            | Self::ExileFromGraveyard { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::RemoveCounters { .. }
@@ -1714,6 +1767,10 @@ pub enum ObjectSelector {
     /// cards are tracked only to a public zone (CR 701.17c). Later moves do not
     /// replace this distinct instruction result.
     CardsThisWay,
+    /// The permanents the scope's latest damage instruction dealt damage
+    /// to, as they still exist ("a creature dealt damage this way");
+    /// prevented damage deals none.
+    DamagedThisWay,
     /// Exact objects chosen by the enclosing SelectCards operation.
     Selected,
     /// Exact objects from the enclosing `SelectCards`' `from` domain that
@@ -1933,6 +1990,7 @@ impl ObjectSelector {
             | Self::Grantor
             | Self::Moved
             | Self::CardsThisWay
+            | Self::DamagedThisWay
             | Self::OutsideGame
             | Self::Selected
             | Self::Unselected
@@ -2401,6 +2459,8 @@ pub enum Effect {
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
     /// isn't a double-faced card (CR 701.27c).
     TransformSource,
+    /// "It becomes day" / "It becomes night" (CR 732.2).
+    SetDayNight(DayNight),
     ExileMeldPair {
         partner: String,
     },
@@ -2481,10 +2541,13 @@ pub enum Effect {
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
-    /// discards it.
+    /// discards it. With `optional` ("you may choose"), the controller may
+    /// choose none; the discard binds `Condition::Moved` ("if you do").
     RevealHandDiscardChosen {
         target: TargetSpec,
         predicate: CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// Put the primary target into its owner's library, second from the top
     /// or on the bottom.
@@ -3590,6 +3653,7 @@ impl Effect {
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
+            | Effect::SetDayNight(_)
             | Effect::TakeExtraTurn
             | Effect::WinGame
             | Effect::LoseGame
@@ -4435,7 +4499,9 @@ impl TriggerCondition {
             | Self::CardsLeaveYourGraveyard
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
-            | Self::DealsDamage { .. } => None,
+            | Self::DealsDamage { .. }
+            | Self::IsDealtDamage { .. }
+            | Self::PlaysExiledWithThis { .. } => None,
         }
     }
 

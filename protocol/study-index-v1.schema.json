@@ -2156,6 +2156,17 @@
         "creature_died_this_turn": {
           "type": "boolean"
         },
+        "day_night": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
+          ]
+        },
         "last_turn_player_id": {
           "type": [
             "integer",
