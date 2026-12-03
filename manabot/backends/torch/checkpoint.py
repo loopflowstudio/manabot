@@ -67,6 +67,7 @@ from manabot.scene.checkpoint import (
     SceneVocabulary,
     read_scene_checkpoint,
     rebind_embeddings,
+    scene_architecture,
     scene_family,
 )
 from manabot.scene.rows import SceneSpace
@@ -337,7 +338,7 @@ def save_scene_policy(
     record = {
         "policy_input": "scene",
         "source": checkpoint_source(),
-        "architecture": model,
+        "architecture": scene_architecture(agent.config),
         "world_binding": (
             {"world_digest": managym.world_identity()["card_digest"]}
             if player_configs is None

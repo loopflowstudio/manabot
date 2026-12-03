@@ -58,6 +58,15 @@ class Vocabulary:
             for texts in self.printed
         )
 
+    @cached_property
+    def viewer_column(self) -> tuple[Word, int]:
+        return next(
+            (kind, column)
+            for kind, fields in self.column_kinds.items()
+            for column, field in enumerate(fields)
+            if field.name == "is_viewer"
+        )
+
 
 def uses_identity(text: Program) -> bool:
     return any(kind == _DEFINITION for kind, _ in text)
@@ -149,14 +158,20 @@ class ProgramRanges:
         self.cards: dict[int, int] = {}
         self.printing_refs: dict[int, tuple[int, ...]] = {}
         self.native_programs: dict[tuple[int, int], Program] = {}
+        self.native_ranges: dict[tuple[int, int, tuple[int, int] | None], int] = {}
 
     def native_reference(
         self, batch: PackedScenes, index: int, span: tuple[int, int] | None = None
     ) -> int:
-        key = (id(batch), index)
-        if key not in self.native_programs:
-            self.native_programs[key] = batch.program(index)
-        return self.reference(self.native_programs[key], span)
+        program = (id(batch), index)
+        key = (*program, span)
+        if key not in self.native_ranges:
+            if program not in self.native_programs:
+                self.native_programs[program] = batch.program(index)
+            self.native_ranges[key] = self.reference(
+                self.native_programs[program], span
+            )
+        return self.native_ranges[key]
 
     def printing(self, definition: int, vocabulary: Vocabulary) -> tuple[int, ...]:
         if definition < 0:
@@ -295,10 +310,10 @@ class SceneNodes[A]:
     edge_literal: A
     edge_kind: A
     edge_slot: A
-    offer_source: A
-    offer_target: A
-    offer_span: A
-    offer_literal: A
+    edge_offered: A
+    # Gather the scored edges in action order from the same table used by the trunk.
+    offer_edges: A
+    viewer_player: int
     turn: int
     actions: tuple[int, ...]
 
@@ -343,24 +358,18 @@ def prepare_nodes[A](
         by_kind[kind].append(i)
         node_cards.append(0 if definition < 0 else vocabulary.cards[definition])
 
-    # Committed bindings exchange trunk messages. Legal answer edges
-    # contribute their bindings and endpoints to the action readout.
     edges = scene.edges
-    committed = edges[edges["offered"] < 0]
-    offered = edges[edges["offered"] >= 0]
-
-    def references(rows: np.ndarray) -> tuple[A, A]:
-        span = [
-            0 if program < 0 else ranges.native_reference(batch, program, (start, end))
-            for program, start, end in zip(
-                rows["program"], rows["start"], rows["end"], strict=True
-            )
-        ]
-        literal = [ranges.native_reference(batch, row) for row in rows["literal"]]
-        return indices(span), indices(literal)
-
-    edge_span, edge_literal = references(committed)
-    offer_span, offer_literal = references(offered)
+    offered = edges["offered"] >= 0
+    offer_edges = np.flatnonzero(offered)
+    # Native spans address the holder's complete program. Pool the indicated
+    # token states after encoding that program, including any surrounding text.
+    edge_span = [
+        0 if program < 0 else ranges.native_reference(batch, program, (start, end))
+        for program, start, end in zip(
+            edges["program"], edges["start"], edges["end"], strict=True
+        )
+    ]
+    edge_literal = [ranges.native_reference(batch, row) for row in edges["literal"]]
     values = []
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
@@ -379,6 +388,12 @@ def prepare_nodes[A](
         else:
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
         values.append(array(features))
+    player_kind, viewer_column = vocabulary.viewer_column
+    viewer_player = next(
+        row
+        for row in by_kind[player_kind]
+        if batch.values[nodes["value_start"][row] + viewer_column]
+    )
     return SceneNodes(
         node_text=indices(node_text),
         text_node=indices(text_node),
@@ -388,23 +403,22 @@ def prepare_nodes[A](
         node_cards=indices(node_cards),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
         node_values=tuple(values),
-        edge_source=indices(committed["source"]),
-        edge_target=indices(committed["target"]),
-        edge_span=edge_span,
-        edge_literal=edge_literal,
+        edge_source=indices(edges["source"]),
+        edge_target=indices(edges["target"]),
+        edge_span=indices(edge_span),
+        edge_literal=indices(edge_literal),
         edge_kind=indices(
             [
                 vocabulary.words[k, v]
-                for k, v in zip(committed["kind"], committed["value"], strict=True)
+                for k, v in zip(edges["kind"], edges["value"], strict=True)
             ]
         ),
-        edge_slot=array(committed["slot"].astype(np.float32) / 128),
-        offer_source=indices(offered["source"]),
-        offer_target=indices(offered["target"]),
-        offer_span=offer_span,
-        offer_literal=offer_literal,
+        edge_slot=array(edges["slot"].astype(np.float32) / 128),
+        edge_offered=array(offered),
+        offer_edges=indices(offer_edges),
+        viewer_player=viewer_player,
         turn=scene.turn,
-        actions=tuple(offered["offered"].tolist()),
+        actions=tuple(edges["offered"][offer_edges].tolist()),
     )
 
 

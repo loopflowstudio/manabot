@@ -176,10 +176,10 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         replace(p, edge_literal=torch.zeros_like(p.edge_literal)) for p in (left, right)
     ]
     programs = policy.encode_programs(left.programs)
-    a, b = policy.attend_nodes([left, right], programs)
-    assert not torch.allclose(a, b)
-    a_blank, b_blank = policy.attend_nodes(amounts_blank, programs)
-    torch.testing.assert_close(a_blank, b_blank)
+    a, b = policy.encode_scenes([left, right], programs)
+    assert not torch.allclose(a.nodes, b.nodes)
+    a_blank, b_blank = policy.encode_scenes(amounts_blank, programs)
+    torch.testing.assert_close(a_blank.nodes, b_blank.nodes)
 
 
 def test_rolling_thunder_reuses_announced_x_while_dividing_damage() -> None:

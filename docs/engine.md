@@ -2211,11 +2211,20 @@ for the pile, with edges to members the chooser can see. Concealed cards
 have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
-The Scene policy exchanges messages in both directions along committed
-edges after attention and before the feedforward layer. The offer readout
-uses its two endpoint states and the text and literal on the answer edge.
-The output projections for messages start at zero and learn with the rest
-of the policy.
+The Scene policy encodes each holder's full program and pools the contextual
+token states inside the edge's span. That span, the literal, and the
+committed or offered status contribute to the edge binding.
+After attention, every block exchanges messages in both directions on
+committed and offered edges. Each direction uses separate incoming degree
+normalization for the two statuses. The graph keeps the same attention
+tokens as the visible position. The output projections for messages start
+at zero and learn with the rest of the policy.
+
+To score an offer, the policy reads its two endpoint states, its binding,
+and the elementwise product of the holder state and binding. The value
+head reads the chooser's player node and the turn node. Private Scene
+checkpoints written before offered-edge messages open on their writing
+revision.
 
 Vector self-play retains the chooser's native decision with the sampled
 action and its behavior probability. Flat tables hold nodes, answer edges,

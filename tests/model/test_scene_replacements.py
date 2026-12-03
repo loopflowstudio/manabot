@@ -97,9 +97,9 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     assert logits[0] != logits[1]
     # Both offers see the same focus in the control. Their effect words alone
     # must still distinguish adding a fire counter's worth of damage from doubling.
-    logits, _ = policy(
-        replace(position, offer_target=position.offer_target[:1].expand(2))
-    )
+    targets = position.edge_target.clone()
+    targets[position.offer_edges] = targets[position.offer_edges[0]].item()
+    logits, _ = policy(replace(position, edge_target=targets))
     assert logits[0] != logits[1]
     dealt = {}
     for offer in offer_edges(scene):

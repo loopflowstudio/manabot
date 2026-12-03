@@ -1,7 +1,8 @@
 """Score a batch of Scene graphs with shared program encodings.
 
-Nodes attend within their own game. At every depth an edge exchanges messages
-between its current endpoints, conditioned on its role and instruction.
+Nodes attend within their own game. At every depth, committed and offered
+edges exchange messages conditioned on their binding. The actor scores the
+offered edges and the critic reads the viewer and turn.
 """
 
 from collections.abc import Sequence
@@ -42,8 +43,27 @@ class Edges(NamedTuple):
     source: Tensor
     target: Tensor
     binding: Tensor
-    source_count: Tensor
-    target_count: Tensor
+    forward_weight: Tensor
+    reverse_weight: Tensor
+
+
+class EncodedScene(NamedTuple):
+    nodes: Tensor
+    bindings: Tensor
+
+
+def message_weights(
+    destinations: Tensor, senders: Tensor, offered: Tensor, counts: Tensor
+) -> Tensor:
+    """Normalize each node's incoming messages by edge status and direction."""
+    # Two degree entries per receiver keep wide offers from diluting committed
+    # messages. A repeated sender contributes its multiplicity to both sums.
+    group = 2 * destinations + offered
+    weight = counts[senders]
+    degree = counts.new_zeros(2 * len(counts)).index_add(0, group, weight)
+    return (weight * degree[group].clamp_min(torch.finfo(weight.dtype).tiny).rsqrt())[
+        :, None
+    ]
 
 
 class SceneBlock(nn.Module):
@@ -113,8 +133,8 @@ class SceneBlock(nn.Module):
             + self.target(state[edges.target])
             + self.binding(edges.binding)
         )
-        incoming = self.forward_message(message) * edges.source_count
-        outgoing = self.reverse_message(message) * edges.target_count
+        incoming = self.forward_message(message) * edges.forward_weight
+        outgoing = self.reverse_message(message) * edges.reverse_weight
         nodes = nodes.index_add(0, edges.target, incoming.to(nodes.dtype))
         nodes = nodes.index_add(0, edges.source, outgoing.to(nodes.dtype))
         return nodes + self.mlp(self.mlp_norm(nodes))
@@ -165,13 +185,14 @@ class ScenePolicy(nn.Module):
             for readings in self.vocabulary.columns.values()
         )
         self.operand = nn.Linear(1, width, bias=False)
+        self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
         self.blocks = nn.ModuleList(SceneBlock(width, heads) for _ in range(depth))
         self.norm = nn.LayerNorm(width)
         self.score = nn.Sequential(
-            nn.Linear(3 * width, width), nn.Tanh(), nn.Linear(width, 1)
+            nn.Linear(4 * width, width), nn.Tanh(), nn.Linear(width, 1)
         )
-        self.value = nn.Linear(width, 1)
+        self.value = nn.Linear(2 * width, 1)
         self._bank_signature: tuple[object, ...] = ()
         self._bank_tokens: dict[Program, Tensor] = {}
         self._bank_cards: dict[int, Tensor] = {}
@@ -397,15 +418,15 @@ class ScenePolicy(nn.Module):
         self, scenes: Sequence[SceneNodes[Tensor]], table: ProgramTable[Tensor]
     ) -> list[tuple[Tensor, Tensor]]:
         programs = self.encode_programs(table)
-        attended = self.attend_nodes(scenes, programs)
+        encoded = self.encode_scenes(scenes, programs)
         return [
-            self.readout(scene, programs, nodes)
-            for scene, nodes in zip(scenes, attended, strict=True)
+            self.readout(scene, states)
+            for scene, states in zip(scenes, encoded, strict=True)
         ]
 
-    def attend_nodes(
+    def encode_scenes(
         self, scenes: Sequence[SceneNodes[Tensor]], programs: Tensor
-    ) -> tuple[Tensor, ...]:
+    ) -> tuple[EncodedScene, ...]:
         lengths = [len(scene.node_kind) for scene in scenes]
         offsets = list(accumulate(lengths, initial=0))
         nodes = torch.cat([self.encode_nodes(scene, programs) for scene in scenes])
@@ -419,27 +440,41 @@ class ScenePolicy(nn.Module):
         texts = programs[torch.cat([s.edge_span for s in scenes])]
         literals = programs[torch.cat([s.edge_literal for s in scenes])]
         operands = self.operand(torch.cat([s.edge_slot for s in scenes])[:, None])
-        counts = torch.cat([s.node_count for s in scenes])[:, None]
+        offered = torch.cat([s.edge_offered for s in scenes]).long()
+        bindings = self.edge_norm(
+            roles + texts + literals + operands + self.offered(offered)
+        )
+        counts = torch.cat([s.node_count for s in scenes])
         edges = Edges(
             source,
             target,
-            self.edge_norm(roles + (texts + literals) + operands),
-            counts[source],
-            counts[target],
+            bindings,
+            message_weights(target, source, offered, counts),
+            message_weights(source, target, offered, counts),
         )
         boundaries = torch.tensor(offsets, device=nodes.device)
         for block in self.blocks:
             nodes = block(nodes, edges, boundaries, lengths)
-        return self.norm(nodes).split(lengths)
-
-    def readout(
-        self, scene: SceneNodes[Tensor], programs: Tensor, attended: Tensor
-    ) -> tuple[Tensor, Tensor]:
-        text = programs[scene.offer_span] + programs[scene.offer_literal]
-        logits = self.score(
-            torch.cat(
-                (text, attended[scene.offer_target], attended[scene.offer_source]),
-                dim=1,
+        return tuple(
+            EncodedScene(*states)
+            for states in zip(
+                self.norm(nodes).split(lengths),
+                bindings.split([len(s.edge_source) for s in scenes]),
+                strict=True,
             )
         )
-        return logits.squeeze(-1), self.value(attended[scene.turn]).squeeze(-1)
+
+    def readout(
+        self, scene: SceneNodes[Tensor], encoded: EncodedScene
+    ) -> tuple[Tensor, Tensor]:
+        offers = scene.offer_edges
+        source = encoded.nodes[scene.edge_source[offers]]
+        target = encoded.nodes[scene.edge_target[offers]]
+        binding = encoded.bindings[offers]
+        logits = self.score(
+            torch.cat((source, target, binding, source * binding), dim=1)
+        )
+        value = self.value(
+            torch.cat((encoded.nodes[scene.viewer_player], encoded.nodes[scene.turn]))
+        )
+        return logits.squeeze(-1), value.squeeze(-1)

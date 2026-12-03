@@ -1,7 +1,7 @@
 """Bind Scene checkpoint metadata to the installed viewer row contract."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -49,10 +49,16 @@ class SceneVocabulary(BaseModel):
         )
 
 
-def training_input(vocabulary: Vocabulary) -> str:
-    """Bind both learned lookup indices and the printed text used in training."""
+def scene_architecture(model: SceneConfig) -> dict[str, object]:
+    """Record the Scene computation as well as its configurable dimensions."""
+    return {**asdict(model), "edge_messages": "committed_and_offered"}
+
+
+def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
+    """Bind the architecture, lookup indices and printed text used in training."""
     return canonical_sha256(
         {
+            "architecture": scene_architecture(model),
             "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
             "printed": vocabulary.printed,
             "cards": vocabulary.cards,
@@ -95,7 +101,12 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             "this Scene checkpoint requires history or belief input"
         )
     model = TypeAdapter(SceneConfig).validate_python(hypers["agent_hypers"])
-    if TypeAdapter(SceneConfig).validate_python(record["architecture"]) != model:
+    architecture = record["architecture"]
+    if isinstance(architecture, Mapping) and "edge_messages" not in architecture:
+        raise UnsupportedPolicy(
+            "Scene checkpoint predates offered-edge messages; use its writing revision"
+        )
+    if architecture != scene_architecture(model):
         raise ValueError(
             "Scene architecture receipt differs from its model configuration"
         )

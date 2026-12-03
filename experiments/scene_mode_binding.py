@@ -67,11 +67,13 @@ class Example:
 
 
 def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
-    """Renumber node and native offer slots while preserving their joins."""
+    """Reorder nodes and offered edges while preserving their joins."""
     rng = torch.Generator().manual_seed(seed)
     nodes = torch.randperm(len(scene.node_kind), generator=rng)
     offers = torch.randperm(len(scene.actions), generator=rng)
     node_index = nodes.argsort().to(scene.node_kind.device)
+    edges = torch.arange(len(scene.edge_kind), device=node_index.device)
+    edges[scene.offer_edges] = scene.offer_edges[offers]
     return replace(
         scene,
         text_node=node_index[scene.text_node],
@@ -79,12 +81,14 @@ def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
         node_count=scene.node_count[nodes],
         value_nodes=tuple(node_index[group] for group in scene.value_nodes),
         node_cards=scene.node_cards[nodes],
-        edge_source=node_index[scene.edge_source],
-        edge_target=node_index[scene.edge_target],
-        offer_source=node_index[scene.offer_source[offers]],
-        offer_target=node_index[scene.offer_target[offers]],
-        offer_span=scene.offer_span[offers],
-        offer_literal=scene.offer_literal[offers],
+        edge_source=node_index[scene.edge_source[edges]],
+        edge_target=node_index[scene.edge_target[edges]],
+        edge_kind=scene.edge_kind[edges],
+        edge_slot=scene.edge_slot[edges],
+        edge_offered=scene.edge_offered[edges],
+        edge_span=scene.edge_span[edges],
+        edge_literal=scene.edge_literal[edges],
+        viewer_player=int(node_index[scene.viewer_player]),
         turn=int(node_index[scene.turn]),
         actions=tuple(scene.actions[i] for i in offers.tolist()),
     )

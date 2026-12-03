@@ -77,6 +77,14 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
 
     catalog["columns"] = r2_columns
     metadata["writer_catalog"] = json.dumps(catalog)
+    architecture = dict(meta["architecture"])
+    del architecture["edge_messages"]
+    metadata["architecture"] = json.dumps(architecture)
+    write_safetensors(path, arrays, metadata)
+    with pytest.raises(UnsupportedPolicy, match="predates offered-edge messages"):
+        BACKEND.load_policy(path)
+
+    metadata["architecture"] = json.dumps(meta["architecture"])
     meta["hypers"]["observation_hypers"]["policy_input_version"] = 11
     metadata["hypers"] = json.dumps(meta["hypers"])
     write_safetensors(path, arrays, metadata)

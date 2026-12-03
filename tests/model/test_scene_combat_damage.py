@@ -132,10 +132,10 @@ def test_regrower_preserves_each_blockers_assigned_damage(
         enable_messages(policy)
         left, right = policy.prepare_many(scenes)
         programs = policy.encode_programs(left.programs)
-        left_nodes, right_nodes = policy.attend_nodes([left, right], programs)
+        left_states, right_states = policy.encode_scenes([left, right], programs)
         for name in order:
             assert not torch.equal(
-                left_nodes[blockers[name]], right_nodes[blockers[name]]
+                left_states.nodes[blockers[name]], right_states.nodes[blockers[name]]
             )
         scores = policy.forward_many([left, right])
         for (branch, action, shares), position, (logits, value) in zip(

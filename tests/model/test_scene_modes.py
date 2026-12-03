@@ -90,27 +90,20 @@ def test_swapping_targets_exchanges_their_printed_instructions(
 
     left, right = ends
     role = policy.vocabulary.words[word("variant", "Edge::Answers")]
-    targets = left.edge_target[
-        (left.edge_kind == role)
-        & (left.edge_span != 0)
-        & (left.edge_source != left.turn)
+    bindings = [
+        (p.edge_kind == role)
+        & ~p.edge_offered
+        & (p.edge_span != 0)
+        & (p.edge_source != p.turn)
+        for p in ends
     ]
-    torch.testing.assert_close(
-        targets,
-        right.edge_target[
-            (right.edge_kind == role)
-            & (right.edge_span != 0)
-            & (right.edge_source != right.turn)
-        ].flip(0),
-    )
-    first, second = left.edge_source[
-        (left.edge_kind == role)
-        & (left.edge_span != 0)
-        & (left.edge_source != left.turn)
-    ]
+    targets = left.edge_target[bindings[0]]
+    torch.testing.assert_close(targets, right.edge_target[bindings[1]].flip(0))
+    first, second = left.edge_source[bindings[0]]
     assert first == second
     nodes = [
-        policy.attend_nodes([p], policy.encode_programs(p.programs))[0] for p in ends
+        policy.encode_scenes([p], policy.encode_programs(p.programs))[0].nodes
+        for p in ends
     ]
     for node in [first, *targets]:
         assert not torch.allclose(nodes[0][node], nodes[1][node], atol=1e-7, rtol=0)
@@ -126,7 +119,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     for p in ends:
         programs = policy.encode_programs(p.programs)
         blank = replace(p, edge_span=torch.full_like(p.edge_span, 0))
-        controls.append(policy.attend_nodes([blank], programs)[0])
+        controls.append(policy.encode_scenes([blank], programs)[0].nodes)
     torch.testing.assert_close(*controls)
 
 
@@ -138,6 +131,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
     def spell_targets(scene: SceneInput[Tensor]) -> Tensor:
         return scene.edge_target[
             (scene.edge_kind == target_role)
+            & ~scene.edge_offered
             & (scene.edge_span != 0)
             & (scene.edge_source != scene.turn)
         ]
@@ -159,7 +153,8 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             ]
             torch.testing.assert_close(policy(blanks[0]), policy(blanks[1]))
         for e in (left_target, right_target):
-            focus = e.scene.offer_target[e.scene.actions.index(e.action) :][:1]
+            edge = e.scene.offer_edges[e.scene.actions.index(e.action) :][:1]
+            focus = e.scene.edge_target[edge]
             torch.testing.assert_close(focus, spell_targets(e.scene)[:1])
         for e in (left, right):
             kinds = list(policy.vocabulary.columns)
@@ -178,10 +173,10 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             attackers = e.scene.value_nodes[group][attacking.bool()]
             assert len(attackers) == 1
             # Counterspell focuses its card. Pass has no focus.
-            assert (
-                e.scene.offer_source[e.scene.actions.index(e.action)]
-                != e.scene.offer_target[e.scene.actions.index(e.action)]
-            ) == bool(attackers[0] == spell_targets(e.scene)[0])
+            edge = e.scene.offer_edges[e.scene.actions.index(e.action)]
+            assert (e.scene.edge_source[edge] != e.scene.edge_target[edge]) == bool(
+                attackers[0] == spell_targets(e.scene)[0]
+            )
 
 
 def test_priority_prompt_names_the_spell_that_would_resolve() -> None:

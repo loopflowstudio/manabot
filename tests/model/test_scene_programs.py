@@ -6,11 +6,11 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.scene.config import Encoder
 from manabot.scene.input import ProgramRanges, SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
-from manabot.verify.scene_modes import choose, pay
+from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
 from managym._managym import _scene as observe
 from tests.fixtures.scene_nodes import enable_messages
@@ -58,6 +58,33 @@ def test_identity_dropout_removes_whole_lookups_only_while_training() -> None:
     removed = (masked == 0).all(1)
     assert kept.any() and removed.any() and (kept | removed).all()
     torch.testing.assert_close(model.eval().card_identity(indices), full)
+
+
+def test_live_target_offers_read_context_from_the_holders_program() -> None:
+    env = priority_root((AZULA.name,), AZULA.lands + ("Gray Ogre", "Hill Giant"))
+    announce(env, AZULA)
+    native = observe(env)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=1).eval()
+    scene = model.prepare(native)
+    assert len(scene.actions) == 2
+    assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
+    (span,) = scene.edge_span[scene.offer_edges].unique()
+    table = scene.programs
+    span_tokens = table.pool_tokens[table.pool_rows == span]
+    assert len(span_tokens) == native.ask.span.end - native.ask.span.start
+    before_span = span_tokens[0] - 1
+    holder_rows = scene.node_text[scene.text_node == native.ask.holder]
+    assert torch.any(
+        (table.pool_tokens == before_span) & torch.isin(table.pool_rows, holder_rows)
+    )
+    table = table._replace(numbers=table.numbers.detach().requires_grad_())
+    states = model.encode_scenes([scene], model.encode_programs(table))[0]
+    (grad,) = torch.autograd.grad(
+        states.bindings[scene.offer_edges, 0].sum(), table.numbers
+    )
+    assert grad[before_span] != 0
 
 
 def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() -> None:
@@ -163,8 +190,9 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
     policy = ScenePolicy(32, 4, depth=1).eval()
     enable_messages(policy)
     scene = policy.prepare(observe(env))
-    # This priority prompt has one About edge to the pending spell.
-    (source,), (target,) = scene.edge_source, scene.edge_target
+    # Isolate the priority question's committed answer to the pending spell.
+    committed = ~scene.edge_offered
+    (source,), (target,) = scene.edge_source[committed], scene.edge_target[committed]
     counts = scene.node_count.clone()
     counts[source] = 3
     counts[target] = 2
@@ -173,21 +201,68 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
     def copies(n: int) -> SceneInput[torch.Tensor]:
         return replace(
             scene,
-            edge_source=scene.edge_source.repeat(n),
-            edge_target=scene.edge_target.repeat(n),
-            edge_kind=scene.edge_kind.repeat(n),
-            edge_span=scene.edge_span.repeat(n),
-            edge_literal=scene.edge_literal.repeat(n),
-            edge_slot=scene.edge_slot.repeat(n),
+            edge_source=scene.edge_source[committed].repeat(n),
+            edge_target=scene.edge_target[committed].repeat(n),
+            edge_kind=scene.edge_kind[committed].repeat(n),
+            edge_span=scene.edge_span[committed].repeat(n),
+            edge_literal=scene.edge_literal[committed].repeat(n),
+            edge_slot=scene.edge_slot[committed].repeat(n),
+            edge_offered=scene.edge_offered[committed].repeat(n),
+            offer_edges=scene.offer_edges[:0],
+            actions=(),
         )
 
-    weighted, twice, thrice = policy.attend_nodes(
-        [replace(scene, node_count=counts), copies(2), copies(3)], programs
+    weighted, twice, thrice = policy.encode_scenes(
+        [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
     )
-    torch.testing.assert_close(weighted[source], twice[source])
-    torch.testing.assert_close(weighted[target], thrice[target])
-    assert not torch.allclose(weighted[source], thrice[source])
-    assert not torch.allclose(weighted[target], twice[target])
+    torch.testing.assert_close(weighted.nodes[source], twice.nodes[source])
+    torch.testing.assert_close(weighted.nodes[target], thrice.nodes[target])
+    assert not torch.allclose(weighted.nodes[source], thrice.nodes[source])
+    assert not torch.allclose(weighted.nodes[target], twice.nodes[target])
+
+
+def test_wide_offers_have_their_own_incoming_degree() -> None:
+    source = torch.zeros(65, dtype=torch.long)
+    target = torch.ones_like(source)
+    offered = (torch.arange(len(source)) > 0).long()
+    counts = torch.ones(2)
+    expected = torch.tensor([1.0] + [0.125] * 64)[:, None]
+    torch.testing.assert_close(
+        message_weights(target, source, offered, counts), expected
+    )
+    torch.testing.assert_close(
+        message_weights(source, target, offered, counts), expected
+    )
+
+
+def test_priority_pass_self_edge_reaches_the_critic_in_each_block() -> None:
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Hill Giant"))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=3).eval()
+        enable_messages(model)
+    # Isolate the message path from the global attention path.
+    with torch.no_grad():
+        for block in model.blocks:
+            block.output.weight.zero_()
+    scene = model.prepare(observe(env))
+    edge = scene.offer_edges[choices(env).index("Pass priority")]
+    assert scene.edge_source[edge] == scene.edge_target[edge] == scene.turn
+    literals = scene.edge_literal.clone()
+    assert literals[edge] != 0
+    literals[edge] = 0
+    blank = replace(scene, edge_literal=literals)
+    (_, intact), (_, control) = model.forward_many([scene, blank])
+    assert not torch.isclose(intact, control)
+    for grad in torch.autograd.grad(
+        intact - control,
+        [
+            layer.weight
+            for block in model.blocks
+            for layer in (block.forward_message, block.reverse_message)
+        ],
+    ):
+        assert grad.count_nonzero()
 
 
 @pytest.mark.parametrize(("width", "heads"), [(160, 5), (384, 6)])

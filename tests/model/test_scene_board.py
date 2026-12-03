@@ -392,9 +392,9 @@ def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -
     pair = local_policy.prepare_many(positions)
     programs = local_policy.encode_programs(pair[0].programs)
     torch.testing.assert_close(*(local_policy.encode_nodes(s, programs) for s in pair))
-    left, right = local_policy.attend_nodes(pair, programs)
+    left, right = local_policy.encode_scenes(pair, programs)
     for node in (aura, first, second):
-        assert not torch.allclose(left[node], right[node])
+        assert not torch.allclose(left.nodes[node], right.nodes[node])
 
 
 def test_banishing_light_holds_the_exiled_card_until_it_leaves(
@@ -417,10 +417,10 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     cards = position.node_cards.clone()
     cards[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
-    intact, blank = local_policy.attend_nodes(
+    intact, blank = local_policy.encode_scenes(
         [position, replace(position, node_cards=cards)], programs
     )
-    assert not torch.allclose(intact[link.source], blank[link.source])
+    assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])
 
     choose(env, "(Disenchant)")
     choose(env, "(Banishing Light)")

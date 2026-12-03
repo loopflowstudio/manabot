@@ -16,6 +16,7 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    enable_messages,
     literal_parts,
     offer_edges,
     offer_focus,
@@ -55,15 +56,13 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4).eval()
+        enable_messages(model)
     original = model.prepare(scene)
     logits, value = model(original)
     assert logits.shape == (2,) and logits[0].item() != logits[1].item()
     reversed_input = replace(
         original,
-        offer_source=original.offer_source.flip(0),
-        offer_target=original.offer_target.flip(0),
-        offer_span=original.offer_span.flip(0),
-        offer_literal=original.offer_literal.flip(0),
+        offer_edges=original.offer_edges.flip(0),
         actions=(green.offered, red.offered),
     )
     reversed_logits, reversed_value = model(reversed_input)

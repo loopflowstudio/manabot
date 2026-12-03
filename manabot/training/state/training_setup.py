@@ -18,7 +18,6 @@ from pydantic_core import to_jsonable_python
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
-from manabot.infra.identity import canonical_sha256
 from manabot.model.world import input_columns
 from manabot.policy.readings import Readings, legacy_readings
 from manabot.scene.checkpoint import training_input
@@ -135,9 +134,7 @@ def admitted_setup(
         buffers=buffer_digests(state.policy_buffers(agent)),
     )
     if settings.scene is not None:
-        policy_input["scene"] = canonical_sha256(
-            [explicit_fields(settings)["scene"], training_input(program_vocabulary())]
-        )
+        policy_input["scene"] = training_input(settings.scene, program_vocabulary())
     return AdmittedSetup(
         decks=decks,
         behavior=settings.behavior,

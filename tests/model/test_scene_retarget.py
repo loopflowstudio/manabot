@@ -76,7 +76,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     assert not torch.isclose(logits[0], logits[1])
     rows = [offer_focus(offer)[0] for offer in offer_edges(aimed)]
-    assert prepared.offer_target.tolist() == rows
+    assert prepared.edge_target[prepared.offer_edges].tolist() == rows
     assert set(columns(aimed, row)["stack_depth"] for row in rows) == {1, 2}
     source = links(aimed, rows[0], "Source")
     assert len(source) == 1 and source == links(aimed, rows[1], "Source")
