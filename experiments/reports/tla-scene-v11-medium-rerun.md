@@ -43,21 +43,39 @@ resample whole deals for uncertainty. The deals use the training deck
 population. The [original comparison](tla-scene-v11-medium.md) supplied
 one matched update-50 point and no v11 update-400 checkpoints.
 
-## Matched update 50
+## Head to head
 
-Scene scored 7 of 64 on seed 40903 and 14 of 64 on seed 40904. All 128
-head-to-head games and 256 fixed-anchor games were attempted, valid and
-Command-replayed on local CPU. There were no head-to-head draws or action
-cutoffs. Intervals resample the 16 deals as blocks of four games.
+Scene scored 17 of 64 against v11 at update 400 on seed 40904, below the
+predicted 55% threshold. It reached the milestone in 1.20× v11's active
+training time on that seed. Seed 40903 is still training. Intervals resample
+the 16 deals as blocks of four games.
 
-| Seed | Scene score | 95% interval | Scene active seconds | v11 active seconds | Time ratio |
+| Seed | Update | Scene score | 95% interval | Scene active seconds | v11 active seconds | Time ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40903 | 50 | 7/64 (10.9%) | 3.1–20.3% | 1,426.28 | 635.58 | 2.24× |
+| 40903 | 100 | 9/64 (14.1%) | 6.2–21.9% | 2,692.14 | 1,159.49 | 2.32× |
+| 40903 | 200 | 3/64 (4.7%) | 0.0–9.4% | 5,237.36 | 2,135.53 | 2.45× |
+| 40904 | 50 | 14/64 (21.9%) | 12.5–32.8% | 876.15 | 792.48 | 1.11× |
+| 40904 | 100 | 11/64 (17.2%) | 6.2–29.7% | 1,665.09 | 1,548.58 | 1.08× |
+| 40904 | 200 | 6/64 (9.4%) | 3.1–17.2% | 3,165.95 | 2,874.21 | 1.10× |
+| 40904 | 400 | 17/64 (26.6%) | 17.2–34.4% | 6,242.50 | 5,204.28 | 1.20× |
+
+All 2,400 games scheduled through the first Scene endpoint were attempted,
+valid and Command-replayed on local CPU, with no draws or action cutoffs.
+
+## Fixed anchors
+
+Scene seed 40904 won 31/32 against its own update-50 checkpoint (95% whole-deal
+interval 90.6–100%). It went from 5/32 to 14/32 against the same retained v11
+checkpoint and scored 0/32 against `native-v4` at both endpoints. The completed
+v11 arms also improved against their own earlier weights and the retained v11
+anchor.
+
+| Run | u50 vs heuristic | u400 vs heuristic | u50 vs retained v11 | u400 vs retained v11 | u400 vs own u50 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 40903 | 10.9% | 3.1–20.3% | 1,426.28 | 635.58 | 2.24× |
-| 40904 | 21.9% | 12.5–32.8% | 876.15 | 792.48 | 1.11× |
-
-Against the retained v11 update-50 anchor, Scene scored 3/32 and 5/32
-while fresh v11 scored 16/32 and 11/32 on seeds 40903 and 40904. Against
-`native-v4`, Scene scored 0/32 on both seeds and v11 scored 2/32 and 0/32.
+| Scene 40904 | 0/32 | 0/32 | 5/32 | 14/32 | 31/32 |
+| v11 40903 | 2/32 | 6/32 | 16/32 | 25/32 | 24/32 |
+| v11 40904 | 0/32 | 3/32 | 11/32 | 25/32 | 29/32 |
 
 ## Launch record
 
@@ -69,4 +87,7 @@ preparation. Etude released its reservation before the retry.
 2026-12-03. The launcher became unreachable over SSH during training. Local
 evaluation continued from R2. After v11 seed 40903 delivered its update-400
 checkpoint, terminal outcome and diagnostics, RunPod confirmed deletion of
-its rental `mtg344-l4-bf29cfe8844e` at 18:18 UTC.
+its rental `mtg344-l4-bf29cfe8844e` at 18:18 UTC. RunPod also confirmed
+deletion of the v11 seed 40904 rental `mtg344-l4-3f87048138c8` at 18:36 UTC
+and the Scene seed 40904 rental `mtg344-l4-9f067cd78baf` at 18:52 UTC after
+the same delivery checks.
