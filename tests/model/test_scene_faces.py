@@ -6,10 +6,11 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
-from manabot.verify.text_observation import priority_root
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import about, columns, resolve, word
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
 
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
@@ -90,6 +91,160 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == before - int(
             creature
         )
+
+
+@torch.no_grad()
+def test_yue_scores_private_hand_casts_and_decline(policy: ScenePolicy) -> None:
+    yue = "Yue, the Moon Spirit"
+    hand = {"Lightning Strike", "Opt", "Gray Ogre"}
+    env = priority_root(
+        ("Lightning Strike", "Opt", "Gray Ogre"), (yue,) + ("Island",) * 5
+    )
+    actor = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    choose(env, f"({yue})")
+    choose(env, "Pay the offered cost")
+    resolve(env)
+
+    other = env.observation_for_player(1 - actor)
+    assert not other.action_space.actions
+    assert not other.opponent.known_hand
+    assert not any(card.zone == managym.ZoneEnum.HAND for card in other.opponent_cards)
+
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    source = about(scene)
+    (permanent,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == source and edge.role == word("EdgeRole", "Source")
+    ]
+    assert printing(names, scene, permanent) == yue
+    assert columns(scene, permanent)["tapped"] == 1
+    (prompt,) = scene.nodes[-1].programs
+    assert (
+        TOKEN_KINDS["variant"],
+        managym.catalog_token_value("ZoneType::Hand"),
+    ) in prompt
+    prepared = policy.prepare(scene)
+    logits, value = policy(prepared)
+    assert prepared.actions == (0, 1, 2)
+    assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == 3
+
+    offered = set()
+    for offer in scene.offers:
+        branch = env.clone_env()
+        branch.step(prepared.actions[offer.action])
+        (operand,) = offer.operands
+        if operand.role == word("OfferRole", "Decline"):
+            assert not offer.focus and not operand.program
+            assert not branch.decision_observation().stack_objects
+            left = hand
+        else:
+            assert operand.role == word("OfferRole", "CastFree")
+            (focus,) = offer.focus
+            assert columns(scene, focus)["zone"] == int(managym.ZoneEnum.HAND) + 1
+            name = printing(names, scene, focus)
+            offered.add(name)
+            if name == "Lightning Strike":
+                target = observe(branch)
+                assert target.prompt_kind == word("PromptKind", "Target")
+                assert printing(names, target, about(target)) == name
+                assert programs_about(target) == [operand.program]
+                choose(branch, "Target Opponent")
+            (spell,) = branch.decision_observation().stack_objects
+            assert (
+                spell.characteristics is not None and spell.characteristics.name == name
+            )
+            assert spell.mana_spent == 0
+            assert programs_about(observe(branch)) == [operand.program]
+            left = hand - {name}
+            if name == "Lightning Strike":
+                resolve(branch)
+                assert branch.observation_for_player(actor).opponent.life == 17
+        assert {
+            card.characteristics.name
+            for card in branch.observation_for_player(actor).agent_cards
+            if card.zone == managym.ZoneEnum.HAND
+        } == left
+    assert offered == {"Lightning Strike", "Opt"}
+
+
+@torch.no_grad()
+def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> None:
+    solstice, dragon, ogre = "Solstice Revelations", "Twinmaw Stormbrood", "Gray Ogre"
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {solstice: 1, dragon: 20, "Mountain": 20, ogre: 1}
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup([managym.PlayerConfig(name, deck) for name in ("a", "b")]),
+    )
+    env.scenario_clear_hand(actor)
+    for card in (solstice, ogre):
+        env.scenario_force_card_in_hand(actor, card)
+    for _ in range(3):
+        env.scenario_force_battlefield(actor, "Mountain", ready=True)
+    env.scenario_force_battlefield(1 - actor, ogre, ready=True)
+    env.scenario_refresh()
+    names = definition_names(env)
+    choose(env, f"({solstice})")
+    resolve(env)
+
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "CastDuringResolution")
+    assert printing(names, scene, about(scene)) == solstice
+    assert (TOKEN_KINDS["integer"], 3) in scene.nodes[-1].programs[0]
+    cast, decline = scene.offers
+    body, face = cast.operands
+    assert body.role == word("OfferRole", "CastFree")
+    assert face.role == word("OfferRole", "Face")
+    assert face.program == [(TOKEN_KINDS["field"], managym.catalog_token_value("omen"))]
+    (card,) = cast.focus
+    assert decline.focus == [card]
+    assert printing(names, scene, card) == dragon
+    assert columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    (outcome,) = decline.operands
+    assert outcome.role == word("OfferRole", "Decline")
+    assert outcome.program == [
+        (TOKEN_KINDS["variant"], managym.catalog_token_value("ZoneType::Hand"))
+    ]
+    other = env.observation_for_player(1 - actor)
+    assert any(
+        card.characteristics.name == dragon and card.zone == managym.ZoneEnum.EXILE
+        for card in other.opponent_cards
+    )
+    prepared = policy.prepare(scene)
+    logits, value = policy(prepared)
+    assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
+    assert logits[0] != logits[1]
+
+    branch = env.clone_env()
+    branch.step(prepared.actions[decline.action])
+    assert branch.observation_for_player(1 - actor).opponent.known_hand == {
+        scene.nodes[card].definition: 1
+    }
+    assert not branch.decision_observation().stack_objects
+
+    env.step(prepared.actions[cast.action])
+    target = observe(env)
+    assert target.prompt_kind == word("PromptKind", "Target")
+    assert programs_about(target) == [body.program, face.program]
+    assert printing(names, target, target.offers[0].focus[0]) == ogre
+    env.step(policy.prepare(target).actions[0])
+    (spell,) = env.decision_observation().stack_objects
+    assert (
+        spell.characteristics is not None
+        and spell.characteristics.name == "Charring Bite"
+    )
+    assert spell.mana_spent == 0
+    assert programs_about(observe(env)) == [body.program, face.program]
+    resolve(env)
+    after = env.observation_for_player(actor)
+    assert not after.opponent_permanents
+    assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == (
+        other.opponent.zone_counts[managym.ZoneEnum.LIBRARY] + 1
+    )
 
 
 def test_paid_omen_announces_x_and_applies_it_on_resolution(

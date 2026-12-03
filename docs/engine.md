@@ -1845,6 +1845,14 @@ Twinmaw Stormbrood asks for its target. Once the cast commits, Etali offers
 the remaining spell before anyone receives priority. The last spell cast
 resolves first.
 
+When Yue, the Moon Spirit's activated ability resolves, Scene links the
+prompt to Yue and shows the legal free casts from the chooser's hand.
+Declining leaves the hand as it was. Solstice Revelations instead shows the
+public card it exiled and the mana value bound. Its decline offer points to
+that card and gives the hand as its destination. If the chooser casts an
+alternate face such as Charring Bite, that face's instructions carry through
+target selection and onto the stack.
+
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
 below five. If it finds Scavenger Regent, the chooser can cast Regent, cast
 Exude Toxin at X=0, or decline. The resulting spell must also have mana

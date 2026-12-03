@@ -267,6 +267,51 @@ impl<'game> Projection<'game> {
         Ok((operands, focus))
     }
 
+    fn free_cast_during_resolution(
+        &mut self,
+        suspended: &SuspendedResolution,
+        offer: &ResolutionCastOffer,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
+        let decline_to_hand = match offer {
+            ResolutionCastOffer::Hand { predicate } => {
+                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&(ZoneType::Hand, predicate))?;
+                None
+            }
+            ResolutionCastOffer::Exiled { object, below } => {
+                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&(ZoneType::Exile, below))?;
+                Some(self.card(*object)?)
+            }
+            ResolutionCastOffer::Cascade { object, below, .. } => {
+                self.prompt_edges
+                    .push((EdgeRole::About, self.card(*object)?));
+                self.prompt_program = program(&(Effect::Cascade, below))?;
+                None
+            }
+            _ => {
+                return Err(AgentError(
+                    "unsupported Scene resolution cast source".into(),
+                ))
+            }
+        };
+        self.offers(actions, |view, action| match action {
+            Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
+                view.play_offer(*object, action.spell_profile(), OfferRole::CastFree, None)
+            }
+            Action::Decline { .. } => match decline_to_hand {
+                Some(card) => Ok((
+                    vec![OfferRole::Decline.text(program(&ZoneType::Hand)?)],
+                    vec![card],
+                )),
+                None => Ok((vec![OfferRole::Decline.bare()], vec![])),
+            },
+            _ => Err(unsupported(action)),
+        })
+    }
+
     fn payment_subject(
         &mut self,
         player: PlayerId,
@@ -1340,25 +1385,9 @@ impl<'game> Projection<'game> {
                     });
                 }
                 Decision::CastDuringResolution {
-                    offer: ResolutionCastOffer::Cascade { object, below, .. },
-                    ..
+                    offer, paid: false, ..
                 } => {
-                    self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
-                    self.prompt_edges
-                        .push((EdgeRole::About, self.card(*object)?));
-                    self.prompt_program = program(&(Effect::Cascade, below))?;
-                    return self.offers(actions, |view, action| match action {
-                        Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
-                            view.play_offer(
-                                *object,
-                                action.spell_profile(),
-                                OfferRole::CastFree,
-                                None,
-                            )
-                        }
-                        Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
-                        _ => Err(unsupported(action)),
-                    });
+                    return self.free_cast_during_resolution(suspended, offer, actions);
                 }
                 Decision::PartitionPiles {
                     looked,
