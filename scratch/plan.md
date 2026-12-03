@@ -133,36 +133,19 @@ uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pil
 
 ## Review targets
 
-The next concept review passes when:
+Pass 1 (`776022e7d`) met all six earlier targets; the post-build concept review (`scratch/concept-review.html`, at `a24df9bfd`) re-ran the acceptance check (four `OK`, 21 tests passed, no pilot re-record). Its one `Fix here` (f1) is the next pass. The next concept review passes when:
 
-1. A writer that learned both an old token and its live `Some` successor (distinct rows) admits: the runtime row reads the successor's learned vector and a stored program using the old key reads the old key's exact vector. A writer with only the old key inherits its vector at the successor. Both are tested in `tests/model/test_checkpoint_binding.py`.
-2. The three newly retired keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) each carry a distinct learned row in the test, and a stored program reads each one's own vector.
-3. `token_renames.rs` Rust tests fail on two entries sharing a `Some(new)` successor (both `TOKENS` and `RECORDS`), and on any `LEGACY_EXECUTION_TOKENS` name that is neither in `PROGRAM_VOCABULARY` nor classified (f3; probe on this branch: 409 legacy names, 0 unclassified).
-4. A committed fixture of `tla_fdn_champion/w384l8@65501` u800's `record_token_keys` and `record_name_keys` (with writer revision `0625cde56f`) and a Python test assert every key is live or classified, skipping `definition_ref` keys as the binder does (f2). Dropping any ledger row the champion needs fails it.
-5. The `token_renames.rs` module comment and `docs/observation-and-model.md#the-rename-table` say: a successor inherits the learned row unless the checkpoint learned the successor itself; at most one old name names a given successor (f4).
-6. The acceptance check prints `OK` for all four checkpoints, and `tests/model/test_pinned_pilot.py` passes without re-record.
+1. The champion guard in `tests/model/test_checkpoint_binding.py` (currently `test_champion_checkpoint_vocabulary_is_live_or_classified`, lines ~528-547) runs the fixture's `record_token_keys` through `rebind_program_tokens` (rows `1..n`, zero weights, no programs, the running `catalog_tables(..., records=True, decision_memory=writer["decision_memory"])` buffers), so it fails both when a ledger row the champion needs is dropped (binder's own `unexplained record_token key …` message) and when the fold rule in `manabot/policy/binding.py` is reverted (`ambiguous or invalid learned token row 633 for runtime row 577`). The guard's copied `definition_ref` skip is gone. Review probe at HEAD: `TokenBinding(changed_programs=0, new_tokens=862, retired_keys=109, renamed_keys=9)`; assert those retired/renamed counts if stable.
+2. `record_name_keys` stay on the live-or-classified set check (name rows alias token rows, so synthetic name rows collide by construction); no fixture change.
+3. Break-it check recorded: with the one-line fold rule reverted locally, the new guard fails; restored, `tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py` pass. Python only; no extension rebuild.
 
 ## Passes
 
-1. `776022e7d` completes the binder, ledger checks, champion fixture and docs on top of `0b5eaf491`.
-
-The pass reused all four local checkpoint copies. The champion fixture holds the
-3,464 token and 1,841 name keys recorded by writer `0625cde56f` at update 800.
-`verify_plan.py plan --base 0b5eaf491` selected all 17 card test binaries for the
-ledger diff. The pass ran the ledger and checkpoint checks directly. The full
-card matrix goes to CI.
-
-- The focused `token_renames` Rust run passed all five tests in 0.12s after a
-  cold build (27m23s total).
-- Maturin built and atomically installed the CPython 3.13 dev extension in 14m19s.
-- All 21 checkpoint binding and pinned-pilot tests passed in 53.55s on the
-  rebuilt extension. The public API snapshot check passed in 7.91s.
-- The four checkpoints passed `model_interface`, `read_container`,
-  `inspect_checkpoint` and Torch `load_checkpoint` in 22.02s total. A live
-  opening observation produced normalized finite probabilities and a finite
-  value for each policy. The pinned replay passed using the committed recording.
-- Ruff and `rustfmt --check` passed on the touched Python and Rust files.
+1. `776022e7d` — binder fold rule, ledger dispositions and Rust uniqueness/legacy checks, champion key fixture (3,464 token / 1,841 name keys, writer `0625cde56f`), docs. Verified: `token_renames` Rust tests (5), 21 binding + pinned-pilot tests, public API check, acceptance on all four checkpoints, ruff/rustfmt. Full card matrix left to CI.
+2. Next (~15 min, Python only): champion guard through the binder (targets above). Teaches nothing new about checkpoints; it makes the guard fail on the error MTG-677 actually hit.
 
 ## Deferred findings
 
 - **"ambiguous or invalid learned token row" message names no key or file** (concept review f5) — Drop: after f1 it is reachable only from an inconsistent checkpoint or a duplicate successor the Rust test forbids.
+- **Rename and name-text seed state one rule in two code paths** (concept review f2) — Drop: inputs differ for a reason (a seed's old spelling stays live); merging would add retired rows and change exported table layouts.
+- **`SpellsCastThisTurn` rather than `SpellsCastLastTurn` keeps `TurnHistory`** (concept review f3) — Drop: only a writer predating `TurnHistory` that learned only `SpellsCastLastTurn` gets the mean row; none is in use.
