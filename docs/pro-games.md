@@ -51,6 +51,7 @@ of the same position share a timeline stop. **Show both hands**
 reveals the hand identities recorded by the broadcast. Cards with unknown
 identities appear as card backs when the hand count is known. Read the linked
 play-by-play for actions between positions, camera gaps, and uncertainty notes.
+Turn headings name the recorded position the listed plays lead to.
 
 ### Transcribe a cataloged game
 
@@ -170,7 +171,9 @@ One table maps every integer card ID written into compiled Arena logs:
 
 - **Positive ID (`> 0`)**: real MTG Arena `grpId` resolved from Scryfall
   (`arena_id`, falling back to `!"<name>" game:arena` when the default
-  printing has no Arena ID).
+  printing has no Arena ID) or verified in Arena's card database. A verified
+  Arena printing without a Scryfall record uses its exact Arena name, for
+  example `A-Triumphant Adventurer`.
 - **Negative ID (`< 0`)**: stable corpus-local ID assigned to a known printing
   with no Arena ID, with its card name and Scryfall metadata.
 - **Absent object**: the only representation of an unknown or hidden card.
@@ -179,8 +182,8 @@ One table maps every integer card ID written into compiled Arena logs:
 
 Use a card name or a Scryfall set code and collector number such as `tfra/4`.
 The set and number select that printing. If multiple admitted printings
-share a name, `admit` reports their set and number and requires an explicit
-reference. Check the token printing against the effect that created it.
+share a name, `admit` reports the printing references and requires an
+explicit reference. Check the token printing against the effect that created it.
 
 Each registered list is stored once in `decks.json` under the player's
 decklist link in the catalog. The readable transcript shows both available

@@ -3,6 +3,7 @@
 | Event | Match | Game | States | Gaps |
 |---|---|---:|---:|---:|
 | Kaldheim Championship | Arne Huschenbeth vs. Javier Domínguez | [1](readable/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.md) | 17 | 0 |
+| Neon Dynasty Championship | Jim Davis vs. Eli Kassis | [1](readable/neon-dynasty-2022/upper-qf/jim-davis-kassis/g1.md) | 29 | 0 |
 | Pro Tour Final Fantasy | Ken Yukuhiro vs. Ian Robb | [1](readable/pt-final-fantasy-2025/final/robb-yukuhiro/g1.md) | 7 | 0 |
 | Pro Tour Murders at Karlov Manor | Seth Manfield vs. Simon Nielsen | [4](readable/pt-karlov-2024/final/manfield-nielsen/g4.md) | 13 | 0 |
 | Pro Tour Murders at Karlov Manor | Jean-Emmanuel Depraz vs. Seth Manfield | [4](readable/pt-karlov-2024/qf/depraz-manfield/g4.md) | 21 | 0 |

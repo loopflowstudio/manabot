@@ -1832,5 +1832,277 @@
         "count": 1
       }
     ]
+  },
+  "https://www.mtgtop8.com/event?e=35132&d=465585&f=ALCH": {
+    "main": [
+      {
+        "card": 78931,
+        "count": 1
+      },
+      {
+        "card": 79603,
+        "count": 2
+      },
+      {
+        "card": 77219,
+        "count": 2
+      },
+      {
+        "card": 93901,
+        "count": 2
+      },
+      {
+        "card": 93377,
+        "count": 2
+      },
+      {
+        "card": 94034,
+        "count": 2
+      },
+      {
+        "card": 79665,
+        "count": 4
+      },
+      {
+        "card": 79570,
+        "count": 4
+      },
+      {
+        "card": 79951,
+        "count": 2
+      },
+      {
+        "card": 78446,
+        "count": 2
+      },
+      {
+        "card": 79947,
+        "count": 3
+      },
+      {
+        "card": 79050,
+        "count": 4
+      },
+      {
+        "card": 79932,
+        "count": 4
+      },
+      {
+        "card": 77359,
+        "count": 1
+      },
+      {
+        "card": 103581,
+        "count": 1
+      },
+      {
+        "card": 103580,
+        "count": 1
+      },
+      {
+        "card": 78637,
+        "count": 2
+      },
+      {
+        "card": 77363,
+        "count": 2
+      },
+      {
+        "card": 102722,
+        "count": 3
+      },
+      {
+        "card": 78632,
+        "count": 4
+      },
+      {
+        "card": 75300,
+        "count": 4
+      },
+      {
+        "card": 73474,
+        "count": 4
+      },
+      {
+        "card": 73481,
+        "count": 4
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 78457,
+        "count": 3
+      },
+      {
+        "card": 86734,
+        "count": 2
+      },
+      {
+        "card": 96620,
+        "count": 2
+      },
+      {
+        "card": 77168,
+        "count": 2
+      },
+      {
+        "card": 73313,
+        "count": 2
+      },
+      {
+        "card": 79550,
+        "count": 1
+      },
+      {
+        "card": 78931,
+        "count": 1
+      },
+      {
+        "card": 94034,
+        "count": 2
+      }
+    ]
+  },
+  "https://www.mtgtop8.com/event?e=35132&d=465592&f=ALCH": {
+    "main": [
+      {
+        "card": 79448,
+        "count": 1
+      },
+      {
+        "card": 93007,
+        "count": 1
+      },
+      {
+        "card": 77219,
+        "count": 1
+      },
+      {
+        "card": 79464,
+        "count": 2
+      },
+      {
+        "card": 76652,
+        "count": 2
+      },
+      {
+        "card": 73302,
+        "count": 3
+      },
+      {
+        "card": 94034,
+        "count": 3
+      },
+      {
+        "card": 81189,
+        "count": 4
+      },
+      {
+        "card": 78352,
+        "count": 1
+      },
+      {
+        "card": 75155,
+        "count": 1
+      },
+      {
+        "card": 78598,
+        "count": 2
+      },
+      {
+        "card": 81195,
+        "count": 4
+      },
+      {
+        "card": 79932,
+        "count": 4
+      },
+      {
+        "card": 77132,
+        "count": 4
+      },
+      {
+        "card": 73186,
+        "count": 4
+      },
+      {
+        "card": 79718,
+        "count": 1
+      },
+      {
+        "card": 79708,
+        "count": 1
+      },
+      {
+        "card": 103580,
+        "count": 1
+      },
+      {
+        "card": 81196,
+        "count": 1
+      },
+      {
+        "card": 73479,
+        "count": 1
+      },
+      {
+        "card": 103578,
+        "count": 3
+      },
+      {
+        "card": 77363,
+        "count": 3
+      },
+      {
+        "card": 73472,
+        "count": 4
+      },
+      {
+        "card": 79969,
+        "count": 4
+      },
+      {
+        "card": 102719,
+        "count": 4
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 78446,
+        "count": 4
+      },
+      {
+        "card": 78457,
+        "count": 2
+      },
+      {
+        "card": 73290,
+        "count": 2
+      },
+      {
+        "card": 76465,
+        "count": 2
+      },
+      {
+        "card": 79695,
+        "count": 1
+      },
+      {
+        "card": 78368,
+        "count": 1
+      },
+      {
+        "card": 93852,
+        "count": 1
+      },
+      {
+        "card": 77114,
+        "count": 1
+      },
+      {
+        "card": 94034,
+        "count": 1
+      }
+    ]
   }
 }

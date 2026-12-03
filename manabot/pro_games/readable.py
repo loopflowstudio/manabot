@@ -53,18 +53,19 @@ def play_by_play(
             lines += [f"**{label}.** {contents}", ""]
     grouped = plays_by_state(transcript.plays)
     card_ids = resolve_cards(transcript.card_references(), cards)
-    last_turn = 0
+    last_turn = None
     last_life: dict[int, int] = {}
     for i, (state, identity) in enumerate(
         zip(transcript.states, match_objects(transcript.states, card_ids), strict=True)
     ):
-        if state.turn != last_turn:
+        turn = (state.turn, state.active_seat)
+        if turn != last_turn:
             lines += [
                 "",
-                f"## Turn {state.turn} · {players[state.active_seat - 1].name}",
+                f"## To turn {state.turn} · {players[state.active_seat - 1].name} active",
                 "",
             ]
-            last_turn = state.turn
+            last_turn = turn
         for play in grouped.get(i, ()):
             lines.append(f"- {moment(url, play.at_s)} {play.text} *({play.evidence})*")
         if state.gap_before:

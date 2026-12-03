@@ -30,6 +30,8 @@ def read_cards(path: Path) -> CardTable:
 
 
 def printing_key(card: Card) -> str:
+    if card.scryfall_uri is None:
+        return card.name
     _, _, card_path = urlsplit(card.scryfall_uri).path.partition("/card/")
     return unquote("/".join(card_path.split("/")[:2])).casefold()
 
@@ -107,11 +109,15 @@ def resolve_cards(
         name = card.name.casefold()
         # MTGTop8 can spell a split card as Commit/Memory.
         faces = name.split(" // ")
-        for alias in {name, faces[0], "/".join(faces), printing_key(card)}:
+        for alias in {name, faces[0], "/".join(faces), printing_key(card).casefold()}:
             if alias:
                 indexed[alias].add(identity)
 
-    by_printing = {card.scryfall_id: identity for identity, card in table.items()}
+    by_printing = {
+        card.scryfall_id: identity
+        for identity, card in table.items()
+        if card.scryfall_id is not None
+    }
     for identity, card in table.items():
         index(card, identity)
 
@@ -126,13 +132,15 @@ def resolve_cards(
         matches = indexed[key]
         if not matches and cache is not None:
             arena_id, card = scryfall_card(reference, cache)
-            identity = by_printing.get(card.scryfall_id)
+            printing_id = card.scryfall_id
+            assert printing_id is not None
+            identity = by_printing.get(printing_id)
             if identity is None:
                 identity = arena_id or min(0, min(table, default=0)) - 1
                 if identity in table:
                     raise ValueError(f"duplicate printing identity {identity}")
                 table[identity] = card
-                by_printing[card.scryfall_id] = identity
+                by_printing[printing_id] = identity
                 index(card, identity)
         if not matches:
             raise ValueError(f"unknown card reference {reference!r}")

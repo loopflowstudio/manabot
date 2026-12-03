@@ -925,7 +925,7 @@
               "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
             },
             {
-              "card": "tneo/3"
+              "card": "tneo/8"
             }
           ],
           "count": 6
@@ -1059,7 +1059,7 @@
               "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
             },
             {
-              "card": "tneo/3"
+              "card": "tneo/8"
             }
           ],
           "count": 6
@@ -1205,7 +1205,7 @@
               "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
             },
             {
-              "card": "tneo/3"
+              "card": "tneo/8"
             },
             {
               "card": "Swamp"
@@ -1357,7 +1357,7 @@
               "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
             },
             {
-              "card": "tneo/3"
+              "card": "tneo/8"
             },
             {
               "card": "Swamp"
@@ -1521,7 +1521,7 @@
               "face": "back"
             },
             {
-              "card": "tneo/3"
+              "card": "tneo/8"
             },
             {
               "card": "Swamp"
@@ -1883,6 +1883,15 @@
     },
     {
       "after_state": 6,
+      "at_s": 4508,
+      "seat": 1,
+      "kind": "land",
+      "text": "Manfield plays Sulfurous Springs as his third land.",
+      "evidence": "both",
+      "card": "Sulfurous Springs"
+    },
+    {
+      "after_state": 6,
       "at_s": 4509,
       "seat": 1,
       "kind": "activate",
@@ -1899,15 +1908,6 @@
       "evidence": "both",
       "card": "Mutavault",
       "target_seat": 2
-    },
-    {
-      "after_state": 6,
-      "at_s": 4513,
-      "seat": 1,
-      "kind": "land",
-      "text": "Manfield plays Sulfurous Springs as his third land.",
-      "evidence": "both",
-      "card": "Sulfurous Springs"
     },
     {
       "after_state": 7,
@@ -2003,7 +2003,7 @@
       "evidence": "both",
       "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
       "targets": [
-        "tneo/3"
+        "tneo/8"
       ]
     },
     {
@@ -2093,7 +2093,7 @@
       "kind": "attack",
       "text": "The Goblin Shaman hits Nielsen for 2, after making a Treasure on attack.",
       "evidence": "both",
-      "card": "tneo/3",
+      "card": "tneo/8",
       "targets": [
         "ttrk/26"
       ],

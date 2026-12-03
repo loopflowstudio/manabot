@@ -149,8 +149,8 @@ class CardFace:
 
 class Card(Record):
     name: str
-    scryfall_id: str
-    scryfall_uri: str
+    scryfall_id: str | None = None
+    scryfall_uri: str | None = None
     type_line: str | None = None
     cost: str | None = None
     power: int | None = None

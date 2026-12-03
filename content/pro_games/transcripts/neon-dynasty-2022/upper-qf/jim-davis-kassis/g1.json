@@ -1,0 +1,6568 @@
+{
+  "video": {
+    "video": "IYd1YUPVONk",
+    "start_s": 0,
+    "end_s": 1188
+  },
+  "players": [
+    "jim-davis",
+    "kassis"
+  ],
+  "starting_seat": 1,
+  "winner_seat": 2,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 61,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 76,
+      "turn": 1,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 105,
+      "turn": 2,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 117,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 136,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Blightstep Pathway // Searstep Pathway"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 179,
+      "turn": 3,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 226,
+      "turn": 4,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 276,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Haunted Ridge"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 297,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Haunted Ridge"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 375,
+      "turn": 5,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 417,
+      "turn": 6,
+      "active_seat": 1,
+      "life": {
+        "1": 17,
+        "2": 17
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "tafr/12",
+              "power": 2,
+              "toughness": 2
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Vanishing Verse"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 521,
+      "turn": 6,
+      "active_seat": 2,
+      "life": {
+        "1": 17,
+        "2": 15
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 533,
+      "turn": 7,
+      "active_seat": 1,
+      "life": {
+        "1": 17,
+        "2": 15
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 576,
+      "turn": 7,
+      "active_seat": 2,
+      "life": {
+        "1": 17,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mountain"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 613,
+      "turn": 8,
+      "active_seat": 1,
+      "life": {
+        "1": 15,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mountain"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 636,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 15,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mountain"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 674,
+      "turn": 9,
+      "active_seat": 1,
+      "life": {
+        "1": 13,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "tafr/12"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 704,
+      "turn": 9,
+      "active_seat": 2,
+      "life": {
+        "1": 13,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "tneo/8"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "tafr/12"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "tvow/17"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 784,
+      "turn": 10,
+      "active_seat": 1,
+      "life": {
+        "1": 10,
+        "2": 10
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            }
+          ],
+          "count": 12
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria",
+              "power": 3,
+              "toughness": 4
+            },
+            {
+              "card": "tafr/12"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 832,
+      "turn": 10,
+      "active_seat": 2,
+      "life": {
+        "1": 10,
+        "2": 7
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "ttrk/26"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            }
+          ],
+          "count": 12
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria",
+              "power": 3,
+              "toughness": 4
+            },
+            {
+              "card": "tafr/12"
+            },
+            {
+              "card": "tvow/17"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 866,
+      "turn": 11,
+      "active_seat": 1,
+      "life": {
+        "1": 8,
+        "2": 7
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 13
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "tafr/12"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 934,
+      "turn": 11,
+      "active_seat": 2,
+      "life": {
+        "1": 8,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+              "face": "back"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 13
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "cards": [
+            {
+              "card": "Lost Mine of Phandelver"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 953,
+      "turn": 12,
+      "active_seat": 1,
+      "life": {
+        "1": 6,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            }
+          ],
+          "count": 14
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 1026,
+      "turn": 12,
+      "active_seat": 2,
+      "life": {
+        "1": 6,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 15
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 1046,
+      "turn": 13,
+      "active_seat": 1,
+      "life": {
+        "1": 4,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            }
+          ],
+          "count": 15
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "The Wandering Emperor"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 1103,
+      "turn": 13,
+      "active_seat": 2,
+      "life": {
+        "1": 4,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Duress"
+            }
+          ],
+          "count": 16
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "The Wandering Emperor"
+            },
+            {
+              "card": "tneo/3"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            }
+          ],
+          "count": 10
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 1133,
+      "turn": 14,
+      "active_seat": 1,
+      "life": {
+        "1": 2,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 17
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "The Wandering Emperor"
+            },
+            {
+              "card": "tneo/3"
+            },
+            {
+              "card": "tneo/3"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            },
+            {
+              "card": "Archon of Emeria"
+            }
+          ],
+          "count": 11
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 1156,
+      "turn": 14,
+      "active_seat": 2,
+      "life": {
+        "1": 2,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Kaito Shizuki"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 17
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "The Wandering Emperor"
+            },
+            {
+              "card": "tneo/3"
+            },
+            {
+              "card": "tneo/3"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 12
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ],
+      "note": "Kaito is phased out. Academy shows the recorded card on the battlefield; the narration records its status."
+    },
+    {
+      "at_s": 1160,
+      "turn": 14,
+      "active_seat": 2,
+      "phase": "Phase_Combat",
+      "step": "Step_CombatDamage",
+      "life": {
+        "1": -2,
+        "2": 4
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Blightstep Pathway // Searstep Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Shipwreck Marsh"
+            },
+            {
+              "card": "Stormcarved Coast"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway",
+              "face": "back"
+            },
+            {
+              "card": "Kaito Shizuki"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Kaito Shizuki"
+            },
+            {
+              "card": "Bloodtithe Harvester"
+            },
+            {
+              "card": "Flame-Blessed Bolt"
+            },
+            {
+              "card": "Haunted Ridge"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Voltage Surge"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Mountain"
+            },
+            {
+              "card": "Clearwater Pathway // Murkwater Pathway"
+            },
+            {
+              "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+            },
+            {
+              "card": "Power Word Kill"
+            },
+            {
+              "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+            },
+            {
+              "card": "Hive of the Eye Tyrant"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "Abrade"
+            }
+          ],
+          "count": 17
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Command",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Forsaken Crossroads"
+            },
+            {
+              "card": "Shattered Sanctum"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "The Wandering Emperor"
+            },
+            {
+              "card": "tneo/3",
+              "power": 2,
+              "toughness": 2,
+              "attacking": true
+            },
+            {
+              "card": "tneo/3",
+              "power": 2,
+              "toughness": 2,
+              "attacking": true
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Swamp"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Vanishing Verse"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "A-Triumphant Adventurer"
+            },
+            {
+              "card": "Citystalker Connoisseur"
+            },
+            {
+              "card": "Brightclimb Pathway // Grimclimb Pathway"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "A-Precipitous Drop"
+            },
+            {
+              "card": "Eiganjo, Seat of the Empire"
+            },
+            {
+              "card": "Archon of Emeria"
+            },
+            {
+              "card": "Power Word Kill"
+            }
+          ],
+          "count": 12
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Hagra Mauling // Hagra Broodpit"
+            },
+            {
+              "card": "Duress"
+            },
+            {
+              "card": "March of Otherworldly Light"
+            },
+            {
+              "card": "Nadaar, Selfless Paladin"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Command",
+          "count": 0
+        }
+      ]
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 59,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Davis keeps seven on the play.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 0,
+      "at_s": 59,
+      "seat": 2,
+      "kind": "keep",
+      "text": "Kassis keeps seven, including the rebalanced 2/1 Adventurer and the two-mana Drop.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 68,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis starts with a tapped Stormcarved Coast.",
+      "evidence": "frame",
+      "card": "Stormcarved Coast"
+    },
+    {
+      "after_state": 2,
+      "at_s": 78,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Forsaken Crossroads.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads"
+    },
+    {
+      "after_state": 2,
+      "at_s": 80,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Forsaken Crossroads naming black.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads"
+    },
+    {
+      "after_state": 2,
+      "at_s": 84,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "On the draw, Kassis chooses to untap Crossroads instead of scrying.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads"
+    },
+    {
+      "after_state": 2,
+      "at_s": 92,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis uses Duress on the first turn, taking Kaito Shizuki.",
+      "evidence": "frame",
+      "card": "Duress",
+      "targets": [
+        "Kaito Shizuki"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 3,
+      "at_s": 108,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Bloodtithe Harvester.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester"
+    },
+    {
+      "after_state": 3,
+      "at_s": 111,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 3,
+      "at_s": 113,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Bloodtithe Harvester.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester"
+    },
+    {
+      "after_state": 3,
+      "at_s": 114,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bloodtithe Harvester creates a Blood token.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester",
+      "targets": [
+        "tvow/17"
+      ]
+    },
+    {
+      "after_state": 4,
+      "at_s": 120,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Forsaken Crossroads.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads"
+    },
+    {
+      "after_state": 4,
+      "at_s": 124,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Brightclimb Pathway on its white face.",
+      "evidence": "frame",
+      "card": "Brightclimb Pathway // Grimclimb Pathway"
+    },
+    {
+      "after_state": 4,
+      "at_s": 130,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts the rebalanced Triumphant Adventurer.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer"
+    },
+    {
+      "after_state": 5,
+      "at_s": 137,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Power Word Kill.",
+      "evidence": "frame",
+      "card": "Power Word Kill"
+    },
+    {
+      "after_state": 5,
+      "at_s": 167,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Searstep Pathway on its red face.",
+      "evidence": "frame",
+      "card": "Blightstep Pathway // Searstep Pathway"
+    },
+    {
+      "after_state": 5,
+      "at_s": 169,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis sacrifices the Harvester to give the Adventurer −2/−2, keeping the Blood token.",
+      "evidence": "frame",
+      "card": "Bloodtithe Harvester",
+      "targets": [
+        "A-Triumphant Adventurer"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 5,
+      "at_s": 174,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis follows with Fable of the Mirror-Breaker.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 5,
+      "at_s": 177,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s first chapter creates a Goblin Shaman.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "tneo/8"
+      ]
+    },
+    {
+      "after_state": 6,
+      "at_s": 181,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Plains.",
+      "evidence": "frame",
+      "card": "Plains"
+    },
+    {
+      "after_state": 6,
+      "at_s": 211,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays a second Forsaken Crossroads, this time naming white.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads"
+    },
+    {
+      "after_state": 6,
+      "at_s": 221,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "Kassis chooses to scry and keeps Nadaar, Selfless Paladin on top.",
+      "evidence": "frame",
+      "card": "Forsaken Crossroads",
+      "targets": [
+        "Nadaar, Selfless Paladin"
+      ]
+    },
+    {
+      "after_state": 7,
+      "at_s": 228,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Shipwreck Marsh.",
+      "evidence": "frame",
+      "card": "Shipwreck Marsh"
+    },
+    {
+      "after_state": 7,
+      "at_s": 241,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Fable’s second chapter lets Davis loot. He discards Flame-Blessed Bolt.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "Flame-Blessed Bolt"
+      ]
+    },
+    {
+      "after_state": 7,
+      "at_s": 251,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Haunted Ridge from Fable.",
+      "evidence": "frame",
+      "card": "Haunted Ridge"
+    },
+    {
+      "after_state": 7,
+      "at_s": 260,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis uses March of Otherworldly Light to exile the Goblin Shaman before it attacks.",
+      "evidence": "frame",
+      "card": "March of Otherworldly Light",
+      "targets": [
+        "tneo/8"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 7,
+      "at_s": 267,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays Shipwreck Marsh.",
+      "evidence": "frame",
+      "card": "Shipwreck Marsh"
+    },
+    {
+      "after_state": 7,
+      "at_s": 270,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur"
+    },
+    {
+      "after_state": 7,
+      "at_s": 273,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Citystalker Connoisseur makes a Blood token and takes Hagra Mauling, the highest-mana-value card in Kassis’s hand.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur",
+      "targets": [
+        "tvow/17",
+        "Hagra Mauling // Hagra Broodpit"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 8,
+      "at_s": 278,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Nadaar, Selfless Paladin.",
+      "evidence": "frame",
+      "card": "Nadaar, Selfless Paladin"
+    },
+    {
+      "after_state": 8,
+      "at_s": 280,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Shattered Sanctum.",
+      "evidence": "frame",
+      "card": "Shattered Sanctum"
+    },
+    {
+      "after_state": 8,
+      "at_s": 282,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Nadaar, Selfless Paladin.",
+      "evidence": "frame",
+      "card": "Nadaar, Selfless Paladin"
+    },
+    {
+      "after_state": 8,
+      "at_s": 288,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Nadaar ventures into Lost Mine of Phandelver. Kassis scries Vanishing Verse to the top.",
+      "evidence": "both",
+      "card": "Nadaar, Selfless Paladin",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "Vanishing Verse"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 298,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw.",
+      "evidence": "frame",
+      "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+    },
+    {
+      "after_state": 9,
+      "at_s": 300,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The first Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 9,
+      "at_s": 325,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis sacrifices a Blood token and discards Haunted Ridge.",
+      "evidence": "frame",
+      "card": "tvow/17",
+      "targets": [
+        "Haunted Ridge"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 330,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Blood draws a second Fable of the Mirror-Breaker.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 9,
+      "at_s": 363,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Citystalker Connoisseur attacks unblocked. Kassis falls to 17.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur",
+      "target_seat": 2
+    },
+    {
+      "after_state": 9,
+      "at_s": 367,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts a second Fable.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 9,
+      "at_s": 370,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The new Fable creates a Goblin Shaman.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "tneo/8"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 377,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Vanishing Verse.",
+      "evidence": "frame",
+      "card": "Vanishing Verse"
+    },
+    {
+      "after_state": 10,
+      "at_s": 382,
+      "seat": 2,
+      "kind": "cast",
+      "text": "A-Precipitous Drop gives Reflection of Kiki-Jiki −2/−2 and kills it.",
+      "evidence": "frame",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 10,
+      "at_s": 385,
+      "seat": 2,
+      "kind": "resolve",
+      "text": "The first Fable, which had transformed into Reflection, goes to the graveyard.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "target_seat": 1
+    },
+    {
+      "after_state": 10,
+      "at_s": 393,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Precipitous Drop advances to Goblin Lair, which makes a 1/1 Goblin.",
+      "evidence": "both",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "tafr/12"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 407,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Nadaar attacks with vigilance and deals 3. Its venture trigger puts a +1/+1 counter on Kassis’s Goblin.",
+      "evidence": "frame",
+      "card": "Nadaar, Selfless Paladin",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "tafr/12"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 10,
+      "at_s": 411,
+      "seat": 2,
+      "kind": "land",
+      "text": "Kassis plays Plains.",
+      "evidence": "frame",
+      "card": "Plains"
+    },
+    {
+      "after_state": 11,
+      "at_s": 420,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Voltage Surge.",
+      "evidence": "frame",
+      "card": "Voltage Surge"
+    },
+    {
+      "after_state": 11,
+      "at_s": 440,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The second Fable lets Davis discard Rahilda and draw.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 449,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Fable draws a second Stormcarved Coast.",
+      "evidence": "frame",
+      "card": "Stormcarved Coast"
+    },
+    {
+      "after_state": 11,
+      "at_s": 465,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis sacrifices his other Blood token for Voltage Surge, dealing 4 to Nadaar.",
+      "evidence": "frame",
+      "card": "Voltage Surge",
+      "targets": [
+        "tvow/17",
+        "Nadaar, Selfless Paladin"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 494,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Power Word Kill removes the 2/2 Goblin.",
+      "evidence": "frame",
+      "card": "Power Word Kill",
+      "targets": [
+        "tafr/12"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 514,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis exiles Citystalker Connoisseur with Vanishing Verse.",
+      "evidence": "frame",
+      "card": "Vanishing Verse",
+      "targets": [
+        "Citystalker Connoisseur"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 11,
+      "at_s": 518,
+      "seat": 1,
+      "kind": "attack",
+      "text": "The Goblin Shaman attacks and makes Treasure. Kassis goes to 15.",
+      "evidence": "frame",
+      "card": "tneo/8",
+      "targets": [
+        "ttrk/26"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 12,
+      "at_s": 523,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Triumphant Adventurer.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer"
+    },
+    {
+      "after_state": 12,
+      "at_s": 529,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts his second rebalanced Triumphant Adventurer.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer"
+    },
+    {
+      "after_state": 13,
+      "at_s": 534,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Mountain.",
+      "evidence": "frame",
+      "card": "Mountain"
+    },
+    {
+      "after_state": 13,
+      "at_s": 535,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The second Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 13,
+      "at_s": 543,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays his second Stormcarved Coast as land five.",
+      "evidence": "frame",
+      "card": "Stormcarved Coast"
+    },
+    {
+      "after_state": 13,
+      "at_s": 550,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates Hive of the Eye Tyrant into a 3/3 with menace.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 13,
+      "at_s": 554,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Davis attacks with the animated Hive and Goblin Shaman.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "tneo/8"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 13,
+      "at_s": 568,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive’s attack trigger exiles Hagra Mauling from Kassis’s graveyard.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Hagra Mauling // Hagra Broodpit"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 13,
+      "at_s": 573,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Hive and the Goblin Shaman deal 5, leaving Kassis at 10. The Shaman’s attack made a second Treasure.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "tneo/8",
+        "ttrk/26"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 14,
+      "at_s": 578,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Archon of Emeria.",
+      "evidence": "frame",
+      "card": "Archon of Emeria"
+    },
+    {
+      "after_state": 14,
+      "at_s": 586,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Adventurer attacks and ventures a fourth time.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer",
+      "target_seat": 1
+    },
+    {
+      "after_state": 14,
+      "at_s": 591,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Temple of Dumathoin completes Lost Mine and draws another Precipitous Drop.",
+      "evidence": "both",
+      "card": "A-Triumphant Adventurer",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "A-Precipitous Drop"
+      ]
+    },
+    {
+      "after_state": 14,
+      "at_s": 593,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Precipitous Drop from the temple.",
+      "evidence": "frame",
+      "card": "A-Precipitous Drop"
+    },
+    {
+      "after_state": 14,
+      "at_s": 595,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The unblocked Adventurer deals 2.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer",
+      "target_seat": 1
+    },
+    {
+      "after_state": 14,
+      "at_s": 598,
+      "seat": 2,
+      "kind": "cast",
+      "text": "The second Drop kills the second Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 14,
+      "at_s": 605,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Kassis starts Lost Mine of Phandelver again and scries Citystalker Connoisseur to the top.",
+      "evidence": "both",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "Citystalker Connoisseur"
+      ]
+    },
+    {
+      "after_state": 14,
+      "at_s": 610,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Archon of Emeria after spending his first spell while it was still in hand.",
+      "evidence": "frame",
+      "card": "Archon of Emeria"
+    },
+    {
+      "after_state": 15,
+      "at_s": 615,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Fable of the Mirror-Breaker // Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 15,
+      "at_s": 631,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses his single spell for a third Fable.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 15,
+      "at_s": 634,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The third Fable makes another Goblin Shaman.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "tneo/8"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 638,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur"
+    },
+    {
+      "after_state": 16,
+      "at_s": 649,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Adventurer attacks again.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer",
+      "target_seat": 1
+    },
+    {
+      "after_state": 16,
+      "at_s": 663,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Goblin Lair creates another 1/1 Goblin.",
+      "evidence": "both",
+      "card": "A-Triumphant Adventurer",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "tafr/12"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 669,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The Adventurer deals 2, putting Davis at 13.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer",
+      "target_seat": 1
+    },
+    {
+      "after_state": 16,
+      "at_s": 671,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis casts Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur"
+    },
+    {
+      "after_state": 16,
+      "at_s": 673,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Kassis’s Connoisseur forces Davis to discard his last card, Mountain, and creates a Blood token.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur",
+      "targets": [
+        "Mountain",
+        "tvow/17"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 17,
+      "at_s": 676,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Clearwater Pathway // Murkwater Pathway.",
+      "evidence": "frame",
+      "card": "Clearwater Pathway // Murkwater Pathway"
+    },
+    {
+      "after_state": 17,
+      "at_s": 679,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Davis discards Clearwater Pathway to the third Fable’s second chapter.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+      "targets": [
+        "Clearwater Pathway // Murkwater Pathway"
+      ]
+    },
+    {
+      "after_state": 17,
+      "at_s": 683,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Fable draws another Rahilda.",
+      "evidence": "frame",
+      "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+    },
+    {
+      "after_state": 17,
+      "at_s": 698,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw.",
+      "evidence": "frame",
+      "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+    },
+    {
+      "after_state": 17,
+      "at_s": 700,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Rahilda makes it day as it enters.",
+      "evidence": "frame",
+      "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw"
+    },
+    {
+      "after_state": 18,
+      "at_s": 713,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Archon of Emeria.",
+      "evidence": "frame",
+      "card": "Archon of Emeria"
+    },
+    {
+      "after_state": 18,
+      "at_s": 723,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Kassis attacks with the Adventurer, Archon and Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "A-Triumphant Adventurer",
+      "targets": [
+        "Archon of Emeria",
+        "Citystalker Connoisseur"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 18,
+      "at_s": 738,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Storeroom puts a +1/+1 counter on the attacking Archon.",
+      "evidence": "both",
+      "card": "A-Triumphant Adventurer",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "Archon of Emeria"
+      ]
+    },
+    {
+      "after_state": 18,
+      "at_s": 768,
+      "seat": 1,
+      "kind": "block",
+      "text": "Rahilda blocks the Adventurer and the two Goblin Shamans double-block Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+      "targets": [
+        "A-Triumphant Adventurer",
+        "tneo/8",
+        "Citystalker Connoisseur"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 18,
+      "at_s": 778,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The Adventurer and Rahilda trade in first-strike damage. The Connoisseur trades with both Shamans, and the 3/4 Archon hits Davis to 10.",
+      "evidence": "frame",
+      "card": "Archon of Emeria",
+      "targets": [
+        "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+        "A-Triumphant Adventurer",
+        "tneo/8",
+        "Citystalker Connoisseur"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 18,
+      "at_s": 782,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis adds his second Archon of Emeria.",
+      "evidence": "frame",
+      "card": "Archon of Emeria"
+    },
+    {
+      "after_state": 19,
+      "at_s": 786,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Power Word Kill.",
+      "evidence": "frame",
+      "card": "Power Word Kill"
+    },
+    {
+      "after_state": 19,
+      "at_s": 790,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "The third Fable returns transformed as Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    },
+    {
+      "after_state": 19,
+      "at_s": 819,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates the Hive again.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 19,
+      "at_s": 821,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Hive attacks alone.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 2
+    },
+    {
+      "after_state": 19,
+      "at_s": 824,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive exiles Duress from Kassis’s graveyard on attacking.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Duress"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 19,
+      "at_s": 829,
+      "seat": 1,
+      "kind": "damage",
+      "text": "Hive gets through for 3. Kassis is at 7.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "target_seat": 2
+    },
+    {
+      "after_state": 20,
+      "at_s": 836,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Brightclimb Pathway // Grimclimb Pathway.",
+      "evidence": "frame",
+      "card": "Brightclimb Pathway // Grimclimb Pathway"
+    },
+    {
+      "after_state": 20,
+      "at_s": 845,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Kassis spends Blood to discard Brightclimb Pathway.",
+      "evidence": "frame",
+      "card": "tvow/17",
+      "targets": [
+        "Brightclimb Pathway // Grimclimb Pathway"
+      ]
+    },
+    {
+      "after_state": 20,
+      "at_s": 848,
+      "seat": 2,
+      "kind": "draw",
+      "text": "The Blood activation draws Swamp.",
+      "evidence": "frame",
+      "card": "Swamp"
+    },
+    {
+      "after_state": 20,
+      "at_s": 857,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses both Treasures to Power Word Kill the 3/4 Archon.",
+      "evidence": "frame",
+      "card": "Power Word Kill",
+      "targets": [
+        "ttrk/26",
+        "Archon of Emeria"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 20,
+      "at_s": 864,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The other Archon flies over for 2, putting Davis at 8.",
+      "evidence": "frame",
+      "card": "Archon of Emeria",
+      "target_seat": 1
+    },
+    {
+      "after_state": 21,
+      "at_s": 869,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Abrade.",
+      "evidence": "frame",
+      "card": "Abrade"
+    },
+    {
+      "after_state": 21,
+      "at_s": 919,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis keeps Abrade in hand and animates Hive of the Eye Tyrant.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 21,
+      "at_s": 922,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Davis attacks with Hive and Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 21,
+      "at_s": 924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Hive exiles March of Otherworldly Light from Kassis’s graveyard.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "March of Otherworldly Light"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 21,
+      "at_s": 930,
+      "seat": 2,
+      "kind": "block",
+      "text": "The 1/1 Goblin blocks Reflection. Hive hits for 3 and drops Kassis to 4.",
+      "evidence": "frame",
+      "card": "tafr/12",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+        "Hive of the Eye Tyrant"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 22,
+      "at_s": 938,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws A-Precipitous Drop.",
+      "evidence": "frame",
+      "card": "A-Precipitous Drop"
+    },
+    {
+      "after_state": 22,
+      "at_s": 941,
+      "seat": 2,
+      "kind": "cast",
+      "text": "A third A-Precipitous Drop removes the last Reflection of Kiki-Jiki.",
+      "evidence": "frame",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 22,
+      "at_s": 945,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Temple of Dumathoin completes the second dungeon and draws Eiganjo.",
+      "evidence": "both",
+      "card": "A-Precipitous Drop",
+      "targets": [
+        "Lost Mine of Phandelver",
+        "Eiganjo, Seat of the Empire"
+      ]
+    },
+    {
+      "after_state": 22,
+      "at_s": 948,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Eiganjo, Seat of the Empire from the temple.",
+      "evidence": "frame",
+      "card": "Eiganjo, Seat of the Empire"
+    },
+    {
+      "after_state": 22,
+      "at_s": 951,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Archon attacks, sending Davis from 8 to 6.",
+      "evidence": "frame",
+      "card": "Archon of Emeria",
+      "target_seat": 1
+    },
+    {
+      "after_state": 23,
+      "at_s": 955,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Clearwater Pathway // Murkwater Pathway.",
+      "evidence": "frame",
+      "card": "Clearwater Pathway // Murkwater Pathway"
+    },
+    {
+      "after_state": 23,
+      "at_s": 985,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Davis animates Hive while Kassis is at 4.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant"
+    },
+    {
+      "after_state": 23,
+      "at_s": 993,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Hive attacks again and targets Nadaar in Kassis’s graveyard.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Nadaar, Selfless Paladin"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 23,
+      "at_s": 999,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Kassis channels Eiganjo for 4 damage to the attacking Hive.",
+      "evidence": "frame",
+      "card": "Eiganjo, Seat of the Empire",
+      "targets": [
+        "Hive of the Eye Tyrant"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 23,
+      "at_s": 1005,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Hive’s attack trigger still exiles Nadaar.",
+      "evidence": "frame",
+      "card": "Hive of the Eye Tyrant",
+      "targets": [
+        "Nadaar, Selfless Paladin"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 23,
+      "at_s": 1019,
+      "seat": 1,
+      "kind": "land",
+      "text": "Davis plays the black face of Clearwater Pathway tapped under the Archon.",
+      "evidence": "frame",
+      "card": "Clearwater Pathway // Murkwater Pathway"
+    },
+    {
+      "after_state": 24,
+      "at_s": 1028,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws The Wandering Emperor.",
+      "evidence": "frame",
+      "card": "The Wandering Emperor"
+    },
+    {
+      "after_state": 24,
+      "at_s": 1040,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Archon connects again. Davis is at 4 life.",
+      "evidence": "frame",
+      "card": "Archon of Emeria",
+      "target_seat": 1
+    },
+    {
+      "after_state": 25,
+      "at_s": 1048,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Duress.",
+      "evidence": "frame",
+      "card": "Duress"
+    },
+    {
+      "after_state": 25,
+      "at_s": 1076,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Duress, but Kassis responds before his hand is revealed.",
+      "evidence": "frame",
+      "card": "Duress",
+      "targets": [
+        "The Wandering Emperor"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 25,
+      "at_s": 1081,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis flashes in The Wandering Emperor in response.",
+      "evidence": "frame",
+      "card": "The Wandering Emperor"
+    },
+    {
+      "after_state": 25,
+      "at_s": 1088,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Duress sees only Swamp and takes nothing. The Archon limits Davis to one spell this turn.",
+      "evidence": "frame",
+      "card": "Duress",
+      "targets": [
+        "Swamp"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 25,
+      "at_s": 1092,
+      "seat": 2,
+      "kind": "activate",
+      "text": "The Wandering Emperor makes a 2/2 Samurai with vigilance.",
+      "evidence": "frame",
+      "card": "The Wandering Emperor",
+      "targets": [
+        "tneo/3"
+      ]
+    },
+    {
+      "after_state": 26,
+      "at_s": 1105,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Power Word Kill.",
+      "evidence": "frame",
+      "card": "Power Word Kill"
+    },
+    {
+      "after_state": 26,
+      "at_s": 1109,
+      "seat": 2,
+      "kind": "attack",
+      "text": "The Archon and Samurai attack together.",
+      "evidence": "frame",
+      "card": "Archon of Emeria",
+      "targets": [
+        "tneo/3"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 26,
+      "at_s": 1114,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis uses Abrade to kill the Archon during Kassis’s turn.",
+      "evidence": "frame",
+      "card": "Abrade",
+      "targets": [
+        "Archon of Emeria"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 26,
+      "at_s": 1119,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The vigilant Samurai deals 2. Davis falls to 2 life.",
+      "evidence": "frame",
+      "card": "tneo/3",
+      "target_seat": 1
+    },
+    {
+      "after_state": 26,
+      "at_s": 1124,
+      "seat": 2,
+      "kind": "activate",
+      "text": "The Emperor makes a second Samurai.",
+      "evidence": "frame",
+      "card": "The Wandering Emperor",
+      "targets": [
+        "tneo/3"
+      ]
+    },
+    {
+      "after_state": 27,
+      "at_s": 1137,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Davis draws Kaito Shizuki.",
+      "evidence": "frame",
+      "card": "Kaito Shizuki"
+    },
+    {
+      "after_state": 27,
+      "at_s": 1140,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Davis casts Kaito Shizuki.",
+      "evidence": "frame",
+      "card": "Kaito Shizuki"
+    },
+    {
+      "after_state": 27,
+      "at_s": 1145,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Kaito makes a 1/1 Ninja token to block.",
+      "evidence": "frame",
+      "card": "Kaito Shizuki",
+      "targets": [
+        "tneo/4"
+      ]
+    },
+    {
+      "after_state": 27,
+      "at_s": 1152,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Kassis kills the Ninja with Power Word Kill before his turn.",
+      "evidence": "frame",
+      "card": "Power Word Kill",
+      "targets": [
+        "tneo/4"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 27,
+      "at_s": 1155,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Kaito phases out at the end of Davis’s turn.",
+      "evidence": "frame",
+      "card": "Kaito Shizuki"
+    },
+    {
+      "after_state": 28,
+      "at_s": 1157,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Kassis draws Citystalker Connoisseur.",
+      "evidence": "frame",
+      "card": "Citystalker Connoisseur"
+    },
+    {
+      "after_state": 28,
+      "at_s": 1158,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Kassis attacks with both vigilant 2/2 Samurai tokens.",
+      "evidence": "frame",
+      "card": "tneo/3",
+      "target_seat": 1
+    },
+    {
+      "after_state": 28,
+      "at_s": 1160,
+      "seat": 2,
+      "kind": "damage",
+      "text": "Both Samurai hit for 4. Arena displays Davis at −2.",
+      "evidence": "frame",
+      "card": "tneo/3",
+      "target_seat": 1
+    }
+  ],
+  "ending": {
+    "at_s": 1160,
+    "how": "lethal_damage",
+    "text": "Both Samurai connect for lethal. Kassis wins Game 1.",
+    "evidence": "frame"
+  }
+}

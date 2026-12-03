@@ -2189,14 +2189,6 @@
     "power": 6,
     "toughness": 5
   },
-  "-22": {
-    "name": "Samurai",
-    "scryfall_id": "f68e5337-6e44-4f8f-a102-2f97b433beea",
-    "scryfall_uri": "https://scryfall.com/card/tneo/3/samurai?utm_source=api",
-    "type_line": "Token Creature — Samurai",
-    "power": 2,
-    "toughness": 2
-  },
   "82744": {
     "name": "Battlefield Forge",
     "scryfall_id": "642584bb-7586-4796-9b94-f01ec5bd9e9f",
@@ -2339,5 +2331,315 @@
     "scryfall_id": "f25d56f9-aa54-4657-9ac9-e93fbba3e715",
     "scryfall_uri": "https://scryfall.com/card/znr/37/sejiri-shelter-sejiri-glacier?utm_source=api",
     "type_line": "Instant // Land"
+  },
+  "79745": {
+    "name": "Samurai",
+    "scryfall_id": "f68e5337-6e44-4f8f-a102-2f97b433beea",
+    "scryfall_uri": "https://scryfall.com/card/tneo/3/samurai?utm_source=api",
+    "type_line": "Token Creature — Samurai",
+    "power": 2,
+    "toughness": 2
+  },
+  "78769": {
+    "name": "Lost Mine of Phandelver",
+    "scryfall_id": "59b11ff8-f118-4978-87dd-509dc0c8c932",
+    "scryfall_uri": "https://scryfall.com/card/tafr/21/lost-mine-of-phandelver?utm_source=api",
+    "type_line": "Dungeon"
+  },
+  "77378": {
+    "name": "Goblin",
+    "scryfall_id": "1425e965-7eea-419c-a7ec-c8169fa9edbf",
+    "scryfall_uri": "https://scryfall.com/card/tafr/12/goblin?utm_source=api",
+    "type_line": "Token Creature — Goblin",
+    "power": 1,
+    "toughness": 1
+  },
+  "79750": {
+    "name": "Goblin Shaman",
+    "scryfall_id": "0d9461c3-f545-4efb-926e-759961db0495",
+    "scryfall_uri": "https://scryfall.com/card/tneo/8/goblin-shaman?utm_source=api",
+    "type_line": "Token Creature — Goblin Shaman",
+    "power": 2,
+    "toughness": 2
+  },
+  "79746": {
+    "name": "Ninja",
+    "scryfall_id": "14eb629e-f09f-4deb-b434-7615a3010a4d",
+    "scryfall_uri": "https://scryfall.com/card/tneo/4/ninja?utm_source=api",
+    "type_line": "Token Creature — Ninja",
+    "power": 1,
+    "toughness": 1
+  },
+  "81189": {
+    "name": "A-Precipitous Drop",
+    "type_line": "Enchantment — Aura",
+    "cost": "{1}{B}"
+  },
+  "81195": {
+    "name": "A-Triumphant Adventurer",
+    "type_line": "Creature — Human Knight",
+    "cost": "{W}{B}",
+    "power": 2,
+    "toughness": 1
+  },
+  "81196": {
+    "name": "A-Dungeon Descent",
+    "type_line": "Land"
+  },
+  "73186": {
+    "name": "Archon of Emeria",
+    "scryfall_id": "228c1650-da3c-4099-91b6-18e3873c9cdb",
+    "scryfall_uri": "https://scryfall.com/card/znr/4/archon-of-emeria?utm_source=api",
+    "type_line": "Creature — Archon",
+    "cost": "{2}{W}",
+    "power": 2,
+    "toughness": 3
+  },
+  "73472": {
+    "name": "Brightclimb Pathway // Grimclimb Pathway",
+    "scryfall_id": "d24c3d51-795d-4c01-a34a-3280fccd2d78",
+    "scryfall_uri": "https://scryfall.com/card/znr/259/brightclimb-pathway-grimclimb-pathway?utm_source=api",
+    "type_line": "Land // Land"
+  },
+  "79932": {
+    "name": "Citystalker Connoisseur",
+    "scryfall_id": "5fdeb07f-0e77-4636-b607-ad874d85d502",
+    "scryfall_uri": "https://scryfall.com/card/ymid/27/citystalker-connoisseur?utm_source=api",
+    "type_line": "Creature — Vampire",
+    "cost": "{3}{B}",
+    "power": 3,
+    "toughness": 3
+  },
+  "93377": {
+    "name": "Flame-Blessed Bolt",
+    "scryfall_id": "59112945-33e9-47f3-8ca5-0b8961a0d6ad",
+    "scryfall_uri": "https://scryfall.com/card/j25/551/flame-blessed-bolt?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "79969": {
+    "name": "Forsaken Crossroads",
+    "scryfall_id": "d19d1d11-d094-4cf3-a596-34bef43d3791",
+    "scryfall_uri": "https://scryfall.com/card/ymid/63/forsaken-crossroads?utm_source=api",
+    "type_line": "Land"
+  },
+  "73302": {
+    "name": "Hagra Mauling // Hagra Broodpit",
+    "scryfall_id": "7c04c734-354d-4925-8161-7052110951df",
+    "scryfall_uri": "https://scryfall.com/card/znr/106/hagra-mauling-hagra-broodpit?utm_source=api",
+    "type_line": "Instant // Land"
+  },
+  "78632": {
+    "name": "Haunted Ridge",
+    "scryfall_id": "b200e822-be36-4e59-bd0e-9d0188a68df8",
+    "scryfall_uri": "https://scryfall.com/card/mid/263/haunted-ridge?utm_source=api",
+    "type_line": "Land"
+  },
+  "79665": {
+    "name": "Kaito Shizuki",
+    "scryfall_id": "2d35a710-3008-4e27-8afd-6e83329f9917",
+    "scryfall_uri": "https://scryfall.com/card/neo/226/kaito-shizuki?utm_source=api",
+    "type_line": "Legendary Planeswalker — Kaito",
+    "cost": "{1}{U}{B}"
+  },
+  "79448": {
+    "name": "March of Otherworldly Light",
+    "scryfall_id": "553fb946-2706-475b-89f9-e4355ec9ea2b",
+    "scryfall_uri": "https://scryfall.com/card/neo/28/march-of-otherworldly-light?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{X}{W}"
+  },
+  "77132": {
+    "name": "Nadaar, Selfless Paladin",
+    "scryfall_id": "878a0d8c-11c1-4c65-9051-78e036ac496f",
+    "scryfall_uri": "https://scryfall.com/card/afr/27/nadaar-selfless-paladin?utm_source=api",
+    "type_line": "Legendary Creature — Dragon Knight",
+    "cost": "{2}{W}",
+    "power": 3,
+    "toughness": 3
+  },
+  "77219": {
+    "name": "Power Word Kill",
+    "scryfall_id": "395b6ce4-143f-4eed-b565-98aa3d6208ef",
+    "scryfall_uri": "https://scryfall.com/card/afr/114/power-word-kill?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{B}"
+  },
+  "79947": {
+    "name": "Rahilda, Wanted Cutthroat // Rahilda, Feral Outlaw",
+    "scryfall_id": "2f986406-bfe3-4e59-bcb6-839ef5f1fbc4",
+    "scryfall_uri": "https://scryfall.com/card/ymid/42/rahilda-wanted-cutthroat-rahilda-feral-outlaw?utm_source=api",
+    "type_line": "Legendary Creature — Human Werewolf // Legendary Creature — Werewolf"
+  },
+  "102719": {
+    "name": "Shattered Sanctum",
+    "scryfall_id": "5aa0c810-3b7d-4661-979e-e84fb327742d",
+    "scryfall_uri": "https://scryfall.com/card/sos/260/shattered-sanctum?utm_source=api",
+    "type_line": "Land"
+  },
+  "78637": {
+    "name": "Shipwreck Marsh",
+    "scryfall_id": "7579824a-6e46-442b-95ff-03fea4adbba6",
+    "scryfall_uri": "https://scryfall.com/card/mid/267/shipwreck-marsh?utm_source=api",
+    "type_line": "Land"
+  },
+  "79464": {
+    "name": "The Wandering Emperor",
+    "scryfall_id": "fab2d8a9-ab4c-4225-a570-22636293c17d",
+    "scryfall_uri": "https://scryfall.com/card/neo/42/the-wandering-emperor?utm_source=api",
+    "type_line": "Legendary Planeswalker",
+    "cost": "{2}{W}{W}"
+  },
+  "76652": {
+    "name": "Vanishing Verse",
+    "scryfall_id": "e12573fe-aee3-49db-93e2-d00972cbb3b1",
+    "scryfall_uri": "https://scryfall.com/card/stx/244/vanishing-verse?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{W}{B}"
+  },
+  "79603": {
+    "name": "Voltage Surge",
+    "scryfall_id": "5a9b7141-45b9-4629-a4e4-b50f93929717",
+    "scryfall_uri": "https://scryfall.com/card/neo/171/voltage-surge?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "77359": {
+    "name": "Den of the Bugbear",
+    "scryfall_id": "f231caf8-56c0-4719-a90d-5e5efbee3148",
+    "scryfall_uri": "https://scryfall.com/card/afr/254/den-of-the-bugbear?utm_source=api",
+    "type_line": "Land"
+  },
+  "78446": {
+    "name": "Graveyard Trespasser // Graveyard Glutton",
+    "scryfall_id": "daa2a273-488f-4285-a069-ad159ad2d393",
+    "scryfall_uri": "https://scryfall.com/card/mid/104/graveyard-trespasser-graveyard-glutton?utm_source=api",
+    "type_line": "Creature — Human Werewolf // Creature — Werewolf"
+  },
+  "77168": {
+    "name": "Mind Flayer",
+    "scryfall_id": "c29ac797-a186-4224-94e1-9bb9dca4b029",
+    "scryfall_uri": "https://scryfall.com/card/afr/63/mind-flayer?utm_source=api",
+    "type_line": "Creature — Horror",
+    "cost": "{3}{U}{U}",
+    "power": 3,
+    "toughness": 3
+  },
+  "73313": {
+    "name": "Nighthawk Scavenger",
+    "scryfall_id": "eb348f07-1d48-4877-8a56-60655d64a3f7",
+    "scryfall_uri": "https://scryfall.com/card/znr/115/nighthawk-scavenger?utm_source=api",
+    "type_line": "Creature — Vampire Rogue",
+    "cost": "{1}{B}{B}",
+    "toughness": 3
+  },
+  "78931": {
+    "name": "Sorin the Mirthless",
+    "scryfall_id": "cc7ff5f4-a7cc-41a1-a22b-8cf67ad18707",
+    "scryfall_uri": "https://scryfall.com/card/vow/131/sorin-the-mirthless?utm_source=api",
+    "type_line": "Legendary Planeswalker — Sorin",
+    "cost": "{2}{B}{B}"
+  },
+  "79550": {
+    "name": "Soul Transfer",
+    "scryfall_id": "1e5aba90-c8c7-4f06-b7b3-1b4758d2791a",
+    "scryfall_uri": "https://scryfall.com/card/neo/122/soul-transfer?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{1}{B}{B}"
+  },
+  "78457": {
+    "name": "The Meathook Massacre",
+    "scryfall_id": "08950015-eee5-4327-888c-82dfd13bb9ad",
+    "scryfall_uri": "https://scryfall.com/card/mid/112/the-meathook-massacre?utm_source=api",
+    "type_line": "Legendary Enchantment",
+    "cost": "{X}{B}{B}"
+  },
+  "79951": {
+    "name": "Town-Razer Tyrant",
+    "scryfall_id": "08cd0a8b-19db-44dc-b17d-7fa9e64d9dfb",
+    "scryfall_uri": "https://scryfall.com/card/ymid/45/town-razer-tyrant?utm_source=api",
+    "type_line": "Creature — Dragon",
+    "cost": "{2}{R}{R}",
+    "power": 4,
+    "toughness": 4
+  },
+  "73290": {
+    "name": "Bloodchief's Thirst",
+    "scryfall_id": "059e8447-6b1c-4651-a734-a8fea2cbf7b2",
+    "scryfall_uri": "https://scryfall.com/card/znr/94/bloodchiefs-thirst?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{B}"
+  },
+  "93852": {
+    "name": "Cathar Commando",
+    "scryfall_id": "19cf024d-edb6-4a79-8676-73f8db0cdf1f",
+    "scryfall_uri": "https://scryfall.com/card/fdn/139/cathar-commando?utm_source=api",
+    "type_line": "Creature — Human Soldier",
+    "cost": "{1}{W}",
+    "power": 3,
+    "toughness": 1
+  },
+  "77114": {
+    "name": "Dawnbringer Cleric",
+    "scryfall_id": "c00856f7-fef5-4ba5-9079-59a81d452c82",
+    "scryfall_uri": "https://scryfall.com/card/afr/9/dawnbringer-cleric?utm_source=api",
+    "type_line": "Creature — Human Cleric",
+    "cost": "{1}{W}",
+    "power": 1,
+    "toughness": 3
+  },
+  "76465": {
+    "name": "Go Blank",
+    "scryfall_id": "846e8657-7435-44c6-a997-b8b156d0cd2c",
+    "scryfall_uri": "https://scryfall.com/card/stx/72/go-blank?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{2}{B}"
+  },
+  "93007": {
+    "name": "Infernal Grasp",
+    "scryfall_id": "7b599fbb-06ff-4fcd-a0dd-05caa11ab840",
+    "scryfall_uri": "https://scryfall.com/card/j25/456/infernal-grasp?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{B}"
+  },
+  "78352": {
+    "name": "Intrepid Adversary",
+    "scryfall_id": "773199f9-c83b-4a77-8342-9f1552ecf595",
+    "scryfall_uri": "https://scryfall.com/card/mid/25/intrepid-adversary?utm_source=api",
+    "type_line": "Creature — Human Scout",
+    "cost": "{1}{W}",
+    "power": 3,
+    "toughness": 1
+  },
+  "78598": {
+    "name": "Liesa, Forgotten Archangel",
+    "scryfall_id": "532fca6b-f788-43f8-b29f-7273e7a48449",
+    "scryfall_uri": "https://scryfall.com/card/mid/232/liesa-forgotten-archangel?utm_source=api",
+    "type_line": "Legendary Creature — Angel",
+    "cost": "{2}{W}{W}{B}",
+    "power": 4,
+    "toughness": 5
+  },
+  "79695": {
+    "name": "Reckoner Bankbuster",
+    "scryfall_id": "279acd17-6c17-427b-a69d-fc02442ff4a3",
+    "scryfall_uri": "https://scryfall.com/card/neo/255/reckoner-bankbuster?utm_source=api",
+    "type_line": "Artifact — Vehicle",
+    "cost": "{2}",
+    "power": 4,
+    "toughness": 4
+  },
+  "78368": {
+    "name": "Thraben Exorcism",
+    "scryfall_id": "a0700298-30d2-45a6-bd64-4fd7fa4d7d30",
+    "scryfall_uri": "https://scryfall.com/card/mid/39/thraben-exorcism?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{W}"
+  },
+  "75155": {
+    "name": "Valki, God of Lies // Tibalt, Cosmic Impostor",
+    "scryfall_id": "ea7e4c65-b4c4-4795-9475-3cba71c50ea5",
+    "scryfall_uri": "https://scryfall.com/card/khm/114/valki-god-of-lies-tibalt-cosmic-impostor?utm_source=api",
+    "type_line": "Legendary Creature — God // Legendary Planeswalker — Tibalt"
   }
 }

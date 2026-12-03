@@ -91,6 +91,29 @@ def test_known_non_arena_printing_keeps_its_identity(
     assert resolve_cards(("B", "C"), cards, tmp_path) == {"B": -2, "C": -3}
 
 
+def test_neon_dynasty_keeps_the_rebalanced_opening_cards() -> None:
+    game_id = "neon-dynasty-2022/upper-qf/jim-davis-kassis/g1"
+    corpus = load_corpus(CORPUS, [game_id])
+    opening = arena_game(game_id, corpus).states[0]
+    kassis_hand = next(
+        zone for zone in opening.zones if zone.owner_seat == 2 and zone.kind == "Hand"
+    )
+    ids = {card.grp_id for card in kassis_hand.objects}
+    assert {81189, 81195} <= ids
+    assert ids.isdisjoint({77220, 77342})
+    assert corpus.cards[81189].cost == "{1}{B}"
+    assert corpus.cards[81195].power == 2
+    assert corpus.cards[81195].scryfall_id is None
+
+    readable = play_by_play(
+        corpus.transcripts[game_id], corpus.games[game_id], corpus.cards, corpus.decks
+    )
+    opening_interval = readable.split("## To turn 1 · Eli Kassis active\n")[1]
+    assert "Davis starts with a tapped Stormcarved Coast" in opening_interval.split(
+        "\n## ", 1
+    )[0]
+
+
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
     card = ObservedCard(card="Treasure")
     named_print = ObservedCard(card="ttrk/26")
