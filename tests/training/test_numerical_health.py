@@ -41,6 +41,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
+from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import PackedActions
@@ -1107,11 +1108,20 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
     skipped = _run(bootstrap=agent, epochs=1, empty=True)
     assert all(key not in skipped["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
 
-    # 5. Perturbed learner weights jump all four drift metrics before step 1.
-    perturbed = deepcopy(agent)
-    with torch.no_grad():
-        for param in perturbed.policy_head.parameters():
-            param.add_(0.75)
+    # 5. Suppress the least likely legal offer in each row before step 1.
+    # This changes the distribution on any row with multiple choices.
+    class PerturbedPolicy(ActorCritic):
+        def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
+            logits, values = super().forward_distribution(obs)
+            least_likely = logits.masked_fill(~obs.legal, torch.inf).argmin(
+                dim=1, keepdim=True
+            )
+            return logits.scatter_add(
+                1, least_likely, -torch.ones_like(logits[:, :1])
+            ), values
+
+    perturbed = PerturbedPolicy(agent.observation_space, agent.config).to(DEVICE)
+    perturbed.load_state_dict(base_state)
     trainer = Learner(perturbed, DEVICE, minibatch_rows=2)
     if rule == "damped":
         drift = update_damped_iteration(

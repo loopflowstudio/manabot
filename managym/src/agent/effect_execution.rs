@@ -132,6 +132,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "exile instants and sorceries",
     "cast from library",
     "cast predicate",
+    "cards to exile remaining",
     "choice",
     "copy entry counters",
     CHOSEN_INSTRUCTION,
@@ -158,6 +159,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damage",
     "damage source",
     "damage target",
+    "damaged",
     "damaged player",
     "discard from hand",
     "discards remaining",
@@ -243,6 +245,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "normal combat damage",
     "once each turn ability",
     "once each turn source",
+    "optional",
     "ordered prefix",
     "paid activation",
     "paid announcement",
@@ -1385,8 +1388,9 @@ impl ManaSpent {
 
 /// What one object did toward a cost, as `viewer` may name it: "tapped Gray
 /// Ogre to crew". A departed object is named by what it last was. A chosen
-/// sacrifice is carried out as the payment completes (CR 601.2h), so while
-/// its object is still where it was the phrase says so, not "sacrificed X".
+/// sacrifice or graveyard exile is carried out as the payment completes (CR
+/// 601.2h), so while its object is still where it was the phrase says so,
+/// not "sacrificed X" or "exiled X".
 pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribution) -> String {
     let how = match paid.how {
         How::Tapped => "tapped",
@@ -1407,11 +1411,18 @@ pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribu
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
+        Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
     };
     let object = Projection::label(game.visible_reference(paid.object, viewer));
-    if paid.how == How::Sacrificed && game.state.live(paid.object).is_some() {
+    let pending = game.state.live(paid.object).is_some();
+    if paid.how == How::Sacrificed && pending {
         format!("{object}, sacrificed{toward} when the payment completes")
+    } else if paid.how == How::Exiled
+        && pending
+        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+    {
+        format!("{object}, chosen for exile{toward}")
     } else {
         format!("{how} {object}{toward}")
     }
@@ -1491,6 +1502,21 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             out.object_ids("creatures chosen to tap", selected);
         }
         _ => {}
+    }
+    // Chosen graveyard cards are reserved until the payment completes.
+    let exiles = match required {
+        Some(CostComponent::ExileFromGraveyard { remaining, .. }) => Some(*remaining),
+        Some(CostComponent::Forage { exiled, .. }) if *exiled > 0 => {
+            Some(crate::flow::payment::FORAGE_CARDS - exiled)
+        }
+        _ => None,
+    };
+    if let Some(remaining) = exiles {
+        out.field("cards to exile remaining", &remaining);
+        out.summary(|| match remaining {
+            1 => "1 more graveyard card to choose; chosen cards are exiled together.".into(),
+            n => format!("{n} more graveyard cards to choose; chosen cards are exiled together."),
+        });
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
         out.field("discard cost", cost);
@@ -1711,6 +1737,7 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
         out.retained_object(object);
     }
     out.objects("this way", &effect.this_way);
+    out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);
@@ -2082,8 +2109,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.decision_instructions(decision);
         }
         Decision::DiscardFromRevealedHand {
-            owner, predicate, ..
-        } => out.field("discard from hand", &(owner, predicate)),
+            owner,
+            predicate,
+            optional,
+            ..
+        } => {
+            out.field("discard from hand", &(owner, predicate));
+            out.field("optional", optional);
+        }
         Decision::Discard {
             remaining,
             selected,

@@ -261,6 +261,8 @@ columns! { player {
     73: DECKLISTS_OPEN => ("decklists_open", ValueLayout::FLAG),
     74: STEP_FIRST_STRIKE_COMBAT_DAMAGE => ("step_first_strike_combat_damage", ValueLayout::FLAG),
     75: HEXPROOF => ("hexproof", ValueLayout::FLAG),
+    76: IS_DAY => ("is_day", ValueLayout::FLAG),
+    77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -1190,7 +1192,7 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 76),
+                ("agent_player", player::WIDTH, 78),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 64),
                 ("player_turn_state", turn_state::WIDTH, 27),

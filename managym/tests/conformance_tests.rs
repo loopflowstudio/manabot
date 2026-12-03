@@ -330,6 +330,8 @@ fn every_registered_real_card_matches_scryfall() {
             ("Lifelink", def.keywords.has(Keyword::Lifelink)),
             ("Defender", def.keywords.has(Keyword::Defender)),
             ("Menace", def.keywords.has(Keyword::Menace)),
+            ("Daybound", def.keywords.has(Keyword::Daybound)),
+            ("Nightbound", def.keywords.has(Keyword::Nightbound)),
             (
                 "Hexproof",
                 def.keywords.has(Keyword::Hexproof) || qualified_hexproof,

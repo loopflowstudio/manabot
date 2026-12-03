@@ -652,7 +652,9 @@ impl Game {
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>
-                    ("additional_cost", "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
+                    ("additional_cost", "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card chosen commits to exiling three. Chosen cards are reserved and exiled together as the payment completes."),
+                CostComponent::ExileFromGraveyard { .. } =>
+                    ("additional_cost", "Choose a card in your graveyard to exile as an activation cost. Chosen cards are reserved and exiled together, in one event, as the payment completes."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
                     ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
                 CostComponent::RemoveCounters { .. } =>
@@ -737,6 +739,7 @@ impl Game {
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),
                 Decision::LegendRule { .. } => ("legend_rule", "Choose which legendary permanent to keep."),
+                Decision::DiscardFromRevealedHand { optional: true, .. } => ("revealed_hand", "You may choose a card from the revealed hand for its owner to discard, or decline."),
                 Decision::DiscardFromRevealedHand { .. } => ("revealed_hand", "Choose a card from the revealed hand for its owner to discard."),
                 Decision::CastDuringResolution { offer, .. } if offer.free => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
                 Decision::CastDuringResolution { .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),

@@ -788,18 +788,40 @@ impl Game {
         let creator = frame.source_ref()?;
         let set = match frame.acquired {
             Some(key) => crate::state::ability::AbilitySet::Acquired(key),
-            None => {
-                // Only triggered-ability frames record `ability_face`; spell
-                // and activated-ability frames fall back to the source's face
-                // now (or as it last existed), then its base card.
-                let def = frame
-                    .ability_face
-                    .or_else(|| self.observed_source_definition(creator))
-                    .unwrap_or_else(|| self.state.source_base(creator).0);
-                crate::state::ability::AbilitySet::Printed(def)
-            }
+            // Triggered and activated frames record `ability_face`; a spell
+            // frame falls back to the source's face now.
+            None => match frame.ability_face {
+                Some(face) => crate::state::ability::AbilitySet::Printed(face),
+                None => self.printed_ability_set(creator),
+            },
         };
         Some(crate::state::ability::LinkedAbilitySource { creator, set })
+    }
+
+    /// The printed ability set of `object`'s face now (or as it last
+    /// existed), else its base card (CR 607.1a).
+    pub(crate) fn printed_ability_set(
+        &self,
+        object: ObjectId,
+    ) -> crate::state::ability::AbilitySet {
+        crate::state::ability::AbilitySet::Printed(
+            self.observed_source_definition(object)
+                .unwrap_or_else(|| self.state.source_base(object).0),
+        )
+    }
+
+    /// Whether `exiled` was exiled by the ability linked to `linked`: the
+    /// same exact object and the same printed face or acquiring effect
+    /// (CR 607.2a, 607.5, 400.7).
+    pub(crate) fn exiled_with(
+        &self,
+        linked: crate::state::ability::LinkedAbilitySource,
+        exiled: ObjectId,
+    ) -> bool {
+        self.state
+            .exile_links
+            .iter()
+            .any(|link| link.exiled_object == exiled && link.linked_source() == linked)
     }
 
     /// The face an ability on the stack came from: the card as it stands
@@ -863,6 +885,9 @@ impl Game {
             attached: ability.attached,
             grantor: ability.granted_by.map(|grant| grant.grantor),
             acquired: ability.acquired,
+            // The face it was activated from: a linked exile pairs with that
+            // face's abilities even if the source turns over first (CR 607.2a).
+            ability_face: Some(ability.source_definition_id),
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
@@ -1751,11 +1776,13 @@ impl Game {
                 None
             }
             Effect::DealDamageToPlayer { player, amount, by } => {
+                // Players are no objects "damaged this way" and have no
+                // excess; the binding clears both.
                 let amount = self.effect_value(amount, frame);
                 let source = self.damage_source(by.as_ref(), frame);
                 frame.batch = Some(
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::Damage { result: None },
                         self.selected_players(player, frame)
                             .into_iter()
                             .map(|player| ProposedEvent::Damage {
@@ -2185,12 +2212,19 @@ impl Game {
                 ));
                 None
             }
+            Effect::SetDayNight(to) => {
+                // Match what turned over now: a later instruction can turn
+                // it back before the resolution ends (CR 603.2).
+                self.set_day_night(*to);
+                self.process_game_events();
+                None
+            }
             Effect::TransformSource => {
                 let id = self.source_permanent_id(frame)?;
-                // CR 701.27f: only if it hasn't turned over since this ability
+                // CR 701.27g: only if it hasn't turned over since this ability
                 // went on the stack.
                 if frame.source_transforms == self.state.permanents[id].as_ref()?.transforms {
-                    self.transform_permanent(id);
+                    self.transform_permanent(id, crate::flow::zones::TransformCause::Instruction);
                 }
                 None
             }
@@ -2354,7 +2388,13 @@ impl Game {
                 }
                 None
             }
-            Effect::RevealHandDiscardChosen { predicate, .. } => {
+            Effect::RevealHandDiscardChosen {
+                predicate,
+                optional,
+                ..
+            } => {
+                frame.moved.clear();
+                frame.moved_from.clear();
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
                     return None;
                 };
@@ -2363,6 +2403,7 @@ impl Game {
                     player: frame.controller,
                     owner,
                     predicate: predicate.clone(),
+                    optional: *optional,
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
             }
@@ -2466,6 +2507,9 @@ impl Game {
                 None
             }
             Effect::DealDamage { amount, what, by } => {
+                // A skipped or fully prevented instruction damages nothing
+                // "this way"; the batch binding fills in what it committed.
+                frame.damaged.clear();
                 let source = self.damage_source(by.as_ref(), frame);
                 let events: Vec<ProposedEvent> = if matches!(amount, EffectValue::TargetDivision)
                     && matches!(what, ObjectSelector::Targets(_))
@@ -2547,6 +2591,7 @@ impl Game {
             Effect::Fight { first, second } => {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.excess_damage = 0;
+                frame.damaged.clear();
                 let fighter = |what| {
                     let [object] = *self.select(what, frame).as_slice() else {
                         return None;
@@ -3358,6 +3403,10 @@ impl Game {
                 Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {
+                // Like every damage instruction, an illegal or departed
+                // victim leaves nothing "damaged this way" and no excess.
+                frame.damaged.clear();
+                frame.excess_damage = 0;
                 let (victim_slot, attackers) = frame.targets.split_last()?;
                 if !victim_slot.legal {
                     return None;
@@ -3386,7 +3435,7 @@ impl Game {
                         combat: false,
                     });
                 }
-                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                frame.batch = Some(self.event_batch(EventBinding::Damage { result: None }, events));
                 None
             }
             Effect::Earthbend { count, what } => {
@@ -3792,10 +3841,12 @@ impl Game {
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CardsThisWay
+            | ObjectSelector::DamagedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.moved,
                 ObjectSelector::CardsThisWay => &frame.this_way,
+                ObjectSelector::DamagedThisWay => &frame.damaged,
                 ObjectSelector::Selected => &frame.selected,
                 ObjectSelector::Unselected => &frame.unselected,
                 _ => unreachable!(),

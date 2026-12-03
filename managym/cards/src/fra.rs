@@ -1570,6 +1570,7 @@ fn solve_for_disappointment() -> CardDefinition {
             ],
             ..Default::default()
         },
+        optional: false,
     }];
     effects.extend(Effect::empower_jace(1));
     CardDefinition {
@@ -8534,6 +8535,7 @@ fn stinging_vitriol() -> CardDefinition {
                 Effect::RevealHandDiscardChosen {
                     target: TargetSpec::Opponent,
                     predicate: CardPredicate::nonland(),
+                    optional: false,
                 },
             ],
             text_box: text_box.into(),

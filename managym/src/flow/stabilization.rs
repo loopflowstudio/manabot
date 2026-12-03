@@ -25,6 +25,7 @@ impl Game {
 
         loop {
             self.refresh_control();
+            self.sync_day_night();
             self.refresh_visible_cards();
             // CR 603.3b: finish this placement round before another SBA or
             // collection pass, including after an ordering/target suspension.

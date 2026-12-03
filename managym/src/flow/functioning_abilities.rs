@@ -237,7 +237,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::CardsLeaveYourGraveyard
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
-        | TriggerCondition::DealsDamage { .. } => FunctionZones::Default,
+        | TriggerCondition::DealsDamage { .. }
+        | TriggerCondition::IsDealtDamage { .. }
+        | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
     }
 }
 
