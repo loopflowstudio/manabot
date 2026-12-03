@@ -156,6 +156,7 @@ _STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_spell_copies",
     )
 )
 
@@ -253,6 +254,7 @@ _OBLIGATIONS = (
     "partition piles",
     "choose a pile",
     "choose what an entering attacker attacks",
+    "order spell copies",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -375,6 +377,8 @@ def _turn_history(player: managym.Player) -> str:
         )
     if history.warped_this_turn:
         parts.append("cast a spell for warp")
+    if count := history.exhaust_abilities_activated:
+        parts.append(f"began {count} exhaust {'activation' if count == 1 else 'activations'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -618,6 +622,8 @@ class _Renderer:
     def decision_object(self, value: DecisionObject) -> str:
         if value.subject.kind == "player" and isinstance(value.subject.id, int):
             return self.seats[value.subject.id]
+        if value.subject.kind == "stack" and isinstance(value.subject.id, int):
+            return self.name(value.subject.id)
         if value.subject.kind != "object" or not isinstance(
             value.subject.id, ObjectRenderId
         ):
@@ -666,6 +672,10 @@ class _Renderer:
 
     def action(self, action: managym.Action) -> str:
         kind = self.action_verb(action)
+        retarget = self.capture.continuation.retarget
+        if kind == "decline" and retarget is not None and retarget.keep is not None:
+            target = retarget.keep.target
+            return f"Keep {self.decision_object(target) if target else 'unavailable target'}"
         focus = [self.name(identity) for identity in action.focus]
         first = focus[0] if focus else ""
         if (
@@ -998,6 +1008,8 @@ class _Renderer:
                 lines.append(f"Took {damage} noncombat damage last turn.")
             if history := _turn_history(player):
                 lines.append(f"This turn: {history}.")
+            if count := player.spells_cast_last_turn:
+                lines.append(f"Last turn: cast {count} spell{'' if count == 1 else 's'}.")
             if player.extra_turns:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
@@ -1220,6 +1232,9 @@ class _Renderer:
                 parts.append(f"{ability} from {label}")
         if permanent.abilities_lost:
             parts.append("has lost all abilities")
+        if permanent.back_face_up is not None:
+            face = "back" if permanent.back_face_up else "front"
+            parts.append(f"double-faced with {face} face up")
         if permanent.transforms:
             parts.append(f"transformed {permanent.transforms} times")
         for index, count in permanent.ability_resolutions:
@@ -1332,6 +1347,39 @@ class _Renderer:
             )
         return lines
 
+    def _check_opponent_hand(self) -> None:
+        capture, state = self.capture, self.state
+        hand = {card.id for card in state.opponent_cards if card.zone == ZoneEnum.HAND}
+        if capture.opponent_hand is not None:
+            if hand != set(capture.opponent_hand):
+                raise TextEncodingError("opponent hand identity in capture")
+            return
+        # Historical captures have no explicit hand references.
+        controls_opponent = (
+            next(
+                (
+                    relation.controller
+                    for relation in reversed(capture.frames)
+                    if relation.kind == 13
+                    and relation.mode == 1
+                    and relation.context is not None
+                    and relation.context.player == state.opponent.player_index
+                ),
+                state.opponent.player_index,
+            )
+            == state.agent.player_index
+        )
+        searching_opponent = any(
+            relation.kind == 6
+            and relation.decision == 25
+            and relation.controller == state.agent.player_index
+            and relation.context is not None
+            and relation.context.player == state.opponent.player_index
+            for relation in capture.frames
+        )
+        if hand and not (searching_opponent or controls_opponent):
+            raise TextEncodingError("opponent hand identity in capture")
+
     def render(self) -> tuple[str, tuple[TextAction, ...]]:
         capture, state = self.capture, self.state
         identity, frame = capture.observation, capture.observation.decision
@@ -1361,32 +1409,7 @@ class _Renderer:
             raise TextEncodingError("incomplete action/offer binding")
         if len({offer["id"] for offer in frame.offers}) != len(frame.offers):
             raise TextEncodingError("duplicate offer identity")
-        controls_opponent = (
-            next(
-                (
-                    relation.controller
-                    for relation in reversed(capture.frames)
-                    if relation.kind == 13
-                    and relation.mode == 1
-                    and relation.context is not None
-                    and relation.context.player == state.opponent.player_index
-                ),
-                state.opponent.player_index,
-            )
-            == state.agent.player_index
-        )
-        searching_opponent = any(
-            relation.kind == 6
-            and relation.decision == 25
-            and relation.controller == state.agent.player_index
-            and relation.context is not None
-            and relation.context.player == state.opponent.player_index
-            for relation in capture.frames
-        )
-        if not (searching_opponent or controls_opponent) and any(
-            card.zone == 1 for card in state.opponent_cards
-        ):
-            raise TextEncodingError("opponent hand identity in capture")
+        self._check_opponent_hand()
         lines = [
             "You are choosing one legal action in the current game.",
             "Return only one listed action reference, such as A0. No other text.",
@@ -1400,6 +1423,11 @@ class _Renderer:
             ),
             f"Turn {state.turn.turn_number}. Phase: {_enum(_PHASES, int(state.turn.phase))}. Step: {_enum(_STEPS, int(state.turn.step))}.",
             f"Active player: {self.name(state.turn.active_player_id)}. Acting player: {self.name(state.turn.agent_player_id)}.",
+            *(
+                [f"Previous turn's active player: {self.name(last_turn_player_id)}."]
+                if (last_turn_player_id := state.turn.last_turn_player_id) is not None
+                else []
+            ),
             f"Decision: {_enum(_SPACES, int(state.action_space.action_space_type))}. Game over: {_yes(state.game_over)}. Won: {_yes(state.won)}.",
             "",
             f"Decklists: {'closed (neither player knows the opponent list)' if state.decklists_closed else 'open (both players know both lists)'}.",
@@ -1507,7 +1535,34 @@ class _Renderer:
             "target_shares",
             "retarget",
         }:
-            lines.extend(context.pending)
+            # Older captures carry the retarget prefix only as a summary.
+            lines.extend(
+                fact
+                for fact in context.pending
+                if context.retarget is None
+                or not fact.startswith("New targets chosen so far: ")
+            )
+        if context.retarget is not None:
+            chosen = context.retarget.chosen
+            subject = context.retarget.subject
+            if subject.kind == "stack":
+                label = self.name(subject.id)
+                if "(" not in label:
+                    label = f"{label} ({subject.label})"
+            else:
+                label = f"a copy of {subject.label}"
+                if subject.original is not None:
+                    label += f" (original {self.name(subject.original)})"
+            lines.append(f"Choose target {len(chosen) + 1} for {label}.")
+            if chosen:
+                lines.append(
+                    "New targets chosen so far: "
+                    + ", ".join(
+                        self.decision_object(target) if target else "unavailable"
+                        for target in chosen
+                    )
+                    + "."
+                )
         if context.chosen_mode is not None:
             lines.append(f"Chosen mode: {context.chosen_mode + 1}.")
         if context.targets:
@@ -1516,6 +1571,14 @@ class _Renderer:
                 + "; ".join(
                     f"clause {target.clause + 1}: {self.decision_object(target.object)}"
                     for target in context.targets
+                )
+                + "."
+            )
+        if context.copy_order:
+            lines.append(
+                "Ordered copy recipients: "
+                + ", ".join(
+                    self.decision_object(target) for target in context.copy_order
                 )
                 + "."
             )

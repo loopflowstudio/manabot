@@ -24,6 +24,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        wolf(),
         cat(),
         cat_2_2_w(),
         lifelink_cat(),
@@ -47,6 +48,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         black_rat(),
         scion_of_the_deep(),
         soldier(),
+        soldier_haste(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -520,6 +522,19 @@ fn rabbit() -> TokenDefinition {
         "22ca55e0-d269-4178-bc90-920a12066e4f",
         creature(base, 1, 1, [Color::White]),
     )
+}
+
+/// Frontline Heroism's Soldier has haste in its own characteristics.
+fn soldier_haste() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Soldier"], "Haste");
+    TokenDefinition {
+        key: "token.soldier_haste",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            ..creature(base, 1, 1, [Color::Red])
+        },
+    }
 }
 
 fn soldier() -> TokenDefinition {
@@ -1132,5 +1147,14 @@ fn cat_beast_2_2_w() -> TokenDefinition {
             2,
             [Color::White],
         ),
+    )
+}
+
+fn wolf() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Wolf"], "");
+    token(
+        "token.wolf",
+        "a53f8031-aaa8-424c-929a-5478538a8cc6",
+        creature(base, 2, 2, [Color::Green]),
     )
 }

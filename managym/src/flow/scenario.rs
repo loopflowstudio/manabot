@@ -210,7 +210,7 @@ impl Game {
             })?;
         self.clear_staged_announced_actions();
         self.refresh_control();
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));
         Ok(())
     }

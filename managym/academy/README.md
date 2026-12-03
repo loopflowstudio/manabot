@@ -164,6 +164,19 @@ the board. Public mana pools, spending restrictions and chooser-only inspected
 cards come from native observations. Historical frames without those fields say
 details were not recorded.
 
+When a rule lets you see cards in the opponent's hand, their faces appear in
+the opponent's hand ribbon. While crewing or saddling, the decision rail shows
+the creatures you have selected to tap at finish. If two creatures share
+a name, their board numbers distinguish them. Select a creature on the rail
+to inspect that exact permanent. While ordering spell copies, the rail lists
+the committed recipients in resolution order. When changing a spell or
+ability's targets, the prompt names the spell, ability, or pending copy. The
+rail lists selected targets in slot order. The Keep choice names the target
+it keeps, and stack targets use the numbers beside their entries on the stack.
+An unavailable target retains its slot. These details return on reconnect for
+the player making the choice. A pending copy joins the stack after you finish
+choosing.
+
 Academy uses native trivial-decision skipping, like every game runner: the
 engine resolves sole legal actions for either seat, so no forced prompt reaches
 a person or a policy. Turn off **Auto-pass outside stops** to enter **Full
@@ -177,7 +190,12 @@ continuation; `decision_offer_subjects_json` binds the exact rule entity,
 incarnation and board display ID; `Env.decision` carries any viewer-visible
 folded copies on `Offer.aliases` (copied to `InteractionOffer.aliases` on the
 experience wire) so every copy on the board or in hand stays interactive and
-sends the canonical Command;
+sends the canonical Command. Stack-target offers name the exact spell or
+ability entry by its stack ID, including when one permanent has several
+abilities on the stack. Keep names
+the inherited target by its exact reference or marks it unavailable when
+that appearance has left.
+
 `permanent_details_json` attaches effective
 battlefield details (Layer 6 keyword abilities, overridden Defender and active
 combat/untap restrictions) by public permanent ID. Each keyword ability

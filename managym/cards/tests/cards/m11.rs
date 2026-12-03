@@ -40,7 +40,11 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
         inspect::{card_of, has_action, top_spell, zone_of},
         play::{cast_card, resolve_top, spend_colorless},
     };
-    use managym::{agent::action::Action, state::game_object::Target};
+    use managym::{
+        agent::action::Action,
+        experience::{RetargetSubjectView, StackRenderId},
+        state::game_object::{PlayerId, Target},
+    };
 
     let mut s = five_color_setup(&["Arc Trail", "Redirect", "Runeclaw Bear", "Llanowar Elves"]);
     let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
@@ -71,6 +75,44 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
         [Target::Permanent(bear), Target::Permanent(elves)]
     );
     assert!(s.choose_target(Target::Permanent(elves)));
+    let snapshot = s.snapshot();
+    s.restore(&snapshot);
+    let arc_trail = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .find(|entry| entry.as_target() == Target::StackSpell(spell))
+        .unwrap();
+    assert_eq!(
+        arc_trail.targets(),
+        [Target::Permanent(bear), Target::Permanent(elves)]
+    );
+    let retarget = s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .retarget
+        .unwrap();
+    assert!(matches!(
+        retarget.subject,
+        RetargetSubjectView::Stack { id: StackRenderId(id), label }
+            if id == u64::from(arc_trail.id().0) && label == "Arc Trail"
+    ));
+    assert!(s
+        .game()
+        .decision_context(PlayerId(1))
+        .unwrap()
+        .retarget
+        .is_none());
+    let [Some(chosen)] = retarget.chosen.as_slice() else {
+        panic!("expected the first slot to hold Llanowar Elves");
+    };
+    assert_eq!(
+        chosen.display_id,
+        s.game().state.permanents[elves].as_ref().unwrap().id.0
+    );
+    assert!(retarget.keep.is_none());
     assert!(s.choose_target(Target::Permanent(bear)));
     assert_eq!(
         top_spell(&s).targets,

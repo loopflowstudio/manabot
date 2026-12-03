@@ -124,3 +124,57 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
 fn foundations_spell_essence_scatter() {
     crate::check_counterspell("Essence Scatter", "Gray Ogre", "Sol Ring");
 }
+
+#[test]
+fn cr_613_5_honor_of_the_pure_reads_the_layer_five_color() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use managym::state::{
+        effect::Modification,
+        mana::{Color, Colors},
+    };
+
+    let mut s = five_color_setup(&["Honor of the Pure", "Diregraf Ghoul"]);
+    s.force_permanent_on_battlefield(0, "Honor of the Pure");
+    let knight = s.force_permanent_on_battlefield(0, "Diregraf Ghoul");
+    for (color, pt) in [
+        (Color::Black, (2, 2)),
+        (Color::White, (3, 3)),
+        (Color::Red, (2, 2)),
+    ] {
+        until_end_of_turn(
+            &mut s,
+            knight,
+            Modification::SetColors(Colors::from_iter([color])),
+        );
+        assert_eq!(s.game().characteristics(knight).pt(), pt);
+    }
+}
+
+#[test]
+fn cr_613_6_act_of_treason_changes_control_and_grants_haste() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent, tapped},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::PlayerId},
+    };
+
+    let mut s = five_color_setup(&["Act of Treason", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+}

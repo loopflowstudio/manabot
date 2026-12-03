@@ -28,6 +28,8 @@ mod tmp;
 mod tmt;
 #[path = "../../../src/tsp.rs"]
 mod tsp;
+#[path = "../../../src/uds.rs"]
+mod uds;
 #[path = "../../../src/ulg.rs"]
 mod ulg;
 #[path = "../../../src/usg.rs"]
@@ -70,6 +72,7 @@ pub fn cards() -> Vec<CardDefinition> {
         tmp::cards(),
         tmt::cards(),
         tsp::cards(),
+        uds::cards(),
         ulg::cards(),
         usg::cards(),
         vis::cards(),

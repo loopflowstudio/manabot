@@ -6,7 +6,8 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
@@ -2120,7 +2121,7 @@ fn jiang_yanggu_alone() -> CardDefinition {
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::TurnHistory { who: PlayerSelector::You, count: TurnCount::CardsDiscarded },
+                        EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDiscarded),
                     ),
                 ],
             }],
@@ -3521,7 +3522,7 @@ fn cruel_calculations() -> CardDefinition {
             spell_effects: vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::Player),
                 effects: vec![Effect::DrawCards {
-                    count: EffectValue::TurnHistory { who: PlayerSelector::TargetClause(0), count: TurnCount::CardsFromLibraryToGraveyard },
+                    count: EffectValue::this_turn_count(PlayerSelector::TargetClause(0), TurnCount::CardsFromLibraryToGraveyard),
                 }],
             }],
             text_box: "Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn.".into(),
@@ -3603,6 +3604,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
         mana_cost: ManaCost::parse(cost),
         condition: Some(condition),
         effects: vec![Effect::Move {
+            add_type: None,
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,
@@ -3783,9 +3785,14 @@ fn danitha_sword_of_hope() -> CardDefinition {
                             who: Actor::You,
                             predicate: CardPredicate::default(),
                             nth: None,
-                            targets: SpellTargetFilter::TargetsMatching {
+                            targets: SpellTargetFilter::Matches {
+                                quantifier: SpellTargetQuantifier::Any,
                                 player: None,
-                                permanent: Some((Actor::You, Box::new(CardPredicate::creature()))),
+                                permanent: Some(TriggerSubject::matching(
+                                    Actor::You,
+                                    CardPredicate::creature(),
+                                    false,
+                                )),
                             },
                         },
                     ])),
@@ -3819,9 +3826,14 @@ fn danitha_spear_of_agony() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
-                    targets: SpellTargetFilter::TargetsMatching {
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
                         player: Some(Actor::Opponent),
-                        permanent: Some((Actor::Opponent, Box::new(CardPredicate::creature()))),
+                        permanent: Some(TriggerSubject::matching(
+                            Actor::Opponent,
+                            CardPredicate::creature(),
+                            false,
+                        )),
                     },
                 },
                 intervening_if: None,
@@ -4103,10 +4115,7 @@ fn germinate_recruits() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens(
                 "token.cadet",
-                EffectValue::TurnHistory {
-                    who: PlayerSelector::You,
-                    count: TurnCount::LifeGained,
-                },
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained),
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -26,7 +26,10 @@ fn progenitus() -> CardDefinition {
             toughness: Some(10),
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This,
-                to: Redirect::OwnerLibraryShuffled { reveal: true },
+                to: Redirect::OwnerLibrary {
+                    end: None,
+                    reveal: true,
+                },
             }],
             statics: vec![StaticAbility::Protection(SourceQuality::Everything)],
             text_box: text_box.into(),
