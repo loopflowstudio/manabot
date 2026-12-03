@@ -458,6 +458,18 @@ corrected 15 → 17. No implementation work remains.
 **Next: ship-review.** The full debug suite and Engine Budget for this PR
 head run in CI.
 
+## Verification after syncing MTG-543 at `2fcba4080`
+
+Nine focused Rust tests passed, including Dragonfly Swarm in hand and on the
+battlefield, Suki across zones, Allies at Last, and the FRA observation and
+condition regressions. The rebuilt debug extension passed the pinned pilot,
+authored-match authority and replay parity, the Allies at Last token witness,
+and the public API check. The broader focused Python run had 25 passes and one
+failure. Deadly Precision's sacrifice token assertion also fails on the exact
+parent. The parent and the previous PR run share the Rust, protocol, simulator,
+and model CI failures. The previous PR run passed Engine Budget. The synced
+head's full suite and Engine Budget run in CI after publication.
+
 ## Deferred findings
 
 - Fold `TurnHistory` under `Player { who, quantity, aggregate }` (omit-when-sum
