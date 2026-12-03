@@ -95,6 +95,44 @@ def test_greatwurm_projects_counter_removal_objects_and_kinds() -> None:
     )
 
 
+def test_hopeful_initiate_tracks_counter_cost_across_two_creatures() -> None:
+    initiate, trainee, ring = "Hopeful Initiate", "Parish-Blade Trainee", "Sol Ring"
+    env = priority_root((), (initiate, trainee) + ("Plains",) * 3, opponent=(ring,))
+    ids = {
+        permanent.characteristics.name: permanent.id
+        for permanent in env.decision_observation().agent_permanents
+    }
+    env.edit_game_state(
+        [
+            managym.GameStateEdit.set_counters(ids[trainee], "plus_one_plus_one", 2),
+            managym.GameStateEdit.set_counters(ids[trainee], "stun", 1),
+            managym.GameStateEdit.set_counters(ids[initiate], "plus_one_plus_one", 1),
+        ]
+    )
+    names = definition_names(env)
+    choose(env, initiate)
+    choose(env, ring)
+
+    for remaining, selected in ((2, trainee), (1, initiate)):
+        position = observe(env)
+        assert position.ask.remaining == remaining
+        assert token("variant", "CounterKind::plus_one_plus_one") in ask_terms(position)
+        offers = {
+            printing(names, position, edge.target): edge.offered
+            for edge in offer_edges(position)
+        }
+        assert offers.keys() == {initiate, trainee}
+        env.step(offers[selected])
+
+    resolve(env)
+    board = env.decision_observation()
+    assert all(p.characteristics.name != ring for p in board.opponent_permanents)
+    survivors = {p.characteristics.name: p for p in board.agent_permanents}
+    assert survivors[trainee].counters == {"stun": 1}
+    assert survivors[trainee].characteristics.power == 2
+    assert survivors[initiate].characteristics.power == 1
+
+
 @torch.no_grad()
 def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
     policy: ScenePolicy,

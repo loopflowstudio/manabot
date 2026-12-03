@@ -85,6 +85,7 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[frontier.FrontierC
             "seeds": (SMOKE_SEED,),
             "max_hours": 0.5,
             "max_usd": Decimal("1.00"),
+            "max_attempts": 2,
             "setup": setup
             + "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
             "tests/training/test_scene_self_play.py -k train_mode_collection_and_learner_agree\n",

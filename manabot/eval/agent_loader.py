@@ -222,7 +222,11 @@ def torch_logits(
 
     device = torch.device(device_name)
     model = load_torch_policy(path, precision, device)
-    score = model.forward_distribution if isinstance(model, ScenePolicy) else model
+    score = (
+        model.scene_inference().forward_distribution
+        if isinstance(model, ScenePolicy)
+        else model
+    )
 
     def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
         with torch_forward_context(precision, device):

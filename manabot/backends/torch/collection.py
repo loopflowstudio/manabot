@@ -5,7 +5,7 @@ Scopes retain the established inference preparation and forward modes.
 """
 
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from typing import cast
 
@@ -35,7 +35,7 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
@@ -85,8 +85,9 @@ class CollectionSession:
         ):
             raise ValueError("collector and inference policy devices differ")
         with ExitStack() as stack:
-            inference = None
-            if isinstance(policy, ActorCritic):
+            if isinstance(policy, ScenePolicy):
+                inference = stack.enter_context(closing(policy.scene_inference()))
+            else:
                 # Cache the catalog in the same precision as collection forwards.
                 with forward_precision(self.precision, self.device):
                     inference = stack.enter_context(PolicyInference(policy))
@@ -107,7 +108,7 @@ class CollectionScope:
         self,
         session: CollectionSession,
         agent: ActorCritic | ScenePolicy,
-        inference: PolicyInference | None,
+        inference: PolicyInference | SceneInference,
     ) -> None:
         self.session, self.agent, self.inference = session, agent, inference
 
@@ -132,7 +133,7 @@ class CollectionScope:
             )
         if not isinstance(observation, ObservationSelection):
             raise TypeError("v11 policy requires a native ObservationSelection")
-        assert self.inference is not None
+        assert isinstance(self.inference, PolicyInference)
         if diagnosing:
             # A rejected forward may have cached invalid GRU states.
             self.inference.memory.clear()
@@ -158,7 +159,11 @@ class CollectionScope:
         self, obs: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
         with forward_precision(self.session.precision, self.session.device):
-            logits, value = self.agent.forward_distribution(obs)
+            logits, value = (
+                self.inference.forward_distribution(obs)
+                if isinstance(self.inference, SceneInference)
+                else self.agent.forward_distribution(obs)
+            )
         logits, value = logits.float(), value.float()
         if self.agent.config.value_kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)

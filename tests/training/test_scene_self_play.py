@@ -4,12 +4,14 @@ from functools import partial
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
 from experiments import tla_frontier
+from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
@@ -59,8 +61,11 @@ ERROR = f"unadmitted Scene program word {WORD}"
     ],
 )
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float
+    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    if device == "cpu":
+        monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
+    warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = _scene(env)
     choose(env, "(Opt)")
@@ -73,42 +78,54 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
+        assert learner.optimizer.param_groups[0]["fused"]
         session = CollectionSession(device=device, seed=609, precision=precision)
-        with session.scope(model) as collection:
-            original = model.words.weight.detach().clone()
-            for step in range(2):
-                # Populate the inference cache in a smaller batch first.
-                collection.sample(SceneRows((packed.row(0),), 64), Profiler())
+        original = model.words.weight.detach().clone()
+        for step in range(2):
+            with (
+                session.scope(model) as collection,
+                patch.object(
+                    model, "encode_printings", wraps=model.encode_printings
+                ) as encode,
+            ):
+                collection.sample(warm, Profiler())
                 sampled = collection.sample(rows, Profiler())
-                admitted = on_device(model.prepare_admitted(rows), device)
-                with learner.forward_precision():
-                    logits, values = model.forward_distribution(admitted)
-                logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
-                values = values.float()
-                legal = admitted.legal.cpu()
-                sampled_logs = torch.from_numpy(sampled.log_probabilities)[legal]
-                learner_logs = logs[admitted.legal].detach().cpu()
-                sampled_values = torch.from_numpy(sampled.values)
-                learner_values = values[:, 0].detach().cpu()
-                print(
-                    f"{device} {precision}, Adam steps {step}: "
-                    f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
-                    f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
+                collection.sample(rows, Profiler())
+                # The fresh scope encodes the warm printing once, then only misses.
+                warm_definitions, missing = [
+                    call.args[0] for call in encode.call_args_list
+                ]
+                assert len(warm_definitions) == 1
+                assert missing
+                assert set(warm_definitions).isdisjoint(missing)
+            admitted = on_device(model.prepare_admitted(rows), device)
+            with learner.forward_precision():
+                logits, values = model.forward_distribution(admitted)
+            logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
+            values = values.float()
+            sampled_logs = torch.from_numpy(sampled.log_probabilities)[
+                admitted.legal.cpu()
+            ]
+            learner_logs = logs[admitted.legal].detach().cpu()
+            sampled_values = torch.from_numpy(sampled.values)
+            learner_values = values[:, 0].detach().cpu()
+            print(
+                f"{device} {precision}, fused Adam steps {step}: "
+                f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
+                f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
+            )
+            torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
+            torch.testing.assert_close(
+                sampled_values, learner_values, atol=atol, rtol=0
+            )
+            if step == 0:
+                actions = torch.from_numpy(sampled.actions).to(device)
+                loss = (
+                    values.square().mean()
+                    - logs[torch.arange(len(rows), device=device), actions].mean()
                 )
-                torch.testing.assert_close(
-                    sampled_logs, learner_logs, atol=atol, rtol=0
-                )
-                torch.testing.assert_close(
-                    sampled_values, learner_values, atol=atol, rtol=0
-                )
-                if step == 0:
-                    actions = torch.from_numpy(sampled.actions).to(device)
-                    (
-                        values.square().mean()
-                        - logs[torch.arange(len(rows), device=device), actions].mean()
-                    ).backward()
-                    learner.optimizer.step()
-                    assert not torch.equal(original, model.words.weight)
+                learner.step(loss, 1.0)
+                assert not torch.equal(original, model.words.weight)
 
 
 def test_scene_trains_on_complete_tla_games(

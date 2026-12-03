@@ -1,15 +1,17 @@
 """What a target can read from the program containing its instruction."""
 
+from contextlib import closing
 from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
 import torch
 
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.scene.config import Encoder
 from manabot.scene.input import ProgramRanges, SceneInput
-from manabot.scene.rows import PackedScenes
+from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
@@ -187,26 +189,26 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
-    scene = model.prepare(observe(env))
+    rows = SceneRows.from_scene(observe(env), 64)
 
     with (
-        torch.no_grad(),
+        closing(model.scene_inference()) as inference,
         patch.object(
             model, "encode_program_tokens", wraps=model.encode_program_tokens
         ) as encode,
     ):
-        cold = model(scene)
+        cold = inference.evaluate_rows(rows)
         assert encode.call_count == 2
-        torch.testing.assert_close(model(scene), cold)
+        torch.testing.assert_close(inference.evaluate_rows(rows), cold)
         assert encode.call_count == 3
-        model.transformer[0].linear2.bias[0].add_(2)
-        updated = model(scene)
-        assert encode.call_count == 5
-    assert not torch.allclose(updated[0], cold[0])
 
-    # A gradient-bearing forward must rebuild the bank from the current
-    # weights even when inference already populated it.
-    differentiated = model(scene)
+    with torch.no_grad():
+        model.transformer[0].linear2.bias[0].add_(2)
+        inputs = on_device(model.prepare(rows, inference=True), "cpu")
+        updated = model.forward_distribution(inputs)
+    assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
+
+    differentiated = model.forward_distribution(inputs)
     torch.testing.assert_close(differentiated, updated, atol=2e-6, rtol=1e-5)
     (gradient,) = torch.autograd.grad(
         differentiated[1], model.transformer[0].linear1.weight

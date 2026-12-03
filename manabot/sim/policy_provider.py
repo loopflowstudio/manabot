@@ -41,7 +41,7 @@ from managym.policy import (
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic, PolicyInference
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
     from manabot.env.env import Env
     from manabot.env.observation import ObservationSpace
     from manabot.model.catalog import CheckpointSummary
@@ -246,18 +246,19 @@ class SceneSession:
 
     def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
         self.spec = spec
-        self.agent: ScenePolicy | None = agent
+        self.space = agent.observation_space
+        self._scope: SceneInference | None = agent.scene_inference()
         self._rng = random.Random(seed)
 
     def observe(self, view: PolicyView) -> None:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        if self.agent is None or view._scene is None:
+        if self._scope is None or view._scene is None:
             raise ValueError("Scene policy requires a live decision.")
         count = len(view.choices)
-        logits, values = self.agent.evaluate_rows(
-            self.agent.observation_space.live_rows(view._scene, count)
+        logits, values = self._scope.evaluate_rows(
+            self.space.live_rows(view._scene, count)
         )
         probabilities = tuple(logits.softmax(-1)[0, :count].tolist())
         value = float(values.item())
@@ -269,7 +270,9 @@ class SceneSession:
         )
 
     def close(self) -> None:
-        self.agent = None
+        if self._scope is not None:
+            self._scope.close()
+            self._scope = None
 
 
 class BaselineSession:

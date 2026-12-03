@@ -2262,10 +2262,12 @@ native decision with the sampled action and its behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
 programs. Because no stochastic identity dropout runs during forward passes,
 a saved Scene policy reproduces its collection log-probabilities and value in
-both training and evaluation modes at fixed weights and precision. The policy
-caches encoded printed card content at the same weights, device, and
-precision, and learner minibatches encode each distinct printed
-program—including transitively referenced definitions—with gradients.
+both training and evaluation modes at fixed weights and precision. Each
+collection scope, loaded evaluator, scalar player, and Academy session caches
+its own pooled printing vectors at fixed weights, device, and precision.
+Collection discards those vectors before the optimizer updates the policy.
+Cache misses and learner minibatches use the same printed-program encoder
+and pooling, with gradients retained for the learner.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the

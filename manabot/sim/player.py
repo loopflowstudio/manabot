@@ -5,7 +5,7 @@ viewer observation. `load_player` in that module picks the implementation.
 """
 
 from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, closing, contextmanager
 from threading import Lock
 from typing import Callable, Protocol, runtime_checkable
 
@@ -26,11 +26,16 @@ class Player(Protocol):
         ...
 
 
+class SceneDecisionInference(Protocol):
+    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int: ...
+    def close(self) -> None: ...
+
+
 @runtime_checkable
 class SceneDecisionPolicy(Protocol):
     observation_space: SceneSpace
 
-    def sample_scene(self, rows: SceneRows, *, deterministic: bool) -> int: ...
+    def scene_inference(self) -> SceneDecisionInference: ...
 
 
 class ModelPlayer:
@@ -45,12 +50,11 @@ class ModelPlayer:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
+        self._catalog_scope: Callable[[], AbstractContextManager[object]]
         if isinstance(agent, SceneDecisionPolicy):
-            lock = Lock()
-            self._choose = self._scene_choice(agent, lock)
-            self._catalog_scope: Callable[[], AbstractContextManager[None]] = (
-                nullcontext
-            )
+            inference = agent.scene_inference()
+            self._choose = self._scene_choice(agent.observation_space, inference)
+            self._catalog_scope = lambda: closing(inference)
         else:
             self._choose = self._v11_choice(agent)
             self._catalog_scope = lambda: self._cached_catalog(agent)
@@ -65,7 +69,7 @@ class ModelPlayer:
     ) -> int:
         return self._choose(obs, space, engine, blank_decision_memory)
 
-    def catalog_scope(self) -> AbstractContextManager[None]:
+    def catalog_scope(self) -> AbstractContextManager[object]:
         return self._catalog_scope()
 
     @staticmethod
@@ -76,21 +80,21 @@ class ModelPlayer:
             yield
 
     def _scene_choice(
-        self, agent: SceneDecisionPolicy, lock: Lock
+        self, scene_space: SceneSpace, inference: SceneDecisionInference
     ) -> Callable[
         [managym.Observation, ObservationSpace | None, managym.Env | None, bool], int
     ]:
+        lock = Lock()
+
         def choose(
             obs: managym.Observation,
             space: ObservationSpace | None,
             engine: managym.Env | None,
             blank: bool,
         ) -> int:
-            rows = agent.observation_space.decision_rows(
-                engine, obs, blank_decision_memory=blank
-            )
+            rows = scene_space.decision_rows(engine, obs, blank_decision_memory=blank)
             with lock:
-                return agent.sample_scene(rows, deterministic=self.deterministic)
+                return inference.sample_scene(rows, deterministic=self.deterministic)
 
         return choose
 

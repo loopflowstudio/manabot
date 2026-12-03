@@ -447,6 +447,9 @@ change already touches it; do not rewrite a module only for style. Rust in
 Scene admits its vocabulary after projection, while each decision still owns
 its text. Its token writers use the unchecked serializers so the debug v11
 vocabulary assertion cannot turn an unreadable Scene slot into a process error.
+  Keep encoded printing vectors on the fixed inference owner and close the
+  collection scope before stepping the optimizer. Fused Adam can update
+  weights without advancing PyTorch version counters.
   For an earlier Scene checkpoint, use its writing revision. The public
   library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
