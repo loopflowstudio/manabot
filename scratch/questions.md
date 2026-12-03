@@ -1,0 +1,1 @@
+MTG-673 design choices, before scoring. Use an eight-deal screen and a disjoint 24-deal confirmation per population. Use raw QK-RMS weights, float32 sampling, no rental, and the next-turn curve as a C diagnostic only. Interpret selector cost as a measured tradeoff. For each deal both decks and native seats cross.
