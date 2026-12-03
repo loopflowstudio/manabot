@@ -1480,7 +1480,9 @@ stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
 and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 Before installing the learner tensors, resume validates
-model settings, learning settings (`Counts.learning`), saved column readings,
+model settings, learning settings (`Counts.learning`, validated through the
+learning schema before comparing so older saves that omitted newer optional
+defaults still match while changed settings are refused), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer

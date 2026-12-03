@@ -173,7 +173,7 @@ The next concept review passes when:
 - **Missing clock readings**: `clock_counter` raises `ValueError` naming the clock when a non-decision clock is requested and `batch.clock_readings is None`.
 - **Non-monotonic counters**: `round_decay` raises `ValueError` if a counter decreases within a trajectory; engine counters are additive.
 - **Invalid config**: `advantage_scale <= 0` or non-finite, `selection_lambda` outside `[0, 1]`, unknown clock or `filter_stratify`, or a selection trace set by halves are rejected at construction.
-- **Empty cast-timing bucket**: `{"rows": 0, "retained": 0}` with means omitted.
+- **Empty or zero-retained cast-timing bucket**: `rows == 0` emits `{"rows": 0, "retained": 0}` omitting `retention_rate`, `advantage_mean`, and `retained_advantage_mean`; `rows > 0` with `retained == 0` emits `retention_rate = 0.0` and `advantage_mean`, omitting `retained_advantage_mean`.
 - **Empty/truncated branch rollouts**: `ObservationCapacity` or `MAX_GAME_STEPS` rollouts excluded; roots with `< 2` valid replicates per branch excluded from variance/MSE, skipped counts reported.
 - **Smoke without pretrained**: `smoke_config` sets `use_pretrained=False`; real jobs bind `checkpoint_inputs_for(PARENT, "pretrained")`.
 
@@ -186,6 +186,13 @@ The next concept review passes when:
 ## Exclusions
 
 No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` change, no WDL value head (MTG-669), no change to `experiments/tla_turn_lambda.py` or MTG-572's queue beyond the clock rename it needs to keep running.
+
+## Docs written (read before implementing)
+
+- `docs/learning.md` — five credit-assignment clocks (`decision`, `own-turn`, `phase-segment`, `game-turn`, `non-pass`), offline probe CLI (`scripts/credit_assignment_probe.py`: `filter-replay` and `branch-probe`, with `--population tla-fdn|tla|fdn|elemental` defaulting to `tla-fdn`), decoupled selection trace (`selection_lambda_clock` + `selection_lambda`), `filter_stratify="action_type"`, and `advantage_scale`.
+- `docs/experiment-metrics.md` — `cast_timing/<bucket>/*` telemetry (`main1`, `main2`, `opponent_turn`), omission rules, **Main-1 pass with castable spell** `ML` panel, and `advantage_scale` sampling note.
+- `docs/training-loop.md` — `RolloutBatch.clock_readings` (`[T, E, 3]` int64) in `### Play`.
+- `docs/training.md` — `Counts.learning` schema validation on resume.
 
 ## Passes
 
