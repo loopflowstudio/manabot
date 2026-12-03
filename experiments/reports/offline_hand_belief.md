@@ -184,12 +184,14 @@ Shaw into its owner's library. The deck ledger counted that token as a
 second physical copy and rejected the recorded one-copy deck. Etude recorded
 approximately USD 0.16 for this failed attempt.
 
-The retry at `5eb0df23e` fixed the physical-copy count. It extracted 9,436
-training roots and 2,011 held-out roots with zero capacity overflows. Both
-learned players used the same 600/128 deal schedule. The comparison uses each
-player's own decisions and held-out roots. The intervals within each run
-pair predictions on the same games. The native engine revision also changed
-between runs, so differences between players are descriptive.
+The retry at `5eb0df23e` fixed the physical-copy count and delivered
+`scores.json` after 2,000 updates per arm. Etude's completed run entry
+reports approximately USD 1.24. The run extracted 9,436 training roots and
+scored 2,011 held-out roots with zero capacity overflows. Both learned players
+used the same 600/128 deal schedule. The intervals pair predictions on
+the same games within each run. The players used different native engine
+revisions and produced different positions, so differences between players
+are descriptive.
 
 | Recorded behavior | w160l8 u2000 | w384l8-QK u200 |
 | --- | ---: | ---: |
@@ -199,10 +201,50 @@ between runs, so differences between players are descriptive.
 | Declared attack changed, per admitted redraw | 6 / 1,677 (0.4%) | 3 / 1,784 (0.2%) |
 | Land play changed, per admitted redraw | 1,003 / 1,694 (59.2%) | 941 / 1,628 (57.8%) |
 
-QK passed slightly more often at these logged opportunities. Its recorded
-open-mana passes were less sensitive to redrawing the hand. The rate among
-admitted redraws includes proposals that kept the same hand multiset. The
-QK scoring artifact will give the rate conditional on an actual change.
+QK passed more often at logged open-mana opportunities. Among redraws that
+changed the hand multiset, it changed 53 of 1,442 open-mana passes (3.7%),
+compared with 105 of 1,030 (10.2%) for w160l8. The overall rates on changed
+hands were 3,482 of 15,950 (21.8%) and 3,825 of 16,733 (22.9%) respectively.
+At 181 QK decisions both the hand and the choice changed while both choices
+remained legal, including five open-mana passes. The QK policy reproduced
+17,528 of its 17,543 recorded choices on the original hands. One changed
+choice occurred on a redraw that kept the same multiset.
+
+Exact multiset NLL per unknown card on QK's held-out roots. Brackets give
+paired game-bootstrap 95% intervals. The shuffled log model reads the same
+current keyframe and donor history from a different game.
+
+| Slice | Cards | Physical | Reference | None | Keyframes | + Log | Privileged | Log − keyframes | Log − shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | 7,307 | 2.13654 | 1.95025 | 1.97412 | 1.96245 | 1.95750 | 1.94763 | −0.00495 [−0.01145, +0.00148] | +0.00133 [−0.00178, +0.00452] |
+| Turns 1–3 | 676 | 1.67440 | 1.67761 | 1.75197 | 1.68248 | 1.67685 | 1.66698 | −0.00563 [−0.01666, +0.00801] | −0.00082 [−0.00289, +0.00089] |
+| Turns 4–6 | 1,284 | 1.93946 | 1.90801 | 1.90474 | 1.90295 | 1.89270 | 1.89489 | −0.01025 [−0.02109, +0.00127] | −0.00138 [−0.00729, +0.00536] |
+| Turns 7+ | 5,347 | 2.24229 | 1.99486 | 2.01887 | 2.01213 | 2.00854 | 1.99577 | −0.00359 [−0.01063, +0.00316] | +0.00225 [−0.00137, +0.00620] |
+| Open-mana response | 1,231 | 2.08824 | 1.90708 | 1.95043 | 1.94494 | 1.93882 | 1.95240 | −0.00611 [−0.01697, +0.00599] | −0.00119 [−0.00846, +0.00629] |
+| Suspicious combat | 176 | 2.35001 | 2.07232 | 2.06392 | 2.05401 | 2.04165 | 2.05164 | −0.01236 [−0.04229, +0.01783] | −0.00032 [−0.01755, +0.01938] |
+| Missed land or screw | 1,581 | 2.29534 | 1.85958 | 1.90143 | 1.87740 | 1.87576 | 1.83495 | −0.00164 [−0.01305, +0.00878] | +0.00150 [−0.00448, +0.00781] |
+| Explaining away | 2,953 | 2.21727 | 1.97754 | 2.00388 | 1.99615 | 1.99452 | 1.98200 | −0.00164 [−0.01133, +0.00793] | +0.00382 [−0.00065, +0.00885] |
+
+QK keyframes improved on the current frame by −0.01167
+[−0.01787, −0.00552], while keyframes versus shuffled keyframes was
++0.00098 [−0.00178, +0.00354]. The log's point estimate was smaller than
+w160l8's overall (−0.00495 versus −0.00537) and on open-mana responses
+(−0.00611 versus −0.01177). The QK intervals for log versus keyframes and
+versus shuffled history span zero overall and in every slice. The predicted
+increase in pass rate held. The share of choices that changed under redraws
+and the estimated log gains were smaller for QK.
+
+The QK privileged arm lowered NLL by −0.01482 [−0.02478, −0.00489]
+versus keyframes and by −0.01608 [−0.02594, −0.00590] versus shuffled
+privileged history. On open-mana roots, both intervals span zero. The
+model can use private history in this workload. The weaker sensitivity
+of public open-mana choices limits what the public comparison establishes.
+
+**PR 3 recommendation.** Keep keyframes as the baseline and leave the
+commit-board comparison gated on a game-specific public-log gain. The
+two learned runs leave that gain unresolved. The expanded planted
+control is the next check of whether the harness can recover a known
+public tell at scale.
 
 ### When the producers cast instants
 
