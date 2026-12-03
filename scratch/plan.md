@@ -43,6 +43,8 @@ Freeze both arms at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2` including Rust pr
 
 The first local smoke found a concrete limit in the copied benchmark driver: serializing the 7,859-deck roster into `BenchmarkConfig` produced a 6.4 MiB value, which Etude rejected at its 1 MiB `RunRecord.config` limit. The Etude experiment binds the same digest-verified corpus as an input and reconstructs the settings in each cell. It uses the same self-play loop and Etude update clocks and retains the complete settings alongside the saved state.
 
+The revised CPU smoke passed and retained one timed update, the portable save and 771 tensor digests. `uv run --no-sync python scripts/verify_plan.py run --base e88ca2d9fced9c48ef7faad8b1203113b1e40615` passed 227 tests in 853.568 seconds including the native extension build. Etude assigned `tla_compile/solo@0` at `2659ed47abc9` to `colab-l4-b2ec484ff3f9` under the stored USD 10 cap.
+
 ### Manual reproduction on a dedicated CUDA host
 
 The maintained bench invokes its Etude worker with a hard 240 s timeout and deletes its temporary home. The prior compiled u1 alone took 620 s. For this deferred measurement, generate an ignored copy of the driver with a longer timeout, a retained home and a worker-local arm selector. The recipe, row reader, per-update clocks and training function are the maintained benchmark's. No installed or frozen source changes. Run from the pinned checkout with Bash.

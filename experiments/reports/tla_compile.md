@@ -6,4 +6,10 @@ The first pass runs solo `tla-v3` (w384l8, 6×64) before `tla-v2` (w160l8, 5×32
 
 The primary reading is one seed's active seconds per update. Report paired differences, games per active hour, end-to-end elapsed time and the first cumulative crossover. Read compile and recompile logs alongside the measured window. Behavior parity on identical Prepared rows and packed memory headroom remain separate gates before promotion. Eight updates cannot establish playing strength.
 
+## Admission
+
+The full 7,859-deck corpus exceeds Etude's 1 MiB run-config field when expanded. The driver passes the verified corpus as an input and records the expanded settings inside the cell. A CPU smoke completed one exact-quota update in 32.36 active seconds (225.46 seconds elapsed), saved 771 tensor digests and recorded zero rejected or skipped steps. The scoped verifier passed 227 tests in 853.568 seconds including the extension build.
+
+Etude run `tla_compile/solo@0` used driver commit `2659ed47abc9a3353bdb951398f5a681f56dcc7c` on dedicated Colab L4 `colab-l4-b2ec484ff3f9`. Launcher setup installed Torch `2.15.0+cu132`. The launcher enforced a USD 10 stored experiment ceiling and the job declared the same cap.
+
 See the [comparison plan](../../scratch/plan.md) and the [historical timing receipts](tla_aligned_bf16.md).
