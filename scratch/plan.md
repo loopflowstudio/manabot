@@ -110,7 +110,7 @@ The next concept review passes when:
 - Selector: `managym/src/agent/heuristic/{knowledge,combat,impact,priority,mod,tests}.rs`
 - Temporary (Passes 1–2, removed in 3): `RemovalTiming`, the timing suffix in `managym/src/agent/player_policy.rs`, the `removal_timing` field on `manabot/eval/agents.py::NativeHeuristic`.
 - Version: `manabot/sim/heuristic.py`. Ledger: `manabot/recipes/tla_trophy_cohort.py` (history untouched), `manabot/recipes/tla_trophy.md`.
-- Experiment: `experiments/instant_removal_timing.py`, `experiments/reports/instant_removal_timing.md`. Docs: `docs/engine.md`, `docs/evaluation.md`.
+- Experiment: `experiments/instant_removal_timing.py`, `experiments/reports/instant_removal_timing.md`. Docs (drafted before implementation): `docs/engine.md`, `docs/evaluation.md`, `docs/experiments.md`, `manabot/recipes/tla_trophy.md`.
 - Tests: `tests/sim/test_heuristic.py`, `tests/eval/test_tla_report.py`, `tests/eval/test_vector_eval.py`, `tests/training/test_tla_trophy_cohort.py`.
 
 ## Boundaries
@@ -138,7 +138,7 @@ Combat tricks, counterspells, instant draw, `Removal::Tap|Freeze|CantBlock`, fla
 
 ### Pass 3: ship `native-v5`
 - Collapse to the winner, delete `RemovalTiming` and the temporary suffix/field; fold the tapper wait into `window` if choices reproduce.
-- Bump `HEURISTIC_VERSION`/`HEURISTIC_COMPUTE_CLASS`; update ledger notes, docs and tests; rebuild; run acceptance checks and a 32-deal latency check.
+- Bump `HEURISTIC_VERSION`/`HEURISTIC_COMPUTE_CLASS`; reconcile `docs/engine.md` with the winning policy (and add the Pass 2 held-out result/report link; revert the `native-v5` doc updates in `docs/engine.md`, `docs/evaluation.md`, `docs/experiments.md`, and `manabot/recipes/tla_trophy.md` if both arms are refuted), update tests, rebuild, and run acceptance checks plus a 32-deal latency check.
 
 ## Deferred findings
 
