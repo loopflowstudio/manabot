@@ -47,7 +47,11 @@ def api(method: str, path: str, body: dict | None = None) -> dict:
         },
         data=json.dumps(body).encode() if body is not None else None,
     )
-    with urllib.request.urlopen(request) as response:
+    import ssl
+
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen(request, context=ctx) as response:
         payload = json.load(response)
     if not payload.get("success"):
         raise RuntimeError(f"{method} {path}: {payload.get('errors')}")
