@@ -128,3 +128,12 @@ Pass 10 choices, each reversible:
   check compares candidate and reference on one runner (timing and digest).
 - M2: Academy's prompt line no longer scrapes the sacrifice count; the Rail
   instruction carries it. Pending line reads "N still to sacrifice."
+
+Realign after concept review 4 (decision pass 4):
+
+- P1 lands with an injected `All`-scoped ability-loss test in `tla.rs` beside
+  Zhao rather than waiting for a printed Humility-style card.
+- P1 gates the view on a `removes_abilities` board flag instead of matching
+  each overwrite's predicate (alternative: one predicate list per way of losing
+  abilities; passed over because the view already orders them by layer and
+  timestamp).
