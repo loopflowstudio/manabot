@@ -251,12 +251,12 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "3fdb07618ec68ecdd794b9760fb14755e98e19fed8577bb334c958dd7037896b",
+      "digest": "0e4c15d37f7be78e7e3324d4a4a352df987e7670a1664cb9d10db7eecc84c267",
       "frame": {
         "protocol": 1,
-        "match_id": "wzaHXsyBSeJQtZ1fZ3BYnQ",
+        "match_id": "4mzuJIcb8mS1RYB1rpEhYA",
         "revision": 76,
-        "frame_hash": "880ad6a0940ddef7a27db7d9f6d54eda721a2ec5b4ba7e05449c8efb99bb0e9e",
+        "frame_hash": "0805d9627fe29bd3ed3f9e7fb0a8e47b62a899044b3653ea290b1df789b2555b",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -3094,12 +3094,12 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "3570b0d499509579a946ec30355fef0c4d2e85f7db0a685c576966ab374d4999",
+      "digest": "fde1059b03bccf4a4ff147c195ceb2f82942b942a9d6f57b66115d1f98a3fe34",
       "frame": {
         "protocol": 1,
-        "match_id": "q_wRfwLwvRem1TFmF-mP-Q",
+        "match_id": "tJY5PWngQgoPdp4erJSO1A",
         "revision": 60,
-        "frame_hash": "0b1ab719f8d9493ddf1e032084c7bf5c46f602574170cd970dd21c508811d6fa",
+        "frame_hash": "c2bf7539d0d07ac45bd8b446e5debfe9f33f48ff00ca553d6961ea069c67d965",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -5540,9 +5540,9 @@
       "digest": "c2aae69c415ba222f10b789c13529c3c45d3880190cf907e854cafbc8ba7855b",
       "frame": {
         "protocol": 1,
-        "match_id": "Kw44cukvBHLNxPao55qPnw",
+        "match_id": "yrD-t4HDPDdM4Eun4Fk1QQ",
         "revision": 9,
-        "frame_hash": "596c67ffec5c81239016905e7b4e6b5d52cc2ab0ac17dedeae0c8db49fb1a15e",
+        "frame_hash": "196e778d52aa0e570c3be984d7fbd1cd673637c0018e75a68d00f28465becf22",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -7876,12 +7876,12 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "325198820c5863e988ee5bff0e7ddd19f991e93601bf879c0057f9cf067e6690",
+      "digest": "f9edfc22e29bacf752afb7bca8a921dc7cbf62e2e671241815ec3ee3c0730725",
       "frame": {
         "protocol": 1,
-        "match_id": "9RBmpIFpNofpH1ASbHX0Ng",
+        "match_id": "WGZmpfNHe8cvkxisldAOYQ",
         "revision": 7,
-        "frame_hash": "023a41c0c70135678370dc9c266e43adbac82ded5d6de95e8e7a90713ae020bc",
+        "frame_hash": "de2e160e296b7b20b7ea340eca629c5904928c588a404a8fc4cfa9a5a2200291",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -10331,12 +10331,12 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "ca6c7aab6193f58178fd0ceac695057a100d4cb1e0ba439d355b7d0383cb4238",
+      "digest": "7ac5e423019aa8ede2116d096dde09eee25addc619e0a67b33135526d6ccf9d5",
       "frame": {
         "protocol": 1,
-        "match_id": "L78OfGKjUw0VMVAJtIqvHQ",
+        "match_id": "usKbiJNyPgEJP-IazSpyIw",
         "revision": 96,
-        "frame_hash": "0677445cd362840ddc791ccbfd18b4fdbc47d74054ed0457879ed6a56650c5be",
+        "frame_hash": "7d49b04db18fa377b4ea63f8e9b6bd6b768eb7236afd52260ed763d9e7a2fc9d",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -10354,6 +10354,29 @@
           },
           "player_controls": [],
           "stack_objects": [
+            {
+              "id": 134,
+              "kind": "spell",
+              "controller": 0,
+              "label": "Appeal to Eirdu",
+              "object_id": 6,
+              "targets": [
+                {
+                  "kind": "object",
+                  "id": {
+                    "entity": 124,
+                    "incarnation": 2
+                  }
+                },
+                {
+                  "kind": "object",
+                  "id": {
+                    "entity": 127,
+                    "incarnation": 2
+                  }
+                }
+              ]
+            },
             {
               "mana_spent": 1,
               "id": 133,
@@ -10376,7 +10399,7 @@
                 "kind": "object",
                 "id": {
                   "entity": 6,
-                  "incarnation": 0
+                  "incarnation": 1
                 }
               },
               "display_id": 6,
@@ -12071,10 +12094,10 @@
             "life": 20,
             "zone_counts": {
               "LIBRARY": 48,
-              "HAND": 3,
+              "HAND": 2,
               "BATTLEFIELD": 8,
               "GRAVEYARD": 0,
-              "STACK": 1,
+              "STACK": 2,
               "EXILE": 0,
               "COMMAND": 0
             },
@@ -12103,26 +12126,6 @@
             },
             "spells_cast": 1,
             "hand": [
-              {
-                "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
-                "id": 6,
-                "registry_key": 69,
-                "name": "Appeal to Eirdu",
-                "zone": "HAND",
-                "owner_id": 0,
-                "power": 0,
-                "toughness": 0,
-                "mana_value": 4,
-                "types": {
-                  "is_creature": false,
-                  "is_land": false,
-                  "is_spell": true,
-                  "is_artifact": false,
-                  "is_enchantment": false,
-                  "is_planeswalker": false,
-                  "is_battle": false
-                }
-              },
               {
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
                 "id": 14,
@@ -12167,6 +12170,26 @@
             "graveyard": [],
             "exile": [],
             "stack": [
+              {
+                "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
+                "id": 6,
+                "registry_key": 69,
+                "name": "Appeal to Eirdu",
+                "zone": "STACK",
+                "owner_id": 0,
+                "power": 0,
+                "toughness": 0,
+                "mana_value": 4,
+                "types": {
+                  "is_creature": false,
+                  "is_land": false,
+                  "is_spell": true,
+                  "is_artifact": false,
+                  "is_enchantment": false,
+                  "is_planeswalker": false,
+                  "is_battle": false
+                }
+              },
               {
                 "id": 61,
                 "registry_key": 1168,
