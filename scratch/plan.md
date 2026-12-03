@@ -43,6 +43,19 @@ The diff verifier from pass base `fdb970189` built the development extension
 and passed all five focused tests in 90.933 s total. Its receipt is in
 `.cache/verify-plan.json`.
 
+## Review targets
+
+Met by `001ffc66d`. The concept review (`scratch/concept-review.html`,
+written before implementation) asked for loss after a fixed budget instead
+of steps to a worst-board threshold, a docstring giving the effect and its
+spread rather than one draw's sums, `lr=3e-4` and three seeds kept, plus a
+60-seed confirmation and the negative control. All five hold, as the
+Evidence section shows.
+
+## Deferred findings
+
+None.
+
 ## Remaining delivery
 
 Review and publish through the Graph. Require green Linux CI
