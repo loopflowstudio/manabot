@@ -204,6 +204,12 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 3. **Probe + drift.** `credit_assignment_probe.py` (`branch-probe`, `filter-replay`), `timing_drift.py`, CLI demo on a test checkpoint on CPU. Target 6.
 4. **Fork experiment + acceptance.** `experiments/credit_assignment_forks.py` with `fork-segment-070` and scale constants, registration in `tests/eval/test_experiment_files.py`, then the full acceptance check. Target 7.
 
+### Pass 1 verification
+
+- `scripts/verify_plan.py run --base 5d4413fc3` passed at `973c4dd3e` in 171.842 seconds. The scoped run passed 2,049 Rust tests and 520 Python tests. The Python suite skipped seven tests.
+- The two directed engine phase-segment tests passed after a 40.05-second test build. The public API and package-boundary checks passed. The native snapshot smoke preserved clock readings under exact, shuffled-library and replay restoration.
+- The existing `tla_turn_lambda` experiment passed offline `etude check` in 1.12 seconds. The new fork declaration and its offline check belong to Pass 4.
+
 ## Deferred findings
 
 - **Group engine counters in one struct** (review note) — Drop until a third counter is wanted.
