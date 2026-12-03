@@ -302,7 +302,7 @@
         <span class="plan"><b>{planned.order}</b>{#if planned.output}<Pips cost={planned.output} size={Math.max(10, pip)} />{/if}</span>
       {/if}
       {#if paid}<span class="paid-mark" title={paid}>committed</span>
-      {:else if enchanting}<span class="enchanting-mark" data-testid="enchanting-mark">enchanting {enchanting}</span>{/if}
+      {:else if enchanting}<span class="enchanting-mark" data-testid="enchanting-mark" title={`enchanting ${enchanting}`}><span class="long">enchanting {enchanting}</span><span class="short" aria-hidden="true">←</span></span>{/if}
       {#if showPolicy && recorded}
         <span class="policy" data-testid="card-policy" data-chosen={recorded.chosen}>{#if recorded.chosen}✓{/if}{recorded.p !== null ? formatProbability(recorded.p) : ''}</span>
       {/if}
@@ -451,6 +451,13 @@
     padding: 0 5px; border-radius: var(--radius-full); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: var(--bg-surface); border: 1px solid var(--border);
     font: 600 12px/16px var(--font-sans); color: var(--text);
+  }
+  /* A player Aura is drawn first in its player's row, beside their plate:
+   * a narrow card points there rather than truncating the sentence. */
+  .enchanting-mark .short { display: none; }
+  @container (max-width: 120px) {
+    .enchanting-mark .long { display: none; }
+    .enchanting-mark .short { display: inline; }
   }
   .plan b { font: 600 12px/16px var(--font-sans); color: var(--planned-text); min-width: 9px; text-align: center; }
   .dealt {

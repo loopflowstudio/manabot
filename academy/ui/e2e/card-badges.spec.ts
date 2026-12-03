@@ -229,3 +229,41 @@ test('recorded Watch badges leave the policy percentage visible', async ({ page 
   expect(chips.y + chips.height).toBeLessThan(policy.y);
   await wholeChips(page);
 });
+
+test('a Curse enchanting the opponent and a can\'t-attack-alone creature read on the board', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const frame = badgeFrame();
+  const { agent, opponent } = frame.projection;
+  const base = agent.battlefield[3];
+  agent.battlefield.push(
+    { ...base, id: 801, name: "Sinner's Judgment", attached_to: opponent.id, power: null, toughness: null,
+      base_power: null, base_toughness: null, counters: { judgment: 1 },
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true,
+        is_planeswalker: false, is_battle: false } },
+    { ...base, id: 802, name: 'Militia Rallier', power: 3, toughness: 3, base_power: 3, base_toughness: 3,
+      restrictions: [{ kind: 'cant_attack_alone' }] },
+  );
+  await show(page, frame);
+  const card = (id: number) => page.locator(`button.field[data-object-id="${id}"]`);
+  const mark = card(801).getByTestId('enchanting-mark');
+  await expect(mark).toBeVisible();
+  // The opponent's crowded row draws narrow cards: the mark points at the
+  // plate beside it and keeps the sentence in its title.
+  await expect(mark).toHaveAttribute('title', /^enchanting /);
+  await expect(card(801)).toHaveAccessibleName(/enchanting/);
+  // The mark fits inside its card, whole.
+  const fits = await mark.evaluate(el => {
+    const art = el.closest('button.field')!.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth && rect.left >= art.left && rect.right <= art.right && rect.top >= art.top;
+  });
+  expect(fits).toBe(true);
+  // The Curse sits on the opponent's side, not among its controller's cards.
+  const curse = (await card(801).boundingBox())!;
+  const yours = (await card(704).boundingBox())!;
+  expect(curse.y + curse.height).toBeLessThan(yours.y);
+  await expect(card(802).locator('.chip')).toContainText(["Can't attack alone"]);
+  await wholeChips(page);
+  await page.screenshot({ path: testInfo.outputPath('enchanting.png') });
+});
