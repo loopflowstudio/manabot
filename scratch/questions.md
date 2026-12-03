@@ -45,3 +45,11 @@ in seat order and use `target_seat` when the action affects the other player.
 `look` uses the first source and includes both requested endpoints. The
 migrated named pilot track is cached at
 `.runs/pro-games/cache/review/duke-steuer-g5.track.json`.
+
+Pass 5 used Worlds 2017 final Game 2 as the classic sample after checking the
+2016 opener. Game 2 shows its first land drop and keeps the original review
+queue size when substituted for Game 1 from the same final. Review took
+about 5–13 minutes per admitted game with $0 in separate model calls. The
+Codex session has no itemized dollar receipt. Open the new logs in Academy
+before investing in the remaining queue. The next five candidates cover all
+six roster players still at zero. [Measurements and candidate games](broadcast-review.md)

@@ -62,12 +62,21 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals needed structured references to the cards already named in the narration, including explicit Shark and Treasure targets. The 105,636-byte log is byte-identical to Pass 1 and passed the pinned parser. Twenty focused tests passed, including native exports and the Torch-free check. The public API matched its snapshot. The MTG-666 checkout read all 26 states and resolved their card objects with the migrated sidecar. MTG-665 received the writer and raw-envelope guidance.
 
-### Pass 5 — Measure review on three broadcast styles, then decide the rest
-Concept question 1 answered headless with **(a)**: review three more selected games, one each of Arena client, tabletop with overlays, classic tabletop (hidden hands, side-camera cuts), with `look` + reviewer session + `admit`. Record per game the reviewer's model spend and wall time, states/plays, gaps. Check the VOD opening and finish first (some chapters join in progress; 22 matches still unsegmented). *Passed over:* (b) commit to all 39 now — cost unmeasured; (c) stop at the pilot — Jack asked for ~5 per player. Then write the measured per-game cost and a proposal for the remaining games in the plan and `scratch/questions.md`; scaling to ~50 is a decision for Jack if it exceeds the USD 25 no-ask bound.
-Question 2 answered **(a)**: a game counts when every visible change is narrated, cuts are marked gaps, hidden hands counted never named — what the validator enforces. *Passed over:* turn-end positions only.
+### Pass 5 — Complete in `db9ffe940`. Three broadcasts admitted in roughly 5–13 minutes each with $0 in separate model calls. [Measurements and queue proposal](broadcast-review.md)
+
+Four transcripts cover six roster credits. Review the five proposed games
+covering the six players still at zero before working through the other
+selections. At the observed pace the remaining 35 selections represent about
+three to eight hours of review. Confirm the result of Pass 6 in Academy
+before scheduling the queue.
 
 ### Pass 6 — Compile, report, QA
-Compile every transcript; `validate` zero errors; `report` shows per-player counts; all logs pass the pinned parser; open each in Academy via MTG-666; docs.
+Use the four compiled logs under `.runs/pro-games/` and
+`content/pro_games/cards.json` in Academy Watch via MTG-666. The CLI, pinned
+parser and companion backend already accept all four logs. The pilot has
+been watched. Open the other three in the browser and verify their opening
+visibility, changes of turn, and final positions against their readable
+play-by-play. Record any display limits and update the docs.
 
 ## Done when
 
