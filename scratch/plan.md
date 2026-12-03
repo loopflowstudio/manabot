@@ -266,6 +266,8 @@ The eight directed probe tests passed in 14.25 seconds. The public API snapshot 
 
 The merged clock and turn-history paths passed seven Rust schedule tests in 435.92 seconds including compilation. The focused Python clock, legacy resume, learner-fork fixture, probe CLI and focus-scoring checks passed 16 tests with two MLX skips in 100.92 seconds.
 
+The first draft [CI run after sync](https://github.com/loopflowstudio/manabot/actions/runs/47204965491/job/144606615215) passed model integration and failed two evaluation fixtures. Restored the pre-sync cast-timing assertions and historical play-count reader. `verify_plan.py run --base 67d08f623` passed 243 tests in 295.841 seconds.
+
 ## Deferred findings
 
 - **Drift seating reads as a fork-vs-parent match** (second review note A) — Drop: Etude attaches rows to a seat; docstring and report explain it.
