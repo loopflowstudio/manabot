@@ -708,3 +708,16 @@ for the specific subtype named by protection.
 - Against that extension, 14 selected text-observation tests passed
   (`label or every_observed_field`), and all 44 input-scale and
   game-state-edit tests passed.
+
+### Publication check
+
+Katilda took damage from a departed Taurean Mauler because protection read
+the saved list of subtypes but lost the saved all-creature-types marker.
+The damage witness now passes with the marker, and a departed Gray Ogre
+still deals damage. All 11 proposed-event tests passed.
+The VOW and semantic conformance suites passed all 198 tests on the
+corrected engine.
+
+The board view passed 330 tests and Svelte reported zero errors or warnings.
+Against the dev extension from the compress handoff, 25 tests passed for
+authored-match authority, replay parity, pinned-pilot and public API contracts.

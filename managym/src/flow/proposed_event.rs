@@ -3059,7 +3059,8 @@ mod tests {
     };
 
     use super::{
-        CounterKind, CounterProvenance, EventBinding, EventCause, ProposedEvent, ZoneEntry,
+        CounterKind, CounterProvenance, EventBinding, EventCause, ProposedDamageTarget,
+        ProposedEvent, ZoneEntry,
     };
 
     fn game_with_ogre() -> (Game, crate::state::game_object::PermanentId) {
@@ -3427,8 +3428,60 @@ mod tests {
     }
 
     #[test]
+    fn protection_prevents_damage_from_a_departed_changeling() {
+        let controller = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "p0",
+                    BTreeMap::from([
+                        ("Gray Ogre".into(), 1),
+                        ("Taurean Mauler".into(), 1),
+                        ("Mountain".into(), 38),
+                    ]),
+                ),
+                PlayerConfig::new(
+                    "p1",
+                    BTreeMap::from([
+                        ("Katilda, Dawnhart Martyr".into(), 1),
+                        ("Plains".into(), 39),
+                    ]),
+                ),
+            ],
+            614_902,
+            false,
+        );
+        let katilda = game
+            .scenario_force_battlefield(opponent, "Katilda, Dawnhart Martyr", true)
+            .unwrap();
+        let changeling = game
+            .scenario_force_battlefield(controller, "Taurean Mauler", true)
+            .unwrap();
+        let ogre = game
+            .scenario_force_battlefield(controller, "Gray Ogre", true)
+            .unwrap();
+        let source = game.permanent_object(changeling).unwrap();
+        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
+        let target = game.permanent_object(katilda).unwrap();
+        let damage = |source| ProposedEvent::Damage {
+            source: Some(source),
+            target: ProposedDamageTarget::Object(target),
+            combat: false,
+            amount: 1,
+        };
+        game.apply_immediate_event(damage(source));
+        assert_eq!(game.state.permanents[katilda].as_ref().unwrap().damage, 0);
+
+        let ogre = game.permanent_object(ogre).unwrap();
+        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: ogre }));
+        game.apply_immediate_event(damage(ogre));
+        assert_eq!(game.state.permanents[katilda].as_ref().unwrap().damage, 1);
+    }
+
+    #[test]
     fn fog_bank_prevents_only_combat_damage_at_its_own_endpoints() {
-        use super::{BatchProgress, ProposedDamageTarget};
+        use super::BatchProgress;
         let deck = BTreeMap::from([("Fog Bank".into(), 20), ("Twinflame Tyrant".into(), 20)]);
         let mut game = Game::new(
             vec![

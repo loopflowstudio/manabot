@@ -40,7 +40,7 @@ use crate::{
             AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectLki,
             PermanentId, PlayerId, PublicId, Target,
         },
-        mana::{Color, Colors, ManaCost},
+        mana::{Color, ManaCost},
         payment::{How, Toward},
         permanent::{CounterKind, Counters, Permanent},
         predicate::CardPredicate,
@@ -124,17 +124,16 @@ impl TargetingSource {
         }
     }
 
-    fn recorded(
-        controller: PlayerId,
-        colors: &Colors,
-        types: &CardTypes,
-        subtypes: &[String],
-    ) -> Self {
+    fn from_lki(controller: PlayerId, lki: &ObjectLki) -> Self {
+        let facts = &lki.battlefield;
         Self {
             controller,
-            colors: Color::bits(colors),
-            types: types_mask(types),
-            subtypes: SubtypeSet::new(subtypes, false),
+            colors: Color::bits(&facts.colors),
+            types: types_mask(&facts.types),
+            subtypes: SubtypeSet::new(
+                &facts.subtypes,
+                lki.creature_types.is_all() && facts.types.has_creature_subtypes(),
+            ),
         }
     }
 
@@ -234,12 +233,7 @@ impl Game {
         if let Some(id) = self.state.permanent_of(source) {
             TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
-            TargetingSource::recorded(
-                controller,
-                &lki.battlefield.colors,
-                &lki.battlefield.types,
-                &lki.battlefield.subtypes,
-            )
+            TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
             TargetingSource {
