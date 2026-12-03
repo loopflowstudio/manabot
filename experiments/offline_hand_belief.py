@@ -1,7 +1,7 @@
 """Compare own-decision keyframes and public groups on closed TLA replays."""
 
 import argparse
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -15,7 +15,7 @@ from etude.jobs import TrainingJob
 from etude.spec import Input
 from etude.train.tracking import track
 import numpy as np
-from pydantic import Field
+from pydantic import Field, ValidationInfo, field_validator
 import torch
 from torch import Tensor
 
@@ -118,7 +118,12 @@ class Config(StrictModel):
     arms: tuple[Arm, ...] = ARMS
     hand_sensitivity: bool = False
     reuse_vast_journals: bool = False
-    instant_rich: bool = False
+    instant_rich: bool = Field(default=False, validate_default=True)
+
+    @field_validator("instant_rich")
+    @classmethod
+    def enrich_planted_control(cls, instant_rich: bool, info: ValidationInfo) -> bool:
+        return instant_rich or info.data.get("policy") == "planted"
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,12 +158,20 @@ class ScoreRow(TypedDict):
 
 
 def seats(trajectories: Sequence[HandTrajectory]) -> list[Seat]:
-    return [
-        Seat(game.game_key, steps, roots, game.history[1 - viewer])
-        for game in trajectories
-        for viewer, steps in enumerate(game.history)
-        if (roots := tuple(root for root in game.roots if root.viewer == viewer))
-    ]
+    result = []
+    for game in trajectories:
+        by_decision = {root.decision_index: root for root in game.roots}
+        for viewer, steps in enumerate(game.history):
+            roots = tuple(
+                by_decision[step.decision_index]
+                for step in steps
+                if step.decision_index in by_decision
+            )
+            if roots:
+                result.append(
+                    Seat(game.game_key, steps, roots, game.history[1 - viewer])
+                )
+    return result
 
 
 def read_journals(
@@ -203,14 +216,15 @@ def suspicious_combat(ours: np.ndarray, theirs: np.ndarray) -> bool:
     )
 
 
-def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
+def tag_roots(seat: Seat) -> list[HeldRoot]:
     """Walk public board cuts and passes up through each selected decision."""
-    roots = {root.step: root for root in seat.roots}
+    roots = {root.decision_index: root for root in seat.roots}
+    last_decision = seat.roots[-1].decision_index
     open_turns: set[int] = set()
     attack_turn = -2
     land_plays: dict[int, int] = {}
     tagged = []
-    for index, step in enumerate(seat.steps[: max(roots) + 1]):
+    for step in seat.steps:
         delta = step.delta
         tables = delta.boards.tables()
         opponent = board_spans(delta.boards, "opponent_player", tables=tables).records
@@ -224,7 +238,7 @@ def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
         }
         turns[len(opponent) - 1] = step.turn
         lands = untapped = 0
-        mana_at_pass = None
+        pass_board = None
         for board, turn in turns.items():
             other = theirs.records[theirs.offsets[board] : theirs.offsets[board + 1]]
             land = other["is_land"] != 0
@@ -237,8 +251,8 @@ def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
                 if (delta.passes["seat"][start:end] == 1).any():
                     passed = True
                     break
-            if instant_readout and passed:
-                mana_at_pass = untapped_mana(other)
+            if passed:
+                pass_board = other
             if player["is_active"]:
                 land_plays[turn] = max(
                     land_plays.get(turn, 0), int(delta.lands_played[board])
@@ -251,9 +265,9 @@ def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
                 own = ours.records[ours.offsets[board] : ours.offsets[board + 1]]
                 if suspicious_combat(own, other):
                     attack_turn = turn
-        if index not in roots:
+        root = roots.get(step.decision_index)
+        if root is None:
             continue
-        root = roots[index]
         active = bool(opponent[-1]["is_active"])
         opp_turns = (root.turn + int(active)) // 2
         completed = root.turn - (2 if active else 1)
@@ -277,9 +291,11 @@ def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
                 frozenset(
                     tag for tag, include in zip(SLICES, flags, strict=True) if include
                 ),
-                mana_at_pass,
+                untapped_mana(pass_board) if pass_board is not None else None,
             )
         )
+        if step.decision_index == last_decision:
+            break
     return tagged
 
 
@@ -341,15 +357,20 @@ def history_prefix(
     seat: Seat, roots: Sequence[HandTrajectoryRoot], arm: Arm
 ) -> Sequence[HistoryStep]:
     if arm == "none":
-        return [seat.steps[root.step] for root in roots]
-    own = seat.steps[: roots[-1].step + 1]
+        steps = {step.decision_index: step for step in seat.steps}
+        return [steps[root.decision_index] for root in roots]
+    last_decision = roots[-1].decision_index
+    own_end = bisect_right(
+        seat.steps, last_decision, key=lambda step: step.decision_index
+    )
+    own = seat.steps[:own_end]
     if arm != "leak_ceiling":
         return own
     # The viewer chooses at every scored root. Only earlier opposing choices
     # enter the ceiling, and the current viewer keyframe stays in every arm.
     limit = bisect_left(
         seat.opponent_steps,
-        roots[-1].decision_index,
+        last_decision,
         key=lambda step: step.decision_index,
     )
     return sorted(
@@ -361,6 +382,7 @@ def history_prefix(
 def root_ends(
     tokens: Tensor, roots: Sequence[HandTrajectoryRoot], history: Sequence[HistoryStep]
 ) -> Tensor:
+    """Find each journal decision in the encoded sequence and include its tokens."""
     steps = {step.decision_index: i for i, step in enumerate(history)}
     root_steps = torch.as_tensor(
         [steps[root.decision_index] for root in roots], device=tokens.device
@@ -692,7 +714,7 @@ def play_journals(
 ) -> dict[str, dict[str, int | float]]:
     train_pools, _ = training_pools(corpus)
     held_pools = [pool for pool in corpus.pools if pool.split == "held_out"]
-    if config.policy == "planted" or config.instant_rich:
+    if config.instant_rich:
         train_pools = enriched_pools(train_pools, config.games)
         held_pools = enriched_pools(held_pools, config.held_out_games)
     splits = (
@@ -786,8 +808,7 @@ def benchmark(
         for offset, split in enumerate(("train", "held_out"))
     ]
     train, held = (seats(trajectories) for trajectories in data)
-    read_instants = config.policy == "planted" or config.instant_rich
-    tagged_seats = [tag_roots(seat, instant_readout=read_instants) for seat in held]
+    tagged_seats = [tag_roots(seat) for seat in held]
     roots = [root for tagged in tagged_seats for root in tagged]
     train_roots = [root for seat in train for root in seat.roots]
     overflows = [sum(game.capacity_overflows for game in split) for split in data]
@@ -833,15 +854,15 @@ def benchmark(
     }
     readouts = (
         [InstantReadout.from_root(entry.root) for entry in roots]
-        if read_instants
+        if config.instant_rich
         else []
     )
     instant: Sequence[InstantReadout | None] = (
-        readouts if read_instants else [None] * len(roots)
+        readouts if config.instant_rich else [None] * len(roots)
     )
     predictions = (
         {"physical": [readout.physical() for readout in readouts]}
-        if read_instants
+        if config.instant_rich
         else {}
     )
     losses = {}

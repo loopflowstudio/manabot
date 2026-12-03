@@ -142,32 +142,12 @@ to the correct turn.
    (`tail_closed=False`), re-read from its `first_fact` to include its
    earlier passes. `game_over` and `won` describe the current position for
    the requested seat.
-2. **Offline hand prediction.** Replay closed-decklist games with opt-in
-   history capture on `extract_hand_trajectory` (`manabot/belief/hand_trajectories.py`),
-   which enables public facts and records one `HistoryStep(observation, delta)`
-   per seat at each own decision using
-   `_public_groups(env, layout, viewer, since=cursor)` (`cursor = delta["cursor"]`).
-   Each `HandTrajectoryRoot` stores its `step` index into that seat's steps;
-   self-play co-training leaves history capture off, and commit-board capacity
-   overflows skip that game's history roots.
-
-   One `HandHistoryPredictor` (`manabot/backends/torch/hand_history.py`)
-   consumes a tuple of `TokenSource`s through a 2-layer causal Transformer
-   (`token.step <= root.step`), `K=4` readout queries, and a zero-init
-   candidate-to-context cross-attention head (exact physical deal at step 0).
-   `experiments/offline_hand_belief.py` trains and scores three nested arms on
-   identical held-out `w160l8` closed self-play roots—`none` (current
-   keyframe only) ⊂ `keyframes` (own decisions `O_1..O_t`) ⊂
-   `keyframes_plus_log` (+ public group headers, roles, and passes)—alongside
-   `OpponentHandPredictor` as a reference row. It measures exact multiset
-   NLL per unknown card overall, by turn
-   bucket (`1–3`, `4–6`, `7+`), and on four viewer-safe tactical slices
-   (`open_mana_response`, `suspicious_combat`, `missed_land_or_screw`,
-   `explaining_away`), with matched-stratum `history_shuffled` controls and
-   paired game-bootstrap 95% intervals. See the
-   [offline hand prediction commands](../experiments/README.md#offline-hand-prediction-over-public-facts).
-   A game-specific gain from the log would warrant testing a fourth arm
-   that runs a factored `w64l2` `ObjectEncoder` on each commit board.
+2. **Offline hand prediction.** On `w160l8` and `w384l8-qk`, the public log's
+   paired intervals against shuffled history spanned zero. With deliberately
+   hand-dependent play, the planted control recovered a game-specific signal
+   and reduced overall loss by 0.014 nats per unknown card versus keyframes
+   alone. PR 3 keeps keyframes as its baseline and defers the commit-board arm.
+   [Offline hand prediction report](../experiments/reports/offline_hand_belief.md)
 3. **Recurrent compression.** Train a fixed-size latent memory to recover the
    full-history gain, then evaluate frozen memory at search roots.
 4. **Policy integration.** Compare reading frozen memory in the shared encoder

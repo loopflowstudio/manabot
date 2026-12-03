@@ -30,8 +30,6 @@ class HandTrajectoryRoot:
     observation: ObservationSelection
     conditions: HandConditions
     target: np.ndarray  # Unknown copies only, on the root card axis
-    viewer: int = -1
-    step: int = -1
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +40,8 @@ class RecordedChoice:
 
 @dataclass(frozen=True, slots=True)
 class HistoryStep:
+    """A viewer's observation and public delta at a journal decision index."""
+
     observation: ObservationSelection
     delta: PublicGroups
     turn: int
@@ -201,8 +201,6 @@ def extract_hand_trajectory(
                     observation,
                     conditions,
                     target,
-                    viewer if capture_history else -1,
-                    len(history[viewer]) - 1,
                 )
             )
     except InvalidClosedGame:

@@ -6,7 +6,14 @@ import numpy as np
 import torch
 
 from experiments.hand_sensitivity import hand, redraw
-from experiments.offline_hand_belief import history_prefix, make_history_model, seats
+from experiments.offline_hand_belief import (
+    Config,
+    history_prefix,
+    make_history_model,
+    root_ends,
+    seats,
+    tag_roots,
+)
 from experiments.planted_hand_tell import QUENCH, planted_choice
 from experiments.tla_frontier import OBSERVATION
 from manabot.belief.deck_gameplay import replay_closed_game
@@ -65,17 +72,23 @@ def test_replay_suffix_cannot_change_root_tokens() -> None:
         (root for root in first.roots if root.decision_index <= fork),
         key=lambda root: root.decision_index,
     )
-    steps = first.history[root.viewer][: root.step + 1]
-    changed = second.history[root.viewer][: root.step + 1]
-    assert len(steps) > 1
-    assert sum(len(step.delta.header["kind"]) for step in steps) > 0
-    assert first.history[root.viewer][root.step].observation is root.observation
     other_root = next(
         candidate
         for candidate in second.roots
         if candidate.decision_index == root.decision_index
     )
-    assert (other_root.viewer, other_root.step) == (root.viewer, root.step)
+    first_seat = next(
+        seat for seat in seats([first]) if any(r is root for r in seat.roots)
+    )
+    second_seat = next(
+        seat for seat in seats([second]) if any(r is other_root for r in seat.roots)
+    )
+    steps = history_prefix(first_seat, (root,), "keyframes_plus_log")
+    changed = history_prefix(second_seat, (other_root,), "keyframes_plus_log")
+    assert len(steps) > 1
+    assert sum(len(step.delta.header["kind"]) for step in steps) > 0
+    assert steps[-1].observation is root.observation
+    assert changed[-1].observation is other_root.observation
     assert np.array_equal(root.target, other_root.target)
     for original, alternative in zip(steps, changed, strict=True):
         assert original.delta.cursor == alternative.delta.cursor
@@ -94,12 +107,50 @@ def test_replay_suffix_cannot_change_root_tokens() -> None:
 
     # Even when several roots share one Transformer pass, a later decision
     # cannot change the readout at an earlier root.
-    end = torch.tensor([len(tokens.values)])
+    end = root_ends(tokens.steps, (root,), steps)
+    assert end.tolist() == [len(tokens.values)]
     future = torch.randn(4, tokens.values.shape[-1])
     extended = torch.cat((tokens.values, future))
     torch.testing.assert_close(
         model.contexts(tokens.values, end), model.contexts(extended, end)
     )
+
+
+def test_sparse_roots_join_to_their_own_history_and_passes() -> None:
+    trajectory = extract_hand_trajectory(
+        closed_game(),
+        ObservationSpace(OBSERVATION),
+        game_key="sparse",
+        rng=np.random.default_rng(0),
+        roots_per_seat=4,
+        capture_history=True,
+    )
+    assert trajectory is not None
+    by_seat = seats([trajectory])
+    assert len(by_seat) == 2
+    assert sum(len(seat.roots) for seat in by_seat) == len(trajectory.roots)
+    for seat in by_seat:
+        assert 1 < len(seat.roots) < len(seat.steps)
+        current = history_prefix(seat, seat.roots, "none")
+        assert [step.decision_index for step in current] == [
+            root.decision_index for root in seat.roots
+        ]
+        assert all(
+            step.observation is root.observation
+            for step, root in zip(current, seat.roots, strict=True)
+        )
+        tagged = tag_roots(seat)
+        assert [entry.root.decision_index for entry in tagged] == [
+            root.decision_index for root in seat.roots
+        ]
+        assert any(entry.mana_at_pass is not None for entry in tagged)
+
+
+def test_planted_enables_instant_rich_config() -> None:
+    assert Config(policy="planted").instant_rich
+    assert Config(policy="planted", instant_rich=False).instant_rich
+    assert not Config(policy="heuristic").instant_rich
+    assert Config(policy="heuristic", instant_rich=True).instant_rich
 
 
 @torch.no_grad()
