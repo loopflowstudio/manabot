@@ -3,7 +3,7 @@ use crate::support::game::{
     five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard,
 };
 use crate::support::inspect::permanent_named;
-use crate::support::play::enter_and_settle;
+use crate::support::play::{bolt, enter_and_settle, settle};
 use managym::state::card::Keyword;
 use managym::state::game_object::PlayerId;
 use managym::state::zone::ZoneType;
@@ -161,4 +161,16 @@ fn cr_201_4a_dispossess_names_printed_artifacts() {
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(zone_of(&s, now(&s, graveyard_ring)), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, hand_ring)), Some(ZoneType::Exile));
+}
+
+/// Doomed Dissenter leaves a 2/2 black Zombie behind.
+#[test]
+fn doomed_dissenter_leaves_a_zombie() {
+    let mut s = five_color_setup(&["Doomed Dissenter", "Lightning Bolt"]);
+    let dissenter = s.force_permanent_on_battlefield(0, "Doomed Dissenter");
+    bolt(&mut s, dissenter);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
 }

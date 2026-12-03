@@ -943,6 +943,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
                 who: crate::state::ability::PlayerSelector::You,
                 what,
                 optional: false,
+                exploit: false,
             },
             0,
         ),

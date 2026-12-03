@@ -469,6 +469,10 @@ pub enum EffectDuration {
     UntilYourNextTurn,
     /// Ends when the exact exiled source is cast (CR 611.2).
     UntilSourceCastFromExile,
+    /// "It doesn't untap during its controller's next untap step": ends
+    /// after the untap step of the affected permanent's controller at that
+    /// time, whether or not it would have untapped.
+    ControllersNextUntapStep,
 }
 
 /// Whom a continuous effect record affects.

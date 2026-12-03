@@ -305,6 +305,7 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "WhileYouControlSource" => Some(3),
         "UntilYourNextTurn" => Some(4),
         "UntilSourceCastFromExile" => Some(5),
+        "ControllersNextUntapStep" => Some(6),
         _ => None,
     }
 }

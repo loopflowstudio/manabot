@@ -537,6 +537,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileYouControlSource => 3.0,
         EffectDuration::UntilYourNextTurn => 4.0,
         EffectDuration::UntilSourceCastFromExile => 5.0,
+        EffectDuration::ControllersNextUntapStep => 6.0,
     }
 }
 
@@ -745,6 +746,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         scried: _,
         surveilled: _,
         proliferated: _,
+        plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
         life_lost: _,
@@ -931,7 +933,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::If { .. } => "Effect::If",
         Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
-        Effect::CounterSpell { .. } => "Effect::CounterSpell",
+        Effect::Counter { .. } => "Effect::Counter",
         Effect::DrawCards { .. } => "Effect::DrawCards",
         Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
         Effect::ChooseValue { .. } => "Effect::ChooseValue",
@@ -942,6 +944,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
+        Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
         Effect::Unprepare { .. } => "Effect::Unprepare",
@@ -997,7 +1000,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
-        Effect::CounterAbility { .. } => "Effect::CounterAbility",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
@@ -1040,6 +1042,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
         },
+        Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
             ObjectSelector::Target(target()),
@@ -1122,7 +1125,7 @@ fn effect_witnesses() -> Vec<Effect> {
             otherwise: vec![],
         },
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
-        Effect::CounterSpell {
+        Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: true,
         },
@@ -1352,6 +1355,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
                 optional: false,
+                exploit: false,
             }],
         },
         Effect::ExileMeldPair {
@@ -1418,9 +1422,6 @@ fn effect_witnesses() -> Vec<Effect> {
             may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
         },
-        Effect::CounterAbility {
-            what: ObjectSelector::Target(TargetSpec::Ability),
-        },
         Effect::AddOneColorManaValue {
             chosen_color: false,
             creature_purposes: vec![],
@@ -1439,6 +1440,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
         TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
+        TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
+        TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
@@ -1628,6 +1631,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
         },
+        TriggerCondition::Exploits {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            sacrificed: CardPredicate::nontoken(),
+        },
+        TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
@@ -1929,6 +1937,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Great Divide Guide",
             "tla",
             "guide_grants_tap_mana_with_sickness_and_removes_it_on_departure",
+        ),
+        StaticAbility::HasActivatedAbilitiesOfExiled(_) => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOfExiled",
+            Seen::Actions("abilities of exiled creature cards are offered"),
+            "Patchwork Crawler",
+            "vow",
+            "patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled",
         ),
         StaticAbility::CantBeBlockedIf(_) => witnessed(
             "StaticAbility::CantBeBlockedIf",
@@ -2374,6 +2389,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
         StaticAbility::GraveyardSpellsHaveFlashback,
         StaticAbility::GrantsAnyColorManaAbility(creature()),
+        StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
         StaticAbility::PlayersCantGainLife,
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
@@ -2817,6 +2833,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackSize::Alone,
         AttackSize::AloneAtDefender,
         AttackSize::AtLeast(2),
+        AttackSize::WithGreaterPower,
         AttackSize::Exact(2),
     ] {
         conditions.push(TriggerCondition::Attacks {
@@ -2997,6 +3014,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::Indefinite,
         EffectDuration::UntilYourNextTurn,
         EffectDuration::UntilSourceCastFromExile,
+        EffectDuration::ControllersNextUntapStep,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
@@ -3980,6 +3998,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         scried => [column(PlayerTurnState, turn_state::SCRIED)],
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
+        plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
 
@@ -7366,6 +7385,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             &["ReplacementEffect::ModifyLifeGain"][..],
         ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
+        (
+            "Magma Pummeler",
+            &["DamageTransform::PreventAndRemoveCounters"][..],
+        ),
     ] {
         let program = tokens_of(&card_definition(name));
         for variant in variants {
