@@ -354,20 +354,54 @@ item without private operands.
 
 ## Next passes
 
-- **R11 (next): run and score the frozen MEDIUM comparison.** Submit
-  `mtg-609-scene-v11-medium-rerun` from `256cd61df` in
-  `experiments/tla_frontier.py` on single-run L4s under the stored USD 20
-  experiment cap. Etude validated USD 18 of training declarations. RunPod
-  advertised USD 0.69/hour. The remote RunPod quote lacks the account key
-  in its request process, so use the existing scheduler queue as in R7.
-  The Colab four-L4 fallback passed the dry run with pricing set at assignment.
-  Score checkpoints as they arrive, then record completion, paired scores,
-  active times, diagnostics, launcher spend and rental cleanup in the
-  [rerun report](../experiments/reports/tla-scene-v11-medium-rerun.md).
+- **R11 (stopped after seed 40904 u400 refutation, `2151e94cf`).**
+  On `mtg-609-scene-v11-medium-rerun`, both v11 controls and Scene seed 40904
+  completed 400 updates and deleted their RunPod rentals. Scene seed 40904 won
+  31/32 vs. its own u50 and finished in 1.20× v11's active time, but scored
+  17/64 (26.6%) against v11 at u400 (refuting the 55% prediction). Audit of
+  `scene_policy.py` against v11 (`policy.py`) found major unprincipled
+  confounds (`identity_dropout=0.5` active in `.train()` across both
+  collection and learning, linear 2-node critic stub, `Tanh` + `gain≈1.0`
+  policy head, single-linear node projections with unnormalized sums, missing
+  `summoning_sick` and `lands_played_this_turn`, and `transformer` vs. v11's
+  `gru`). Verify cleanup/termination of the last R11 RunPod rental
+  (`mtg344-l4-0e2ac84c8169`, Scene seed 40903) and record final settled R11
+  spend once launcher/RunPod status is checked.
+- **R12 (next — starts at `ml-review` on the `ml-research` graph): ML-parity
+  architecture review and best-v1 Scene update.**
+  1. **`ml-review` (Astra):** Complete a line-by-line baseline parity audit of
+     `manabot/backends/torch/scene_policy.py`, `manabot/scene/`, and
+     `managym/src/scene/` against v11 (`policy.py`, `semantic_cards.py`,
+     `observation_layout.rs`), confirming or refining:
+     - **Drop `self.cards` and `identity_dropout` completely** (matching v11;
+       resolve `TokenKind::DefinitionRef` via `card_bank[def_id]`, remove
+       card-ID checkpoint rebinding, and add an on-policy collector↔learner
+       log-prob equality test in `.train()`).
+     - **Critic parity:** replace `nn.Linear(2 * width, 1)` on `(viewer, Turn)`
+       with a 2-layer ReLU MLP over count-weighted mean of all nodes (+
+       `(viewer, Turn)`), preserving exact stacking invariance.
+     - **Policy head & column projections:** replace `Tanh` + default
+       `gain≈1.0` policy head with `ReLU` + `layer_init(..., gain=0.01)`;
+       replace single bias-free `self.values` linears with 2-layer
+       `ProjectionLayer` + per-stream normalization in `encode_nodes` (and
+       check ownership/perspective signal strength).
+     - **Observable board facts:** add `summoning_sick` (`ObjectNode`) and
+       `lands_played_this_turn` (`Player`); decide whether explicit Arena
+       card-frame columns (layered types, mana cost, evergreen keywords) belong
+       in best-v1 Scene or as a separate ablation.
+     - **Program encoder & optimizer/depth:** choose whether best-v1 Scene
+       switches to contextual `encoder="gru"` (matching v11) or runs a cheap
+       1-seed screen across `encoder` (`gru` vs `transformer`), `depth` (2 vs
+       4/6), and `lr_max` before committing to the full paired rerun.
+  2. **`realign` (Neon):** Lock the exact line-level `ml-implement` passes and
+     compute budget (staying within the USD 50 Task cap) in `scratch/plan.md`.
+  3. **`ml-implement` (Sol):** Implement the approved best-v1 Scene
+     architecture, verify all focused Scene/stacking/on-policy/checkpoint
+     tests + CPU smoke locally, confirm `mtg344-l4-0e2ac84c8169` cleanup, and
+     run the fresh paired CUDA comparison against v11.
 - Remaining done-when checks folded in where cheap: done-when 3 over five
-  seeds, 4–6 on the current view (40 focused tests pass; the six-case execution
-  matrix and five-seed held-out criterion have no new result). Full Rust debug
-  suite and Engine Budget run in CI.
+  seeds, 4–6 on the current view. Full Rust debug suite and Engine Budget run
+  in CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

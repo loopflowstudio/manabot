@@ -130,3 +130,14 @@ Jack Heart approved the converged redesign in `scratch/redesign.md` and bound `s
 - **`offered` edges flow through per-block edge messages** with an `is_offered` bit and separate degree normalization (zero extra attention tokens; trunk and value head see legality; full `Offer` nodes kept as fallback arm).
 - **Cached static `card_bank[def_id]` + flat packed Rust batch** built before `pool` nodes.
 - **Belief/steering schema hook kept (`count: f32` + `certainty: f32`, `pool` nodes, no default prior hand nodes)**, while the **card-belief / counterfactual steering experiment is deferred to a later Task** (starting with read-sensitivity and sampled worlds before any $\alpha$-curriculum training).
+
+
+## ML-parity review, drop `self.cards`, and `ml-research` wave (2026-12-03)
+
+After R11's first update-400 result on seed 40904 (Scene 17/64 vs. v11, 1.20× active time, 31/32 vs. own u50), Jack Heart reviewed the Scene vs. v11 architecture diff and directed:
+- **Wave & graph:** `belief-and-search` renamed to `ml-research` (`graph: ml-research`), `MTG-609` moved to `ml-research`. `ml-review` pinned to Astra (`codex:gpt-6.2-astra`), `realign` on `ml-research` pinned to Neon (`agy:gemini-4-neon-high`), `ml-implement` on Sol (`codex:gpt-6.2-sol`).
+- **Principled parity with v11:** Inspect every divergence between `ScenePolicy` and `v11` (`ActorCritic`) and eliminate unprincipled Pass-1 stubs / confounds before launching another paid comparison:
+  1. **Drop `self.cards` (per-card ID embeddings) and `identity_dropout` completely**, matching v11 (`SemanticCardEncoder` has no card-ID table in TLA). Eliminates the on-policy `damped_policy` dropout mismatch between collector and learner and makes unseen-card generalization structural. Resolve `TokenKind::DefinitionRef` via `card_bank[def_id]`.
+  2. **Upgrade critic & policy heads to v11 parity:** 2-layer ReLU MLP critic over count-weighted mean of all nodes (+ `(viewer, Turn)`), `ReLU` + `layer_init(..., gain=0.01)` on the policy logit layer, 2-layer `ProjectionLayer` on node columns, and per-stream normalization in `encode_nodes`.
+  3. **Add missing observable facts:** `summoning_sick` on battlefield `ObjectNode` and `lands_played_this_turn` on `Player`.
+  4. **Evaluate core Scene choices cleanly:** `encoder="gru"` (matching v11) vs. `encoder="transformer"`, trunk depth / `lr_max`, and whether explicit Arena card-frame columns (layered card types, mana cost, evergreen keywords) earn their place — then rerun the paired CUDA comparison against v11 with an actual best v1 for Scene.
