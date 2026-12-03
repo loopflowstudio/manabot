@@ -211,7 +211,10 @@ The next concept review passes when:
    cap still bounds spend. `w160l8-journal-diagnostics@0` is running (2 h
    limit) and `w384l8-qk@0` is setting up (3 h limit). Next: `etude status`,
    `etude fetch` each run's `scores.json`, write them into the report, and
-   set the on-demand max back to 1. Larger paired controls: the steer keeps
+   set the on-demand max back to 1. 2026-12-03 01:50 UTC: both runs in
+   `phase run` (journal-diagnostics deadline 03:44 UTC, w384l8-qk 04:45 UTC);
+   `etude terminate` refuses the stuck machine while its cancelled run is on it.
+   Larger paired controls: the steer keeps
    laptop CPU controls at fixture size and the experiment cap is spent, so
    the 96/32 controls are deferred (need either a cap raise or a remote job).
 5. **Boards.** If diagnostics support a game-specific public-history gain,
