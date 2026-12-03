@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review — pro-game corpus, transcripts and Arena logs (MTG-539 plan)</title>
+<title>Concept review — pro-game corpus as built (MTG-539, after Passes 1–3)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,114 +848,141 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review — pro-game corpus, transcripts and Arena logs (MTG-539 plan)</h1>
+<h1>Concept review — pro-game corpus as built (MTG-539, after Passes 1–3)</h1>
 
-<p><strong>Area reviewed:</strong> the whole thing <code>scratch/plan.md</code> builds, before any of it exists: the catalog of on-camera games, the chatter evidence, the <code>GameTranscript</code>, the compiled Arena log, the card table, and the seam with the two sibling Tasks (MTG-665 17Lands games, MTG-666 Academy Watch) and the Arena writer that already ships in <code>managym/export_arena.py</code>. I took this area because the success criterion is one chain — broadcast → transcript → Arena log → watched in Academy — and a concept that is wrong anywhere on it is paid for by all three Tasks. Neither sibling has a plan on disk yet (both are in kickoff), so the "shared contract" was reviewed as this plan states it.</p>
+<p><strong>Area reviewed:</strong> everything this branch adds over MTG-535 as it stands at <code>7c2166cd1</code>: the catalog, the card table, <code>GameTranscript</code>, the validator, object identity, the compiler, the shared <code>managym.arena_log</code> writer with its two callers, and the <code>transcribe</code> command. I took the whole chain rather than the last pass because the last pass was a benchmark that changed what one of its links means: the automatic draft does not produce a transcript, and the code still says it does.</p>
 
-<p><strong>Verdict:</strong> the direction is right and the first slice picks the right game. Five concepts should change before Pass 1 is built: what the transcript's source of truth is, what a zero card id means, what names a game, who owns the Arena-log format, and where the slice stops.</p>
+<p><strong>Verdict:</strong> the earlier review's five concepts were built as recommended and held up on a real game: states as the record, one card table, domain game ids, one writer in managym, and a watch gate that was passed. One concept is now wrong and is this Task's work before any scale-up: <code>transcribe</code> is one verb for two things, and the one it defaults to has failed three times. Four smaller mismatches sit beside it.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Reid Duke vs. Nathan Steuer, Pro Tour Phyrexia quarterfinal, game 5.</p>
+<p>The next thing anyone does with this branch: get a second game into the corpus.</p>
 
 <ol>
-  <li><strong>Normal path.</strong> Captions and ~40 keyframes go to the model; it returns a list of typed events (<code>cast_spell</code>, <code>resolve</code>, <code>zone_move</code>, <code>tap_change</code> …). The compiler must then produce a full zone-by-zone state with stable <code>instanceId</code>s after every event, so it has to <em>replay</em> the events: where a resolved spell goes, which land was tapped, which token died. That replay is a small rules engine the plan never names, written for cards managym does not implement.</li>
-  <li><strong>Failure.</strong> The broadcast cuts to the other quarterfinal for ninety seconds. When it returns, Steuer has two more permanents and three fewer cards in hand, and there are no events for it. An event-sourced transcript is now inconsistent: the validator flags it, the one bounded refinement pass has no frames to look at, and the compiler either stops or invents the missing plays.</li>
-  <li><strong>Recovery.</strong> What the broadcast actually gave us at the moment the camera came back is a <em>board</em>. If the record is "the board as seen at 14:32", the game stays watchable with an honest gap; if the record is "the events", the gap has to be filled or the game is lost.</li>
+  <li><strong>Normal path, as the code offers it.</strong> <code>transcribe worlds-2017/final/dominguez-jensen/g1</code> samples a frame every 20 s across the chapter, sends them with the captions in one call capped at USD 2.50, resolves names, validates, and writes <code>content/pro_games/transcripts/…/g1.json</code>.</li>
+  <li><strong>What actually happens.</strong> On the one game with a reviewed answer, that call returned 11 of 26 states and 4 of 58 plays. Eight bounded windows returned 46 state rows and 88 play rows that disagreed on whose turn it was and missed the concession. Neither can be compiled as a game.</li>
+  <li><strong>Failure the code does not see.</strong> The whole-chapter draft was stopped only because two plays were misplaced. A draft with eleven self-consistent states passes: the validator checks that what is present is explained, never that the game is there. It would be written next to the reviewed pilot, counted by <code>report</code> as "transcribed" and compiled to a log, with nothing saying it is a draft.</li>
+  <li><strong>Worse.</strong> <code>transcribe --selected</code> starts with <code>pt-phyrexia-2023/qf/duke-steuer/g5</code> and writes its result to the same path as the reviewed pilot.</li>
+  <li><strong>Recovery, as it really went.</strong> A reviewer looked at dense frames around each change, wrote a <code>GameTrack</code> of card names, and ran <code>transcribe --observations</code>. That is the only path that has produced a transcript, and the code treats it as the exception.</li>
 </ol>
-
-<p>The Arena log is a sequence of states. The frames are a sequence of states. The plan puts an event list between them and derives states from it.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What a person knows</th><th>What the plan's code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+  <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
   <tbody>
-    <tr><td>A player on the roster</td><td><code>PlayerProfile</code> in <code>roster.json</code></td><td>yes</td><td></td></tr>
-    <tr><td>A game: event, round, two players, game number</td><td><code>game_id = &lt;youtube_id&gt;_g&lt;n&gt;</code></td><td><strong>no</strong></td><td>The name is the video, not the game. Older Pro Tours are day-long streams holding many matches; the same game also exists as a cut-down upload. Finding 3.</td></tr>
-    <tr><td>Where a game can be watched</td><td><code>youtube_url</code>, <code>start_s</code>, <code>end_s</code> on the game</td><td>partly</td><td>One source per game is baked into identity. It is a list of segments on a game.</td></tr>
-    <tr><td>"People said this game was great"</td><td><code>ChatterItem</code> + a computed score and rank</td><td>partly</td><td>The evidence is real; the score is a concept nobody asked for. The choice of games is an editorial pick with reasons. Finding 7.</td></tr>
-    <tr><td>What happened in the game, play by play</td><td><code>Turn.events: list[GameEvent]</code></td><td>yes</td><td>For reading. Not as the thing states are computed from.</td></tr>
-    <tr><td>What the board looked like at a moment</td><td>optional <code>board_checkpoint</code> on an event</td><td><strong>no</strong></td><td>The primary observation is an optional attachment; the derived thing (events) is the source of truth. Finding 1.</td></tr>
-    <tr><td>"How do we know this?"</td><td><code>visibility</code> × <code>confidence</code> on every event</td><td><strong>no</strong></td><td>One idea under two names. <code>inferred_from_decklist</code> is not a visibility and <code>caption_and_frame</code> is not a confidence; both are evidence. Finding 6.</td></tr>
-    <tr><td>A card whose identity we cannot see</td><td><code>grpId: 0</code></td><td rowspan="2"><strong>no</strong></td><td rowspan="2">One value for two ideas. Finding 2.</td></tr>
-    <tr><td>A known card that was never printed on Arena</td><td><code>grpId: 0</code> plus <code>name</code></td></tr>
-    <tr><td>An Arena game log</td><td>three writers: <code>managym/export_arena.py</code>, <code>manabot/pro_games/arena_log.py</code>, MTG-665's; one reader in Academy that cannot import <code>manabot</code></td><td><strong>no</strong></td><td>An action with no single owner. Finding 4.</td></tr>
-    <tr><td>Watching the game</td><td>nothing in this Task; the slice ends at a parser passing</td><td><strong>no</strong></td><td>The stated success is looking at a game. Finding 5.</td></tr>
-    <tr><td>"Is the corpus finished?"</td><td><code>validate</code> fails under 5 games per player</td><td>no</td><td>Progress is reported as invalidity. A correct four-game corpus is not broken. Finding 8.</td></tr>
+    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> derived in <code>Catalog.games()</code></td><td>yes</td><td></td></tr>
+    <tr><td>Where to watch it</td><td><code>CatalogGame.sources</code>; <code>CatalogMatch.videos</code> for a match not yet cut into games</td><td>yes</td><td>22 of 61 matches have only <code>videos</code>; <code>report</code> says so.</td></tr>
+    <tr><td>"We looked and there is no recording"</td><td><code>CatalogEvent.searched_without_vod</code></td><td>no</td><td>No event uses it. What is really unknown is which day feeds were searched for which players, and that lives in a docs paragraph. Finding 6.</td></tr>
+    <tr><td>People talked about this match</td><td><code>Chatter</code> on the match; <code>Selection</code> with a reason</td><td>yes</td><td>No score was built.</td></tr>
+    <tr><td>A card</td><td><code>cards.json</code> keyed by Arena id or a negative corpus id</td><td>yes</td><td><code>Card.arena_id</code> repeats the key and a check keeps them equal. Finding 5.</td></tr>
+    <tr><td>What the board looked like at a moment</td><td><code>Observation</code></td><td>yes</td><td></td></tr>
+    <tr><td>What happened between two looks</td><td><code>Play</code></td><td>partly</td><td>Each play also carries <code>zones</code> and <code>life</code>, a list of what it claims to explain. Finding 2.</td></tr>
+    <tr><td>Which player is which seat</td><td>the order of <code>players</code> in <code>catalog.json</code></td><td><strong>no</strong></td><td>The transcript never says. Finding 3.</td></tr>
+    <tr><td>A reviewed transcript</td><td rowspan="2"><code>transcripts/&lt;game_id&gt;.json</code></td><td rowspan="2"><strong>no</strong></td><td rowspan="2">One name and one path for two ideas. Finding 1.</td></tr>
+    <tr><td>A model's first guess at one</td></tr>
+    <tr><td>Looking closely at part of a game</td><td><code>bounded_probe.py</code> and <code>refine_probe.py</code> in the gitignored cache</td><td><strong>no</strong></td><td>The action the reviewer actually takes has no owner in the repository. Finding 1.</td></tr>
+    <tr><td>An Arena log</td><td><code>managym.arena_log</code>: one writer, two callers</td><td>yes</td><td>Both callers invent zone ids; the phase and step names live in <code>manabot</code>. Finding 4.</td></tr>
+    <tr><td>Watching the game</td><td>the log opened in Academy from the MTG-666 checkout</td><td>yes</td><td>Done once, by hand; the reader is MTG-666's.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: the transcript records events and derives states</h2>
+<h2>Biggest mismatch: <code>transcribe</code> drafts and admits under one name</h2>
 
-<div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:141-145</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>- **Turn-by-turn events** (`turns: list[Turn]` -&gt; `events: list[GameEvent]`):</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>  - `turn_number`, `active_seat`, `phase`, `step`, `vod_timestamp_s`</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>  - Typed `kind`: `&quot;draw&quot;`, `&quot;play_land&quot;`, `&quot;cast_spell&quot;`, `&quot;activate_ability&quot;`, `&quot;trigger&quot;`, `&quot;resolve&quot;`, `&quot;counter&quot;`, `&quot;declare_attackers&quot;`, `&quot;declare_blockers&quot;`, `&quot;combat_damage&quot;`, `&quot;life_change&quot;`, `&quot;zone_move&quot;`, `&quot;create_token&quot;`, `&quot;counter_change&quot;`, `&quot;tap_change&quot;`, `&quot;concede&quot;`, `&quot;note&quot;`</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>  - Structured fields: `actor_seat`, `card_name`, `targets`, `mana_paid`, `from_zone`, `to_zone`, `attackers`, `blockers` (attacker-&gt;blocker pairs), `life_totals: tuple[int, int]`, `board_checkpoint` (optional full board/hand/life snapshot verified directly from a keyframe at `vod_timestamp_s`), `summary` (concise human narration)</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>  - Provenance &amp; honesty fields on every event: `visibility` (`&quot;public&quot; | &quot;broadcast_overlay&quot; | &quot;inferred_from_decklist&quot; | &quot;hidden&quot;`), `confidence` (`&quot;verified_frame&quot; | &quot;caption_and_frame&quot; | &quot;caption_only&quot; | &quot;uncertain&quot;`), `frame_ts_s: int | None`, `uncertainty_note: str | None`.</td></tr>
+<div class="lf-codeblock" data-path="manabot/pro_games/__main__.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/__main__.py:40-57</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>            if bool(args.game_ids) == args.selected:</td></tr>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>                parser.error(&quot;provide game IDs or --selected&quot;)</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>            game_ids = (</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>                [row.game_id for row in catalog.selected]</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>                if args.selected</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>                else args.game_ids</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>            if args.observations and len(game_ids) != 1:</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>                parser.error(&quot;--observations requires one game&quot;)</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>            for game_id in game_ids:</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>                source = games[game_id]</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>                track = (</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>                    GameTrack[str].model_validate_json(args.observations.read_bytes())</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>                    if args.observations</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>                    else extract(source, args.cache)</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>                transcript = transcript_from_track(</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>                    game_id, source, track, args.corpus, args.cache</td></tr>
 </tbody></table></div></div>
 
-<p>Seventeen event kinds mix what a person narrates (<code>cast_spell</code>, <code>declare_attackers</code>) with state patches (<code>zone_move</code>, <code>tap_change</code>, <code>counter_change</code>, <code>life_change</code>), then repeat state again in <code>life_totals</code> on every event and optionally in <code>board_checkpoint</code>. The same fact has up to three homes, and the compiler needs a fourth: its own replay of all of them.</p>
+<p>The default branch is the paid one-shot draft. The reviewed path is a flag on it. Both end in the same write:</p>
+
+<div class="lf-codeblock" data-path="manabot/pro_games/transcribe.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/transcribe.py:153-165</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>    validate(transcript, {game_id: source}, cards)</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>    # Extend identities first. An interrupted second write can only leave</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>    # unreferenced cards in the table, never a transcript with broken joins.</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>    with atomic_output(card_path) as output:</td></tr>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>        output.write(CARD_TABLE.dump_json(cards, indent=2, exclude_none=True) + b&quot;\n&quot;)</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>    with atomic_output(corpus / &quot;transcripts&quot; / f&quot;{game_id}.json&quot;) as output:</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        output.write(</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>            transcript.model_dump_json(</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>                indent=2, exclude_none=True, exclude_defaults=True</td></tr>
+<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>            ).encode()</td></tr>
+<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>            + b&quot;\n&quot;</td></tr>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>    return transcript</td></tr>
+</tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Plan: events are the truth</strong></p>
-    <pre>GameTranscript
-  turns[].events[]        # 17 kinds, source of truth
-    life_totals           # state, repeated
-    board_checkpoint?     # state, optional
-    visibility, confidence
+    <p><strong>Built</strong></p>
+    <pre>transcribe &lt;game&gt;              # model, 20 s frames, ≤ USD 2.50
+transcribe --selected          # 39 of them, pilot first
+transcribe &lt;game&gt; --observations track.json
 
-compile_arena_log:
-  replay events → zones, instanceIds
-  (unnamed rules engine)
+all three → content/pro_games/transcripts/&lt;game&gt;.json
 
-camera cut → inconsistent → refine or fail</pre>
+close looks: two scripts in .runs/…/cache/review/</pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Proposed: observed states are the truth</strong></p>
-    <pre>GameTranscript
-  states[]                # ordered, one per look
-    at_s, frame           # the evidence
-    turn, step, life
-    zones → objects       # unknown cards counted
-  plays[]                 # narration between states
-    after_state, kind, card, targets, text
-    evidence: frame | caption | both | inferred
+    <p><strong>Proposed</strong></p>
+    <pre>look &lt;game&gt; [--from s --to s --every n]
+    frames + captions for a range → cache
+    prints the paths; no model, no corpus write
 
-compile_arena_log:
-  project states; assign instanceIds
-  by matching objects across neighbours
+admit &lt;game&gt; track.json
+    reviewed GameTrack of names → resolve cards,
+    attach decks, validate, write the transcript
 
-camera cut → two states, no plays between,
-             marked as a gap; still watchable</pre>
+content/pro_games/transcripts/ holds reviewed games only.
+A model draft is a file the reviewer may start from,
+in the cache, made however the reviewer likes.</pre>
   
   </div>
 </div>
 
 
-<p><strong>What survives.</strong> The full turn-by-turn play-by-play asked for is <code>plays</code>; the readable Markdown renders from it unchanged. Mulligans, targets, combat pairs and timestamps all stay.</p>
-<p><strong>What changes on purpose.</strong> The model is asked what it sees on each frame first and what happened between frames second. The validator's job becomes "every difference between neighbouring states is explained by a play or marked as a gap", which needs no card rules. The only derived fact is object identity across states.</p>
-<p><strong>Counterexample kept.</strong> Two identical creatures, one dies between frames: which <code>instanceId</code> survived is a guess. It is a guess under the event model too; here it is confined to one named function and can carry a flag. A second: something cast and resolved entirely between two frames (an instant at 15-second cadence) appears only as a play with caption evidence and no state of its own on the stack. That is the honest reading of what was seen, and caption-flagged frames reduce it.</p>
-<p><strong>Passed over.</strong> Keeping events authoritative and making <code>board_checkpoint</code> required: it keeps both representations and the replay. Having the model emit GRE states directly: the plan already rejected it, correctly — ids and framing belong to deterministic code.</p>
+<p><strong>What survives.</strong> <code>transcript_from_track</code> unchanged, as <code>admit</code>. <code>sources.frames</code> and <code>sources.captions</code> unchanged, as <code>look</code>. The corpus, the pilot, the validator and the compiler.</p>
+
+<p><strong>What goes.</strong> <code>extract</code>, its prompt, <code>--selected</code> and the budget flag: about 65 lines whose only measured output was rejected. No "reviewed" status field is needed, because nothing unreviewed can reach the corpus.</p>
+
+<p><strong>Tested.</strong> Normal: a reviewer runs <code>look</code> over the opening, authors states, runs <code>admit</code>. Failure: <code>admit</code> rejects an unexplained change; the track file is still on disk and is corrected. Recovery from a bad admitted game: fix the track and admit again; git shows the difference. Counterexample: a later model does pass the benchmark. Then it is a caller of <code>look</code> that writes a track for review, and the corpus rule still holds.</p>
+
+<p><strong>Passed over.</strong> Keeping <code>transcribe</code> and adding a <code>reviewed: bool</code> to the transcript. It keeps the overwrite, keeps a default that spends on a failed method, and makes every reader filter on a flag.</p>
+
+<p>This does not settle the open question in the plan, which is cost. The pilot's review was an agent session over dense frames and its cost was never measured; the plan records only the USD 0.41 of probes. Question 1.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Make observed states the transcript&#39;s source of truth; plays narrate between them</span>
+    <span class="lf-decision-title">1. Split transcribe into look and admit; drafts never enter the corpus</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>As above. This is the schema every one of the fifty transcriptions is paid for against, so it is the one choice that is expensive to reverse after Pass 3: recompiling is free, re-transcribing is not.</p>
+  <p>As above. This Task: it is the realignment Pass 3 is waiting on, and without it <code>--selected</code> can replace the reviewed pilot. Update <code>docs/pro-games.md</code>, which still presents the model draft as the way to transcribe a game.</p>
 </div>
-  <div data-choice="f1" data-label="1. Make observed states the transcript&#39;s source of truth; plays narrate between them">
+  <div data-choice="f1" data-label="1. Split transcribe into look and admit; drafts never enter the corpus">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -965,25 +992,30 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. A zero card id means two things</span>
+    <span class="lf-decision-title">2. A play declares what it explains; the validator believes it</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>In a real Arena log a hidden card has no identity. The plan also writes <code>grpId: 0</code> for a fully known card that has no Arena printing and rescues it with a <code>name</code> field no Arena reader knows. The existing exporter has the same habit:</p>
-  <div class="lf-codeblock" data-path="managym/export_arena.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/export_arena.py:82-88</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>    def arena_id(card: CardSnapshot) -&gt; int:</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>        key = f&quot;{content}:{card.definition}&quot;</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>        if key not in printings:</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>            return 0</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>        if card.name not in str(printings[key][&quot;name&quot;]).split(&quot; // &quot;):</td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>            raise ValueError(f&quot;verified Arena printing differs: {key} ({card.name})&quot;)</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>        return int(printings[key][&quot;arena_id&quot;])</td></tr>
+  <div class="lf-codeblock" data-path="manabot/pro_games/validate.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/validate.py:139-151</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        plays = grouped.get(i, ())</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>        zones = changed_zones(before, state) - {</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            (zone.seat, zone.kind) for play in plays for zone in play.zones</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        life = {</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>            seat</td></tr>
+<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>            for seat in before.life.keys() &amp; state.life.keys()</td></tr>
+<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>            if before.life[seat] != state.life[seat]</td></tr>
+<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>        } - {seat for play in plays for seat in play.life}</td></tr>
+<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>        if zones or life:</td></tr>
+<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>            raise ValueError(</td></tr>
+<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>                f&quot;{game_id}: unexplained differences at state {i}: zones {sorted(zones)}, life {sorted(life)}&quot;</td></tr>
+<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>            )</td></tr>
 </tbody></table></div></div>
-  <p>There it is tolerable: the doc says an unmapped card cannot be identified. For Modern and Legacy pro games it is a large share of every deck, and the reader in Academy ends up with two identity paths (id for Arena cards, name for the rest) plus a third meaning for the same zero.</p>
-  <p><strong>Recommendation:</strong> one card table for the corpus, keyed by the id that appears in the log. Arena printings use their Arena id; cards without one get a corpus-local negative id recorded in <code>cards.json</code>; an absent object stays the only meaning of "unknown". Academy needs an id → card table for MTG-665's logs regardless, since those carry ids and nothing else, so this is one lookup instead of two.</p>
-  <p><strong>Passed over:</strong> <code>name</code> on every object (self-contained, but two paths and no home for a token or a double-faced card's face). <strong>Hard to undo once logs are shared</strong> with MTG-665 and MTG-666; settle it before the first log is handed over.</p>
+  <p>55 of the pilot's 58 plays carry a <code>zones</code> list such as <code>cast → Hand, Stack, Battlefield</code>. The check is that every changed zone appears in some play's list. Whoever writes the play writes the list, so the check confirms bookkeeping, and the prompt told the model to do exactly that bookkeeping. It would not notice a <code>land</code> play naming a card that never left the hand.</p>
+  <p>Recommended: delete <code>Play.zones</code>, <code>Play.life</code> and <code>ZoneChange</code>. Compute the difference from the two states and require that each card that appeared in or left a visible zone is the <code>card</code> or a <code>targets</code> entry of a play in that interval, and that a change in count or life for a seat has a play by or against that seat. Tap-only changes need none. The record gets smaller and the check starts reading the game.</p>
+  <p>Counterexamples kept: a draw of an unseen card (count changes, no identity) is covered by a <code>draw</code> play for that seat; a token created by a resolving spell needs the token as a target or the rule relaxed to "a play in the interval names its source", which the pilot's Shark and Treasures will decide. Passed over: leaving it, since the pilot passes. It is cheap now with one transcript and expensive at forty.</p>
 </div>
-  <div data-choice="f2" data-label="2. A zero card id means two things">
+  <div data-choice="f2" data-label="2. A play declares what it explains; the validator believes it">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -993,14 +1025,18 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Name a game for the game, not the video</span>
+    <span class="lf-decision-title">3. The transcript does not say who sits in which seat</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><code>&lt;youtube_id&gt;_g&lt;n&gt;</code> and <code>transcribe eFBR-fFpV5g --game 5</code> work for a per-match upload with chapters. The 2016–2019 half of the decade is mostly day streams: game 5 of which match? A re-upload gives the same game a second id and the per-player count double-counts it.</p>
-  <p><strong>Recommendation:</strong> id from the domain — event, round, the two players, game number (<code>pt-phyrexia-2023/qf/duke-steuer/g5</code>) — with <code>sources: [video, start_s, end_s]</code> on it. The catalog then reads as events → matches → games, and an event that was searched and has no VOD is a recorded row, which is the only way "all the premiere games on camera" can be checked.</p>
+  <div class="lf-codeblock" data-path="manabot/pro_games/compile.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/compile.py:45-47</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    for seat, player, deck in zip(</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>        SEATS, source.match.players, transcript.decks, strict=True</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    ):</td></tr>
+</tbody></table></div></div>
+  <p>Seat 1 is whoever is first in the match's <code>players</code> in <code>catalog.json</code>. The game id sorts the two slugs, so nothing fixes that order. Swapping two entries in the catalog reverses every hand, life total and the winner of an admitted game, and <code>validate</code> passes. Record <code>players: [slug, slug]</code> in seat order on <code>GameTranscript</code> and check it against the match.</p>
 </div>
-  <div data-choice="f3" data-label="3. Name a game for the game, not the video">
+  <div data-choice="f3" data-label="3. The transcript does not say who sits in which seat">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1010,16 +1046,13 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. The Arena-log format needs one owner both sides can import</span>
+    <span class="lf-decision-title">4. Both writers&#39; callers invent zone ids and GRE vocabulary</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The plan calls <code>manabot/pro_games/arena_log.py</code> the shared contract. Academy never imports manabot, so MTG-666's reader cannot use it, and MTG-665 will write a third copy of the framing next to <code>managym/export_arena.py</code>.</p>
-  <p><strong>Recommendation:</strong> the format lives once in <code>managym</code>: a typed state record, a function that writes states as log lines, and the function that reads them back. <code>manabot.pro_games</code> builds states and calls it; <code>export_arena.export_capture</code> becomes a caller of the same writer in this change (it is 60 lines of the same framing). MTG-665's source is already real GRE history, so it needs only the framing.</p>
-  <p>Two smaller parts of the same finding. VOD time has a native home: every real log line carries a <code>timestamp</code> the pinned parser already reads, so a state's time is event date plus offset, and the fake <code>UIMessage</code>/<code>onChat</code> carrier is unnecessary. Uncertainty notes have no native home and should stay in the transcript; Academy can read them beside the log by state number. Putting them in chat messages makes the log say a player typed them.</p>
-  <p><strong>Passed over:</strong> leaving <code>export_arena.py</code> untouched as the plan says — two writers of one format in one repository, drifting.</p>
+  <p><code>compile.py</code> numbers zones <code>seat * 10 + n</code>; <code>export_arena.py</code> numbers them <code>(seat − 1) * 10 + n</code>; each then repeats the id on every <code>ArenaObject</code>. The <code>Phase_*</code> and <code>Step_*</code> names are a <code>Literal</code> in <code>manabot.pro_games.schema</code> while the writer takes <code>phase: str</code>. These belong to the format. Have <code>ArenaZone</code> hold its objects and let <code>write_log</code> assign ids; move the phase and step literals to <code>managym.arena_log</code>. MTG-665 is about to become the third caller, so this is cheapest before it copies a scheme.</p>
 </div>
-  <div data-choice="f4" data-label="4. The Arena-log format needs one owner both sides can import">
+  <div data-choice="f4" data-label="4. Both writers&#39; callers invent zone ids and GRE vocabulary">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1029,24 +1062,13 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. The first slice should end with a person watching one game</span>
+    <span class="lf-decision-title">5. Small duplicates in the card path</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:267-273</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>### Pass 1 — Remove PR #669 Prototype &amp; Prove End-to-End Vertical Slice on One Premiere Game</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>- Delete all rejected `manabot/tactics/ingest/` files, fixtures, tests, and report; revert PR #669&#39;s edits to shared `manabot/tactics/` and `docs/evaluation.md` cleanly to stack parent `MTG-535`.</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>- Build `manabot/pro_games/` core (`schema.py`, `cache.py`, `cards.py`, `transcribe.py`, `arena_log.py`, `render.py`, `validate.py`, `__main__.py`) and unit/contract tests (`tests/pro_games/`).</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>- **Risk-killing proof**: Run the full pipeline end-to-end on one famous, complex premiere game — **Reid Duke vs. Nathan Steuer, Pro Tour Phyrexia Quarterfinal Game 5** (`eFBR-fFpV5g`) — fetching real 75-card decklists from MTGTop8, resolving Scryfall `arena_id`s, extracting captions + selective keyframes, generating the full turn-by-turn `GameTranscript` JSON, compiling the MTG Arena `.log` and readable `.md`, and proving:</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>  1. Deterministic consistency validator passes on the real game.</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>  2. Compiled `.arena.log` passes offline `tests/eval/arena_log_harness.py` (`mtga_follower.py`) with `errors == []` and rich `GameStateMessage` state (player names, life totals, visible hands, board, stack, combat, turn progression).</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>  3. `tests/test_package_boundaries.py` and `scripts/public_api.py check` pass.</td></tr>
-</tbody></table></div></div>
-  <p>The game is the right one: tabletop with overlay is the hard broadcast style, and the probe only proved hands on one frame, not boards from an overhead camera across a game. But the slice stops at <code>mtga_follower.py</code> returning no errors, which the existing docs already describe as "that subset, not general Arena protocol conformance". The direction on record is to prove the pipeline and look at the games before going further.</p>
-  <p><strong>Recommendation:</strong> Pass 1 ends by handing its one log and card table to MTG-666 as that Task's fixture, and the fifty-game scale-up (Pass 3) waits until that game has been watched next to its VOD. Watching beside the video is also the only truth check in the plan: the validator proves a transcript is self-consistent, not that it is what happened. Report one number from Pass 1 — plays checked against the video, plays wrong.</p>
-  <p>The catalog (Pass 2) does not depend on any of this and can run while that happens.</p>
+  <p><code>Card.arena_id</code> equals the table key when positive and is absent otherwise, with a loop in <code>load_corpus</code> to keep it so; drop the field. <code>compile.py</code> parses Scryfall's <code>type_line</code> string per object per state with a hand list of supertypes to skip; parse once into <code>Card</code>. <code>Play.kind</code> includes <code>observe</code>, unused by the pilot and the source of 43 commentary rows in the bounded draft; <code>Observation.note</code> already holds remarks, so remove the kind.</p>
 </div>
-  <div data-choice="f5" data-label="5. The first slice should end with a person watching one game">
+  <div data-choice="f5" data-label="5. Small duplicates in the card path">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1056,13 +1078,13 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. One evidence field instead of visibility × confidence</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">6. Search coverage is prose; the field for it is unused</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Sixteen combinations, most meaningless (<code>hidden</code> + <code>verified_frame</code>). A play has evidence: frame, caption, both, or inferred. A card nobody could see is not a play with a visibility; it is an unknown object counted in its zone. With states as the record (finding 1) the frame reference is structural and most of this disappears.</p>
+  <p><code>searched_without_vod</code> is set on no event. The real gap, from the docs: roster appearances are unconfirmed inside the Arena Championship 10 and 13 day feeds, and older day streams are not indexed. "All the premiere games they've played on camera" needs a record of what was searched per player per event. That is more behaviour, so a separate outcome: an exhaustive appearance index for the ten players. Here, delete the unused field or use it.</p>
 </div>
-  <div data-choice="f6" data-label="6. One evidence field instead of visibility × confidence">
+  <div data-choice="f6" data-label="6. Search coverage is prose; the field for it is unused">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1072,98 +1094,42 @@ camera cut → two states, no plays between,
 
 <div class="lf-decision" data-decision-id="f7">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">7. Keep the chatter evidence; make the selection a list, not a score</span>
+    <span class="lf-decision-title">7. Readable Markdown is committed and nothing checks it is current</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Discussion attaches to a match or a video far more often than to one game, and a blend of Reddit score, view count and comment count is a number with no meaning. Store each item (link, short quote, what it is about, its engagement figures) on the match, and store the choice as <code>selected</code> games with a one-line reason each. That is what a person reviews.</p>
-  <p>The repository is public. Commit permalinks and short quotes without commenter usernames; the plan's privacy section does not cover this.</p>
+  <p><code>compile</code> writes the gitignored log and the committed <code>readable/</code> and <code>INDEX.md</code> in one command, with <code>--logs-only</code> to stop the second. The test compiles logs but does not compare the committed Markdown with what the transcript renders. Either <code>admit</code> writes the readable file with the transcript and a test compares them, or the Markdown stops being committed. Recommended: the first; reading the game on GitHub was asked for.</p>
 </div>
-  <div data-choice="f7" data-label="7. Keep the chatter evidence; make the selection a list, not a score">
+  <div data-choice="f7" data-label="7. Readable Markdown is committed and nothing checks it is current">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">8. Coverage is a report, not validity; and the count rule is the stated one</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><code>validate</code> answers "is what is here correct?". "Does every player have five?" belongs in <code>report</code>, or the corpus is invalid from Pass 1 until the last game lands. The stated target is about five games apiece; the plan adds "≥ 50 distinct games" on top, which head-to-head matches between roster players make strictly more work than asked. Count per player; report the distinct total.</p>
-</div>
-  <div data-choice="f8" data-label="8. Coverage is a report, not validity; and the count rule is the stated one">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f9">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">9. Do not commit compiled logs; the size and cost figures are off</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:212-213</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>- **Compute**: Local CPU only, zero GPU spend (`$0` cloud/rental cost).</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>- **Bandwidth &amp; storage**: Never download full tournament videos. Use `yt-dlp -g` + `ffmpeg -ss` for selective 720p keyframes (~25–50 JPEGs × ~150 KB ≈ 5–8 MB cached per game under gitignored `.runs/pro-games/cache/`). Committed text corpus under `content/pro_games/` stays compact (~3–5 MB total for ~50 games).</td></tr>
-</tbody></table></div></div>
-  <p>A full-state snapshot with both hands, boards and graveyards is on the order of 10 KB, and a game has one or two hundred of them: roughly 1–2 MB per log, 50–100 MB for the corpus, not 3–5 MB. This is an estimate from the field list, not a measurement; Pass 1 will give the real figure. The logs are a pure function of transcripts and the card table, so they are build output: compile to a directory, publish through the artifact store if Academy wants files, and let a test compile every committed transcript. The readable Markdown is small and worth committing for review on GitHub.</p>
-  <p>"Local CPU only, $0" leaves out the transcription itself: fifty games of forty-odd images each through <code>claude -p</code>, plus refinement, is the real spend of this Task. State an expected figure after Pass 1 measures one game.</p>
-</div>
-  <div data-choice="f9" data-label="9. Do not commit compiled logs; the size and cost figures are off">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Separate outcomes</h2>
-<ul>
-  <li><strong>Academy reader for real Arena logs</strong> (state diffs, one viewer, hidden opponent hand) — MTG-666's work. This Task's full-state, both-hands logs are a subset a real-log reader handles; MTG-666 should be built against a real 17Lands log first so the reader is not shaped by our dialect.</li>
-  <li><strong>Transcription accuracy beyond one game</strong> — a small hand-checked set across the three broadcast styles. Worth a Task once the corpus is used for evaluation; not needed to prove the pipeline.</li>
-</ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Transcript source of truth">
-  <p>1. Should observed states be the transcript's record, with plays as narration between them (finding 1)?</p>
-  <button data-value="a">a. Yes — states authoritative (recommended)</button>
-  <button data-value="b">b. Keep events authoritative, require a board checkpoint per turn</button>
+<div data-choice="q1" data-label="1. How the remaining games get transcribed">
+  <p>1. The only method that produced a correct game is a reviewer working through dense frames. Its cost per game is unmeasured. How should the remaining ~49 games proceed?</p>
+  <button data-value="a">a. Review three more games first, one per broadcast style (Arena client, tabletop with overlays, classic tabletop), measure each, then decide the rest (recommended)</button>
+  <button data-value="b">b. Commit to reviewer sessions for all 39 selected games now</button>
+  <button data-value="c">c. Stop at the pilot; the pipeline is proven and the eval design comes next</button>
 </div>
 
-<div data-choice="q2" data-label="2. Cards with no Arena printing">
-  <p>2. How does a log name a known card that has no Arena id (finding 2)? Hard to change once the siblings read it.</p>
-  <button data-value="a">a. Corpus-local negative id in one card table (recommended)</button>
-  <button data-value="b">b. Zero id plus a name field on the object</button>
+<div data-choice="q2" data-label="2. Fidelity of a transcribed game">
+  <p>2. The pilot records every draw, land, cast, trigger and attack. Classic tabletop coverage with hidden hands and side-camera cuts will not support that. What is the least a game must have to count?</p>
+  <button data-value="a">a. Every visible change narrated; cuts marked as gaps; hidden hands counted, never named (recommended, and what the validator enforces)</button>
+  <button data-value="b">b. Positions at each turn's end are enough to watch; plays where captions give them</button>
 </div>
 
-<div data-choice="q3" data-label="3. Owner of the Arena-log format">
-  <p>3. Which Task lands the single writer and reader in <code>managym</code> (finding 4)?</p>
-  <button data-value="a">a. This Task lands the writer and state record; MTG-666 adds the reader (recommended)</button>
-  <button data-value="b">b. MTG-666 owns both; this Task waits on it</button>
-  <button data-value="c">c. Leave three writers</button>
-</div>
-
-<div data-choice="q4" data-label="4. Scale-up gate">
-  <p>4. Does the fifty-game transcription wait until one game has been watched in Academy (finding 5)?</p>
-  <button data-value="a">a. Yes — one game watched first (recommended)</button>
-  <button data-value="b">b. No — scale as soon as the parser passes; readable Markdown is the interim look</button>
-</div>
-
-<div data-choice="q5" data-label="5. Game count">
-  <p>5. Is the target five per player, or also fifty distinct games (finding 8)?</p>
-  <button data-value="a">a. Five per player; shared games count for both (recommended)</button>
-  <button data-value="b">b. Also fifty distinct</button>
+<div data-choice="q3" data-label="3. The automatic draft">
+  <p>3. What happens to the one-shot model draft?</p>
+  <button data-value="a">a. Delete it; a reviewer may still use a model on <code>look</code> output (recommended)</button>
+  <button data-value="b">b. Keep it as <code>draft</code>, writing only to the cache</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"2ca9c41b8a4a7c256c4403f5a4e9c615c7f6a5cb","head":"1b864c17c","path":"scratch/concept-review.html","build_id":"38bd3c2d486cb652","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"338a84b70f60cbdfb69e49dade571dce10a2bdba","head":"7c2166cd1","path":"scratch/concept-review.html","build_id":"86e25c63e1c2c297","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
