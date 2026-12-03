@@ -179,7 +179,7 @@ Opening and ending frame sheets are `karlov-final-anchors.jpg` and
 
 The Neon opening frame at 49s shows the rebalanced Alchemy versions of
 Triumphant Adventurer and Precipitous Drop. Scryfall exact-name and
-rebalanced searches returned only the paper identities or no match.
+rebalanced searches returned only the base card identities or no match.
 Resolve the historical Arena printings before admitting this game. The
 official January 2022 rebalancing announcement confirms both versions
 were in use. [Alchemy rebalancing announcement](https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022)
