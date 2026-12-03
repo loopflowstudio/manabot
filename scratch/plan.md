@@ -121,11 +121,7 @@ can hold later); holding every popped ability on the stack (finding 4, its own T
 
 ## Review targets
 
-Review 3 (`32bae2274`, `scratch/concept-review.html`) found all five earlier targets met. The next review checks:
-
-1. One owner for "is a state trigger": `TriggerCondition::is_state` (`managym/state/src/ability.rs`, beside `leaf()`) is used by `condition_event_kinds`, the capture's skip in `check_state_triggers` and the `resolving_state_trigger` writer in `resolve_triggered_ability` (`resolution.rs:928`); no other hand-written `NoCounters | State` list remains under `managym/src/flow/`.
-2. A granted state trigger's double-trigger fails a test: `olivia_blink_captures_the_exile_trigger_before_she_returns` (`managym/cards/tests/cards/vow.rs`) asserts exactly one triggered ability on the stack and `pending_triggers` empty once the granted trigger is placed, and both empty after it resolves.
-3. Digests, tokens and observations unchanged (no rules type or serialization change); directed Olivia, Crocodile, Tome and CR 603/704 tests pass in debug.
+Review 4 (`5d57c5579`, `scratch/concept-review.html`) found review 3's three targets met (one `TriggerCondition::is_state` owner; Olivia's granted double-trigger fails a test; digests, tokens and observations unchanged) and asked for no change. No open targets. Remaining for ship: CI's same-runner Engine Budget (search seeds 2–3, timing) and filing the deferred CR 608.2 Task (questions Q9, 2a).
 
 ## Passes
 
@@ -219,6 +215,7 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
 
 ## Deferred findings
 
+- **`is_state` guard plus `unreachable!` arm in `check_state_triggers`** (review 4 note): Drop; folding evaluation into the rules-type crate would move board reads there; not worth it for two variants.
 - **Keep resolving abilities on the stack until their final step (CR 608.2)** (review 2 finding 4): File Task. Truer model; deletes `resolving_state_trigger`; but moves every digest and policy input at mid-resolution ability decisions (`pinned_pilot.py record`, `engine_budget.py record`, both person decisions) and clones a stack object per ability resolution. Needs its own measurement.
 - **Keyless granted state trigger** (review 3 note): Drop until a static ability grants a state trigger; then mark occurrences as state triggers at capture.
 - **State condition under a wrapper (`ActiveIf { State(..) }`)** (review 3 note): Drop; indexed but skipped by capture, as before this branch; decide on `leaf().is_state()` with the first card.
