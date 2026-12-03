@@ -54,15 +54,19 @@ pub struct AnnouncedSpell {
 }
 
 impl AnnouncedSpell {
-    /// Each target gets at least one. The last gets the remaining amount.
-    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
-        let remaining = usize::from(total)
+    pub(crate) fn remaining_shares(&self, total: u8) -> usize {
+        usize::from(total)
             - self
                 .target_shares
                 .iter()
                 .copied()
                 .map(usize::from)
-                .sum::<usize>();
+                .sum::<usize>()
+    }
+
+    /// Each target gets at least one. The last gets the remaining amount.
+    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
+        let remaining = self.remaining_shares(total);
         let later = self.targets.len() - self.target_shares.len() - 1;
         let minimum = if later == 0 { remaining } else { 1 };
         minimum..=remaining - later

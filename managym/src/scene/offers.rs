@@ -1,7 +1,8 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, nodes::Spell, program, Ability, EdgeRole,
+    inset_word, instructions::effect_program, nodes::Spell, number, program, Ability, EdgeRole,
     Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
+    TargetAmounts,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -13,9 +14,12 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute},
         combat::AttackTarget,
         decision::{pile_members, Decision, ResolutionCastOffer, SpendCompletion},
-        game::{ActivationSource, CastChoices, PendingChoice},
+        game::{
+            ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
+            SpellTargeting,
+        },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        payment::{AnnouncedSpell, CostComponent, Operation, Payment, PaymentProgress, TapPayment},
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -75,7 +79,7 @@ fn tap_payment(cost: &ManaCost, paid: TapPayment) -> Result<Operand, AgentError>
     Ok(OfferRole::PayWithTap.text(text))
 }
 
-impl Projection<'_> {
+impl<'game> Projection<'game> {
     fn announced_ability(
         &mut self,
         player: PlayerId,
@@ -145,6 +149,63 @@ impl Projection<'_> {
         Ok(node)
     }
 
+    fn announced_spell(
+        &mut self,
+        player: PlayerId,
+        spell: &AnnouncedSpell,
+    ) -> Result<(usize, Instructions<'game>), AgentError> {
+        let face = spell.cast.spell(&self.game.state[spell.object]);
+        let node = self.announce(spell.object, player, spell.cast, &spell.chosen_modes)?;
+        let text = Instructions::spell(face, &spell.chosen_modes);
+        self.bind(
+            node,
+            &text,
+            &spell.targets,
+            &spell.target_req_indices,
+            TargetAmounts {
+                shares: &spell.target_shares,
+                divisions: &spell.target_divisions,
+            },
+        )?;
+        Ok((node, text))
+    }
+
+    fn spell_targeting(
+        &mut self,
+        targeting: &SpellTargeting,
+    ) -> Result<Instructions<'game>, AgentError> {
+        let t = targeting;
+        let face = t.cast.spell(&self.game.state[t.object]);
+        let node = self.announce(t.object, t.player, t.cast, &t.chosen_modes)?;
+        let text = Instructions::spell(face, &t.chosen_modes);
+        self.bind(
+            node,
+            &text,
+            &t.chosen,
+            &t.chosen_req_indices,
+            TargetAmounts::divisions(&t.target_divisions),
+        )?;
+        Ok(text)
+    }
+
+    fn activation_targeting(
+        &mut self,
+        targeting: &'game ActivatedTargeting,
+    ) -> Result<Instructions<'game>, AgentError> {
+        let t = targeting;
+        let effects = &t.ability.effects;
+        let node = self.announce_activation(t.player, t.source, effects, t.x)?;
+        let text = Instructions::whole(effects);
+        self.bind(
+            node,
+            &text,
+            &t.chosen,
+            &t.target_req_indices,
+            TargetAmounts::divisions(&t.target_divisions),
+        )?;
+        Ok(text)
+    }
+
     fn play_offer(
         &self,
         object: ObjectId,
@@ -184,23 +245,14 @@ impl Projection<'_> {
         payment: &Payment,
     ) -> Result<usize, AgentError> {
         let node = match &payment.operation {
-            Operation::Spell(s) => {
-                let face = s.cast.spell(&self.game.state[s.object]);
-                let source = self.announce(s.object, player, s.cast, &s.chosen_modes)?;
-                self.bind(
-                    source,
-                    &Instructions::spell(face, &s.chosen_modes),
-                    &s.targets,
-                    &s.target_req_indices,
-                )?;
-                source
-            }
+            Operation::Spell(spell) => self.announced_spell(player, spell)?.0,
             Operation::Activation {
                 ability,
                 source,
                 x,
                 targets,
                 target_req_indices,
+                target_divisions,
                 ..
             } => {
                 let node = self.announce_activation(player, *source, &ability.effects, *x)?;
@@ -209,6 +261,7 @@ impl Projection<'_> {
                     &Instructions::whole(&ability.effects),
                     targets,
                     target_req_indices,
+                    TargetAmounts::divisions(target_divisions),
                 )?;
                 node
             }
@@ -412,6 +465,34 @@ impl Projection<'_> {
         })
     }
 
+    fn divide_targets(
+        &mut self,
+        actions: &[Action],
+        text: &Instructions<'_>,
+        requirement: usize,
+        target: Target,
+        remaining: i32,
+    ) -> Result<(), AgentError> {
+        (self.prompt_program, self.prompt_operand) = text.prompt(requirement)?;
+        self.prompt_program.extend(number(remaining));
+        self.scene.prompt_kind = PromptKind::DivideTargets.word();
+        let focus = self.target(target);
+        self.prompt_edges.push((EdgeRole::Target, focus));
+        self.offers(actions, |_, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let amount = *mode as i32;
+            Ok((
+                vec![
+                    OfferRole::AssignShare.text(number(amount)),
+                    OfferRole::Remaining.text(number(remaining - amount)),
+                ],
+                vec![focus],
+            ))
+        })
+    }
+
     fn retarget(
         &mut self,
         object: &Retargeted,
@@ -446,13 +527,15 @@ impl Projection<'_> {
             .copied()
             .ok_or_else(|| AgentError("missing Scene inherited target".into()))?;
         let requirement = item.target_clause(slot);
+        let amounts = TargetAmounts::stack(item);
         self.bind_target(
             node,
             &text,
             requirement,
             inherited,
             EdgeRole::InheritedTarget,
-        )?;
+        )?
+        .amount = amounts.get(slot);
         for (slot, &target) in chosen.iter().enumerate() {
             self.bind_target(
                 node,
@@ -460,7 +543,8 @@ impl Projection<'_> {
                 item.target_clause(slot),
                 target,
                 EdgeRole::Selected,
-            )?;
+            )?
+            .amount = amounts.get(slot);
         }
         self.prompt_edges.push((EdgeRole::About, node));
         (self.prompt_program, self.prompt_operand) = text.prompt(requirement)?;
@@ -540,7 +624,13 @@ impl Projection<'_> {
                 return self.modes(actions, &modes.modes);
             }
             let text = Instructions::new(rule.effects, &trigger.chosen_modes);
-            self.bind(node, &text, &trigger.targets, &trigger.target_req_indices)?;
+            self.bind(
+                node,
+                &text,
+                &trigger.targets,
+                &trigger.target_req_indices,
+                TargetAmounts::default(),
+            )?;
             return self.choose_target(actions, &text, trigger.requirement_index);
         }
         self.scene.prompt_kind = PromptKind::OrderTriggers.word();
@@ -1000,18 +1090,46 @@ impl Projection<'_> {
                 self.modes(actions, &face.spell_modes().expect("announced modes").modes)
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
-                let face = t.cast.spell(&game.state[t.object]);
-                let source = self.announce(t.object, t.player, t.cast, &t.chosen_modes)?;
-                let text = Instructions::spell(face, &t.chosen_modes);
-                self.bind(source, &text, &t.chosen, &t.chosen_req_indices)?;
+                let text = self.spell_targeting(t)?;
                 self.choose_target(actions, &text, t.requirement_index)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
-                let source =
-                    self.announce_activation(t.player, t.source, &t.ability.effects, t.x)?;
-                let text = Instructions::whole(&t.ability.effects);
-                self.bind(source, &text, &t.chosen, &t.target_req_indices)?;
+                let text = self.activation_targeting(t)?;
                 self.choose_target(actions, &text, t.requirement)
+            }
+            (Some(PendingChoice::DivideAmongTargets { player, spell }), _) => {
+                let (_, text) = self.announced_spell(*player, spell)?;
+                let slot = spell.target_shares.len();
+                let total = spell.cast.spell(&game.state[spell.object]).division;
+                self.divide_targets(
+                    actions,
+                    &text,
+                    spell.target_req_indices.get(slot).copied().unwrap_or(0),
+                    spell.targets[slot],
+                    spell.remaining_shares(total) as i32,
+                )
+            }
+            (
+                Some(PendingChoice::DivideAmount {
+                    slots,
+                    next,
+                    remaining,
+                    parent,
+                    ..
+                }),
+                _,
+            ) => {
+                let (text, requirement) = match parent.as_ref() {
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.requirement_index),
+                    DivisionParent::Activation(t) => (self.activation_targeting(t)?, t.requirement),
+                };
+                self.divide_targets(
+                    actions,
+                    &text,
+                    requirement,
+                    parent.chosen()[slots[*next]],
+                    *remaining,
+                )
             }
             (None, Some(placement)) => self.trigger_placement(placement, kind, actions),
             (None, None)

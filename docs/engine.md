@@ -2123,6 +2123,12 @@ different attachments, held cards, or targets. A prompt's `About` edge
 points to its subject. A modal spell's target edge carries the span of the
 instruction that consumes that target.
 
+When a spell or ability announces a division among its targets, the prompt
+names the current recipient and the amount left to divide. Each offer gives
+the share and the balance after taking it. Assigned amounts travel on the same
+edges as their consuming instructions. The amount follows its target slot
+through the pending copy, its draft targets, and the final stack entry.
+
 When Bolt Bend resolves, the prompt points to the chosen spell or ability
 on the stack. Two activations of one Wildheart Invoker can therefore keep
 different targets. The prompt shows the instruction being rebound and the
@@ -2140,7 +2146,8 @@ untap restriction, links that source to the affected permanent with
 
 The Scene policy exchanges messages in both directions in every trunk
 block, after attention and before the feedforward layer. Each message reads
-both current endpoint states and the edge's role, instruction and operand.
+both current endpoint states and the edge's role, instruction, operand and
+amount when present.
 The two output projections start at zero. A newly initialized policy begins
 using these relations as the output weights learn.
 

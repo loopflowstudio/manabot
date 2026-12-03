@@ -199,6 +199,7 @@ class SceneNodes[A]:
     edge_source: A
     edge_target: A
     edge_text: A
+    edge_amount: A
     edge_role: A
     edge_operand: A
     offer_text: A
@@ -237,14 +238,18 @@ def prepare_nodes[A](
     for i, kind in enumerate(node_kinds):
         by_kind[kind].append(i)
     edge_text = []
+    edge_amount = []
     for edge in edges:
         if edge.span is not None:
             text = tuple(nodes[edge.source].programs[0])
             edge_text.append(ranges.reference(text, edge.span))
-        elif edge.amount is not None:
-            edge_text.append(ranges.reference(((TOKEN_KINDS["integer"], edge.amount),)))
         else:
             edge_text.append(0)
+        edge_amount.append(
+            0
+            if edge.amount is None
+            else ranges.reference(((TOKEN_KINDS["integer"], edge.amount),))
+        )
     offer_text: list[int] = []
     operand_role: list[int] = []
     operand_offer: list[int] = []
@@ -286,6 +291,7 @@ def prepare_nodes[A](
         edge_source=indices([a.source for a in edges]),
         edge_target=indices([a.target for a in edges]),
         edge_text=indices(edge_text),
+        edge_amount=indices(edge_amount),
         edge_role=indices([vocabulary.words[a.role] for a in edges]),
         edge_operand=array(
             np.asarray([a.operand for a in edges], dtype=np.float32) / 128

@@ -251,12 +251,13 @@ class ScenePolicy(nn.Module):
         )
         roles = self.words(torch.cat([s.edge_role for s in scenes]))
         texts = programs[torch.cat([s.edge_text for s in scenes])]
+        amounts = programs[torch.cat([s.edge_amount for s in scenes])]
         operands = self.operand(torch.cat([s.edge_operand for s in scenes])[:, None])
         counts = torch.cat([s.node_count for s in scenes])[:, None]
         edges = Edges(
             source,
             target,
-            self.edge_norm(roles + texts + operands),
+            self.edge_norm(roles + (texts + amounts) + operands),
             counts[source],
             counts[target],
         )

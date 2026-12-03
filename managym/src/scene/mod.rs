@@ -99,6 +99,52 @@ fn program(value: &impl Serialize) -> Result<Program, AgentError> {
     rules_tokens(value, default_content_pack()).map_err(|error| AgentError(error.to_string()))
 }
 
+fn number(value: i32) -> Program {
+    vec![(TokenKind::Integer as u16, value)]
+}
+
+fn target_amount(share: u8, division: i32) -> Option<i32> {
+    let amount = if share > 0 {
+        i32::from(share)
+    } else {
+        division
+    };
+    (amount > 0).then_some(amount)
+}
+
+/// The rules store whole-spell shares and per-clause divisions by target slot.
+#[derive(Clone, Copy, Default)]
+struct TargetAmounts<'a> {
+    shares: &'a [u8],
+    divisions: &'a [i32],
+}
+
+impl<'a> TargetAmounts<'a> {
+    fn divisions(divisions: &'a [i32]) -> Self {
+        Self {
+            shares: &[],
+            divisions,
+        }
+    }
+
+    fn stack(item: &'a StackObject) -> Self {
+        Self {
+            shares: match item {
+                StackObject::Spell(spell) => &spell.target_shares,
+                _ => &[],
+            },
+            divisions: item.target_divisions(),
+        }
+    }
+
+    fn get(self, slot: usize) -> Option<i32> {
+        target_amount(
+            self.shares.get(slot).copied().unwrap_or_default(),
+            self.divisions.get(slot).copied().unwrap_or_default(),
+        )
+    }
+}
+
 /// Insets use the field that introduces their text in the printed catalog.
 fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
@@ -410,7 +456,13 @@ impl Projection<'_> {
                 self.tapped_for_power(node, &a.paid);
             }
         }
-        self.bind(node, text, item.targets(), item.target_req_indices())
+        self.bind(
+            node,
+            text,
+            item.targets(),
+            item.target_req_indices(),
+            TargetAmounts::stack(item),
+        )
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
@@ -512,7 +564,7 @@ impl Projection<'_> {
         role: EdgeRole,
         target: usize,
         operand: usize,
-    ) {
+    ) -> &mut Edge {
         self.scene.edges.push(Edge {
             source: node,
             target,
@@ -521,6 +573,7 @@ impl Projection<'_> {
             operand,
             amount: None,
         });
+        self.scene.edges.last_mut().unwrap()
     }
 
     fn object_edge(&mut self, source: usize, object: ObjectId, role: EdgeRole) {
@@ -543,10 +596,12 @@ impl Projection<'_> {
         text: &Instructions<'_>,
         targets: &[Target],
         requirements: &[usize],
+        amounts: TargetAmounts<'_>,
     ) -> Result<(), AgentError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
-            self.bind_target(source, text, requirement, *target, EdgeRole::Target)?;
+            self.bind_target(source, text, requirement, *target, EdgeRole::Target)?
+                .amount = amounts.get(slot);
         }
         Ok(())
     }
@@ -558,11 +613,10 @@ impl Projection<'_> {
         requirement: usize,
         target: Target,
         role: EdgeRole,
-    ) -> Result<(), AgentError> {
+    ) -> Result<&mut Edge, AgentError> {
         let (span, operand) = text.binding(requirement, &self.scene.nodes[source].programs[0])?;
         let target = self.target(target);
-        self.instruction_edge(source, (span.start, span.end), role, target, operand);
-        Ok(())
+        Ok(self.instruction_edge(source, (span.start, span.end), role, target, operand))
     }
 }
 

@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    instructions::effect_program, nodes::Controlled, program, AgentError, EdgeRole, NodeData,
-    Program, Projection,
+    instructions::effect_program, nodes::Controlled, program, target_amount, AgentError, EdgeRole,
+    NodeData, Program, Projection,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -77,7 +77,8 @@ impl Projection<'_> {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, EdgeRole::Target, target, 0);
+                self.instruction_edge(node, span, EdgeRole::Target, target, 0)
+                    .amount = target_amount(slot.share, slot.division);
             }
         }
         let iteration = frame
@@ -88,7 +89,8 @@ impl Projection<'_> {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
                 let target = self.target(slot.target);
-                self.instruction_edge(node, span, EdgeRole::RemainingTarget, target, operand);
+                self.instruction_edge(node, span, EdgeRole::RemainingTarget, target, operand)
+                    .amount = target_amount(slot.share, slot.division);
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -109,7 +111,8 @@ impl Projection<'_> {
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
                             let target = self.target(slot.target);
-                            self.instruction_edge(node, span, EdgeRole::Target, target, 0);
+                            self.instruction_edge(node, span, EdgeRole::Target, target, 0)
+                                .amount = target_amount(slot.share, slot.division);
                         }
                     }
                     if actor != frame.controller {

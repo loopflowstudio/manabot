@@ -1,8 +1,7 @@
 //! Combatants, their defenders and the damage assigned so far this step.
-use super::{offers::unsupported, EdgeRole, OfferRole, Projection, PromptKind};
+use super::{number, offers::unsupported, EdgeRole, OfferRole, Projection, PromptKind};
 use crate::{
     agent::action::{Action, AgentError},
-    cards::tokens::TokenKind,
     flow::{game::CombatDamagePass, proposed_event::ProposedDamageTarget},
     state::game_object::Target,
 };
@@ -52,7 +51,6 @@ impl Projection<'_> {
         self.prompt_edges
             .push((EdgeRole::About, self.card(split.attacker)?));
         let blocker = self.card(split.blocker)?;
-        let number = |n| vec![(TokenKind::Integer as u16, n)];
         self.prompt_program = number(split.remaining);
         self.prompt_edges.push((EdgeRole::Target, blocker));
         if split.last {

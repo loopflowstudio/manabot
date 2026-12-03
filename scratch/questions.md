@@ -279,3 +279,15 @@ retained face supplies its text when the original has left.
 The next coverage pass should carry divided shares on target edges. The
 rules keep shares by slot through copying and retargeting. Two slots of
 one clause can have different shares even when they use the same instruction.
+
+## Divided targets
+
+Scene uses one amount per target slot for the current whole-spell and
+per-clause divisions. A positive whole-spell share takes precedence if both
+rule fields are ever populated for a slot. An unassigned slot retains its
+target and instruction before it has an amount. The prompt carries the
+remaining budget, and the offer carries the chosen amount and resulting
+balance. Torch reads the share and span through the shared program table.
+
+The text renderer currently rejects Rolling Thunder's `divide_amount`
+stage. The Scene check takes the published native offer directly.

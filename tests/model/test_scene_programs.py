@@ -136,6 +136,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             edge_target=scene.edge_target.repeat(n),
             edge_role=scene.edge_role.repeat(n),
             edge_text=scene.edge_text.repeat(n),
+            edge_amount=scene.edge_amount.repeat(n),
             edge_operand=scene.edge_operand.repeat(n),
         )
 
