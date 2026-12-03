@@ -199,7 +199,7 @@ export function offerEvidence(frame: ExperienceFrame, outputs: BotDecision | nul
     const m = outputs.mirror;
     const searched = m.searched_actions?.length ?? m.rollouts / m.worlds;
     summary.push(m.rollouts === 0
-      ? `Search skipped · one offer cleared the prior floor · ${m.seconds.toFixed(2)} s`
+      ? `Search skipped · 0 rollouts · 1 of ${frame.offers.length} legal offers retained · ${m.seconds.toFixed(2)} s`
       : `Search ${m.rollouts} rollouts · ${m.worlds} worlds × ${searched} of ${frame.offers.length} legal offers · depth ${m.depth} · ${m.seconds.toFixed(2)} s`);
   }
   if (outputs?.unavailable) summary.push(outputs.unavailable);

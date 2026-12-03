@@ -117,7 +117,7 @@ describe('offerEvidence', () => {
         prior: [0.995, 0.005, 0], receipt_sha256: 'receipt', searched_actions: [],
       },
     }, frame.offers[0].id);
-    expect(evidence.summary).toContain('Search skipped · one offer cleared the prior floor · 0.00 s');
+    expect(evidence.summary).toContain(`Search skipped · 0 rollouts · 1 of ${frame.offers.length} legal offers retained · 0.00 s`);
     expect(evidence.search?.slice(0, 2).map(row => row.pruned)).toEqual([true, true]);
   });
 });

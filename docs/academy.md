@@ -2031,7 +2031,7 @@ of searched offers. With four searched offers, Quick runs 64 rollouts and
 Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 1 and a
 30-second ceiling. **Custom** lets you set the worlds and depth.
 The control works for the Play opponent and either Watch seat. While a decision
-is pending, the board shows its search budget and elapsed waiting time. Reload
+is pending, the board shows elapsed waiting time. Reload
 preserves the configuration. [Hosted policy measurements](../experiments/reports/search_sweep.md)
 
 | Setting | Default | Range |
@@ -2065,7 +2065,7 @@ is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
 When the budget exceeds 16 worlds, search completes a 16-world probe first and
-then refines with the remaining worlds. Academy shows the last completed
+then refines with the remaining worlds. Replay shows the last completed
 stage's total rollouts, worlds, and how many native legal offers it searched.
 If the ceiling expires **after**
 the probe finishes, Academy uses the probe. If it expires **before** the first

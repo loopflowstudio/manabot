@@ -17,8 +17,8 @@ describe('search setup and thinking', () => {
     expect(body).toContain('This action-only policy has no search evaluator.');
   });
   it.each([
-    [16, 'Quick (16 worlds · depth 12)'],
-    [128, 'Thorough (128 worlds · depth 12)'],
+    [16, 'Quick (16 rollouts/offer)'],
+    [128, 'Thorough (128 rollouts/offer)'],
   ] as const)('recognizes the measured %i-world preset', (worlds, label) => {
     const value = { ...spec, worlds };
     const presetBody = render(SearchControl, { props: { value, supported: true, onChange: () => {} } }).body;

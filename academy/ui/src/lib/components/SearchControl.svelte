@@ -23,8 +23,8 @@
 
   // Hosted Academy policy measurements in experiments/reports/search_sweep.md.
   const PRESETS: readonly SearchPreset[] = [
-    { id: 'quick', label: 'Quick (16 worlds · depth 12)', worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
-    { id: 'thorough', label: 'Thorough (128 worlds · depth 12)', worlds: 128, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
+    { id: 'quick', label: 'Quick (16 rollouts/offer)', worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
+    { id: 'thorough', label: 'Thorough (128 rollouts/offer)', worlds: 128, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
   ];
 
   let customMode = $state(false);
@@ -117,7 +117,7 @@
         </label>
       </div>
     {/if}
-    <p class="type-caption text-ink-2">Total rollouts per decision = {value.worlds} worlds × searched legal offers at depth {value.depth}. When only one offer clears the prior floor, search uses 0 rollouts.</p>
+    <p class="type-caption text-ink-2">Total rollouts per decision = {value.worlds} worlds × searched legal offers at depth {value.depth}. Search uses 0 rollouts when the prior floor leaves one offer.</p>
     <p class="type-caption text-ink-2">Uniform belief (physical deal) · α = {value.alpha} · β = {value.beta} · {value.decision_seconds} s per decision. A timeout uses the finished probe or offers a retry.</p>
   {/if}
 </fieldset>
