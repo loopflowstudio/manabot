@@ -152,3 +152,8 @@ Card-perf measurement choices:
 - Use the Task checkout base `83833e827`, the shared source in the most recent sync, for the same-machine comparison.
 - In the Blood payment fixture, tap every other Blood. Both tapped and untapped Blood can pay the sacrifice cost, and the two classes leave the payment decisions visible with trivial skipping on.
 - For Olivia's accumulated reanimations, install her printed grant on each creature during setup. For Authority, return the entire graveyard in one Rise of the Dark Realms resolution. These choices isolate the board and the entry batch from the turns needed to assemble them.
+
+Engine-measure fixture choices
+
+- To price Olivia's grants separately from her board, leave every Aura attached and omit only the granted state triggers. Measure both the native game step and the step returning an observation.
+- For Forebear, keep the graveyard size fixed by replacing extra copies with Gray Ogres. For Estate, keep both mana abilities and give the Blood activation the exact price for the initial Vampire count. The cast measurement ends at its payment decision.
