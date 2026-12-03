@@ -2266,6 +2266,12 @@ are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.
 
+For Deadly Precision, Scene keeps the spell and its chosen target in view
+while the caster chooses a creature or artifact to sacrifice, or pays {4}
+extra. Each offer shows the mana that will still be owed. During mana payment,
+the spell points to the reserved permanent, which stays on the battlefield
+until the casting cost is paid.
+
 During resolution the prompt shows the remaining payment, and each offer
 carries the instructions its branch will execute. For The Fire Nation Drill,
 accepting taps the Drill and creates a reflexive trigger. The controller

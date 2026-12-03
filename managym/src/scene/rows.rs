@@ -48,6 +48,7 @@ words!(ArrowRole {
     ExileFrom,
     Affects,
     TappedForPower,
+    ReservedSacrifice,
     Inspected,
     Ordered,
     SelectsFrom
@@ -98,7 +99,8 @@ words!(PromptKind {
     OrderLibrary,
     OrderTriggers,
     SelectCards,
-    ChooseTapPayment
+    ChooseTapPayment,
+    SacrificeCost
 });
 words!(OfferRole {
     Cast,
@@ -137,7 +139,8 @@ words!(OfferRole {
     SecondPile,
     OrderCard,
     PlaceTrigger,
-    PayWithTap
+    PayWithTap,
+    Sacrifice
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

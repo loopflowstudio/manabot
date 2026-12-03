@@ -234,6 +234,78 @@ def mana_value(program: list[tuple[int, int]]) -> int:
 
 
 @torch.no_grad()
+def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
+    policy: ScenePolicy,
+) -> None:
+    spell, victim = "Deadly Precision", "Craw Wurm"
+    candidates = {"Gray Ogre", "Prophetic Prism"}
+    env = priority_root(
+        (spell,), ("Swamp",) * 5 + ("Gray Ogre", "Prophetic Prism"), opponent=(victim,)
+    )
+    caster = env.decision_observation().agent.player_index
+    choose(env, spell)
+    choose(env, victim)
+    names = definition_names(env)
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "SacrificeCost")
+    assert scene.about is not None and printing(names, scene, scene.about) == spell
+    (target,) = [
+        arrow.target
+        for arrow in scene.arrows
+        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Target")
+    ]
+    assert printing(names, scene, target) == victim
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
+    seen: set[str | None] = set()
+    for offer in scene.offers:
+        (operand,) = offer.operands
+        if offer.focus:
+            (focus,) = offer.focus
+            sacrifice = printing(names, scene, focus)
+            assert operand.role == word("OfferRole", "Sacrifice")
+            paid = 1
+        else:
+            sacrifice = None
+            assert operand.role == word("OfferRole", "Pay")
+            paid = 5
+        seen.add(sacrifice)
+        assert mana_value(operand.program) == paid
+
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        payment = observe(branch)
+        assert payment.prompt_kind == word("PromptKind", "PayMana")
+        assert payment.rows[-1].programs == [operand.program]
+        assert [
+            printing(names, payment, arrow.target)
+            for arrow in payment.arrows
+            if arrow.source == payment.about
+            and arrow.role == word("ArrowRole", "ReservedSacrifice")
+        ] == ([] if sacrifice is None else [sacrifice])
+        before = branch.observation_for_player(caster)
+        assert candidates <= {p.characteristics.name for p in before.agent_permanents}
+        for _ in range(paid):
+            choose(branch, "Tap Swamp for {B}")
+        (stacked,) = branch.decision_observation().stack_objects
+        assert stacked.mana_spent == paid
+        resolve(branch)
+        after = branch.observation_for_player(caster)
+        surviving = {p.characteristics.name for p in after.agent_permanents}
+        assert surviving & candidates == {
+            name for name in candidates if name != sacrifice
+        }
+        assert not after.opponent_permanents
+        assert any(
+            card.characteristics.name == victim
+            and card.zone == managym.ZoneEnum.GRAVEYARD
+            for card in after.opponent_cards
+        )
+    assert seen == candidates | {None}
+
+
+@torch.no_grad()
 @pytest.mark.parametrize(
     "subject,helpers",
     [

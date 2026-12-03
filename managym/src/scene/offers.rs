@@ -23,7 +23,7 @@ use crate::{
         card::{ActivatedAbilityDefinition, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
-        payment::Toward,
+        payment::{How, Toward},
         zone::ZoneType,
     },
 };
@@ -213,6 +213,9 @@ impl Projection<'_> {
             }
         };
         self.tapped_for_power(row, &payment.receipt);
+        for object in payment.receipt.paid_as(How::Sacrificed) {
+            self.object_arrow(row, object, ArrowRole::ReservedSacrifice);
+        }
         Ok(row)
     }
 
@@ -846,6 +849,25 @@ impl Projection<'_> {
                 let (power, toward, selected) = match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
+                    }
+                    CostComponent::Sacrifice(cost, toward) => {
+                        self.scene.prompt_kind = PromptKind::SacrificeCost.word();
+                        self.prompt_program = program(&(&cost.predicate, cost.another, toward))?;
+                        self.payment_subject(*player, payment)?;
+                        let (mana, _) = payment.mana();
+                        let after_sacrifice = pips(mana)?;
+                        return self.offers(actions, |view, action| match action {
+                            Action::SelectCard { object, .. } => Ok((
+                                vec![OfferRole::Sacrifice.text(after_sacrifice.clone())],
+                                vec![view.card(*object)?],
+                            )),
+                            Action::PayCost { .. } => {
+                                let extra =
+                                    cost.or_mana.as_ref().ok_or_else(|| unsupported(action))?;
+                                Ok((vec![OfferRole::Pay.text(pips(&mana.plus(extra))?)], vec![]))
+                            }
+                            _ => Err(unsupported(action)),
+                        });
                     }
                     CostComponent::TapPower {
                         power,
