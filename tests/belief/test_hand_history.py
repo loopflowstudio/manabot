@@ -157,6 +157,36 @@ def test_planted_enables_instant_rich_config() -> None:
     assert Config(policy="heuristic", instant_rich=True).instant_rich
 
 
+def test_recorded_land_choice_uses_policy_definition_id() -> None:
+    game = closed_game()
+    space = ObservationSpace(OBSERVATION)
+    decision, card = next(
+        (index, card)
+        for index, _, obs, action in replay_closed_game(game, skip_trivial=True)
+        if int(obs.action_space.actions[action].action_type)
+        == ActionEnum.PRIORITY_PLAY_LAND
+        for card in obs.agent_cards
+        if card.id in obs.action_space.actions[action].focus
+    )
+    trajectory = extract_hand_trajectory(
+        game,
+        space,
+        game_key="land",
+        rng=np.random.default_rng(0),
+        capture_history=True,
+        capture_choices=True,
+    )
+    assert trajectory is not None
+    step = next(
+        step
+        for seat in trajectory.history
+        for step in seat
+        if step.decision_index == decision
+    )
+    assert step.action is not None
+    assert step.action.definitions == (card.registry_key + 1, 0)
+
+
 @torch.no_grad()
 def test_leak_ceiling_uses_only_past_opponent_choices() -> None:
     space = ObservationSpace(OBSERVATION)

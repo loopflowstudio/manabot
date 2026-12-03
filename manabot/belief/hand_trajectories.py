@@ -35,7 +35,7 @@ class HandTrajectoryRoot:
 @dataclass(frozen=True, slots=True)
 class RecordedChoice:
     features: np.ndarray
-    definitions: tuple[int, ...]
+    definitions: tuple[int, ...]  # One-based policy definition IDs, zero for absent.
 
 
 def recorded_choice(
@@ -45,7 +45,7 @@ def recorded_choice(
     selected = obs.action_space.actions[action]
     focus = selected.focus
     objects = {
-        obj.id: obj.registry_key
+        obj.id: obj.registry_key + 1
         for obj in (
             *obs.agent_cards,
             *obs.opponent_cards,
@@ -55,12 +55,12 @@ def recorded_choice(
         if obj.id in focus
     }
     objects.update(
-        (card.candidate_id, card.registry_key)
+        (card.candidate_id, card.registry_key + 1)
         for card in obs.agent_sideboard
         if card.candidate_id in focus
     )
     objects.update(
-        (stack.stack_object_id, stack.source_card_registry_key or 0)
+        (stack.stack_object_id, stack.source_card_registry_key + 1)
         for stack in obs.stack_objects
         if stack.stack_object_id in focus
     )
@@ -74,8 +74,8 @@ def recorded_choice(
     return RecordedChoice(
         actions.features()[action].copy(),
         (
-            *[objects.get(key, 0) for key in focus],
-            selected.name_definition or 0,
+            *(objects.get(key, 0) for key in focus),
+            0 if selected.name_definition is None else selected.name_definition + 1,
         ),
     )
 

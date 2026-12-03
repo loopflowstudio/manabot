@@ -107,8 +107,9 @@ with privileged history and cannot attribute improvement to actions alone.
 In the frozen ceiling runs, the chosen-action token passed zero-based card
 IDs to a one-based embedding lookup. The focused card could therefore receive
 another card's embedding or padding. This limits interpretation of the
-chosen-action signal. The viewer-safe arms use their own keyframe and public
-group inputs.
+chosen-action signal. The benchmark now encodes chosen-action definitions
+as one-based IDs. The reported ceiling scores remain those from the frozen
+runs. The viewer-safe arms use their own keyframe and public group inputs.
 
 The positive control modifies the heuristic to keep an Island and another
 untapped basic available while holding It'll Quench Ya! It can still play

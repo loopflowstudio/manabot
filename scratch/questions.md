@@ -414,3 +414,15 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   arm, all 32 held-out roots, training losses, slice scores, paired
   intervals and instant probabilities matched the saved smoke exactly.
   The focused Python checks passed 33 tests and skipped six.
+
+### Publication check
+
+- The recorded Island choice exposed a zero-based definition ID where the
+  model expects one-based IDs. The regression failed before the conversion.
+  The repaired ceiling scored all 60 held-out roots in a one-step replay
+  smoke with zero overflows. The priced runs stay frozen and the report
+  identifies the limitation on the earlier privileged scores.
+- All eight printed likelihood rows for each of w160l8, QK and the planted
+  control match their saved `scores.json` values at the reported precision.
+  The documented heuristic smoke artifact has 371 training and 122 held-out
+  roots, zero overflows and finite scores.
