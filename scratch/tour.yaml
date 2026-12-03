@@ -1,11 +1,11 @@
-at: 5b844c54a814c6c024a7e68c111cd8afe49b9f51
+at: 077d58afb16ec75ad6500c83b79ed77c0835ce82
 first:
   - path: docs/pro-games.md
     why: Corpus workflow and observation contract
+  - path: content/pro_games/catalog.json
+    why: Broadcast ranges, discussion, decklists and selection rationale
   - path: content/pro_games/readable/pt-phyrexia-2023/qf/duke-steuer/g5.md
     why: Reviewed game, registered decks, and links to evidence
-  - path: content/pro_games/catalog.json
-    why: Pilot video chapters and selection rationale
   - path: manabot/pro_games/schema.py
     why: Catalog, observed zones, narrated plays, and gaps
   - path: manabot/pro_games/validate.py

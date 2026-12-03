@@ -54,15 +54,22 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ### Pass 1 — Complete: shared writer `cf89b6322`; reviewed Duke–Steuer G5 committed and watched `5b844c54a`.
 
-### Pass 2 — Catalog and chatter — NEXT
-- Enumerate Play MTG + `@mtg` playlists/searches for all 10 players (aliases: Domínguez/Dominguez, Schütz/Schutz, JED). Events → matches → games with sources and decklist links; searched-without-VOD recorded.
-- Chatter items per match; `selected` ~5 games per player with reasons, spread across formats, eras and broadcast styles (Arena 2019–23, tabletop overlay 2023+, classic tabletop 2016–19 with hidden hands).
+### Pass 2 — Complete: initial 61-match catalog, 136 game ranges, 49 discussion items and 39 selections across all ten players in `077d58afb`.
 
-### Pass 3 — Transcribe the selection
+### Pass 3 — Transcribe the selection — NEXT
 - The Academy watch gate passed. Before running the selection, show that
   extraction in bounded portions of a game plus targeted frame review recovers
-  the pilot's observed actions. The whole-chapter extraction missed most of
-  this game. Keep the reviewed `--observations` intake for games needing it.
+  the pilot's 58 reviewed plays across 26 states. Compare openings, turn and
+  action coverage, and the conclusion with the committed transcript. The
+  whole-chapter extraction missed most of this game. Keep the reviewed
+  `--observations` intake for games needing it.
+- Check the VOD opening and finish before drafting each selected game. Some
+  chaptered uploads join play in progress. The catalog marks confirmed cuts,
+  and 22 additional matches still have only unsegmented recordings. The
+  initial roster search does not establish exhaustive appearance coverage,
+  particularly inside day feeds. The 43 MTGTop8 exports used by the selection
+  each returned 60+15 cards. Three other decklist references need manual
+  intake if their contents are required in transcripts.
 - Run the cached, resumable pipeline over the selection; resolve all cards;
   repair flagged gaps by targeted frames and keep honest gaps.
 

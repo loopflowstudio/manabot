@@ -23,3 +23,8 @@ draft in the cache as evidence of its coverage gap. Both decklists are
 registered lists. Academy's card table and visible zones suffice for Watch, so
 the GRE ConnectResp carries the primary list only. Event date plus VOD seconds
 anchors timestamps; the clock is a VOD offset rather than the venue time.
+
+Keep unsegmented match VODs in the catalog and admit game IDs when a range is
+known. The selection is a queue for broadcast review. Use exact registered
+lists from MTGTop8 where available and link official reference lists for
+Draft or older events.
