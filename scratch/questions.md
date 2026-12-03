@@ -5,3 +5,4 @@
 3. **Abilities stay on the stack through resolution (review 2 Q1)?** Taken: 1a, file it separately and measure first; this Task builds the `resolving_state_trigger` field written to be deleted whole by that change. Passed over: doing it here (moves every digest and mid-resolution policy input, person decisions).
 4. **`docs/engine.md` hunk ahead of the code (review 2 Q2)?** Taken: 2a, keep and correct in Pass 1; revert if the Task stops before the code exists.
 5. **Where does `settle_event_boundary` live?** Keep it in `triggers.rs` beside the private capture function. Day and night still use the shared sync method.
+6. **How do the tests reach transient type and ability loss?** Use constructed spell programs for those sequences and Airbender Ascension for the printed blink. Compare native snapshot digests at the suspended choice and after resuming it.

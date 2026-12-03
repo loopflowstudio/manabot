@@ -135,15 +135,14 @@ The next concept review checks these first:
 
 `37efa012d` captures state triggers at both event boundaries, suppresses duplicates during resolution, enables the two CR tests, and updates the engine guide.
 
-### Pass 2: Witness coverage
+### Pass 2 complete
 
-- Add Emperor Crocodile to `managym/cards/src/uds.rs` (+ `managym/tests/fixtures/scryfall_cards.json` row, appended as text).
-- `managym/cards/tests/cards/uds.rs`: Gray Ogre blink fires; Clone blink across `EnterAsCopy` + exact restore; simultaneous wipe of Crocodile and Gray Ogre does not fire; a non-batch mutation (control change or type loss and back within one resolution) captures.
-- `vow.rs` tests: Olivia blink captures the granted trigger; survives choice, restore and grant loss (`LoseAllAbilities`, grantor departure) before priority; no duplicates across repeated boundaries; distinct `GrantKey`s and blinked `ObjectId`s trigger independently.
+`edea109c1` adds Emperor Crocodile and six card tests covering blinks, exact restore, simultaneous destruction, transient type loss, distinct appearances and grants, and ability loss before priority.
 
 ### Pass 3: Catalog evidence and budget
 
 - Refresh conformance records and Academy fixtures shifted by the new card (`semantic_conformance -- record`, authored-match receipt/parity, `scripts/refresh_academy_fixtures.py`).
+- Refresh printing and booster membership for Emperor Crocodile with `scripts/cards/refresh_printings.py`.
 - Run `conformance_tests`, `semantic_conformance_tests`, `rules`, the uds card root, `observability`, `public_api.py check`, `test_current_content.py`, `test_experience_protocol.py`; Engine Budget.
 
 ## Pass 1 verification
@@ -165,6 +164,17 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
 - Instrumented release `bench_search` seed 1 retained digest
   `10922039126271956452` over 40 decisions in 66.29 s. It rebuilt 2,641,672
   trigger indexes, up from 2,602,048 at `60d69f4e2`. Seeds 2–3 remain for CI.
+
+## Pass 2 verification
+
+- `cargo check -p managym-cards` passed in 23.53 s. All 12 directed
+  Crocodile and Olivia tests passed in 13.54 s of build time and 0.26 s of
+  test time.
+- `uv run --no-sync python scripts/verify_plan.py run --base 15b918a9c`
+  passed in 254.450 s. It ran 3 catalog conformance, 293 rules, 133 card,
+  and 38 vector environment tests.
+- Pass 3 still owns the semantic conformance, authored-match, Academy and
+  engine budget evidence for the updated catalog.
 
 ## Deferred findings
 
