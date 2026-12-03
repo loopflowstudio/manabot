@@ -454,6 +454,39 @@ the current keyword set. The directed stale-board, forked control/phasing and
 direct-payment versus search tests also passed in debug.
 Raw candidate rows and the comparison are in `/tmp/mtg577-batched.pOa1p9`.
 
+#### Performance decision, pass 2 · 2026-12-02
+
+**Advance.** The previous pass isolated a layer-board rebuild for each
+simultaneous transform under Confiscate. Batching control refresh removed
+that dependence on pack size. At 32 Villagers, dusk went from 33 builds to
+2 and dawn from 37 to 5, saving 52.7% and 51.5% of retired instructions
+respectively. All 90 stress checkpoints retained their fixture digests and
+trigger counts. All 48 VOW debug scenarios passed again, including the
+stolen Piper's controller choosing for Wildsong Howler.
+
+Compared the retained M4 Max default-feature release results directly
+against the branch base. The base measured at `04607e84c` has identical
+engine and benchmark sources to the synced base `83833e827`. The measured
+candidate at `694be8e9d` has identical engine and curated benchmark
+sources to the reviewed head `b16682290`.
+
+| Retired instructions | Branch base | Reviewed candidate | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 35,812,374,163 | 35,635,132,821 | −0.49% |
+| `bench_search` | 615,687,426,683 | 618,615,732,621 | +0.48% |
+
+The step digest, all 120 search action counts, per-seed simulations, caps
+and score digests matched. Fresh three-second candidate CPU samples and
+the base samples showed memory copying, layer evaluation and event
+processing on both arms. They identified no further branch-local target
+for the small search increase. General engine costs remain with
+`engine-performance`.
+
+The mixed pack still examines every Howler for each transform (96 source
+examinations at 16 permanents and 352 at 32). This superlinear dispatch
+cost remains the trade-off accepted in ship-review cut #7. The measured
+gain applies to control refresh during a simultaneous transform.
+
 ## Publication verification · 2026-12-02
 
 Synced `6d59deef5` onto `main` with no conflicts. All 32 requested card
