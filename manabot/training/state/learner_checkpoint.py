@@ -190,7 +190,16 @@ def restore_pretrained_learner(
             raise ValueError("unsupported learner milestone format")
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
         if model != settings.model:
-            raise ValueError("model settings differ from the requested fork")
+            parent_model = model.model_dump(mode="json")
+            arm_model = settings.model.model_dump(mode="json")
+            differing = sorted(
+                key
+                for key in parent_model.keys() | arm_model.keys()
+                if parent_model.get(key) != arm_model.get(key)
+            )
+            raise ValueError(
+                f"model settings differ from the requested fork ({', '.join(differing)})"
+            )
         observation = ObservationConfig.from_checkpoint(
             mapping.validate_json(header["observation"])
         )
@@ -209,7 +218,11 @@ def restore_pretrained_learner(
             arrays, header, shapes, ema_shapes=shapes if has_ema else {}
         )
     except (OSError, KeyError, ValueError) as error:
-        raise ValueError(f"pretrained learner {path.name}: {error}") from error
+        reference = pretrained.reference
+        raise ValueError(
+            f"SelfPlay.pretrained learner from run {reference['run']} "
+            f"update {reference['update']}: {error}"
+        ) from error
     load_learner_arrays(state, learner, ema, tensors)
     counts.optimizer_updates = tensors.adam.step
     current = settings.learning.model_dump(mode="json")

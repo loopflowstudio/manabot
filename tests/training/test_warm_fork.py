@@ -337,6 +337,28 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
             loop.fresh_iteration(
                 settings, backend=backend, seed=92, out=tmp_path / field
             )
+    with pytest.raises(
+        ValueError, match=r"differ from the requested fork \(hidden_dim\)"
+    ):
+        loop.fresh_iteration(
+            mismatches["model"], backend=backend, seed=92, out=tmp_path / "width"
+        )
+
+    # A rolling save's learner carries tensors without the milestone header.
+    save = tmp_path / "save" / "learner.safetensors"
+    save.parent.mkdir()
+    rolling = {
+        key: header[key] for key in ("schema", "has_ema", "observation", "param_steps")
+    }
+    write_safetensors(save, dict(expected), rolling)
+    with pytest.raises(ValueError, match="checkpoint_learner=True") as refused:
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": save}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "rolling",
+        )
+    assert str(refused.value).startswith(f"SelfPlay.pretrained: {save} ")
 
     policy_input = json.loads(header["inputs"])
     for field, message in (

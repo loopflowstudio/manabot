@@ -863,8 +863,10 @@ accumulate moments before weights move.
 To keep warm Adam at a fork point, set `checkpoint_learner=True` on the
 parent. Each milestone then retains an additional
 `out/policies/NNNNNNNN-learner.safetensors` after the rolling save moves on.
-With EMA and Adam moments for every parameter, the learner takes about twice
-the space of its raw and EMA siblings combined. Evaluation, Academy and
+The learner holds four copies of the parameters (raw, EMA and both Adam
+moments), twice the parameter bytes of its raw and EMA siblings combined, but
+none of their lookup buffers; at the local recipe's size it is smaller than
+one policy file. Evaluation, Academy and
 kickstart teachers use the sibling policy files.
 A fork requires matching model and observation settings, input readings and
 lookup-buffer digests. Belief trainers start fresh.

@@ -1,0 +1,96 @@
+<h1>QA: warm-optimizer forks and LR warmup (MTG-684)</h1>
+
+<p>Driven through real <code>etude train</code> runs on CPU in <code>.runs/qa684/</code>: a 4-update parent with
+<code>checkpoint_learner=True</code>, arms forked from its update-2 learner file, a weight-only arm with warmup,
+a killed and retried arm, wrong inputs, and a save written by the base revision. No cloud runs.</p>
+
+<h2>1. Parent publishes learner milestones</h2>
+<p>The local recipe with <code>checkpoint_learner=True</code> and <code>--config '{"updates":4}'</code> (23 s) wrote
+<code>0000000{0,2,4}-learner.safetensors</code> beside the raw/EMA files. The rolling save had moved on to update 4,
+so update 2 was reachable only through its milestone.</p>
+<pre>00000002-ema.safetensors      14627602
+00000002-learner.safetensors  13718816   (525 tensors: raw/, ema/, adam/exp_avg, adam/exp_avg_sq, adam/step)
+00000002-raw.safetensors      14627530
+state/save-00000001/state.json  at.updates = 4</pre>
+
+<h2>2. Warm fork holding the parent's rates</h2>
+<p>The arm followed the guide's example. It used <code>pretrained=&lt;u2 learner&gt;</code>, the rate and τ from
+<code>rates(3)</code> and <code>filter_scope="actor"</code>.</p>
+<pre>parent  learning_rate [(1, 1e-4), (2, 6.66e-05), (3, 3.11e-05), (4, 1.99e-05)]
+parent  optimizer_updates [(1, 57), (2, 147), (3, 235), (4, 311)]
+armA    learning_rate [(1, 3.11e-05), (2, 3.11e-05)]
+armA    optimizer_updates [(1, 324), (2, 427)]          # continues from the parent's Adam step 147
+attempts/0.json learning_fork.changed =
+  [filter_scope, learning_rate_max, learning_rate_min, tau_power, tau_scale]
+inputs.pretrained.artifact.key = out/policies/00000002-learner.safetensors, update 2</pre>
+<p>The arm's update-0 raw and EMA policies match the parent's update-2 policies byte for byte (142/142 tensors).
+The retained <code>inputs/policy-&lt;sha&gt;</code> file matches the milestone (525/525).</p>
+
+<h2>3. Weight-only fork with <code>warmup_updates=2</code></h2>
+<pre>armB learning_rate [(1, 0.0), (2, 1.55e-05), (3, 3.11e-05)]   # 0 → ½ → full, as documented
+armB optimizer_updates [(1, 177), ...]                          # fresh Adam; no learning_fork recorded</pre>
+
+<h2>4. Resume and retry</h2>
+<ul>
+<li>Ordinary <code>--resume --until updates=3</code> of arm A continued at the held rate. Attempt <code>2.json</code> has no
+<code>learning_fork</code>.</li>
+<li>Resuming arm A with <code>filter_scope="actor_critic"</code> was refused:
+<code>resumed learning settings differ from the saved run…</code></li>
+<li>Arm D was killed with SIGKILL after update 1, before any save existed. Its staged start file was deleted, then the
+run was resumed. It reloaded the retained companion and reproduced arm A's optimizer counts exactly
+(324 / 427 / 571).</li>
+<li>A save written by the base revision <code>caa8ecef3</code>, whose <code>Counts.learning</code> has no
+<code>warmup_updates</code>, resumed on this branch. With <code>warmup_updates=1</code> set, the resume was refused.</li>
+</ul>
+
+<h2>5. Wrong inputs: fixed here</h2>
+<lf-component name="before-after">
+<div slot="before"><pre>pretrained = out/state/save-00000001/learner.safetensors
+etude: …/out/.policies-qq4k5pzf/pretrained.safetensors has no hypers,
+world_binding, architecture, source metadata
+
+QA_HIDDEN=32, pretrained = u2 learner
+etude: pretrained learner pretrained.safetensors: model settings
+differ from the requested fork</pre></div>
+<div slot="after"><pre>etude: SelfPlay.pretrained: …/parent684/out/state/save-00000001/learner.safetensors
+has no hypers, world_binding, architecture, source metadata. A save's
+learner.safetensors resumes only its own run; fork from a milestone the
+parent wrote with checkpoint_learner=True
+
+etude: SelfPlay.pretrained learner from run parent684 update 2: model
+settings differ from the requested fork (hidden_dim)</pre></div>
+</lf-component>
+<p>The old messages named the private staged copy and gave no next step. The rolling-save hint appears only when the
+file carries Adam step state. A <code>.py</code> passed by mistake reads
+<code>SelfPlay.pretrained: …/parent684.py is not a policy checkpoint container</code>.</p>
+<lf-diff path="manabot/training/state/policy_sources.py"></lf-diff>
+<lf-diff path="manabot/training/state/learner_checkpoint.py"></lf-diff>
+<lf-diff path="tests/training/test_warm_fork.py"></lf-diff>
+
+<h2>6. Docs corrected</h2>
+<p>The guide said a learner file is about twice the size of its raw and EMA siblings combined. Here it is
+13.7 MB against 29 MB: the card-token lookup buffer (10.7 MB) sits in each policy file and not in the learner.
+The sentence now describes parameter bytes.</p>
+<lf-diff path="docs/training.md"></lf-diff>
+
+<h2>Also checked</h2>
+<ul>
+<li>A learner file as kickstart teacher is refused: <code>SelfPlay.teacher requires a published raw or EMA policy</code>.</li>
+<li><code>discover_checkpoints</code> over the parent's <code>policies/</code> lists only raw/EMA files.</li>
+<li>Forking from the update-0 learner (no Adam history) trains normally.</li>
+</ul>
+
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><strong>Pre-existing:</strong> an invalid damped-policy field such as <code>warmup_updates=-1</code> reaches
+the user as <code>SelfPlay.learning.Learning.gradient: Input should be 'ppo'</code>. The learning union isn't
+discriminated, so Etude prints the PPO arm's first error. This is <code>scratch/questions.md</code> Q5; fixing it changes
+a published model's schema.</li>
+<li>Minor: learner milestones are written <code>0600</code>, while sibling policies are <code>0644</code>. They are
+readable by the owner and shipped by Etude regardless.</li>
+</ol>
+
+<h2>Not reached</h2>
+<p>The shipped-parent path, <code>parent.out.file(...).input("start")</code> through the Etude launcher, needs a
+launched run. That would be a cloud run, which this Task excludes. The local <code>artifact</code> reference it would
+resolve is recorded and correct (section 2).</p>

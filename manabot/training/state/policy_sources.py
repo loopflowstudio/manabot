@@ -24,7 +24,11 @@ from etude.storage import run_directory
 from pydantic import TypeAdapter
 
 from manabot.infra.identity import SHA256_PATTERN, canonical_sha256, file_sha256
-from manabot.policy.checkpoint import LEARNER_KIND, read_safetensor_metadata
+from manabot.policy.checkpoint import (
+    LEARNER_KIND,
+    NotAContainer,
+    read_safetensor_metadata,
+)
 from manabot.training.corpus import ParentCheckpoint
 
 if TYPE_CHECKING:
@@ -184,13 +188,20 @@ def stage_policy(path: Path, staged: Path) -> str:
     return checksum.hexdigest()
 
 
+def safetensor_header(path: Path) -> dict[str, str]:
+    """String metadata of a safetensors file, or empty for another format.
+
+    A published policy may be in legacy Torch format.
+    """
+    try:
+        return read_safetensor_metadata(path)
+    except (ValueError, StructError):
+        return {}
+
+
 def learner_metadata(path: Path) -> dict[str, str] | None:
     """Recognize a milestone learner, allowing the usual policy reader for other files."""
-    try:
-        metadata = read_safetensor_metadata(path)
-    except (ValueError, StructError):
-        # A published policy may be in legacy Torch format.
-        return None
+    metadata = safetensor_header(path)
     return metadata if metadata.get("kind") == LEARNER_KIND else None
 
 
@@ -302,7 +313,20 @@ def admit_policies(
             staged = staging / f"{role}.safetensors"
             if inputs is not None:
                 return resume_policy(path, staged, inputs[role], out=out, role=role)
-            return admit_policy(path, staged, backend) if path is not None else None
+            if path is None:
+                return None
+            try:
+                return admit_policy(path, staged, backend)
+            except NotAContainer as error:
+                # Name the recipe's file, not the private staged copy.
+                message = str(error).replace(str(staged), str(path))
+                if "param_steps" in safetensor_header(staged):
+                    message += (
+                        ". A save's learner.safetensors resumes only its own run; "
+                        "fork from a milestone the parent wrote with "
+                        "checkpoint_learner=True"
+                    )
+                raise NotAContainer(f"SelfPlay.{role}: {message}") from error
 
         pretrained = admit("pretrained", settings.pretrained)
         teacher = pretrained
