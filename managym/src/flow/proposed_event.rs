@@ -1375,6 +1375,26 @@ impl Game {
         }
         for (pending, departing_lki) in batch.events.iter().zip(departing) {
             let event = &pending.event;
+            // The prevented damage is now zero and commits nothing; the
+            // counters it removes instead come off with the batch.
+            if let (
+                Some(removal),
+                ProposedEvent::Damage {
+                    target: ProposedDamageTarget::Object(object),
+                    ..
+                },
+            ) = (&pending.counter_removal, event)
+            {
+                let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+                if removed > 0 {
+                    match removed_this_way.iter_mut().find(|(seen, _)| {
+                        seen.source == removal.source && seen.then == removal.then
+                    }) {
+                        Some((_, total)) => *total += removed,
+                        None => removed_this_way.push((removal, removed)),
+                    }
+                }
+            }
             if pending.prevented || !self.proposal_is_current(event) {
                 results.push(EventResult::default());
                 continue;
@@ -1470,25 +1490,6 @@ impl Game {
                 } if entry.discard.is_some() => Some(self.state.entry_object(*object_id).owner),
                 _ => None,
             };
-            if let (
-                Some(removal),
-                ProposedEvent::Damage {
-                    target: ProposedDamageTarget::Object(object),
-                    ..
-                },
-            ) = (&pending.counter_removal, event)
-            {
-                let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
-                if removed > 0 {
-                    match removed_this_way
-                        .iter_mut()
-                        .find(|(seen, _)| seen.source == removal.source && seen.then == removal.then)
-                    {
-                        Some((_, total)) => *total += removed,
-                        None => removed_this_way.push((removal, removed)),
-                    }
-                }
-            }
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
             if let Some(second_first) = pending.second_card_first {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);

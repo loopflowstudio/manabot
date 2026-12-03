@@ -2095,7 +2095,14 @@ fn magma_pummeler() -> CardDefinition {
                     },
                 },
             ],
-            ..creature("Magma Pummeler", "{X}{R}{R}", &["Elemental"], 0, 0, text_box)
+            ..creature(
+                "Magma Pummeler",
+                "{X}{R}{R}",
+                &["Elemental"],
+                0,
+                0,
+                text_box,
+            )
         },
         ..Default::default()
     }

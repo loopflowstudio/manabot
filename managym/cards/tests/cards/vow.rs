@@ -2067,7 +2067,10 @@ fn magma_pummeler_without_counters_takes_damage() {
     until_end_of_turn(&mut s, pummeler, Modification::pump(0, 5));
     bolt(&mut s, pummeler);
     drive(&mut s, Target::Player(PlayerId(1)));
-    assert_eq!(s.game().state.permanents[pummeler].as_ref().unwrap().damage, 3);
+    assert_eq!(
+        s.game().state.permanents[pummeler].as_ref().unwrap().damage,
+        3
+    );
     assert_eq!(s.life(1), 20);
 }
 
@@ -2083,6 +2086,14 @@ fn magma_pummeler_double_blocked_removes_counters_once() {
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
     s.declare_block();
     s.declare_block();
+    // Pass into combat damage, assigning the attacker's damage as offered.
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
     drive(&mut s, Target::Player(PlayerId(1)));
     assert!(s.game().state.permanents[pummeler].is_none());
     assert_eq!(s.life(1), 17, "one trigger for three counters");
@@ -2137,8 +2148,16 @@ fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
     }
     assert_eq!(counters(&s, crawler), 2);
     let view = s.game().characteristics(crawler);
-    assert_eq!(view.activated_abilities.len(), own + 1, "Shivan Dragon's pump");
-    assert_eq!(view.mana_abilities.len(), 1, "Llanowar Elves' {{T}}: Add {{G}}");
+    assert_eq!(
+        view.activated_abilities.len(),
+        own + 1,
+        "Shivan Dragon's pump"
+    );
+    assert_eq!(
+        view.mana_abilities.len(),
+        1,
+        "Llanowar Elves' {{T}}: Add {{G}}"
+    );
     assert_eq!(view.power, 3);
 
     // Shivan Dragon's "{R}: This creature gets +1/+0" pumps the Crawler.
