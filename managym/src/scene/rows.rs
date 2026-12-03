@@ -49,7 +49,8 @@ words!(ArrowRole {
     Affects,
     TappedForPower,
     Inspected,
-    Ordered
+    Ordered,
+    SelectsFrom
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -95,7 +96,8 @@ words!(PromptKind {
     Saddle,
     LookAndSelect,
     OrderLibrary,
-    OrderTriggers
+    OrderTriggers,
+    SelectCards
 });
 words!(OfferRole {
     Cast,

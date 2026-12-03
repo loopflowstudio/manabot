@@ -1426,13 +1426,18 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 
 ### Activated abilities in Scene
 
-At priority, an activation offer points to the permanent and carries its
+At priority, an activation offer points to its permanent or card and carries its
 effective cost and instructions. For Forecasting Fortune Teller’s Clue, the
 offer uses the same program as the token’s printed “{2}, Sacrifice this token:
 Draw a card.” The Clue leaves the battlefield when its controller pays. The
 draw ability stays on the stack until both players pass. If an ability also
 taps or exiles the permanent that granted it, the offer points to that
 permanent too.
+
+Canyon Crawler’s Swampcycling offer points to the card in hand and carries
+the mana cost, discard cost and search instructions. Paying puts the Crawler
+in the graveyard. Its ability then offers each eligible Swamp in the library,
+or the choice to finish without finding one.
 
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
@@ -2204,6 +2209,10 @@ Declining also shuffles the library. In a search for several cards, such as
 Springbloom Druid’s, the prompt marks the cards
 already chosen and gives the remaining minimum and maximum. Finishing with
 one card runs the selected branch.
+
+When Yuyan Archers enters, Scene shows that the chooser is selecting from
+their own hand. Each offered card carries the discard and conditional draw
+instructions. Declining leaves their hand and library as they were.
 
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get

@@ -1,5 +1,6 @@
-"""Walk seed-609 games with native-v4 heuristics, projecting a Scene at every choice."""
+"""Walk seeded games with native-v4 heuristics, scoring every choice in Scene."""
 
+import argparse
 import importlib.util
 import json
 from pathlib import Path
@@ -23,10 +24,11 @@ sys.modules["fdn"] = fdn
 spec.loader.exec_module(fdn)
 
 
-def walk(label: str, pools: tuple[Pool, ...]) -> None:
-    torch.manual_seed(609)
+def walk(label: str, pools: tuple[Pool, ...], seed: int) -> bool:
+    label = f"{label} {seed}"
+    torch.manual_seed(seed)
     policy = ScenePolicy().eval()
-    env = managym.Env(seed=609)
+    env = managym.Env(seed=seed)
     obs, _ = env.reset(
         [
             managym.PlayerConfig(
@@ -59,7 +61,7 @@ def walk(label: str, pools: tuple[Pool, ...]) -> None:
                 [(a.action_type, a.description) for a in obs.action_space.actions][:8],
             )
             print("  last stack", last)
-            return
+            return False
         if obs.stack_objects:
             last = [
                 (
@@ -82,9 +84,20 @@ def walk(label: str, pools: tuple[Pool, ...]) -> None:
                 "choices;",
                 "truncated" if trunc else "reached game over",
             )
-            return
+            return bool(done)
 
 
-with torch.no_grad():
-    walk("FDN", fdn.playable("fdn", "train"))
-    walk("TLA", trophies.playable("train"))
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=("FDN", "TLA"))
+    parser.add_argument("seeds", nargs="*", type=int, default=[609])
+    args = parser.parse_args()
+    suites = {"FDN": fdn.playable("fdn", "train"), "TLA": trophies.playable("train")}
+    with torch.no_grad():
+        results = [
+            walk(label, pools, seed)
+            for label, pools in suites.items()
+            if args.suite is None or label == args.suite
+            for seed in args.seeds
+        ]
+    sys.exit(0 if all(results) else 1)

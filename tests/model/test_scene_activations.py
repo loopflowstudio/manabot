@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_rows import printing, resolve, word
+from tests.fixtures.scene_rows import columns, printing, resolve, word
 
 
 @torch.no_grad()
@@ -79,6 +79,75 @@ def test_granted_activation_focuses_both_permanents_it_taps() -> None:
     assert all(p.tapped for p in permanents)
     (pole,) = (p for p in permanents if p.characteristics.name == "Fishing Pole")
     assert pole.counters["bait"] == 1
+
+
+@torch.no_grad()
+def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
+    crawler = "Canyon Crawler"
+    env = priority_root((crawler,), ("Mountain", "Mountain"), opponent=("Swamp",))
+    before = env.decision_observation()
+    seat = before.agent.player_index
+    scene = observe(env)
+    names = definition_names(env)
+    (activate,) = [
+        offer
+        for offer in scene.offers
+        if offer.operands[0].role == word("OfferRole", "Activate")
+    ]
+    (source,) = activate.focus
+    assert printing(names, scene, source) == crawler
+    assert columns(scene, source)["zone"] == int(managym.ZoneEnum.HAND) + 1
+    definition = scene.rows[source].definition
+    assert definition is not None
+    policy = ScenePolicy(32, 4).eval()
+    assert tuple(activate.operands[0].program) in policy.vocabulary.printed[definition]
+    position = policy.prepare(scene)
+    assert (
+        position.offer_text[activate.action]
+        in position.row_text[position.text_row == source]
+    )
+    logits, value = policy(position)
+    assert (
+        logits.shape == (env.action_count(),)
+        and logits.isfinite().all()
+        and value.isfinite()
+    )
+
+    env.step(position.actions[activate.action])
+    resolve(env)
+    search = observe(env)
+    assert search.prompt_kind == word("PromptKind", "SearchLibrary")
+    assert search.about is not None and printing(names, search, search.about) == crawler
+    raw = env.decision_observation()
+    assert raw.agent.zone_counts[managym.ZoneEnum.HAND] == 0
+    assert all(p.tapped for p in raw.agent_permanents)
+    assert [
+        c.characteristics.name
+        for c in raw.agent_cards
+        if c.zone == managym.ZoneEnum.GRAVEYARD
+    ] == [crawler]
+    assert {printing(names, search, o.focus[0]) for o in search.offers if o.focus} == {
+        "Swamp"
+    }
+    pick = next(o for o in search.offers if o.focus)
+    (decline,) = [o for o in search.offers if not o.focus]
+    swamp = search.rows[pick.focus[0]].definition
+    assert swamp is not None
+    position = policy.prepare(search)
+    logits, value = policy(position)
+    assert (
+        logits.shape == (env.action_count(),)
+        and logits.isfinite().all()
+        and value.isfinite()
+    )
+    for offer, found in ((pick, 1), (decline, 0)):
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        own = branch.observation_for_player(seat)
+        other = branch.observation_for_player(1 - seat)
+        assert own.agent.zone_counts[managym.ZoneEnum.HAND] == found
+        assert other.opponent.known_hand.get(swamp, 0) == found
+        assert not own.stack_objects
 
 
 @torch.no_grad()

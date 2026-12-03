@@ -20,7 +20,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, PaymentCost, TriggerRule},
-        card::SpellProfile,
+        card::{ActivatedAbilityDefinition, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::Toward,
@@ -47,6 +47,24 @@ fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
         hybrid: &cost.hybrid,
         x: cost.x,
     })
+}
+
+fn activation_program(
+    ability: &ActivatedAbilityDefinition,
+    effective_cost: Option<ManaCost>,
+) -> Result<Program, AgentError> {
+    let mut public = public_activation(ability);
+    if let Some(mut cost) = effective_cost {
+        cost.purpose = public.mana_cost.purpose;
+        public.mana_cost = cost;
+    }
+    // Match the complete catalog span so printed and live text intern together.
+    let mut body = program(&public)?;
+    body.insert(
+        0,
+        (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
+    );
+    Ok(body)
 }
 
 impl Projection<'_> {
@@ -270,13 +288,11 @@ impl Projection<'_> {
                         .ok_or_else(|| AgentError("missing Scene activation grantor".into()))?;
                     focus.push(self.card(grant.grantor)?);
                 }
-                // Match the complete catalog span so printed and live text intern together.
-                let mut body = program(&public_activation(ability))?;
-                body.insert(
-                    0,
-                    (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
-                );
-                (OfferRole::Activate, body, focus)
+                (
+                    OfferRole::Activate,
+                    activation_program(ability, None)?,
+                    focus,
+                )
             }
             _ => return Err(unsupported(a)),
         };
@@ -452,23 +468,38 @@ impl Projection<'_> {
                     return self.modes(actions, modes);
                 }
                 Decision::SelectCards {
-                    from: Some(from),
+                    from,
                     selected,
                     min,
                     max,
                     effects,
                     if_declined,
                     ..
-                } if from.zone == ZoneType::Library => {
+                } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.scene.prompt_kind = PromptKind::SearchLibrary.word();
+                    let is_search = from
+                        .as_ref()
+                        .is_some_and(|from| from.zone == ZoneType::Library);
+                    self.scene.prompt_kind = if is_search {
+                        PromptKind::SearchLibrary
+                    } else {
+                        PromptKind::SelectCards
+                    }
+                    .word();
                     self.prompt_program = program(&(
-                        &from.predicate,
+                        from.as_ref().map(|from| (from.zone, &from.predicate)),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     ))?;
-                    let owner = self.target(Target::Player(from.owner));
-                    self.prompt_arrows.push((ArrowRole::Searches, owner));
+                    if let Some(from) = from {
+                        let owner = self.target(Target::Player(from.owner));
+                        let role = if is_search {
+                            ArrowRole::Searches
+                        } else {
+                            ArrowRole::SelectsFrom
+                        };
+                        self.prompt_arrows.push((role, owner));
+                    }
                     for &object in selected {
                         let card = self.card(object)?;
                         self.prompt_arrows.push((ArrowRole::Selected, card));
@@ -866,6 +897,21 @@ impl Projection<'_> {
                     .map(|item| self.targets[&item.as_target()]);
                 self.offers(actions, |view, a| match a {
                     Action::PassPriority { .. } => Ok((vec![OfferRole::Pass.bare()], vec![])),
+                    Action::ActivateCardAbility {
+                        object,
+                        ability_index,
+                        player,
+                    } => {
+                        let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
+                        let ability = game
+                            .card_ability_in_zone(*player, card, *ability_index)
+                            .ok_or_else(|| unsupported(a))?;
+                        let cost = game.card_activation_cost(*player, card, ability);
+                        Ok((
+                            vec![OfferRole::Activate.text(activation_program(ability, Some(cost))?)],
+                            vec![view.card(*object)?],
+                        ))
+                    }
                     Action::CastSpell {
                         object,
                         profile,
