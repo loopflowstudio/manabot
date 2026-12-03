@@ -142,11 +142,12 @@ to the correct turn.
    (`tail_closed=False`), re-read from its `first_fact` to include its
    earlier passes. `game_over` and `won` describe the current position for
    the requested seat.
-2. **Offline hand prediction.** Compare no history, the current delta and
-   full-history compression on strong self-play. Measure overall prediction
-   loss and the tactical slices where the estimate could change a play,
-   including open-mana responses, combat, missed land drops and competing
-   explanations for the same play.
+2. **Offline hand prediction.** On `w160l8` and `w384l8-qk`, the public log's
+   paired intervals against shuffled history spanned zero. With deliberately
+   hand-dependent play, the planted control recovered a game-specific signal
+   and reduced overall loss by 0.014 nats per unknown card versus keyframes
+   alone. PR 3 keeps keyframes as its baseline and defers the commit-board arm.
+   [Offline hand prediction report](../experiments/reports/offline_hand_belief.md)
 3. **Recurrent compression.** Train a fixed-size latent memory to recover the
    full-history gain, then evaluate frozen memory at search roots.
 4. **Policy integration.** Compare reading frozen memory in the shared encoder

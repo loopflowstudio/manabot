@@ -333,6 +333,7 @@ def hand_likelihood(
     next_log_probabilities: Callable[[np.ndarray], np.ndarray],
     *,
     rng: np.random.Generator,
+    require_exact: bool = False,
 ) -> HandLikelihood:
     """Sum paths over sub-multisets, or estimate mass with uniform orderings.
 
@@ -345,7 +346,7 @@ def hand_likelihood(
     if not len(support):
         return HandLikelihood(0.0, True)
     shape = tuple(int(count) + 1 for count in copies)
-    if math.prod(shape) > MAX_EXACT_STATES:
+    if math.prod(shape) > MAX_EXACT_STATES and not require_exact:
         expanded = np.repeat(support, copies)
         orders = np.stack([rng.permutation(expanded) for _ in range(16)])
         permutations, size = orders.shape
@@ -373,7 +374,12 @@ def hand_likelihood(
     )
     partials = np.zeros((len(states) - 1, len(target)), dtype=np.int32)
     partials[:, support] = states[:-1]
-    logp = next_log_probabilities(partials)
+    logp = np.concatenate(
+        [
+            next_log_probabilities(partials[start : start + MAX_EXACT_STATES])
+            for start in range(0, len(partials), MAX_EXACT_STATES)
+        ]
+    )
     mass = np.full(len(states), -np.inf)
     mass[0] = 0.0
     depths = states.sum(1)

@@ -9,6 +9,7 @@ from manabot.belief.hand_prediction import (
     HandConditions,
     hand_conditions,
 )
+from manabot.belief.public_history import PublicGroups, read_public_groups
 from manabot.env.memory_store import (
     MEMORY_FIELDS,
     MemoryStore,
@@ -16,7 +17,7 @@ from manabot.env.memory_store import (
     RetainedMemory,
 )
 from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.spans import ObservationSelection, RowSpans, batch_layout
 import managym
 from managym.enums import ZoneEnum
 from managym.recording import GameInputs
@@ -32,10 +33,70 @@ class HandTrajectoryRoot:
 
 
 @dataclass(frozen=True, slots=True)
+class RecordedChoice:
+    features: np.ndarray
+    definitions: tuple[int, ...]  # One-based policy definition IDs, zero for absent.
+
+
+def recorded_choice(
+    obs: managym.Observation, action: int, batch: managym.ObservationBatch
+) -> RecordedChoice:
+    """Capture the chosen row and its focus for the privileged history arm."""
+    selected = obs.action_space.actions[action]
+    focus = selected.focus
+    objects = {
+        obj.id: obj.registry_key + 1
+        for obj in (
+            *obs.agent_cards,
+            *obs.opponent_cards,
+            *obs.agent_permanents,
+            *obs.opponent_permanents,
+        )
+        if obj.id in focus
+    }
+    objects.update(
+        (card.candidate_id, card.registry_key + 1)
+        for card in obs.agent_sideboard
+        if card.candidate_id in focus
+    )
+    objects.update(
+        (stack.stack_object_id, stack.source_card_registry_key + 1)
+        for stack in obs.stack_objects
+        if stack.stack_object_id in focus
+    )
+    layout = batch_layout(batch.layout)
+    actions = RowSpans.from_table(
+        batch.tables()["actions"],
+        layout.records["actions"],
+        layout.shapes["actions"],
+        1,
+    )
+    return RecordedChoice(
+        actions.features()[action].copy(),
+        (
+            *(objects.get(key, 0) for key in focus),
+            0 if selected.name_definition is None else selected.name_definition + 1,
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryStep:
+    """A viewer's observation and public delta at a journal decision index."""
+
+    observation: ObservationSelection
+    delta: PublicGroups
+    turn: int
+    decision_index: int
+    action: RecordedChoice | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class HandTrajectory:
     game_key: str
     roots: tuple[HandTrajectoryRoot, ...]
     capacity_overflows: int
+    history: tuple[tuple[HistoryStep, ...], tuple[HistoryStep, ...]] = ((), ())
 
 
 def extract_hand_trajectory(
@@ -46,6 +107,8 @@ def extract_hand_trajectory(
     rng: np.random.Generator,
     roots_per_seat: int = 8,
     skip_trivial: bool = True,
+    capture_history: bool = False,
+    capture_choices: bool = False,
 ) -> HandTrajectory | None:
     """Sample roots across a complete game and retain viewer rows before labels."""
     if roots_per_seat < 1:
@@ -54,6 +117,8 @@ def extract_hand_trajectory(
     stride = max(1, len(game.actions) // (4 * roots_per_seat))
     offsets = rng.integers(stride, size=2)
     seen = [0, 0]
+    history: tuple[list[HistoryStep], list[HistoryStep]] = ([], [])
+    cursors = [0, 0]
     capacity_overflows = 0
     store = (
         MemoryStore(tuple(space.shapes[key][0] for key in MEMORY_FIELDS))
@@ -61,7 +126,7 @@ def extract_hand_trajectory(
         else None
     )
     try:
-        for index, env, obs, _ in replay_closed_game(
+        for index, env, obs, action in replay_closed_game(
             game,
             skip_trivial=skip_trivial,
             decision_memory=bool(
@@ -69,16 +134,16 @@ def extract_hand_trajectory(
                 or space.config.decision_memory_include_own
             ),
             decision_memory_include_own=space.config.decision_memory_include_own,
+            public_facts=capture_history,
         ):
+            viewer = int(obs.agent.player_index)
             opponent = obs.opponent
-            if opponent.zone_counts[int(ZoneEnum.HAND)] <= sum(
+            eligible = opponent.zone_counts[int(ZoneEnum.HAND)] > sum(
                 opponent.known_hand.values()
-            ):
-                continue
-            viewer = 0 if obs.agent.player_index == 0 else 1
-            pick = seen[viewer] % stride == offsets[viewer]
-            seen[viewer] += 1
-            if not pick:
+            )
+            pick = eligible and seen[viewer] % stride == offsets[viewer]
+            seen[viewer] += int(eligible)
+            if not pick and not capture_history:
                 continue
             try:
                 batch = encode_policy_batch(space, [obs])
@@ -86,6 +151,8 @@ def extract_hand_trajectory(
                 # The journal used a playing policy that could visit this
                 # position. Exclude the inadmissible row without truncating it.
                 capacity_overflows += 1
+                if capture_history:
+                    return HandTrajectory(game_key, (), capacity_overflows)
                 continue
             observation = ObservationSelection(space, ((batch, 0),))
             if store is not None:
@@ -97,6 +164,27 @@ def extract_hand_trajectory(
                     ((batch.blank_decision_memory(), 0),),
                     RetainedMemory((prefix,), store.capacities),
                 )
+            if capture_history:
+                try:
+                    delta = read_public_groups(
+                        env, space.layout, viewer, cursors[viewer]
+                    )
+                except managym.ObservationCapacity:
+                    return HandTrajectory(game_key, (), capacity_overflows + 1)
+                history[viewer].append(
+                    HistoryStep(
+                        observation,
+                        delta,
+                        int(obs.turn.turn_number),
+                        index,
+                        recorded_choice(obs, action, batch)
+                        if capture_choices
+                        else None,
+                    )
+                )
+                cursors[viewer] = delta.cursor
+            if not pick:
+                continue
             label = game.players[1 - viewer]
             try:
                 branch = env.hypothesize_decklist(
@@ -115,7 +203,11 @@ def extract_hand_trajectory(
             target = conditions.target(dict(snapshot.cards))
             candidates[viewer].append(
                 HandTrajectoryRoot(
-                    index, int(obs.turn.turn_number), observation, conditions, target
+                    index,
+                    int(obs.turn.turn_number),
+                    observation,
+                    conditions,
+                    target,
                 )
             )
     except InvalidClosedGame:
@@ -125,4 +217,9 @@ def extract_hand_trajectory(
     for seat in candidates:
         keep = rng.permutation(len(seat))[:roots_per_seat]
         roots.extend(seat[index] for index in sorted(keep))
-    return HandTrajectory(game_key, tuple(roots), capacity_overflows)
+    return HandTrajectory(
+        game_key,
+        tuple(roots),
+        capacity_overflows,
+        (tuple(history[0]), tuple(history[1])),
+    )

@@ -70,15 +70,22 @@ def train_steps(
         # through the viewer encoder and the hand head.
         optimizer.zero_grad(set_to_none=True)
         logp = model(prepared, definition_ids, counts, prefix, indices)
-        safe_logp = torch.where(remaining > 0, logp, 0.0)
-        prefix_loss = -(remaining * safe_logp).sum(-1) / remaining.sum(-1)
-        loss = (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
+        loss = hand_prefix_loss(logp, remaining, hidden_sizes)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         losses += loss.detach()
     model.eval()
     return float(losses.item()) / steps
+
+
+def hand_prefix_loss(
+    logp: torch.Tensor, remaining: torch.Tensor, hidden_sizes: torch.Tensor
+) -> torch.Tensor:
+    """Average over possible next cards, weighted by the original hidden size."""
+    safe_logp = torch.where(remaining > 0, logp, 0.0)
+    prefix_loss = -(remaining * safe_logp).sum(-1) / remaining.sum(-1)
+    return (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
 
 
 @dataclass

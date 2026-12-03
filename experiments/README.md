@@ -119,6 +119,96 @@ uv run python -m experiments.hand_belief demo --seed 7
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
 
+### Offline hand prediction over public facts
+
+`experiments/offline_hand_belief.py` tests whether between-decision public
+history improves closed-decklist opponent hand prediction over the current
+observation alone, comparing three nested arms on identical held-out roots
+plus the existing `OpponentHandPredictor` as a reference row.
+
+Prerequisites: fetch the TLA trophy pool corpus once. Runs with
+`--policy w160l8` also load the pinned `LARGE_40902` u2000 checkpoint
+(cached under `~/.etude/cache/` or fetched from R2).
+
+Local smoke with the plain heuristic:
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.offline_hand_belief run \
+  --policy heuristic --games 24 --held-out-games 8 --steps 40 \
+  --device cpu --seed 0 --out /tmp/mtg659-smoke
+```
+
+The smoke prints exact multiset NLL by arm and slice and overall paired
+contrasts with 95% game-bootstrap intervals. It writes the same scores to
+`/tmp/mtg659-smoke/scores.json`.
+
+Scored `w160l8` run on a rented L4 via Etude (USD 10 cap; 600–1,200 train
+games, 128 held-out games, 2,000 steps per arm):
+
+```sh
+uv run etude limit set offline_hand_belief --max-usd 10
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT \
+  --source r2://manabot/jobs --rent l4 --quote
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT \
+  --source r2://manabot/jobs --rent l4
+```
+
+- **Nested arms** (all run through `HandHistoryPredictor` with equal update
+  steps; select a subset with `--arms`): `none` (current keyframe only),
+  `keyframes` (own-decision observations `O_1..O_t`), `keyframes_plus_log`
+  (adds public group headers, roles, and priority passes).
+  `OpponentHandPredictor` is trained and scored alongside them as the
+  single-frame reference row.
+- **Controls and intervals:** Each history arm is compared against `none`,
+  the previous nested arm, and a matched-stratum `history_shuffled` control
+  (swapping only history tokens from another held-out game in the same
+  `(turn, opp_lands, hidden_size)` bucket, falling back coarser), with paired
+  game-bootstrap 95% intervals across overall NLL, turn buckets (`1–3`, `4–6`,
+  `7+`), and four viewer-safe tactical slices (`open_mana_response`,
+  `suspicious_combat`, `missed_land_or_screw`, `explaining_away`).
+- **Outputs and journal reuse:** `run` writes `train/games.jsonl`,
+  `held_out/games.jsonl`, and `scores.json` under `--out`. Pass
+  `--journals <dir>` pointing at an earlier output directory to skip game
+  generation and score the selected arms on the same recorded games and
+  roots.
+
+Run the hand-redraw diagnostic and private-history ceiling against existing
+journals with `--hand-sensitivity` and `--arms leak_ceiling`. The ceiling can
+read the opponent's earlier private observations and chosen actions. It uses
+the same held-out roots, multiset likelihood and shuffled control as the
+viewer-safe arms. `--policy planted` generates a heuristic control that
+reserves mana for its most expensive payable instant and makes risky attacks
+when it holds a payable pump spell or removal for the blocker. The control
+holds creature removal for combat or the opponent's end step and uses an
+earlier window when it sees a tapped-out blue opponent. Each seat draws from
+human builds with at least four instants, prioritizing builds with an instant
+of mana value four or more within the frozen split. Pair it with
+`--policy heuristic --instant-rich` using the same seed and split sizes.
+`scores.json` includes the predicted and observed rates for any instant,
+Lost Days, and instants of mana value two or less. Buckets use the last
+opposing pass since the viewer's previous decision and the number of ready
+untapped mana sources at that pass.
+
+Etude's `--comparison w160l8-diagnostics` uses the delivered gate journals by
+digest. `--comparison w384l8-qk` generates new journals with the pinned
+QK-RMSNorm checkpoint and scores all three viewer-safe arms and the ceiling.
+`--comparison planted` scores the expanded control on the three viewer-safe
+arms and their shuffled controls. Quote these jobs in the same
+`offline_hand_belief` experiment to check the shared spending limit.
+
+Replay one or more held-out journal directories to measure when the producers
+cast instants and how often they kept a castable instant through the opponent's
+turn.
+
+```sh
+uv run python -m experiments.instant_timing /tmp/mtg659-smoke/held_out
+```
+
+The command reports the native step and whether the stack was occupied.
+Use the journal's engine revision for full coverage. The command counts games
+that diverge and excludes their timing observations.
+
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's

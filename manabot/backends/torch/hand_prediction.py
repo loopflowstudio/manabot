@@ -1,6 +1,8 @@
 """Torch object encoder and conditional, without-replacement hand scorer."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from itertools import batched
 from pathlib import Path
 from typing import cast
 
@@ -19,7 +21,7 @@ from manabot.belief.hand_checkpoint import (
 from manabot.belief.hand_prediction import HandInputs
 from manabot.env.observation import ObservationSpace
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.spans import ObservationSelection, PolicyObservation
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,6 @@ class HandHead(nn.Module):
         """Return log probabilities for a draw from each row's remaining copies."""
         counts = counts.expand(len(partial), -1, -1)
         deck = counts[..., 0]
-        remaining = counts[..., 3] - partial
         pooled_deck = (deck[:, None] @ definitions).squeeze(1) / deck.sum(
             1, keepdim=True
         ).clamp_min(1)
@@ -62,24 +63,26 @@ class HandHead(nn.Module):
         score = self.score(torch.tanh(context[:, None] + per_card + features)).squeeze(
             -1
         )
-        # The available count is a base measure. Starting with zero learned
-        # scores makes the whole distribution the physical, uniform-copy deal.
-        logits = score + remaining.clamp_min(1).log()
-        return logits.masked_fill(remaining <= 0, -torch.inf).log_softmax(dim=-1)
+        return conditional_hand_logp(score, counts, partial)
 
 
-class OpponentHandPredictor(nn.Module):
-    """Learns with its own encoder, card-scoring head and optimizer."""
+def conditional_hand_logp(score: Tensor, counts: Tensor, partial: Tensor) -> Tensor:
+    """Use the remaining physical copies as the score's base measure."""
+    remaining = counts[..., 3] - partial
+    logits = score + remaining.clamp_min(1).log()
+    return logits.masked_fill(remaining <= 0, -torch.inf).log_softmax(dim=-1)
 
-    def __init__(self, encoder: ObjectEncoder, *, identity: str | None = None) -> None:
+
+class HandKeyframeEncoder(nn.Module):
+    """Pool each viewer board with its opponent player and admit scoring cards."""
+
+    def __init__(self, encoder: ObjectEncoder) -> None:
         super().__init__()
         if not isinstance(encoder, ObjectEncoder):
             raise TypeError("hand prediction requires an ObjectEncoder")
         if encoder.semantic_cards is None:
             raise ValueError("hand prediction requires semantic card programs")
         self.encoder = encoder
-        self.identity = identity
-        self.hand = HandHead(encoder.config.hidden_dim)
 
     @property
     def observation_space(self) -> ObservationSpace:
@@ -107,6 +110,31 @@ class OpponentHandPredictor(nn.Module):
         pooled = (objects * live).sum(1) / live.sum(1).clamp_min(1)
         context = torch.cat((pooled, objects[:, 1]), dim=-1)
         return HandEncoding(context, definitions)
+
+    def encode_keyframes(
+        self, frames: Iterable[ObservationSelection], definition_ids: np.ndarray
+    ) -> HandEncoding:
+        contexts = []
+        definitions = None
+        for chunk in batched(frames, 16):
+            rows = ObservationSelection.concatenate(chunk)
+            encoded = self.encode(self.prepare(rows, definition_ids))
+            contexts.append(encoded.context)
+            # All chunks admit the same scoring cards. Keep one catalog for the head.
+            if definitions is None:
+                definitions = encoded.definitions
+        if definitions is None:
+            raise ValueError("hand scoring needs at least one keyframe")
+        return HandEncoding(torch.cat(contexts), definitions)
+
+
+class OpponentHandPredictor(HandKeyframeEncoder):
+    """Learns with its own encoder, card-scoring head and optimizer."""
+
+    def __init__(self, encoder: ObjectEncoder, *, identity: str | None = None) -> None:
+        super().__init__(encoder)
+        self.identity = identity
+        self.hand = HandHead(encoder.config.hidden_dim)
 
     @torch.no_grad()
     def encode_for_sampling(

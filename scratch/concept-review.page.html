@@ -1,0 +1,121 @@
+<h1>Concept review: MTG-659 offline hand benchmark, after the cleanup pass</h1>
+
+<p><strong>Area taken.</strong> The whole branch as it would land on <code>main</code>: the finished
+experiment (<code>experiments/offline_hand_belief.py</code>, its four helper files and the report) and the
+library surface it leaves in <code>manabot/belief/</code> and
+<code>manabot/backends/torch/hand_history.py</code>. <strong>Use served.</strong> One person reads the
+report to decide PR 3, and PR 3 builds a recurrent belief on the history types. This page replaces the
+review of the build at <code>b18cfd5b0</code>; since then pass 11 (<code>8fd98df1b</code>) changed how a
+root finds its history.</p>
+
+<p><strong>Verdict.</strong> All four review targets hold. The person's concepts and the code's now line
+up everywhere this diff owns the code. Nothing further is asked of this branch; one deferred finding (f3)
+goes to PR 3. No reported number changed.</p>
+
+<h2>Review targets from the plan</h2>
+
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>One join key: root back to its <code>main</code> shape; every reader joins on <code>decision_index</code></td><td>Yes</td>
+<td><code>HandTrajectoryRoot</code> has no <code>viewer</code>, <code>step</code> or sentinel. <code>seats()</code>, <code>tag_roots</code>, <code>history_prefix</code> and <code>root_ends</code> all look up <code>decision_index</code>. No <code>root.step</code> or <code>root.viewer</code> left in code, tests or docs.</td></tr>
+<tr><td>2</td><td>One instant-rich fact</td><td>Yes</td>
+<td><code>Config.enrich_planted_control</code> sets <code>instant_rich</code> for <code>planted</code>; four readers use the field. <code>tag_roots(seat)</code> takes no flag and records pass mana for every root.</td></tr>
+<tr><td>3</td><td>Guide states the finding</td><td>Yes</td>
+<td><code>docs/belief-and-memory.md</code> Track 2 item 2 is four sentences: the log's intervals span zero on both learned producers, the planted control recovers 0.014 nats per card, PR 3 keeps keyframes, with the report linked.</td></tr>
+<tr><td>4</td><td>Leak test, smoke tests, public API and package boundaries pass; <code>tests/public_api.json</code> unchanged</td><td>Yes</td>
+<td>Recorded in <code>scratch/questions.md</code> against <code>d51eb5c22</code>; <code>tests/public_api.json</code> is not in the branch diff. Not rerun for this page: nothing changed since.</td></tr>
+</tbody>
+</table>
+
+<h2>Do the person's concepts and the code's concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a person knows</th><th>Code</th><th>Lines up</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr><td>A seat's game: its decisions in order, some of them scored</td>
+<td><code>HandTrajectory.roots</code> + <code>.history</code>, joined by <code>decision_index</code>; experiment <code>Seat</code></td>
+<td>Yes</td><td>Was the biggest mismatch. Fixed; see below.</td></tr>
+<tr><td>What a seat saw between decisions</td><td><code>HistoryStep(observation, delta)</code>, <code>PublicGroups</code></td><td>Yes</td><td></td></tr>
+<tr><td>How much history the model reads (an arm)</td><td>tuple of <code>TokenSource</code>s + <code>Arm</code> literal</td><td>Yes</td><td><code>none</code> keeps its own forward path (n1).</td></tr>
+<tr><td>Which object a public role names</td><td><code>PublicGroups.role_objects</code></td><td>Yes</td><td>One resolver, one reader.</td></tr>
+<tr><td>Group kinds, roles, choices</td><td><code>nn.Embedding(7)</code>, <code>(8)</code>, <code>(7)</code>, <code>(4)</code> in <code>LogSource</code></td><td><strong>No</strong></td>
+<td>Native enum sizes copied by hand. f3, deferred to PR 3 because the owner is PR 1's layout.</td></tr>
+<tr><td>Who played the games</td><td><code>Config.policy</code>, <code>Producer</code>, <code>teacher_policy</code></td><td>Mostly</td><td>"Teacher" is a recorded Etude input name (n2).</td></tr>
+<tr><td>Games on instant-rich decks</td><td><code>Config.instant_rich</code></td><td>Yes</td><td>One field; the planted producer implies it at validation.</td></tr>
+<tr><td>What was found</td><td>the report; the guide's item 2</td><td>Yes</td><td></td></tr>
+</tbody>
+</table>
+
+<h2>The mismatch that was fixed: one key from root to history</h2>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>At <code>b18cfd5b0</code>.</strong></p>
+<pre>HandTrajectoryRoot.viewer / .step      # -1 when not captured
+HistoryStep.decision_index
+tag_roots       joins on root.step
+history_prefix  joins on root.step, then decision_index
+root_ends       joins on decision_index</pre>
+</slot>
+<slot name="after">
+<p><strong>At <code>HEAD</code>.</strong></p>
+<pre>HandTrajectoryRoot                     # same fields as main
+HistoryStep.decision_index
+seats()         root belongs to the seat whose steps hold its decision
+every reader    joins on decision_index</pre>
+</slot>
+</lf-component>
+
+<lf-file path="manabot/belief/hand_trajectories.py" lines="26-32"></lf-file>
+
+<lf-diff path="experiments/offline_hand_belief.py" lines="160-174">
+<lf-note line="163">The only place a root is matched to a seat. Roots come out in step order, which <code>tag_roots</code> and <code>history_prefix</code> rely on for "last root".</lf-note>
+</lf-diff>
+
+<p><strong>Tested against use.</strong> Normal path: a co-training caller with capture off gets
+<code>history == ((), ())</code> and the same root type as before the branch. Likely failure: a capacity
+overflow during capture returns no roots, so <code>seats()</code> yields nothing for that game.
+Counterexample sought: a root whose decision has no step. The extractor appends the step before it
+considers the root, so there is none.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f3" title="LogSource copies native enum sizes by hand" recommendation="File Task">
+<p>Unchanged from the last page and already in the plan's deferred findings. A new
+<code>PublicGroupKind</code> in Rust makes the log arm fail with an index error far from the cause. The
+owner is the native <code>_public_groups</code> layout exporting cardinalities, which this diff neither
+adds to nor edits. File it against PR 3's first change to the fact log: export the sizes, or drop the log
+source with the log.</p>
+<lf-file path="manabot/backends/torch/hand_history.py" lines="107-115"></lf-file>
+</lf-component>
+
+<h2>Notes (no change asked)</h2>
+
+<ul>
+<li><strong>n1.</strong> <code>none</code> runs each root's keyframe as a length-one sequence
+(<code>current_only</code>). Folding it into the causal path would cost the cheapest arm a full prefix
+encode. Not worth it for a finished run.</li>
+<li><strong>n2.</strong> <code>teacher.safetensors</code> is a recorded Etude input name, so
+<code>teacher_policy</code> / <code>teacher_input</code> stay.</li>
+<li><strong>n3.</strong> <code>play_journals</code> and <code>sensitivity_policy</code> build the planted
+producer differently. No scored run combined them; unify before measuring planted hand sensitivity.</li>
+<li><strong>n4.</strong> Keep <code>reuse_vast_journals</code> unless journals are written atomically; a
+partial file would otherwise read as complete.</li>
+<li><strong>n5.</strong> <code>HistoryTokens.steps</code> is commented "owning decision index", but it
+holds each token's position in the encoded sequence, not the journal <code>decision_index</code> that is
+now the join key. <code>root_ends</code> does the translation correctly. If the file is touched again,
+say "position in the step sequence".</li>
+<li><strong>n6.</strong> The validator reads <code>policy</code> from <code>info.data</code>, so it
+depends on <code>policy</code> being declared before <code>instant_rich</code>. It is, and a planted test
+covers the result.</li>
+</ul>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Log source after the null">
+<p>1. Still open from the last page, answered 2a headless: the report keeps keyframes, so where does the
+log reader live until PR 3?</p>
+<button data-value="1a">1a. Keep <code>LogSource</code> and <code>ChosenActionSource</code> in <code>manabot/</code>; file f3 with PR 3 (recommended, as built)</button>
+<button data-value="1b">1b. Move both into the experiment file before landing</button>
+</div>

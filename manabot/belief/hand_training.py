@@ -90,6 +90,16 @@ def sample_training_batch(
         roots[i]
         for i in rng.choice(len(roots), size=min(batch_size, len(roots)), replace=False)
     ]
+    return training_batch(sampled, rng, prefixes_per_row=prefixes_per_row)
+
+
+def training_batch(
+    sampled: Sequence[HandTrajectoryRoot],
+    rng: np.random.Generator,
+    *,
+    prefixes_per_row: int,
+) -> HandTrainingBatch:
+    """Expand the selected decisions into random prefixes in their given order."""
     rows = ObservationSelection.concatenate([root.observation for root in sampled])
     inputs = HandInputs.batch([root.conditions for root in sampled])
     labels = np.zeros(inputs.definition_ids.shape, dtype=np.int32)

@@ -192,7 +192,9 @@ impl DeckEvidence {
         let facts = game.library_facts(owner, viewer);
         if !facts.is_empty() {
             for (rank, object) in game.library_from_top(owner).enumerate() {
-                if !exact_objects.contains(&object) {
+                // A token copy can briefly occupy a known rank before it
+                // ceases to exist. Its definition can name a printed card.
+                if game.state[object].is_card() && !exact_objects.contains(&object) {
                     if let Some(&definition) = facts.get(&rank).filter(|&&id| is_card(id)) {
                         copies.entry(definition).or_default().unlocated += 1;
                     }

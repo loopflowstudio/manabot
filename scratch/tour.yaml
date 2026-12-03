@@ -1,0 +1,37 @@
+at: 79fe23a8d43cf6de1f70953e95eb464b26072b25
+first:
+  - path: experiments/reports/offline_hand_belief.md
+    why: Results, privileged control limitation, and commit-board decision
+  - path: docs/belief-and-memory.md
+    why: Track 2 finding and PR 3 baseline
+  - path: experiments/README.md
+    why: Local smoke, scored jobs and journal reuse
+  - path: manabot/belief/hand_trajectories.py
+    why: Replay decisions, public deltas and optional private choices
+  - path: manabot/belief/public_history.py
+    why: Resolve public roles through commit boards
+  - path: manabot/backends/torch/hand_prediction.py
+    why: Shared keyframe encoding and single-frame reference
+  - path: manabot/backends/torch/hand_history.py
+    why: Causal tokens indexed by journal decision
+  - path: experiments/offline_hand_belief.py
+    why: Fit arms and score paired histories per root
+  - path: experiments/hand_sensitivity.py
+    why: Compare choices after constrained hand redraws
+  - path: experiments/planted_hand_tell.py
+    why: Instant reserve, combat tells and removal timing
+  - path: experiments/instant_readout.py
+    why: Hand-event probabilities after public passes
+  - path: experiments/instant_timing.py
+    why: Instant casts and holds across turn boundaries
+  - path: managym/src/known_decklist.rs
+    why: Physical card evidence at known library ranks
+  - path: tests/belief/test_hand_history.py
+    why: Sparse decision boundaries and independence from future actions
+  - path: tests/belief/test_planted_hand_tell.py
+    why: Native offers across five removal windows
+  - path: tests/belief/test_instant_timing.py
+    why: Recorded holds and end-step casts
+  - path: managym/src/known_decklist/tests.rs
+    why: Shuffled token copies preserve deck admission
+hide: []
