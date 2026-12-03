@@ -448,6 +448,12 @@ def test_lost_order_of_jarkeld_entry_offer_points_to_the_opponent() -> None:
     (knights,) = [p for p in after.agent_permanents if p.characteristics.name == name]
     assert knights.chosen == f"opponent (seat {2 - viewer})"
     assert knights.characteristics.power == knights.characteristics.toughness == 2
+    standing = observe(env)
+    (answer,) = [
+        e for e in standing.edges if e.role == word("EdgeRole", "ChosenOpponent")
+    ]
+    assert printing(definition_names(env), standing, answer.source) == name
+    assert not columns(standing, answer.target)["is_viewer"]
 
 
 @torch.no_grad()
@@ -516,24 +522,37 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
     for first in position.actions:
         branch = env.clone_env()
         branch.step(first)
-        for action, color, entrant in (
-            (3, "Red", entrants[first]),
-            (4, "Green", entrants[1 - first]),
+        first_prompt = score_entry(branch, voice, "Color")
+        for action, color, next_action, next_color in (
+            (3, "Red", 4, "green"),
+            (4, "Green", 3, "red"),
         ):
-            assert [p.id for p in voices(branch)] == [original.id]
+            fork = branch.clone_env()
+            fork.step(first_prompt.offers[action].action)
+            assert [p.id for p in voices(fork)] == [original.id]
             assert [
                 offer.focus
-                for offer in branch.decision_observation().action_space.actions
-            ] == [[entrant]] * 5
-            color_scene = score_entry(branch, voice, "Color")
-            (operand,) = color_scene.offers[action].operands
-            assert operand.program == [entry_word("variant", f"Color::{color}")]
-            branch.step(color_scene.offers[action].action)
+                for offer in fork.decision_observation().action_space.actions
+            ] == [[entrants[1 - first]]] * 5
+            second_prompt = score_entry(fork, voice, "Color")
+            (selected,) = [
+                edge.target
+                for edge in second_prompt.edges
+                if edge.source == len(second_prompt.nodes) - 1
+                and edge.role == word("EdgeRole", "Selected")
+            ]
+            assert selected != about(second_prompt)
+            assert printing(names, second_prompt, selected) == voice
+            assert [
+                entry_word("variant", "EntryChoiceKind::Color"),
+                entry_word("variant", f"Color::{color}"),
+            ] in second_prompt.nodes[selected].programs
+            fork.step(second_prompt.offers[next_action].action)
 
-        after = voices(branch)
-        assert len(after) == 3
-        assert {p.object_id: p.protection_from for p in after} == {
-            original.object_id: ["black"],
-            entrants[first]: ["red"],
-            entrants[1 - first]: ["green"],
-        }
+            after = voices(fork)
+            assert len(after) == 3
+            assert {p.object_id: p.protection_from for p in after} == {
+                original.object_id: ["black"],
+                entrants[first]: [color.lower()],
+                entrants[1 - first]: [next_color],
+            }

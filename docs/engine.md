@@ -2289,8 +2289,19 @@ An entry choice of opponent points to that player's row.
 
 When Doubling Season makes Rite of Replication create two copies of Voice of
 All, each order offer points to one pending copy. Scene shows the chosen
-copy at its color prompt. Both copies enter together after both colors are
-chosen, and each gains protection from its own color.
+copy at its color prompt and marks the earlier copy with its chosen color.
+Both copies enter together after both colors are chosen, and each gains
+protection from its own color.
+
+When Sorcerous Spyglass and Heraldic Banner return together, the hand
+inspection updates Scene's known hand counts when Spyglass's question
+opens. Card naming offers first show the endpoints of each native group,
+then one name per leaf offer. Choosing a group only narrows the prompt.
+The chosen name stays on its entrant through the rest of the draft and on
+the permanent after entry. When Dispossess resolves, the offer groups cover
+only artifact names and Scene links the pending search to the targeted
+player. Choosing a name opens the search, with each exile offer pointing
+to an eligible copy.
 
 For Squad Rallier’s ability, Scene shows the four inspected cards in
 library order to the chooser. Only creatures with power 2 or less get

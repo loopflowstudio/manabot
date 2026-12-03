@@ -1,8 +1,8 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, nodes::Spell, number, program, Ability, Card,
-    EdgeRole, Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
-    TargetAmounts,
+    inset_word, instructions::effect_program, nodes::Spell, number, program,
+    replacements::name_word, Ability, Card, EdgeRole, Instructions, NodeData, Offer, OfferRole,
+    Operand, Program, Projection, PromptKind, TargetAmounts,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -1203,6 +1203,31 @@ impl<'game> Projection<'game> {
                     question, scope, ..
                 } => {
                     return self.entry_value(&suspended.frame, question.kind, *scope, actions);
+                }
+                Decision::NameCard { .. } => {
+                    return self.name_card(&suspended.frame, &suspended.decision, actions);
+                }
+                Decision::SearchNamed {
+                    owner,
+                    name,
+                    remaining,
+                    any_number,
+                    ..
+                } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::SearchNamed.word();
+                    self.prompt_program = program(&(remaining, any_number))?;
+                    if let Some(name) = name {
+                        self.prompt_program
+                            .push(name_word(name, &default_content_pack().name_candidates()));
+                    }
+                    let owner = self.target(Target::Player(*owner));
+                    self.prompt_edges.push((EdgeRole::Searches, owner));
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(program(&ZoneType::Exile)?),
+                        Some(OfferRole::Finish.bare()),
+                    );
                 }
                 Decision::ManaUpfront { .. } => return self.mana_upfront(suspended, actions),
                 Decision::ManaChoice { .. } => return self.mana_choice(suspended, actions),

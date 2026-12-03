@@ -1,0 +1,227 @@
+"""Score naming groups and leaves through entry and resolving named searches."""
+
+import torch
+
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.semantic.learning import TOKEN_KINDS
+from manabot.verify.scene_modes import choose
+from manabot.verify.text_observation import priority_root
+import managym
+from managym._managym import _Scene, _scene as observe
+from managym.experience_projection import definition_names
+from tests.fixtures.scene_nodes import about, columns, printing, resolve, word
+
+
+def name_token(candidate: managym.NameCandidate) -> tuple[int, int]:
+    if candidate.definition is None:
+        return TOKEN_KINDS["text"], managym.catalog_token_value(candidate.name)
+    return TOKEN_KINDS["definition_ref"], candidate.definition
+
+
+@torch.no_grad()
+def score(policy: ScenePolicy, scene: _Scene, count: int) -> torch.Tensor:
+    position = policy.prepare(scene)
+    assert tuple(position.actions) == tuple(range(count))
+    logits, value = policy(position)
+    assert logits.shape == (count,) and logits.isfinite().all() and value.isfinite()
+    return logits
+
+
+def name_card(
+    env: managym.Env,
+    policy: ScenePolicy,
+    catalog: list[managym.NameCandidate],
+    name: str,
+    *,
+    artifact_only: bool = False,
+) -> None:
+    """Check and score every published offer on the route to one name."""
+    wanted = next(i for i, candidate in enumerate(catalog) if candidate.name == name)
+    while True:
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "NameCard")
+        raw = env.decision_observation()
+        actions = raw.action_space.actions
+        assert 0 < len(actions) <= managym.NAME_BRANCHING
+        assert score(policy, scene, len(actions)).unique().numel() == len(actions)
+        selected = None
+        at_leaf = False
+        for native, offer in zip(actions, scene.offers, strict=True):
+            (operand,) = offer.operands
+            assert not offer.focus
+            if native.name_group is not None:
+                first, last = native.name_group
+                assert native.name_group_artifact_only == artifact_only
+                assert operand.role == word("OfferRole", "NameGroup")
+                assert operand.program == [
+                    name_token(catalog[first]),
+                    name_token(catalog[last]),
+                ]
+                if first <= wanted <= last:
+                    selected = offer.action
+            else:
+                row = native.name_index
+                assert row is not None
+                assert operand.role == word("OfferRole", "NameCard")
+                assert operand.program == [name_token(catalog[row])]
+                if wanted == row:
+                    at_leaf, selected = True, offer.action
+        assert selected is not None
+        env.step(selected)
+        if at_leaf:
+            return
+        after = env.decision_observation()
+        assert [p.id for p in after.agent_permanents] == [
+            p.id for p in raw.agent_permanents
+        ]
+        assert after.opponent.known_hand == raw.opponent.known_hand
+
+
+def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
+    glass, banner, koi = "Sorcerous Spyglass", "Heraldic Banner", "Giant Koi"
+    env = priority_root(
+        ("Disenchant", "Disenchant", "Brought Back", koi),
+        ("Plains",) * 10 + (glass, banner, koi),
+        opponent=("Forest",),
+    )
+    viewer = env.current_agent_index()
+    env.scenario_clear_hand(1 - viewer)
+    env.scenario_force_card_in_hand(1 - viewer, "Forest")
+    env.scenario_refresh()
+    (koi_permanent,) = [
+        p.id
+        for p in env.decision_observation().agent_permanents
+        if p.characteristics.name == koi
+    ]
+    for entrant in (glass, banner):
+        choose(env, "Disenchant")
+        choose(env, entrant)
+        resolve(env)
+    choose(env, "Brought Back")
+    choose(env, glass)
+    choose(env, banner)
+    resolve(env)
+
+    catalog = managym.naming_catalog()
+    names = definition_names(env)
+    forest = next(name_token(card) for card in catalog if card.name == "Forest")
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+
+    def knows_forest(scene: _Scene) -> bool:
+        return any(
+            text
+            == [word("PlayerFact", "KnownHand"), (TOKEN_KINDS["integer"], 1), forest]
+            for node in scene.nodes
+            if node.kind == word("NodeKind", "Player")
+            for text in node.programs
+        )
+
+    def entrants(game: managym.Env) -> dict[str, str | None]:
+        return {
+            p.characteristics.name: p.chosen
+            for p in game.observation_for_player(viewer).agent_permanents
+            if p.characteristics.name in {glass, banner}
+        }
+
+    order = observe(env)
+    assert order.prompt_kind == word("PromptKind", "OrderEntryChoices")
+    assert not knows_forest(order)
+    assert score(policy, order, 2).unique().numel() == 2
+    orders = {
+        printing(names, order, offer.focus[0]): offer.action for offer in order.offers
+    }
+    color_first = env.clone_env()
+    color_first.step(orders[banner])
+    color = observe(color_first)
+    assert printing(names, color, about(color)) == banner
+    assert not knows_forest(color)
+    choose(color_first, "Choose Red")
+
+    name_first = env.clone_env()
+    name_first.step(orders[glass])
+    for branch, chosen in ((color_first, koi), (name_first, "Soul Tether")):
+        naming = observe(branch)
+        assert printing(names, naming, about(naming)) == glass and knows_forest(naming)
+        assert not entrants(branch)
+        name_card(branch, policy, catalog, chosen)
+        expected = next(name_token(card) for card in catalog if card.name == chosen)
+        if branch is name_first:
+            assert not entrants(branch)
+            color = observe(branch)
+            (selected,) = [
+                edge.target
+                for edge in color.edges
+                if edge.source == len(color.nodes) - 1
+                and edge.role == word("EdgeRole", "Selected")
+            ]
+            assert printing(names, color, about(color)) == banner
+            assert printing(names, color, selected) == glass
+            assert any(expected in text for text in color.nodes[selected].programs)
+            choose(branch, "Choose Red")
+
+        assert entrants(branch) == {glass: f"card name {chosen}", banner: "color Red"}
+        settled = observe(branch)
+        (host,) = [
+            node
+            for node in settled.nodes
+            if node.kind == word("NodeKind", "Permanent")
+            and node.definition is not None
+            and names[node.definition] == glass
+        ]
+        assert any(expected in text for text in host.programs)
+        available = branch.decision_observation().action_space.actions
+        assert any(
+            action.action_type == managym.ActionEnum.PRIORITY_ACTIVATE_ABILITY
+            and action.focus == [koi_permanent]
+            for action in available
+        ) == (chosen != koi)
+
+
+def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
+    env = priority_root(("Dispossess",), ("Swamp",) * 3, opponent=("Sol Ring",))
+    actor = env.current_agent_index()
+    env.scenario_clear_hand(1 - actor)
+    env.scenario_force_card_in_hand(1 - actor, "Sol Ring")
+    env.scenario_refresh()
+    choose(env, "Dispossess")
+    choose(env, "Target ")
+    resolve(env)
+
+    catalog = managym.naming_catalog()
+    names = definition_names(env)
+    naming = observe(env)
+    spell = about(naming)
+    assert printing(names, naming, spell) == "Dispossess"
+    (binding,) = [
+        edge
+        for edge in naming.edges
+        if edge.source == spell and edge.role == word("EdgeRole", "Target")
+    ]
+    assert binding.span is not None
+    assert not columns(naming, binding.target)["is_viewer"]
+    assert not env.decision_observation().opponent.known_hand
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+    name_card(env, policy, catalog, "Sol Ring", artifact_only=True)
+    search = observe(env)
+    assert search.prompt_kind == word("PromptKind", "SearchNamed")
+    logits = score(policy, search, len(env.decision_observation().action_space.actions))
+    hand = next(
+        offer.action
+        for offer in search.offers
+        if offer.focus and columns(search, offer.focus[0])["zone"] == 2
+    )
+    (finish,) = [offer.action for offer in search.offers if not offer.focus]
+    assert logits[hand] != logits[finish]
+    assert printing(names, search, search.offers[hand].focus[0]) == "Sol Ring"
+    env.step(hand)
+    choose(env, "Decline / finish")
+    after = env.observation_for_player(actor)
+    assert any(
+        card.characteristics.name == "Sol Ring" and card.zone == managym.ZoneEnum.EXILE
+        for card in after.opponent_cards
+    )

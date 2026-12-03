@@ -1,30 +1,48 @@
 //! Public event proposals and the choices that must finish before they commit.
 use super::{
-    number, offers::unsupported, program, EdgeRole, EventWord, OfferRole, Program, Projection,
-    PromptKind,
+    instructions::effect_program, number, offers::unsupported, program, EdgeRole, EventWord,
+    OfferRole, Program, Projection, PromptKind, Word,
 };
 use crate::{
     agent::action::{Action, AgentError},
     cards::{
         content_pack::default_content_pack,
-        names::{NameOption, NameScope},
-        tokens::{definition_tokens, TokenKind},
+        names::{NameOption, NameScope, NameVocabulary},
+        tokens::{definition_tokens, name_value, TokenKind},
     },
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
-            DiscardCause, EventBinding, MemberQuestion, ProposedDamageTarget, ProposedEvent,
-            ReplacementCandidate, TokenSource, ZoneEntry,
+            DiscardCause, EventBatch, EventBinding, MemberQuestion, ProposedDamageTarget,
+            ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
         },
     },
     state::{
+        ability::Effect,
         card::EntryChoiceKind,
         game_object::{ObjectId, Target},
         mana::Color,
+        permanent::EntryChoice,
         subtype::creature_type_names,
         zone::ZoneType,
     },
 };
+
+pub(super) fn name_text(name: &str) -> Word {
+    (TokenKind::Text as u16, name_value(name))
+}
+
+/// A name shares the card embedding when it has a definition. Installed
+/// inset names can stand on their own. Test-only names have no learned row.
+pub(super) fn name_word(name: &str, installed: &NameVocabulary) -> Word {
+    match installed.find(name) {
+        Some(candidate) => candidate.definition.map_or_else(
+            || name_text(name),
+            |definition| (TokenKind::DefinitionRef as u16, definition.0 as i32),
+        ),
+        None => (TokenKind::Null as u16, 0),
+    }
+}
 
 /// A copy carries the values captured by its creating instruction. There may
 /// be no permanent left to point to when the creation asks for an order.
@@ -64,6 +82,54 @@ fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
 }
 
 impl Projection<'_> {
+    pub(super) fn entry_answer(
+        &mut self,
+        node: usize,
+        answer: &EntryChoice,
+    ) -> Result<(), AgentError> {
+        let (kind, value) = match answer {
+            EntryChoice::Color(color) => (EntryChoiceKind::Color, program(color)?),
+            EntryChoice::CreatureType(kind) => (EntryChoiceKind::CreatureType, program(kind)?),
+            EntryChoice::CardName(name) => (
+                EntryChoiceKind::CardName,
+                vec![name_word(name, &default_content_pack().name_candidates())],
+            ),
+            EntryChoice::Opponent(seat) => {
+                let opponent = self.target(Target::Player(*seat));
+                self.edge(node, opponent, EdgeRole::ChosenOpponent);
+                return Ok(());
+            }
+        };
+        let mut terms = program(&kind)?;
+        terms.extend(value);
+        self.scene.nodes[node].programs.push(terms);
+        Ok(())
+    }
+
+    /// The answers of a simultaneous move belong to their own public
+    /// entrants, including tokens that have not acquired a zone yet.
+    fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), AgentError> {
+        for pending in &batch.events {
+            if let ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to: ZoneType::Battlefield,
+                entry,
+            } = &pending.event
+            {
+                if let Some(answer) = entry.chosen.as_ref().filter(|_| !entry.is_face_down()) {
+                    if let Some(node) =
+                        self.move_subject(*object_id, *from, ZoneType::Battlefield, entry)
+                    {
+                        self.entry_answer(node, answer)?;
+                        self.prompt_edges.push((EdgeRole::Selected, node));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Some resolving spells have left the stack list, and a damage source
     /// may already have left play. Only the viewer's reference can name it.
     fn replacement_object(&mut self, object: ObjectId) -> Option<usize> {
@@ -154,6 +220,7 @@ impl Projection<'_> {
             .events
             .get(batch.cursor)
             .ok_or_else(|| AgentError("missing Scene replacement event".into()))?;
+        self.answered_entries(batch)?;
         let (event, terms, recipient, source) = match &pending.event {
             ProposedEvent::Damage {
                 source,
@@ -336,6 +403,7 @@ impl Projection<'_> {
             .batch
             .as_ref()
             .ok_or_else(|| AgentError("missing Scene entry batch".into()))?;
+        self.answered_entries(batch)?;
         self.scene.prompt_kind = PromptKind::OrderEntryChoices.word();
         if let Some(source) = frame.source().and_then(|id| self.replacement_object(id)) {
             self.prompt_edges.push((EdgeRole::Source, source));
@@ -400,6 +468,65 @@ impl Projection<'_> {
                     return Ok((vec![OfferRole::EntryValue.bare()], vec![opponent]));
                 }
                 _ => return Err(unsupported(action)),
+            };
+            Ok((vec![operand], vec![]))
+        })
+    }
+
+    pub(super) fn name_card(
+        &mut self,
+        frame: &EffectFrame,
+        decision: &Decision,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let Decision::NameCard {
+            after,
+            names,
+            scope,
+            ..
+        } = decision
+        else {
+            unreachable!("expected a naming decision");
+        };
+        self.scene.prompt_kind = PromptKind::NameCard.word();
+        match after {
+            AfterNaming::Entry { question } => {
+                self.event_prompt(frame)?;
+                self.prompt_program.extend(program(&question.kind)?);
+            }
+            AfterNaming::Exile { count } => {
+                let node = self.resolving_choice(frame, decision)?;
+                let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
+                    count: *count,
+                    artifact_only: scope.artifact_only,
+                }])?;
+                let span = self.instruction_span(node, text);
+                if let Some(target) = self.game.present_primary_target(frame) {
+                    let target = self.target(target);
+                    self.instruction_edge(node, span, EdgeRole::Target, target, 0);
+                }
+            }
+        }
+        let installed = default_content_pack().name_candidates();
+        self.offers(actions, |_, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let operand = match names.option(*scope, *mode) {
+                Some(NameOption::Group(group)) => {
+                    let bounds = names.bounds(group).map(|row| {
+                        name_word(
+                            &names.get(row).expect("naming group bound").name,
+                            &installed,
+                        )
+                    });
+                    OfferRole::NameGroup.text(bounds.to_vec())
+                }
+                Some(NameOption::Name(row)) => {
+                    let name = &names.get(row).expect("offered card name").name;
+                    OfferRole::NameCard.text(vec![name_word(name, &installed)])
+                }
+                None => return Err(unsupported(action)),
             };
             Ok((vec![operand], vec![]))
         })

@@ -86,7 +86,15 @@ pub struct Scene {
 impl Scene {
     #[staticmethod]
     fn words() -> Vec<Word> {
-        nodes::words()
+        let mut words = nodes::words();
+        let names = default_content_pack().name_candidates();
+        words.extend(
+            names
+                .iter()
+                .filter(|name| name.definition.is_none())
+                .map(|name| replacements::name_text(&name.name)),
+        );
+        words
     }
 
     #[staticmethod]
@@ -320,6 +328,9 @@ impl Projection<'_> {
             );
             for counter in perm.counters.iter() {
                 self.scene.nodes[node].programs.push(program(&counter)?);
+            }
+            if let Some(choice) = perm.chosen.as_deref() {
+                self.entry_answer(node, choice)?;
             }
             self.targets.insert(Target::Permanent(id), node);
             self.cards.insert(perm.object, node);

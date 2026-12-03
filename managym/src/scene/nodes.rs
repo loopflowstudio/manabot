@@ -57,7 +57,8 @@ words!(EdgeRole {
     SelectsFrom,
     TriggeredBy,
     InheritedTarget,
-    CopiedFrom
+    CopiedFrom,
+    ChosenOpponent
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -124,7 +125,9 @@ words!(PromptKind {
     EnterAsCopy,
     EnterAttacking,
     ChooseEntryValue,
-    OrderEntryChoices
+    OrderEntryChoices,
+    NameCard,
+    SearchNamed
 });
 words!(OfferRole {
     Cast,
@@ -175,7 +178,9 @@ words!(OfferRole {
     CopyPermanent,
     EntryValue,
     EntryValueGroup,
-    ChooseEntrant
+    ChooseEntrant,
+    NameCard,
+    NameGroup
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
