@@ -23,7 +23,7 @@ evidence; any other reference uses the defaults.
 --rollout-evidence compares full and compact evidence against the compact
 default under the current code, with no git reference. Every
 arm searches the same openings and seeds; an unprofiled parity pass checks
-Commands, native frontier tensors and values before any timing.
+rollout counts, seeds and values before any timing.
 --inference-threads sets Torch's intra-op count once, before any model loads.
 """
 
@@ -206,8 +206,12 @@ def object_embedding_costs(agent: ActorCritic) -> Iterator[dict[str, Cost]]:
 
 
 def compare(before: LocalUpdateReceipt, after: LocalUpdateReceipt) -> Parity:
-    """All discrete evidence must match; only numeric predictions may round."""
+    """Compare discrete evidence and allow rounding in numeric predictions."""
+    compact = before.schema == after.schema == "regularized-local-update/v4"
     for left, right in zip(before.rollouts, after.rollouts, strict=True):
+        if compact and not (left.branch_audit_json and right.branch_audit_json):
+            left = replace(left, branch_audit_json="")
+            right = replace(right, branch_audit_json="")
         assert asdict(replace(left, signed_value=right.signed_value)) == asdict(right)
     # Compare all fields by default, including future receipt additions. These
     # exceptions are either measured below or intentionally differ across runs.
@@ -366,27 +370,6 @@ def compare_arm(baseline: LocalUpdateReceipt, arm: LocalUpdateReceipt) -> Parity
     )
 
 
-@contextmanager
-def _checked_native_frontiers(teacher: LocalUpdateTeacher) -> Iterator[list[int]]:
-    """Check frontier encoding against independent singleton reads outside timing."""
-    checked: list[int] = []
-    encode_frontier = teacher._encode
-
-    def encode(
-        engines: Sequence[managym.Env],
-    ) -> tuple[managym.ObservationBatch, list[int]]:
-        actual, counts = encode_frontier(engines)
-        for index, engine in enumerate(engines):
-            expected, single_count = encode_frontier([engine])
-            assert single_count == [counts[index]]
-            assert actual.gather([(actual, index)]).tables() == expected.tables()
-        checked.append(len(engines))
-        return actual, counts
-
-    with patch.object(teacher, "_encode", encode):
-        yield checked
-
-
 def compare_arms(
     checkpoint: Path | None,
     worlds: Sequence[int],
@@ -429,14 +412,11 @@ def compare_arms(
                 teacher.predict(engine)  # Warm the policy, without advancing a game.
             for world_count in worlds:
                 receipts: dict[str, LocalUpdateReceipt] = {}
-                frontiers: dict[str, int] = {}
                 for name, teacher in teachers.items():
                     teacher.config = teacher.config.model_copy(
                         update={"worlds": world_count}
                     )
-                    with _checked_native_frontiers(teacher) as checked:
-                        receipts[name] = teacher.search(engine, history, seed=17)
-                    frontiers[name] = len(checked)
+                    receipts[name] = teacher.search(engine, history, seed=17)
                 baseline = receipts[_DEFAULT_NAME]
                 parity = {
                     name: compare_arm(baseline, receipt)
@@ -462,7 +442,6 @@ def compare_arms(
                                 "seconds_vs_default": seconds[name]
                                 / seconds[_DEFAULT_NAME],
                                 "schema": receipts[name].schema,
-                                "native_frontiers_checked": frontiers[name],
                                 "parity": asdict(parity[name]),
                             }
                             for name in teachers
@@ -550,9 +529,17 @@ def main() -> None:
     args.reference = reference_commit(args.reference)
     # Retain the changed execution owners. Current imported encoders would
     # otherwise silently give the baseline today's optimizations.
-    reference_search = reference_module(
-        args.reference, "manabot/sim/search/local_update.py"
-    )
+    search_imports = {
+        f"manabot.sim.search.{name}": reference_module(
+            args.reference, f"manabot/sim/search/{name}.py"
+        )
+        for name in ("local_update_receipt", "rollout")
+    }
+    with patch.dict(sys.modules, search_imports):
+        reference_search = reference_module(
+            args.reference, "manabot/sim/search/local_update.py"
+        )
+    sys.modules[reference_search.__name__] = reference_search
     reference = cast(type[LocalUpdateTeacher], reference_search.LocalUpdateTeacher)
 
     def _reference_config(current: LocalSearchConfig) -> LocalSearchConfig:

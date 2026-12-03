@@ -21,15 +21,16 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   (identical digests in MTG-677 QA). `--prior-floor 0.5` or `1.0` exercises
   the one-offer skip (`worlds: 0`, `searched_actions: []`).
 - Local-update search changes: `uv run --extra dev python
-  scripts/bench_local_update.py --reference main --worlds 4 16` checks in
-  seconds that receipts still equal main's, field for field. `--reference`
+  scripts/bench_local_update.py --reference main --worlds 4 16` compares
+  rollout evidence and predictions with main. Compact vector receipts omit
+  scalar session audits, so comparisons check the audit when both recorded
+  it. `--reference`
   executes the reference's modules against this checkout's imports, so it
   fails with `ImportError` across a change that removes a name they import
   (MTG-433's dense transport), and at `3be5a0cfb2` even its default reference
   failed on `manabot.belief.sampling`; then run the default mode on each tree
-  and compare its `parity` blocks; the
-  `--rollout-evidence`/`--native-encoder` arms check that full evidence and
-  per-row encoding still match the compact, batched defaults. To play
+  and compare its `parity` blocks. The `--rollout-evidence` arms check that
+  full and compact rollouts agree on their shared evidence and predictions. To play
   games, build two players per arm with `make_player` and drive `act`,
   `prepare_step`, `env.step_semantic` and `observe_step` as
   `manabot/sim/native_game.py` does; the default `decision_seconds=1` times

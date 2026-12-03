@@ -60,16 +60,16 @@ the belief sampler from that checkout. Retained native comparisons also need
 the original receipts listed in the complete measurement record. Games and
 evaluations for this work run on the Mac mini or CI.
 
-The current benchmark compares compact and full evidence on the same packed
-frontiers. Use an ordinary release extension for latency.
+The current benchmark compares compact vector rollouts and full audited rollouts
+on the same search roots. Use an ordinary release extension for latency.
 
 ```sh
 uv run --extra dev python scripts/bench_local_update.py --worlds 16 --inference-threads 1
 ```
 
-Each arm runs the same roots and seeds. The script checks that the arms choose
-identical Commands, write identical tensors and produce values within the
-tolerances above before it reports latencies. It fails if they differ. Change
+Each arm runs the same roots and seeds. Before timing, the script checks that
+the arms agree on Command counts, sampled worlds, searched actions, terminal
+flags and predictions within the tolerances above. Change
 `--inference-threads` between invocations, never within one, because the
 thread count is fixed when the process starts.
 

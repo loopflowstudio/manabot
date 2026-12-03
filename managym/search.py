@@ -463,6 +463,7 @@ def search_decision(
     seed: int,
 ) -> SearchDecision:
     """Return the last completed stage for the runner's bound Command."""
+    started = time.perf_counter()
     completed: SearchDecision | None = None
     try:
         for completed in search_decision_stages(runner, env, obs, spec, seed=seed):
@@ -470,6 +471,11 @@ def search_decision(
     except SearchError as exc:
         if completed is None or exc.reason != "mirror_deadline_exceeded":
             raise
+        assert completed.mirror is not None
+        return replace(
+            completed,
+            mirror=replace(completed.mirror, seconds=time.perf_counter() - started),
+        )
     assert completed is not None
     return completed
 

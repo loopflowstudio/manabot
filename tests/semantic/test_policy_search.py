@@ -384,6 +384,7 @@ def test_completed_probe_survives_a_refinement_deadline(
     retained = search_decision(late, engine, observation, spec, seed=8)
     assert retained.mirror is not None and stages[0].mirror is not None
     assert retained.mirror.receipt_sha256 == stages[0].mirror.receipt_sha256
+    assert retained.mirror.seconds == clock.now
     assert engine.state_digest() == original
 
 
