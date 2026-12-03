@@ -172,6 +172,31 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 
 - Built the 23-card tail (22 in `vow.rs`, `akh.doomed_dissenter`), the Necroduality departed-Triggering LKI arm in `CreateTokenCopy`, the four cross-card scenarios, Scryfall fixture rows for all 48 cards and the VOW/AKH `reprints.tsv`/`boosters.tsv` rows (computed with `refresh_printings.py`'s rules for these keys only), and refreshed Academy fixtures. Findings: graveyard-exile costs offered choices only for activations, so `graveyard_exile_objects` now serves spells too (Cobbled Lancer, excluding the spell itself, CR 601.2a); a resolving `OptionalPayment` can't pay `ExileFromGraveyard`, so Skywarp Skaab is a `may` `SelectCards` (min 2); Slice 4's Hiveheart search stored a source relation in its sampling `ZoneSelection`, now captured as concrete land-type exclusions (`captured_selection_predicate`, shared `controls_land_type`); `tests/model/test_input_scales.py` pins `player_turn_state` at 36 after M11's appended column. Zombie makers use `token.zombie`.
 
+### Slice 6 — concept-review fixes (next pass, ~40 min)
+
+All 48 cards are built; this pass makes one owner for three facts the review (`scratch/concept-review.html`, at `62b45dc43`) found duplicated. Batch them, then rerun the directed tests below, `public_api.py check`, `test_pinned_pilot.py`, `refresh_academy_fixtures.py`, and record a `verify_plan.py run` receipt without editing the plan mid-run.
+
+1. **One countering verb.** Merge `Effect::CounterSpell { what, exile }` and `Effect::CounterStackObject { what }` into `Effect::Counter { what, exile }` (CR 701.6): one `resolution.rs` arm that keeps `select` for spells (non-targeted "counter all spells" still works) and counters an ability only when the clause's target is `Target::StackAbility`. `token_renames.rs`: `CounterSpell` and `CounterStackObject` → `Effect::Counter`; repoint `CounterAbility`'s successor. Update the 16 definitions, `ability_description.rs`, `heuristic/impact.rs`, `heuristic/knowledge.rs`, `observability.rs` (`EFFECT_VARIANTS` count), Academy fixtures. Tests: `overcharged_amalgam_*` (`--test vow`), `counter_stack_object_counters_ability_and_respects_cant_be_countered` and `counter_spell_cannot_affect_an_ability` (`flow/resolution_tests.rs`), card roots holding counterspells, `test_pinned_pilot.py` (rename keeps compatibility; no declared break). **Review choice:** name `Effect::Counter` (review's recommendation) over keeping `CounterStackObject` as the one verb — `Counter` matches the CR verb and the target spec already says what can be countered.
+2. **One copied-object lookup.** `CreateTokenCopy` (`resolution.rs:2769-2775`) and `BecomeCopy` (`:2828-2836`) each resolve `Triggering` → live permanent or departed LKI. Move it into one helper (e.g. `copied_object(of, frame)`) both call. Tests: Necroduality departed-trigger test in `vow.rs`, an existing `BecomeCopy` Triggering test.
+3. **Evaluate "shares no land type with your lands" once.** Capture the land-type exclusion when Hiveheart Shaman's search resolves and filter both candidates and the stored `ZoneSelection` with that captured predicate; delete `PredicateSource.you_control_land_type` (four `None` sites + `statics.rs` builder) and the `SourceRelation::matches` arm. `SourceRelation::SharesNoLandTypeWithYourLands` stays as the authoring form `ability_description.rs` renders. Tests: `hiveheart_shaman_*` (`--test vow`), the possible-worlds/sampling check on that selection.
+4. **N1 (small):** Magma Pummeler's reflexive trigger controller in `proposed_event.rs` falls back to `PlayerId(0)`; use the prevented creature's LKI controller instead of a fixed seat.
+
+## Review targets
+
+The next concept-review passes when:
+
+- One `Effect` variant counters spells and abilities; no card definition names `CounterSpell` or `CounterStackObject`; old names load through `token_renames.rs`, and `test_pinned_pilot.py` passes with no declared break.
+- `CreateTokenCopy` and `BecomeCopy` share one Triggering→live-or-LKI lookup; Necroduality's departed-trigger test still passes.
+- "Shares no land type with your lands" has one evaluator: `PredicateSource` has no `you_control_land_type` field, and Hiveheart's candidates and stored selection come from the same captured predicate (Forest + Mountain–Plains dual offers Island and Swamp only).
+- No reflexive trigger is controlled by a hard-coded `PlayerId(0)`.
+- A `verify_plan.py` receipt is recorded at the final commit.
+
+## Deferred findings
+
+- **TargetSpec reshape (review finding 4) — File Task.** `TargetSpec` fuses zone, owner and kind in ~28 variants; this branch adds `PermanentOrGraveyardCard` and `SpellOrAbility`, each correct. The simpler form is one target clause over a zone set with a `CardPredicate` for owner/controller, but it changes every targeted ability's program tokens and needs a declared `pinned_pilot.py record` break, which a person decides. Touches every set file, `legal_targets_for_spec`, `ability_description.rs`.
+- **N2 — Drop.** `exploiter`/`trained` event provenance is not serialized, so Academy history doesn't say "exploited"/"trained"; nothing is hidden. Revisit only if Academy copy asks.
+- **N3 — Drop.** Keep exploit as a flag on `Effect::Sacrifice`; moving it onto the ability origin is larger and copies no better.
+
 ## Author's synergies & cross-card interaction checks
 
 Record these multi-card VOW archetype scenarios in `managym/cards/tests/cards/vow.rs` (at the end of the file, after per-card tests):

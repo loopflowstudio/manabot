@@ -6,3 +6,5 @@
 - Slice 5: Doomed Dissenter, Dying to Serve and Headless Rider create `token.zombie` (same as Skull Skaab), not `token.zombie_2_2_b`; the two keys are identical 2/2 black Zombies.
 - Slice 5: Wedding Security's test uses a real `token.blood` (now on this branch from the VOW Blood merge) instead of a subtype-granted stand-in.
 - Slice 5: Wretched Throng's "you may search" is a two-mode Modal (search / decline) like Micromancer; declining doesn't shuffle.
+- Realign 1: review finding 1 names the merged countering verb `Effect::Counter` (over keeping `CounterStackObject`); reversible until shipped, marked for ship-review in the plan.
+- Realign 1: review finding 4 (TargetSpec reshape) needs a declared pinned-pilot break — left for a person to file as a Task.
