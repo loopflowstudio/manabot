@@ -7,7 +7,7 @@ use crate::{
         game::Game,
         mana::BoardArithmeticProfile,
         statics::{Asker, CharacteristicDetails, Characteristics, LayerBoard},
-        value::{evaluate_value, ValueEnv},
+        value::{each_you_control, evaluate_value, ValueEnv},
     },
     state::{
         ability::{
@@ -1832,6 +1832,21 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
     }
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
+        if let (None, Some(predicate)) = (zone, each_you_control(of)) {
+            let eval = self.eval;
+            let source = eval.predicate_source(predicate, self.source);
+            let reads_abilities = predicate.reads_abilities();
+            return Some(
+                eval.live
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        eval.controller(id) == self.controller && !eval.game.is_phased_out(id)
+                    })
+                    .filter(|&id| eval.matches_in_layer(id, predicate, source, reads_abilities))
+                    .count() as i32,
+            );
+        }
         let mut count = 0;
         self.for_each_object(of, |object| {
             if zone.is_none_or(|zone| self.eval.game.state.zones.zone_of(object) == Some(zone)) {

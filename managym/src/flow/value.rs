@@ -5,7 +5,7 @@ use super::{decision::EffectFrame, game::Game};
 use crate::state::{
     ability::{
         Aggregate, ArithmeticOp, EffectValue, HistoryTurn, ObjectProperty, ObjectSelector,
-        PlayerQuantity, PlayerSelector, TurnCount, ValueNeeds,
+        PlayerQuantity, PlayerSelector, Scope, TurnCount, ValueNeeds,
     },
     game_object::{PlayerId, Target},
     predicate::CardPredicate,
@@ -15,6 +15,20 @@ use crate::state::{
 /// An event can bind a triggering context without naming a target.
 #[derive(Clone, Copy)]
 pub(crate) struct TriggeringContext(pub Option<Target>);
+
+/// The predicate of "each [predicate] you control" without further restrictions.
+pub(super) fn each_you_control(of: &ObjectSelector) -> Option<&CardPredicate> {
+    match of {
+        ObjectSelector::Each {
+            of: Scope::YouControl,
+            predicate,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+        } => Some(predicate),
+        _ => None,
+    }
+}
 
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.

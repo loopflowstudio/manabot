@@ -22,7 +22,9 @@ use crate::{
         },
         statics::Asker,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
+        value::{
+            bind_departed_source, each_you_control, evaluate_value, TriggeringContext, ValueEnv,
+        },
     },
     state::{
         ability::{
@@ -591,6 +593,14 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
+        if let (Some(_), None, Some(predicate)) =
+            (self.affected_printing, zone, each_you_control(of))
+        {
+            let count = self
+                .game
+                .count_battlefield_matching(self.controller, predicate, self.asker);
+            return Some(count as i32);
+        }
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.moved.len() as i32);
         }

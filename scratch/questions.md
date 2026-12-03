@@ -154,3 +154,13 @@
   eight failing Rust cases and diagnostics, the protocol schema failure,
   three observation archive layout failures and three simulator failures.
   The extra CPU gradient tolerance failure can be retried in CI.
+
+## Sync onto MTG-543 at `c9c30246c`
+
+- Port the direct controlled-permanent count into the layer and retained-printing
+  readers of the shared evaluator. The selector must have no exclusions, mana
+  value limits, extra predicates or zone restriction. Keep the incoming Suki
+  control-and-phasing regression.
+- Keep MTG-622's plan and reading order. The parent's measurements and witness
+  choice remain at `c9c30246c:scratch/plan.md` and
+  `c9c30246c:scratch/questions.md`.
