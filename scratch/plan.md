@@ -318,13 +318,12 @@ item without private operands.
 
 ## Next passes
 
-- **R7 measurement — comparison at MEDIUM.** Blocked on an L4 within the
-  frozen limits. Colab refused two submissions. The fallback checks found
-  unavailable capacity, pricing above the cap, or an unreadable inventory
-  reply. [Admission results](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
+- **R7 measurement — comparison at MEDIUM.** Colab refused two submissions.
+  The 2026-12-03 capacity decision authorizes USD 4.50 per run and a USD 20
+  Etude limit. Use the RunPod L4 fallback with one run per machine.
+  [Admission results](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
   Resume `experiments/tla_frontier.py` at `2dea9c7fc` as
-  `mtg-609-scene-v11-medium` with one run per L4 and the stored USD 14
-  Etude cap. Compare matched seeds at raw checkpoints, replay the four
+  `mtg-609-scene-v11-medium`. Compare matched seeds at raw checkpoints, replay the four
   crossed legs per deal, and record launcher spend, completion, active CUDA
   time and head-to-head score in the report. The v11 comparator disables
   decision memory, event history and belief.

@@ -453,7 +453,7 @@ def training_jobs(
                 setup=machine_setup(" --extra artifacts"),
                 # The 16-stream L4 smoke implies about five active hours for Scene.
                 max_hours=6 if medium else 0.5,
-                max_usd=preset.max_usd,
+                max_usd=Decimal("4.50") if medium else preset.max_usd,
                 max_attempts=preset.max_attempts,
             )
             for family in families

@@ -29,6 +29,10 @@ relative progress and leave absolute improvement and deck generalization
 open. The matches also leave the separate supervised mode-binding criterion
 unmeasured.
 
+2026-12-03. The rental allowance increased to USD 4.50 per training run
+and USD 20 total, including USD 2 for evaluation. The six-hour window,
+worker revision `2dea9c7fc`, seeds, and prediction are unchanged.
+
 ## Host preparation before the rental
 
 On the M4 Max with one Torch thread, collect one complete-games rollout with
