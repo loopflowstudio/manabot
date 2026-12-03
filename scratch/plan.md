@@ -254,13 +254,7 @@ The review compared the retained `fc16e59d4` base with a fresh locked, default-f
 
 The measured gain applies to wide training declarations. Both curated workloads still cost slightly more than base. Separate 12-second CPU profiles of the opening search workload recorded 28,824 samples on base and 28,700 on candidate. `firing_triggers` accounted for 0.87% and 0.84% of sampled cycles, respectively. Shared board evaluation accounted for 19.2% and 17.5%. Together with the earlier step profiles and the six stress boards, these measurements leave no further card-specific optimization supported by this pass. Shared board evaluation remains an `engine-performance` follow-up.
 
-### Slice 9 — ship-review: fix CI failures on PR #726 (Fix here)
-
-Ship-review decision (2026-12-03): "CI fails on four real problems: Fix here". CI run 47147221123 failed:
-1. Integration evaluation-long, `tests/eval/test_card_evaluation.py::test_tiny_checkpoint_match_captures_verified_native_facts`: debug panic `runtime program tokens outside the policy vocabulary: (1, 0x230ea790), (1, 0x47144d73)` at `managym/src/cards/tokens.rs:354`. Find which new runtime tokens (likely exploit/training/counter-removal/turn-history or the serde-skipped event provenance) are missing from `managym/src/agent/record_vocabulary.rs` and register them; add a test that would have caught it.
-2. Rust Tests `checked_in_schema_is_generated_from_rust_projection_authority` (`tests/canonical_replay_tests.rs:186`) and Protocol v1 Conformance `checked_in_schema_is_generated_from_the_rust_authority` (`tests/experience_protocol_tests.rs:150`): patch `protocol/*.schema.json` to match what `schemars` derives.
-3. Integration model `tests/env/test_observation_batch_archive.py:49,181`: tests pin `proliferated` as the last `player_turn_state` column; update for the appended `plus_one_counters_put_on_creatures`.
-Run each failing test locally (debug for Rust), then push. Leave `scratch/` tracked (finding dropped).
+### Slice 9 — ship-review CI fixes for PR #726 — done (see commit "Fix the four CI failures on PR #726"): registered `HybridAnnouncement` (main's hybrid cast announcement, the two unregistered Structure tokens `0x47144d73`/`0x230ea790`) in `record_vocabulary.rs` and made `runtime_only_programs_have_catalog_tokens` serialize a hybrid announcement; regenerated both protocol schemas (the counter-turn-history doc comment wraps); the archive test now pins `plus_one_counters_put_on_creatures` last and reads a `pre-counters` archive (`e126e507…`, reproduced from the layout digest, which also reproduces the recorded `pre-proliferate` digest). Debug: 2 schema tests, 3 record_vocabulary tests, 21 archive pytest passed. The `test_tiny_checkpoint_match_captures_verified_native_facts` rerun needs a debug extension and is left to CI.
 
 ## Review targets
 

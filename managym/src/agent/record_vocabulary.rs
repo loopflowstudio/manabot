@@ -252,6 +252,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "ZoneSelection",
         "CounterProvenance",
         "CastChoices",
+        "HybridAnnouncement",
         "CopyEffect",
         "EffectiveTrigger",
         "ManaSpent",
@@ -518,7 +519,7 @@ mod tests {
             cards::tokens::rules_tokens,
             flow::{
                 event::GameEvent,
-                game::CastChoices,
+                game::{CastChoices, HybridAnnouncement},
                 payment::CostComponent,
                 proposed_event::{CounterProvenance, EventBinding, EventCause},
                 turn::Bending,
@@ -588,7 +589,7 @@ mod tests {
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
-            hybrid: None,
+            hybrid: Some(HybridAnnouncement::default()),
             free: true,
             resolving: true,
         });

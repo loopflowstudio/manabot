@@ -46,7 +46,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("proliferated", "uint8")
+    assert fields[-1][:2] == ("plus_one_counters_put_on_creatures", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -122,19 +122,38 @@ def test_format_one_archive_without_new_limits() -> None:
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
             "pre-vow",
         ),
+        (
+            "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
+            "pre-counters",
+        ),
     ],
-    ids=["pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"],
+    ids=[
+        "pre-fra",
+        "fra",
+        "pre-vow-and-proliferate",
+        "pre-proliferate",
+        "pre-vow",
+        "pre-counters",
+    ],
 )
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
     history: Literal[
-        "pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"
+        "pre-fra",
+        "fra",
+        "pre-vow-and-proliferate",
+        "pre-proliferate",
+        "pre-vow",
+        "pre-counters",
     ],
 ) -> None:
-    turn_suffix: tuple[str, ...] = ("proliferated",)
+    # Every historical layout predates the +1/+1 counter turn column.
+    turn_suffix: tuple[str, ...] = ("plus_one_counters_put_on_creatures",)
+    if history not in ("pre-vow", "pre-counters"):
+        turn_suffix = ("proliferated", *turn_suffix)
     added_fields: dict[str, tuple[str, ...]] = {}
-    if history != "pre-proliferate":
+    if history not in ("pre-proliferate", "pre-counters"):
         added_fields.update(
             agent_player=("is_day", "is_night"),
             opponent_player=("is_day", "is_night"),
@@ -165,8 +184,7 @@ def test_archive_reads_historical_v11_rows(
             "searched_library",
             *turn_suffix,
         )
-    if history != "pre-vow":
-        added_fields["player_turn_state"] = turn_suffix
+    added_fields["player_turn_state"] = turn_suffix
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
