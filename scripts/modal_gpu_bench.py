@@ -186,6 +186,13 @@ def pack_a100_80() -> dict:
     )
 
 
+@app.function(image=image, gpu="RTX-PRO-6000", cpu=16.0, memory=131072, timeout=3600)
+def pack_pro6000() -> dict:
+    return _run_suite_in_container(
+        "pro6000", "modal-pro6000-c16", "RTX-PRO-6000", 16.0, 131072
+    )
+
+
 # -- Single-run scaling containers --------------------------------------------
 
 
@@ -221,6 +228,7 @@ MODES = {
         "l40s_c16": pack_l40s_c16,
         "a100_40": pack_a100_40,
         "a100_80": pack_a100_80,
+        "pro6000": pack_pro6000,
     },
     "scale": {
         "l4": scale_l4,

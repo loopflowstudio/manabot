@@ -34,7 +34,15 @@ from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
 from manabot.training.panels import self_play_report
 
 type SuiteName = Literal[
-    "l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "scale", "scale_l4", "smoke"
+    "l4",
+    "l4_highcpu",
+    "l40s",
+    "l40s_highcpu",
+    "a100",
+    "pro6000",
+    "scale",
+    "scale_l4",
+    "smoke",
 ]
 
 
@@ -220,6 +228,25 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
                 streams=512,
                 rows=1024,
                 minibatch_rows=512,
+                seed=68101,
+            ),
+        ]
+    if suite == "pro6000":
+        return [
+            ArmSpec("pack-s1", slots=1, measure_updates=2),
+            ArmSpec("pack-s2", slots=2, measure_updates=2),
+            ArmSpec("pack-s4", slots=4, measure_updates=2),
+            ArmSpec("pack-s6", slots=6, measure_updates=2),
+            ArmSpec("pack-s8", slots=8, measure_updates=2),
+            ArmSpec("pack-s10", slots=10, measure_updates=2),
+            ArmSpec("pack-s12", slots=12, measure_updates=2),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                measure_updates=2,
                 seed=68101,
             ),
         ]
@@ -876,7 +903,15 @@ def run_suite(
 
 class BenchConfig(BaseModel):
     suite: Literal[
-        "l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "scale", "scale_l4", "smoke"
+        "l4",
+        "l4_highcpu",
+        "l40s",
+        "l40s_highcpu",
+        "a100",
+        "pro6000",
+        "scale",
+        "scale_l4",
+        "smoke",
     ] = "l4"
     provider: str = "runpod"
     device: Literal["cpu", "cuda"] = "cuda"
@@ -955,6 +990,13 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[BenchConfig]]
         _job("runpod-l4", "l4", max_hours=1.5, max_usd="2.00", revision=revision),
         _job("runpod-l40s", "l40s", max_hours=1.5, max_usd="3.50", revision=revision),
         _job("runpod-a100", "a100", max_hours=1.5, max_usd="5.00", revision=revision),
+        _job(
+            "runpod-pro6000",
+            "pro6000",
+            max_hours=1.25,
+            max_usd="4.75",
+            revision=revision,
+        ),
     ]
 
 
@@ -976,6 +1018,7 @@ def main(argv: list[str] | None = None) -> None:
             "l40s",
             "l40s_highcpu",
             "a100",
+            "pro6000",
             "scale",
             "scale_l4",
             "smoke",

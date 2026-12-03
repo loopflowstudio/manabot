@@ -87,7 +87,12 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (
         gpu_packing_bench,
         (),
-        {"runpod-l4": 1, "runpod-l40s": 1, "runpod-a100": 1},
+        {
+            "runpod-l4": 1,
+            "runpod-l40s": 1,
+            "runpod-a100": 1,
+            "runpod-pro6000": 1,
+        },
     ),
     (
         seat_comparison,
