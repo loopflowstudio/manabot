@@ -185,3 +185,11 @@ remain for another pass; ship-review decides the open questions below.
 No published-API changes, no cloud runs, no architecture/value-head transfer
 from a learner file (those forks use a policy file + `warmup_updates`), no
 belief-trainer state transfer.
+
+## Ship review (headless, 2026-12-03)
+
+Advanced to delivery with the built defaults: learner milestone name and
+`checkpoint_learner` kept, `tla_frontier` left off, no learning changes on
+`etude continue`, `out/`-only learner files. Pre-existing undiscriminated
+`SelfPlay.learning` error filed as MTG-688. Questions 1–4 on
+`scratch/ship-review.html` remain open for a person.
