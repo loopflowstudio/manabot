@@ -211,3 +211,18 @@ rows and handles information sharing.
 The decision context at Foundations choice 148 names Vivien Reid as the
 source of the inspection. The prior walk logged the last spell seen on the
 stack and attributed the prompt to Bushwhack.
+
+## Trigger placement
+
+Waiting occurrences use the existing ability row and source link. I included
+triggers from the current placement group so they stay visible through its
+mode and target choices. The native trigger ID serves only to match each
+published offer to its occurrence. The offer focuses that row and shares
+its instructions.
+
+The native same-source ordering fixture also varies the triggering event.
+Projecting that public event context remains part of pending-operand coverage.
+
+The next pass starts with the four extra TLA seeds because TLA is the CUDA
+training workload. The wider walk also found Wary Thespian’s surveil in
+Foundations. It remains a separate projection case.

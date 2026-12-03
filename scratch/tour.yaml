@@ -1,14 +1,15 @@
-at: 1be1bbd8901d0ec3eb30b20e7542606b2f0168fd
+at: f46fcbf44e7b5dad7428083ad75a74ccd09f048e
 first:
   - path: docs/engine.md
-    why: Private choices from inspection through bottom placement
+    why: What the player sees when ordering waiting triggers
   - path: managym/src/scene/rows.rs
-    why: Vocabulary for inspections and committed order
+    why: Words for the ordering prompt and offer
   - path: managym/src/scene/offers.rs
-    why: Projects the resolved predicate, card choices and order
-  - path: managym/src/scene/execution.rs
-    why: Identifies the resolving occurrence that owns the library choice
-  - path: tests/model/test_scene_library_search.py
-    why: Plays each branch and checks visibility and final placement
-  - path: scratch/walk.py
-    why: Runs seeded games and identifies the next unsupported prompt
+    why: Binds native order offers to occurrences and sources
+  - path: managym/src/flow/trigger.rs
+    why: Occurrence identity and the native placement group
+  - path: tests/model/test_scene_trigger_order.py
+    why: Plays both orders through targeting and resolution
+  - path: scratch/plan.md
+    why: Completed seed walks and the next unsupported choices
+hide: []
