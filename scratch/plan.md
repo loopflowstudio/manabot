@@ -1,0 +1,136 @@
+# Plan: Restore Checkpoint Admission for Recent TLA Checkpoints (MTG-681)
+
+## User-visible outcome
+
+Recent TLA checkpoints trained before `ac7e2ee22c` (FRA Part 2) and `c3205c05c9` (CR examples) pass `manabot.model.interface` and `manabot.policy.checkpoint.admit_checkpoint` / `load_checkpoint` / `inspect_checkpoint` on `main`, and evaluate live observations cleanly without modifying checkpoint files or re-recording `pinned_pilot`:
+
+- `r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors` (update 800, writer commit `0625cde56f`)
+- `r2://manabot/jobs/tla_aligned_bf16/screen-ep2@40901/out/policies/00000400-raw.safetensors` (update 400, writer commit `19cf5408d2`)
+- `r2://manabot/jobs/l4_ceiling_s2/w384l8@40902/out/policies/00000800-raw.safetensors` (update 800, writer commit `ba4e3ad5e9`)
+- Bonus verified on the same root cause: `tla_turn_lambda/value-050@40902` (writer commit `79bc6d67af`)
+
+This unblocks MTG-677 neural-search profiling and evaluation on current `main`.
+
+## Done when
+
+- All three target R2 checkpoints (`tla_fdn_champion/w384l8@65501` u800, `tla_aligned_bf16/screen-ep2@40901` u400, `l4_ceiling_s2/w384l8@40902` u800) — plus `tla_turn_lambda/value-050@40902` — pass `manabot.model.interface.model_interface`, `manabot.policy.checkpoint.read_container`, `manabot.model.catalog.inspect_checkpoint`, and `manabot.backends.torch.checkpoint.load_checkpoint` on `main`, producing finite action probabilities and values on a live `managym.Env` observation.
+- `tests/model/test_pinned_pilot.py` passes unchanged (no re-record of `tests/fixtures/pinned_pilot/v11/game.json`).
+- Offline Rust and Python regression tests cover:
+  - retiring the three previously unexplained `record_token` keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`);
+  - binding a writer that learned both a retired token and its already-live replacement role (`exile_instants_and_sorceries` + `exile_instead_of_graveyard`, `cascade mana value limit` + `spell mana value limit`, `LayerCount::CardsInHand` + `EffectValue::CardsInHand`, `EffectValue::SpellsCastThisTurn` + `EffectValue::TurnHistory`) with distinct learned rows, preserving both the live runtime vector and the retired stored-program vector;
+  - rejecting duplicate `Some(successor)` entries in `managym/src/cards/token_renames.rs` unit tests.
+
+## Root cause and de-risked findings
+
+Auditing all four checkpoints against `managym/src/cards/token_renames.rs` and `manabot/policy/binding.py` revealed two coupled defects introduced in `ac7e2ee22c` (MTG-543) and `c3205c05c9` (MTG-589). Both are completely explained; no `model_interface`, `definition_ref`, `record_name`, or `world_binding` mismatches exist on any of the four checkpoints.
+
+### 1. Three unclassified retired `record_token` keys
+
+Decoded from `key = (kind << 32) | blake3_31(name)` (`managym/src/cards/tokens.rs:118-122`):
+
+| Key | Kind | Name | Origin and disposition |
+| --- | --- | --- | --- |
+| `5219941014` | `Structure` (1) | `"/EventBinding::Discard"` | Removed from `enum EventBinding` in `b47534d918` (discard batches became `GameEvent::CardsDiscarded`), dropped from `register_runtime_tokens` in `ac7e2ee22c` (`managym/src/agent/record_vocabulary.rs:289`). Present in `LEGACY_EXECUTION_TOKENS` (`token_renames.rs:610`), omitted from `TOKENS`. Dispose as `None`. |
+| `14209698619` | `Variant` (3) | `"EventBinding::Discard"` | Matching variant for `5219941014`; present in `LEGACY_EXECUTION_TOKENS` (`token_renames.rs:898`), omitted from `TOKENS`. Dispose as `None`. |
+| `9927844101` | `Field` (2) | `"offset"` | Field of `LayerValue::GraveyardCardTypes { offset: i32 }` (Tarmogoyf), replaced by `EffectValue::Sum(vec![card_types, EffectValue::Fixed(1)])` in `ac7e2ee22c`. `LayerValue::GraveyardCardTypes` retired at `token_renames.rs:92-93`, but `"offset"` was omitted. Dispose as `None`. |
+
+### 2. Seven `Some(successor)` renames targeting already-live tokens (ambiguous row collisions)
+
+`manabot/policy/binding.py:234-269` enforces a strict 1-to-1 `assign(runtime[key], row)` mapping. A `Some(new)` entry in `TOKENS` is valid only when `new` did not exist while `old` was live (a true rename). When `old` folds into a token `new` that already existed in the catalog or `register_runtime_tokens`, any checkpoint written while both existed learned two distinct rows that both map to `runtime[new]`, failing with `ambiguous or invalid learned token row <source> for runtime row <target>`.
+
+Every `Some(...)` entry in `managym/src/cards/token_renames.rs` was audited against git history and all five checkpoints (`champion-u800`, `screen-ep2@40901-u400`, `l4_ceiling_s2/w384l8@40902-u800`, `tla_turn_lambda/value-050@40902`, and `tests/fixtures/pinned_pilot/v11/pilot.safetensors`):
+
+| Entry in `token_renames.rs` | Why `Some(new)` collides | Affected checkpoints | Disposition |
+| --- | --- | --- | --- |
+| `(Field, "exile_instants_and_sorceries", Some("exile_instead_of_graveyard"))` | `CastChoices.exile_instead_of_graveyard` was already live (`record_vocabulary.rs:396`) before `ac7e2ee22c` folded `Effect::CastFromGraveyard.exile_instants_and_sorceries` into `CastWindow`. Exact cause of the MTG-677 `l4_ceiling_s2/w384l8@40902` error (`row 1480 -> runtime row 563`, now row `577` on `main`). | All four (`champion-u800`, `screen-ep2@40901`, `w384l8@40902`, `value-050@40902`) | `None` |
+| `(Text, "cascade mana value limit", Some("spell mana value limit"))` | Both strings were live simultaneously in `EXECUTION_TEXT` before `ac7e2ee22c` (both appear in `LEGACY_EXECUTION_TOKENS`). | All four (runtime row `4130`) | `None` |
+| `(Variant, "LayerCount::CardsInHand", Some("EffectValue::CardsInHand"))` | `EffectValue::CardsInHand` already existed (`fra.rs`, `pinned_pilot`) before `ac7e2ee22c` folded `LayerCount` into `EffectValue`. Matches the comment at `token_renames.rs:81-82` ("Their leaves already have `EffectValue` rows, so every `LayerValue` name retires"). | `champion-u800`, `value-050@40902` (runtime row `1143`) | `None` |
+| `(Structure, "/LayerValue::Scaled", Some("/EffectValue::Scaled"))` | `/EffectValue::Scaled` already existed (`rna.rs:139`) before `ac7e2ee22c`. Same latent collision for any checkpoint that learned `LayerValue::Scaled`. | Latent (same `LayerValue` fold) | `None` |
+| `(Variant, "EffectValue::SpellsCastThisTurn", Some("EffectValue::TurnHistory"))` | `EffectValue::TurnHistory` landed in `b47534d918` (which retired `LifeGainedThisTurn`, `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `PermanentsSacrificedThisTurn` with `None`) before `c3205c05c9` folded `SpellsCastThisTurn`/`SpellsCastLastTurn` into it. Also created the only duplicate `Some(...)` target in `token_renames.rs`. | `value-050@40902` (runtime row `1373`) | `None` |
+| `(Variant, "EffectValue::SpellsCastLastTurn", Some("EffectValue::TurnHistory"))` | Same `EffectValue::TurnHistory` fold and duplicate successor with `SpellsCastThisTurn`. | Latent (duplicate successor) | `None` |
+| `(Structure, "/EffectValue::SpellsCastLastTurn", Some("/EffectValue::TurnHistory"))` | Closing token of `EffectValue::SpellsCastLastTurn`, folded into already-existing `/EffectValue::TurnHistory`. | Latent (same fold) | `None` |
+
+All other `Some(...)` entries in `TOKENS` and `RECORDS` were verified to target genuinely new tokens with zero collisions across all five checkpoints and zero duplicate successors.
+
+### Mechanism decision (made for review)
+
+- **Chosen:** Keep `manabot/policy/binding.py` strict (unchanged 1-to-1 `assign` guard) and classify all 3 missing tokens and all 7 folded-into-existing tokens as retired (`None`) in `managym/src/cards/token_renames.rs`. Stored programs written with any retired token still read that token's exact original learned vector from `retired_rows` (`binding.py:287-302`), while runtime lookups use the already-learned vector of the live token. Add a unique-successor assertion to `token_renames.rs` tests so many-to-one renames cannot re-enter.
+- **Passed over:** Weakening `rebind_program_tokens`'s `assign()` in `manabot/policy/binding.py` to allow a live key to overwrite a renamed key (or vice versa). That would weaken a real invariant guard, depend on key sort order when two retired tokens target one successor, and contradict the existing `token_renames.rs` convention already used for `CostComponent::Remove`, `Effect::CounterAbility`, `LayerValue::Fixed`, and `EffectValue::LifeGainedThisTurn`.
+- **Verified probe result:** Simulating these exact 10 `token_renames.rs` dispositions on current `main` passed `read_container`, `load_checkpoint`, and a live `Env` forward pass on all four checkpoints (`champion-u800`, `screen-ep2@40901-u400`, `l4_ceiling_s2/w384l8@40902-u800`, `value-050@40902`) and passed `scripts/pinned_pilot.py` `verify()` bit-for-bit on `tests/fixtures/pinned_pilot/v11/pilot.safetensors`.
+
+## Source of truth
+
+- `managym/src/cards/token_renames.rs` (`TOKENS`, `token_renames()`, `record_renames()`, exposed to Python via `managym.catalog_token_renames()`).
+- Consumed by `manabot/policy/binding.py` (`successors()`, `rebind_program_tokens()`), which is invoked through `manabot/policy/checkpoint.py` (`admit_checkpoint()` / `read_container()`).
+
+## Affected surfaces and consumers
+
+- `managym/src/cards/token_renames.rs` — token retirement ledger and Rust unit tests (`each_historical_token_has_one_disposition_and_renames_resolve`, `each_historical_record_has_one_disposition_and_renames_resolve`).
+- `managym/_managym*.so` — rebuilt native extension carrying the updated `TOKENS` table.
+- All checkpoint consumers benefit automatically through `read_container` / `admit_checkpoint` with no Python API or wire change: `manabot.model.interface`, `manabot.model.catalog.inspect_checkpoint`, `manabot.backends.torch.checkpoint.load_checkpoint`, `manabot.backends.mlx.checkpoint`, `manabot.sim.policy_provider`, Academy Play/Watch, and Etude eval.
+- `tests/model/test_checkpoint_binding.py` — offline regression tests for the retired keys and coexistence/collision cases.
+- Note on existing uncommitted edits in this worktree: an earlier detached session already added the 3 missing keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) to `managym/src/cards/token_renames.rs` and a partial check in `tests/model/test_checkpoint_binding.py`. Build on top of those edits rather than discarding them.
+
+## Absent and error states
+
+- Genuine unexplained `record_token` or `record_name` keys still fail with `ValueError: unexplained <family> key <key>; classify it in managym/src/cards/token_renames.rs`.
+- Genuine row collisions (two distinct writer rows mapping to one runtime row) still fail with `ValueError: ambiguous or invalid learned token row <source> for runtime row <target>`.
+- `managym` unit tests fail if any two entries in `token_renames()` or `record_renames()` share a `Some(new)` successor, or if any `Some(new)` is absent from `PROGRAM_VOCABULARY` / `record_names()`.
+- Note: four retired field names (`end`, `abilities`, `spells`, `combat`) currently exist in live `PROGRAM_VOCABULARY` with `None` disposition, so tests must check uniqueness of `old` and uniqueness/liveness of `Some(new)`, not absence of `old` from `PROGRAM_VOCABULARY`.
+
+## Exclusions and what goes
+
+- **Exclusions:** No changes to `manabot/policy/binding.py`, `manabot/model/interface.py`, `managym` observation schemas, public API (`tests/public_api.json`), Academy fixtures, or `tests/fixtures/pinned_pilot/v11/game.json`. No R2 checkpoint binaries committed to git. No MTG-677 search sweep work.
+- **What goes:** The 7 incorrect `Some(...)` successor pointers in `managym/src/cards/token_renames.rs` (replaced with `None` and accurate comments).
+
+## Acceptance check (demo)
+
+With the rebuilt native extension and the three R2 checkpoints fetched locally (e.g., `/tmp/mtg681-champion-u800.safetensors`, `/tmp/mtg677-aligned.safetensors`, `/tmp/mtg677-w384.safetensors`, plus `/tmp/mtg677-value-050@40902.safetensors`):
+
+```bash
+uv run python -c '
+import numpy as np, managym
+from manabot.backends.torch.checkpoint import BACKEND, load_checkpoint
+from manabot.env.observation import encode_policy_batch
+from manabot.model.catalog import inspect_checkpoint
+from manabot.model.interface import model_interface
+from manabot.policy.checkpoint import read_saved_container
+
+for path in (
+    "/tmp/mtg681-champion-u800.safetensors",
+    "/tmp/mtg677-aligned.safetensors",
+    "/tmp/mtg677-w384.safetensors",
+    "/tmp/mtg677-value-050@40902.safetensors",
+):
+    saved = read_saved_container(path)
+    assert model_interface(saved.record(), saved.space) is not None
+    summary = inspect_checkpoint(path, backend=BACKEND)
+    assert summary.compatible, f"{path}: {summary.incompatibility}"
+    policy, space = load_checkpoint(path)
+    env = managym.Env(seed=17)
+    obs, _ = env.reset([
+        managym.PlayerConfig("A", {"Forest": 20, "Gray Ogre": 20}),
+        managym.PlayerConfig("B", {"Mountain": 20, "Gray Ogre": 20}),
+    ])
+    probs, val = policy.evaluate(policy.prepare(encode_policy_batch(space, [obs])))
+    assert np.isfinite(probs).all() and np.isfinite(val).all()
+    print("OK", path, summary.model, val.tolist())
+'
+```
+
+Expected result: all four checkpoints print `OK` with `summary.compatible == True` and finite probabilities/values, and the offline suite passes:
+
+```bash
+cargo test --manifest-path managym/Cargo.toml --locked token_renames
+uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py
+```
+
+## Passes
+
+This is a focused, single-pass change:
+
+1. **Classify retired tokens, guard unique successors, rebuild `_managym`, and verify all checkpoints:**
+   - Update `managym/src/cards/token_renames.rs`: keep the 3 retired keys (`EventBinding::Discard`, `/EventBinding::Discard`, `offset`) as `None`; change the 7 colliding `Some(...)` entries (`exile_instants_and_sorceries`, `cascade mana value limit`, `/LayerValue::Scaled`, `LayerCount::CardsInHand`, `EffectValue::SpellsCastThisTurn`, `EffectValue::SpellsCastLastTurn`, `/EffectValue::SpellsCastLastTurn`) to `None` with concise comments explaining the fold into existing tokens; enforce unique `Some(new)` successors in both Rust unit tests in `token_renames.rs`.
+   - Format Rust (`cargo fmt --manifest-path managym/Cargo.toml --all`), run `cargo test --manifest-path managym/Cargo.toml --locked token_renames`, rebuild the release wheel from `managym/` via `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`, and atomically install the new `_managym.cpython-313-darwin.so` into `managym/`.
+   - Strengthen `tests/model/test_checkpoint_binding.py`: test both the 3 newly retired keys (with their own distinct learned rows referenced by a stored program) and a writer that learned both sides of each colliding pair (`exile_instants_and_sorceries` + `exile_instead_of_graveyard`, `cascade mana value limit` + `spell mana value limit`, `LayerCount::CardsInHand` + `EffectValue::CardsInHand`, `EffectValue::SpellsCastThisTurn` + `EffectValue::TurnHistory`) with distinct rows, asserting admission succeeds, live lookups use the live row, and stored programs keep the retired row's exact vector.
+   - Run `uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check`, `uv run ruff check tests/model/test_checkpoint_binding.py`, and the live acceptance check against all four real R2 checkpoints.
