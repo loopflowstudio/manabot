@@ -1122,3 +1122,12 @@ review which existing scope can own the cache's lifetime across updates.
 The verification runner scoped to `ea3153f36` passed 218 checks in 11.816 s.
 The earlier public API, package boundary and pinned pilot checks stand.
 The full Rust debug suite and Engine Budget remain with CI.
+
+## R12d realign (2026-12-03, headless)
+
+- Q1 (cache owner): took 1a — frozen collection / loaded-session lifetimes own
+  encoded printings; one encoder for misses. 1b (invalidate at weight writers)
+  passed over. For ship-review.
+- Q2 (release of paired runs): took 2a — fused-CPU regression plus repaired
+  ten-update L4 smoke (BF16 parity, timing, checkpoint replay) before the two
+  u400 seeds. 2b (stop at failed smoke) passed over.

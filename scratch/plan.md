@@ -28,7 +28,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
 - **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
 - **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
-- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, CPU train-mode forwards agree before and after ordinary Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity). R12c found that the same check fails with fused Adam.
+- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, CPU train-mode forwards agree before and after ordinary Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity). R12c found that the same check fails with fused Adam (model-level cache keyed by version counters; R12d).
 - **R12b** `f281d5af9`: Scene reads effective board facts, drops the Turn rulebook programs, and reopens a CPU-trained checkpoint for nine scalar, mixed-vector and evaluation-child replays. [Evidence](questions.md#r12b-board-facts-and-cpu-replay).
 
 Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
@@ -383,69 +383,79 @@ item without private operands.
 10. `scripts/public_api.py check`, package boundaries, release and report
     helper tests pass; the deletion list for each family is written down.
 
-## Review targets (R12 must make these true)
+## Review targets (R12d must make these true)
 
-Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimental-scene-graph), [manabot/README.md](../manabot/README.md#training-and-simulation-ownership).
+Review at `f9d449632` (page `scratch/concept-review.html`): targets 2–5 of R12
+are met (card identity from public content, v11-style heads/projections,
+effective board facts, family/checkpoint boundary; R12a–R12b evidence). Targets
+1 (rollout parity) and 6 (paired result) fail on one cause: Scene's encoded
+printings live on the model keyed by PyTorch version counters, which fused Adam
+does not advance, so the next collection reuses pre-step card vectors (CPU
+value error 0.027, L4 BF16 0.031; emptying both dictionaries restores 2.4e-7).
 
-1. **Rollout parity.** Mixed packed Scene rows sampled by `CollectionSession` in
-   training mode, rescored by the learner on the same device and precision,
-   agree on every legal log-probability and the value to float tolerance;
-   repeated after one optimizer step (no stale cached definitions). Replaces
-   the dropout-expectation test.
-2. **No learned card identity.** No `cards.weight`, `node_cards`,
-   `identity_dropout` or card-row rebinding remains in Scene code, config or
-   checkpoints. Tests: a reference reachable only through a runtime
-   instruction, a new/reordered definition, Hare Apparent's self-reference, the
-   prepared/face fixtures, and two equal-rule printings that differ only when
-   named (Spyglass path in `test_scene_naming.py`).
-3. **Heads and projection.** Critic per M2: three equal Islands stacked versus
-   expanded give the same value; owner/control swaps with identical text reach
-   the scorer; one versus many attached programs changes only the text stream.
-   Initial entropy and legal-logit spread on fresh weights are recorded beside
-   fresh v11 on the same boards. Gradients reach the new critic, projections
-   and referenced printings in the expanded-stack test.
-4. **Board facts.** Each M6 fact differs between paired positions before the
-   dependent offer appears: two priorities across an ordinary land play, a
-   land put by an effect, a newly controlled versus ready creature, an
-   earthbent land, a returned Epiphany copy, a spent versus unspent exhaust.
-   The concealed-face viewer pair stays identical after the new columns.
-5. **Family boundary.** A fresh CPU self-play update writes a checkpoint that
-   reopens in scalar, mixed vector and evaluation-child play; an R11 Scene
-   checkpoint is refused with a message naming its writing revision; word
-   rebinding and printed-content digest are checked on resume; the pinned v11
-   pilot, public API check and package boundaries pass;
-   `GameAttempt.scene_settings` keeps its spelling.
-6. **Paired result.** Recipe, prediction and cap committed before launch; L4
-   smoke shows rollout agreement on CUDA BF16 and per-row prep/forward/backward
-   cost; each Scene seed reported against v11 u400, the fixed anchors and its
-   own u50, both seats and decks, whole-deal intervals.
+1. **Encoded printings belong to the frozen inference owner (Q1a taken,
+   headless; for review).** Each `CollectionSession.scope`, the evaluator's
+   fixed-policy closure, scalar play and Academy's loaded session own an
+   initially empty table of detached pooled printing vectors on their device
+   and precision, released on exit. No model-level dictionaries, no
+   version-counter checks, nothing in checkpoint or optimizer state, no shared
+   table between independently loaded policies. Unscoped forwards use a
+   temporary table and stay correct when weights change
+   (`test_scene_programs.py:185`; its warm-cache call-count assertion moves into
+   an explicit scope). Alternative 1b (keep the model cache, invalidate at
+   weight writers / optimizer post-step hook) passed over: it makes every
+   weight writer responsible for inference state. Disabling fused Adam passed
+   over: it changes the timed treatment.
+2. **One pooling path.** `scene_policy.py:346–418` pools twice (learner
+   `CardBatch` vs collection's split token states with manual sum/mean). Cache
+   misses and differentiated rows both go through `prepare_card_batch` and the
+   same learned reduction; only final pooled vectors are cached (no 164 retained
+   token vectors). Live instruction-span states stay in their own forward.
+3. **Fused-Adam regression through real collection and learning.**
+   `tests/training/test_scene_self_play.py:77–115` moves the optimizer step
+   between scopes (production closes collection before `learn`,
+   `self_play.py:909–941`), forces fused Adam on CPU through `Learner.step`,
+   warms one printing before the mixed batch, checks every legal
+   log-probability and value at the existing fp32/BF16 tolerances, and proves
+   reuse inside one scope and fresh encodings in the next. Must fail on
+   `f9d449632`.
+4. **Synced engine payment authority.** After sync with `main` (`7b6a7834c`
+   merged `CostComponent::Remove` into `RemoveCounters { from, kind, remaining,
+   choosing_from }` and `Game::removable_kinds`), Scene's `choices.rs`
+   (~501, 525, 1863) uses the merged authority for resolution and announcement,
+   exposing remaining amount, selected object and eligible kind; Hopeful
+   Initiate's +1/+1 payment across two creatures and Quilled Greatwurm's mixed
+   kinds stay distinct offers (main's `vow.rs::trainee_counters_move_on_death_and_trigger_laid_to_rest`
+   and the FDN Greatwurm payment test through Scene).
+5. **Paired result (Q2a taken).** At the repaired revision: L4 BF16 gate passes
+   after a fused-Adam step, ten-update smoke writes a raw checkpoint that
+   replays, with per-row prep/forward/backward timing; only then train Scene
+   seeds 50903/50904 to u400 and score against the retained v11 u400 controls
+   (replayed on the synced engine first), fixed anchors and own u50, both seats
+   and decks, whole-deal intervals. Prediction, crossings and the USD 12 cap
+   stay as frozen at `83be8c72f`; the failed setup (attempt `cbb3313c8ff6`) and
+   repaired revision are recorded together in
+   `experiments/reports/tla_scene_parity.md`. Alternative 2b (end the paid
+   comparison at the failed smoke) passed over: the cap is unspent and the
+   cause is understood.
 
 ## Next passes
 
-- **R11 (training complete, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400, 31/32 vs
-  own u50, 14/32 vs v11 u50 anchor, 0/32 vs heuristic; 1.20× v11 active time.
-  Readout: 5.75 vs 4.26 ms per learner row, 1.58 vs 0.68 s collection prep per
-  update; 146 Scene cutoffs / 4,606 dropped offers over 1.1M decisions (v11 0)
-  (`.runs/mtg-609-r11/seed-40904-readout.json`). Scene seed 40903 also delivered
-  u400. RunPod confirms all four rentals are absent. See the
-  [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
-- **R12c — L4 parity fails at frozen `83be8c72f`.** Fused Adam leaves Scene's
-  card-bank version counters unchanged. CUDA BF16 value error reached 0.03125
-  after one step (tolerance 0.002). CPU fused Adam reproduced it and explicit
-  cache invalidation restored parity. The smoke ended in setup, the rental
-  was deleted, and the two u400 seeds were never submitted.
-  [Report](../experiments/reports/tla_scene_parity.md#launch-record).
-  Review cache lifetime across optimizer updates in `scene_policy.py`,
-  `collection.py` and `learner.py`. Use a CPU fused-Adam regression through
-  real collection and learning, then rerun the BF16 gate and ten-update smoke
-  at the repaired revision within the same USD 12 cap. Only then train Scene
-  seeds 50903 and 50904 and score against the retained v11 u400 checkpoints.
-  R11 billing settlement can be recorded independently.
+- **R11 (training complete, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400
+  (whole-deal 95% CI 17.2–34.4%), 31/32 vs own u50, 0/32 vs heuristic; 1.20× v11
+  active time. These measure the pre-R12 architecture (identity dropout and the
+  same version-counter cache). [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
+- **R12c** (`7106af1ab`): L4 parity failed after fused Adam; rental deleted, no
+  u400 submitted. [Report](../experiments/reports/tla_scene_parity.md#launch-record).
+- **R12d — cache lifetime, sync repair and paid comparison (next).** Targets
+  1–4 locally (CPU, foreground, targeted tests), then target 5 on rentals within
+  the USD 12 cap. Teaches whether the repaired Scene family closes the 17/64
+  gap to v11 u400.
 - **R13 — report and ship.** If Scene still trails, name the next one-factor
-  screen (encoder, depth, LR, printed-frame columns) on a development seed
-  confirmed on fresh seeds, as a follow-up rather than more passes here.
-  Remaining done-when 3 (five seeds) and 4–6 on the current view folded in
-  where cheap; full Rust debug suite and Engine Budget in CI.
+  screen (printed-frame columns, transformer encoder, depth, LR) on a
+  development seed confirmed on fresh seeds, as a follow-up Task. Remaining
+  done-when 3 (five seeds) and 4–6 on the current view folded in where cheap;
+  full Rust debug suite and Engine Budget in CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -507,6 +517,10 @@ library migration and accounting for these v11 consumers.
 - **Sideboard projection** (Pop Quiz / Learn needs the viewer's disclosed
   inventory; preserve the controlled-player Learn fixture): File Task — no
   Pop Quiz in frozen TLA mains, so it does not affect this comparison.
+- **Shared Torch primitives on v11 retirement** (review, Drop for now): Scene
+  now uses `ProjectionLayer` and `layer_init` from v11's `policy.py`; the v11
+  deletion inventory must keep them with the GRU and attention helpers.
+  Recorded in the inventory note above when v11 retirement is planned.
 - **Viewer-only belief input** (strip offered edges, offer-created nodes and
   spans before message passing; compare states with different private legal
   sets): belongs to MTG-659.
