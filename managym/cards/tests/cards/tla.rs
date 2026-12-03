@@ -3735,19 +3735,23 @@ fn dragonfly_swarm_power_counts_noncreature_nonland_graveyard_cards() {
             ("Pop Quiz", 8),
             ("Otter-Penguin", 8),
         ]),
-        deck(&[("Plains", 40)]),
+        deck(&[("Plains", 36), ("Pop Quiz", 4)]),
         332,
     );
     let swarm = s.force_permanent_on_battlefield(0, "Dragonfly Swarm");
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Dragonfly Swarm");
+    assert_eq!(s.game().object_pt(in_hand), (0, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (0, 3));
 
     plant_in_graveyard(&mut s, 0, "Pop Quiz");
     plant_in_graveyard(&mut s, 0, "Pop Quiz");
+    assert_eq!(s.game().object_pt(in_hand), (2, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (2, 3));
 
-    // Creature and land cards in the graveyard do not count.
     plant_in_graveyard(&mut s, 0, "Otter-Penguin");
     plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 1, "Pop Quiz");
+    assert_eq!(s.game().object_pt(in_hand), (2, 3));
     assert_eq!(s.game().characteristics(swarm).pt(), (2, 3));
 }
 

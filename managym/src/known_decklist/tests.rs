@@ -129,15 +129,15 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     setup.decklists = DecklistDisclosure::Closed.into();
     let mut game = Game::new(setup, 7, false);
     game.keep_opening_hands();
-    assert!(game.exposed_opponent_hand(VIEWER).is_empty());
+    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
     assert!(main(&game).is_empty());
     let telepathy = game
         .scenario_force_battlefield(VIEWER, "Telepathy", true)
         .unwrap();
     game.scenario_refresh_priority().unwrap();
-    let seven = game.exposed_opponent_hand(VIEWER);
+    let seven = game.visible_objects(VIEWER).opponent_hand().to_vec();
     assert_eq!(seven.len(), 7);
-    assert!(game.exposed_opponent_hand(OWNER).is_empty());
+    assert!(game.visible_objects(OWNER).opponent_hand().is_empty());
     assert_eq!(
         Observation::for_player(&game, VIEWER)
             .opponent_cards
@@ -149,25 +149,25 @@ fn telepathy_keeps_deck_evidence_after_the_hand_closes() {
     assert_eq!(main(&game), counts(&[("Island", 7)]));
 
     game.draw_cards(OWNER, 1);
-    let eight = game.exposed_opponent_hand(VIEWER);
+    let eight = game.visible_objects(VIEWER).opponent_hand().to_vec();
     assert_eq!(eight.len(), 8);
     assert!(seven.iter().all(|object| eight.contains(object)));
     let known = game.known_decklist(VIEWER).unwrap();
     let hypothesis = Deck::new(counts(&[("Island", 8), ("Forest", 22)]), counts(&[]));
     let sampled = game.hypothesize_decklist(&known, &hypothesis, 19).unwrap();
-    assert_eq!(sampled.exposed_opponent_hand(VIEWER), eight);
+    assert_eq!(sampled.visible_objects(VIEWER).opponent_hand(), eight);
     let constraints = crate::possible_worlds::HiddenHandConstraints::for_viewer(&sampled, VIEWER);
     assert_eq!(constraints.known_hand.get("Island"), Some(&8));
     let world = constraints
         .materialize_hand(&sampled, &constraints.known_hand, 20)
         .unwrap();
-    assert_eq!(world.exposed_opponent_hand(VIEWER), eight);
+    assert_eq!(world.visible_objects(VIEWER).opponent_hand(), eight);
 
     game.move_object(
         game.permanent_object(telepathy).unwrap(),
         ZoneType::Graveyard,
     );
-    assert!(game.exposed_opponent_hand(VIEWER).is_empty());
+    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 8)]));
     let forest_only = Deck::new(counts(&[("Forest", 30)]), counts(&[]));
@@ -304,12 +304,12 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
-    let exact = game.exposed_library(VIEWER, OWNER);
+    let exact = game.visible_objects(VIEWER).library(OWNER);
     assert_eq!(exact.len(), 2);
     let frame = game.semantic_decision_frame().unwrap();
     for seed in 0..8 {
         let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
-        assert_eq!(branch.exposed_library(VIEWER, OWNER), exact);
+        assert_eq!(branch.visible_objects(VIEWER).library(OWNER), exact);
         assert_eq!(
             branch.semantic_decision_frame().unwrap().fingerprint,
             frame.fingerprint
@@ -637,7 +637,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
         }
         let known = game.known_decklist(VIEWER).unwrap();
         assert_eq!(known.known_main, expected);
-        let exposed = game.exposed_opponent_hand(VIEWER);
+        let exposed = game.visible_objects(VIEWER).opponent_hand().to_vec();
         assert!(!exposed.is_empty());
         assert!(exposed
             .iter()
@@ -649,7 +649,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
             branch.semantic_decision_frame().unwrap().fingerprint,
             game.semantic_decision_frame().unwrap().fingerprint,
         );
-        assert_eq!(branch.exposed_opponent_hand(VIEWER), exposed);
+        assert_eq!(branch.visible_objects(VIEWER).opponent_hand(), exposed);
     }
 }
 

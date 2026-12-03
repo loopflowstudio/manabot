@@ -177,3 +177,9 @@
   battlefield count paths and shared their selector check with condition
   thresholds. Player and turn-history reads share the selected seats while
   retaining their distinct program tokens.
+
+## Publication sync onto MTG-543 at `2fcba4080`
+
+- Moved the parent's direct graveyard count into the shared evaluator's
+  retained-printing reader. The parent adds a Dragonfly Swarm witness in hand.
+  Keep MTG-622's plan and tour. The parent's measurements remain in its commit.

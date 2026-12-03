@@ -722,6 +722,9 @@ admission. Admission-rejection fixtures must mark the config as submitted
   changed digest. A moved digest, accepted cost, kept speedup or broken
   reference build adopts the PR's run with `scripts/engine_budget.py record
   --reason` ([engine performance budget](docs/development.md#engine-performance-budget)).
+  Match Cargo package selection when comparing local release receipts. The
+  workspace's default members enable `fixtures` on these examples, while
+  `-p managym` builds them with only the package's default features.
   To stay under inline `size_of` ceilings in `managym/src/flow/game.rs`, box
   cold or rarely populated fields (`Option<Box<...>>`), never an always-hot
   lookup table (`ZoneManager.slots`), which adds pointer indirection on every

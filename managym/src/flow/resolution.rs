@@ -591,13 +591,32 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
-        if let (Some(_), None, Some(predicate)) =
-            (self.affected_printing, zone, of.as_each_you_control())
-        {
-            let count =
-                self.game
-                    .count_battlefield_matching(self.controller, predicate, self.asker);
-            return Some(count as i32);
+        if self.affected_printing.is_some() && zone.is_none() {
+            if let Some(predicate) = of.as_each_you_control() {
+                return Some(self.game.count_battlefield_matching(
+                    self.controller,
+                    predicate,
+                    self.asker,
+                ) as i32);
+            }
+            if let ObjectSelector::ZoneMatching {
+                zone: ZoneType::Graveyard,
+                owner,
+                predicate,
+                except: None,
+            } = of
+            {
+                return Some(
+                    [PlayerId(0), PlayerId(1)]
+                        .into_iter()
+                        .filter(|&player| owner.includes(self.controller, player))
+                        .map(|player| {
+                            self.game
+                                .count_graveyard_matching(player, predicate, self.asker)
+                        })
+                        .sum::<usize>() as i32,
+                );
+            }
         }
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.moved.len() as i32);
@@ -940,6 +959,7 @@ impl Game {
         )
     }
 
+    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
     pub(super) fn off_battlefield_layer_value(
         &self,
         value: &EffectValue,

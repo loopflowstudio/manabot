@@ -11,6 +11,7 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         play::CastAuthority,
+        selection_sampling::VisibleObjects,
         statics::{Asker, Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
@@ -1458,8 +1459,9 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let agent = Self::player_data(game, agent_player, agent_player, Some(agent_player));
-        let opponent = Self::player_data(game, opponent_player, agent_player, Some(agent_player));
+        let visible = game.visible_objects(agent_player);
+        let agent = Self::player_data(game, agent_player, agent_player, Some(&visible));
+        let opponent = Self::player_data(game, opponent_player, agent_player, Some(&visible));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1485,7 +1487,7 @@ impl Observation {
                 .collect(),
         };
 
-        obs.populate_cards(game, agent_player);
+        obs.populate_cards(game, &visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
         obs
@@ -1524,8 +1526,13 @@ impl Observation {
     }
 
     /// Counts by printing across the owner's cards still hidden from this viewer.
-    fn unseen_counts(game: &Game, player: PlayerId, viewer: PlayerId) -> BTreeMap<u32, u32> {
-        let unseen = game.unseen_objects(player, viewer);
+    fn unseen_counts(
+        game: &Game,
+        player: PlayerId,
+        visible: &VisibleObjects<'_>,
+    ) -> BTreeMap<u32, u32> {
+        let viewer = visible.viewer;
+        let unseen = visible.unseen_objects(player);
         let mut counts = Self::definition_counts(unseen.iter().map(|object| {
             let (printing, _) = game.state[*object].retained_base();
             printing.0
@@ -1564,8 +1571,9 @@ impl Observation {
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
-        viewer: Option<PlayerId>,
+        visible: Option<&VisibleObjects<'_>>,
     ) -> PlayerData {
+        let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
         let mut zone_counts = [0_i32; 7];
         for (zone_index, count) in zone_counts.iter_mut().enumerate() {
@@ -1578,7 +1586,9 @@ impl Observation {
         // V16 roster counts used the current row's face for in-game cards.
         // Preserve that viewer projection separately from immutable Card identity.
         let (main_counts, unseen_counts, sideboard_counts, remaining_sideboard_counts) =
-            if let Some(viewer) = viewer.filter(|viewer| game.decklist_known(player, *viewer)) {
+            if let Some(visible) =
+                visible.filter(|objects| game.decklist_known(player, objects.viewer))
+            {
                 let roster_definition = |card| {
                     let (face, _) = game.state.source_base(game.state.object_of(card));
                     face.catalog_id()
@@ -1595,7 +1605,7 @@ impl Observation {
                     Some(Self::definition_counts(
                         p.deck.iter().copied().map(roster_definition),
                     )),
-                    Some(Self::unseen_counts(game, player, viewer)),
+                    Some(Self::unseen_counts(game, player, visible)),
                     Some(Self::definition_counts(
                         p.sideboard.iter().copied().map(roster_definition),
                     )),
@@ -1755,7 +1765,8 @@ impl Observation {
         }
     }
 
-    fn populate_cards(&mut self, game: &Game, agent_player: PlayerId) {
+    fn populate_cards(&mut self, game: &Game, visible: &VisibleObjects<'_>) {
+        let agent_player = visible.viewer;
         let revealed = game
             .revealed_outside_game()
             .into_iter()
@@ -1791,17 +1802,15 @@ impl Observation {
         let other = PlayerId(1 - agent_player.0);
         let perspectives = [agent_player, other];
         let top_access = game.library_top_access();
-        let public_objects = game.pending_public_objects();
-        let needs_dedup = !public_objects.is_empty() || game.state.suspended_decision.is_some();
+        let needs_dedup = !visible.public().is_empty() || game.state.suspended_decision.is_some();
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
             + game.emblems().count();
-        let opponent_hand = game.exposed_opponent_hand(agent_player);
         let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other)
-            + opponent_hand.len();
+            + visible.opponent_hand().len();
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
@@ -1818,7 +1827,7 @@ impl Observation {
 
         // Prospective battlefield entrants and cards a pending decision
         // revealed to all are public before their retained zone moves commit.
-        for object in public_objects {
+        for &object in visible.public() {
             if let Some(zone) = game.state.zones.zone_of(object) {
                 add_object(object, zone);
             }
@@ -1843,7 +1852,7 @@ impl Observation {
                     add_object(object, ZoneType::Hand);
                 }
             } else {
-                for &object in &opponent_hand {
+                for &object in visible.opponent_hand() {
                     add_object(object, ZoneType::Hand);
                 }
             }

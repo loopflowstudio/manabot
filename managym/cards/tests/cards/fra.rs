@@ -3753,6 +3753,8 @@ fn countersculpts_beheld_hand_card_stays_revealed_while_the_spell_is_on_the_stac
     cast_card(&mut s, ogre);
     let spell = now(&s, ogre);
     let countersculpt = force_new_card_in_hand(&mut s, 0, "Countersculpt");
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let forest_id = s.game().state[forest].id.0 as i32;
     let jace = force_new_card_in_hand(&mut s, 0, "The Theorist, Jace Beleren");
     let jace_definition = s.game().state[jace].definition_id;
     let jace_id = s.game().state[jace].id.0 as i32;
@@ -3763,13 +3765,22 @@ fn countersculpts_beheld_hand_card_stays_revealed_while_the_spell_is_on_the_stac
     select_card(&mut s, jace);
     spend_colorless(&mut s);
 
-    let shows_jace = |game: &managym::Game| {
-        Observation::for_player(game, PlayerId(1))
-            .opponent_cards
-            .iter()
-            .any(|card| card.zone == ZoneType::Hand && card.id == jace_id)
+    let hand_ids = |game: &managym::Game, viewer: PlayerId| {
+        let obs = Observation::for_player(game, viewer);
+        let cards = if viewer == PlayerId(0) {
+            obs.agent_cards
+        } else {
+            obs.opponent_cards
+        };
+        cards
+            .into_iter()
+            .filter(|card| card.zone == ZoneType::Hand)
+            .map(|card| card.id)
+            .collect::<Vec<_>>()
     };
-    assert!(shows_jace(s.game()), "the beheld card stays revealed");
+    // Public reveals precede the caster's other hand rows and appear exactly once.
+    assert_eq!(hand_ids(s.game(), PlayerId(0)), [jace_id, forest_id]);
+    assert_eq!(hand_ids(s.game(), PlayerId(1)), [jace_id]);
     // The library still holds other copies of Jace: both samplers keep the
     // revealed object in hand and count it toward the remembered Jace.
     let space = PossibleWorldSpace::for_viewer(s.game(), PlayerId(1));
@@ -3784,11 +3795,12 @@ fn countersculpts_beheld_hand_card_stays_revealed_while_the_spell_is_on_the_stac
             .zones
             .contains(jace, ZoneType::Hand, PlayerId(0)));
         assert_eq!(world.state[jace].definition_id, jace_definition);
-        assert!(shows_jace(&world));
+        assert_eq!(hand_ids(&world, PlayerId(1)), [jace_id]);
     }
 
     settle(&mut s);
-    assert!(!shows_jace(s.game()), "the reveal ends with the spell");
+    assert_eq!(hand_ids(s.game(), PlayerId(0)), [forest_id, jace_id]);
+    assert!(hand_ids(s.game(), PlayerId(1)).is_empty());
     assert_eq!(
         Observation::for_player(s.game(), PlayerId(1))
             .opponent

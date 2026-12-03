@@ -1404,7 +1404,7 @@ impl Game {
                 }
                 // The source's own costs last, in one fixed order.
                 for how in [How::Sacrificed, How::Exiled, How::Returned, How::Discarded] {
-                    if ability.pays_with(ObjectSelector::This, how) {
+                    if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
                     }
                 }
