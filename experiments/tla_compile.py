@@ -4,7 +4,8 @@ The outer Etude job holds the host. Every cell runs ordinary self-play in a
 fresh process and Etude home, with a private compiler cache.
 """
 
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from hashlib import file_digest, sha256
 from importlib.metadata import version
@@ -15,6 +16,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import time
 from typing import Literal
@@ -295,14 +297,31 @@ def execute_cell(out: Path, cell: Cell, seed: int) -> None:
     print(f"finished {out.name}", flush=True)
 
 
+@contextmanager
+def staged_cells(out: Path) -> Iterator[Path]:
+    """Publish receipts after the timed work so Etude's courier cannot compete."""
+    # The courier walks the whole run directory. Stay outside it on the same
+    # filesystem and use a hidden directory so run discovery skips nested homes.
+    with TemporaryDirectory(prefix=".tla-compile-", dir=out.parent.parent) as folder:
+        staging = Path(folder)
+        try:
+            yield staging
+        finally:
+            for cell in staging.iterdir():
+                cell.rename(out / cell.name)
+
+
 def train(config: Config) -> None:
     with track(config=config) as run:
         if corpus_input().sha256 != CORPUS_SHA256:
             raise ValueError("the prescribed TLA pool digest changed")
         if config.smoke:
-            execute_cell(
-                run.out / "smoke", Cell(size="v3", arm="eager", smoke=True), SEEDS[0]
-            )
+            with staged_cells(run.out) as staging:
+                execute_cell(
+                    staging / "smoke",
+                    Cell(size="v3", arm="eager", smoke=True),
+                    SEEDS[0],
+                )
             return
         if (
             command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
@@ -310,29 +329,21 @@ def train(config: Config) -> None:
         ):
             raise RuntimeError("this comparison needs one NVIDIA L4")
         (run.out / "host.json").write_text(json.dumps(host_readings(), indent=2))
-        staging = run.out.parent / "benchmark-cells"
-        staging.mkdir()
-        for size in ("v3", "v2"):
-            for ordinal, arm in enumerate(ORDER, 1):
-                for seed in SEEDS:
-                    cell = staging / f"{size}-solo-{ordinal}-{arm}-{seed}"
-                    try:
+        completed = 0
+        with staged_cells(run.out) as staging:
+            for size in ("v3", "v2"):
+                for ordinal, arm in enumerate(ORDER, 1):
+                    for seed in SEEDS:
+                        cell = staging / f"{size}-solo-{ordinal}-{arm}-{seed}"
                         execute_cell(cell, Cell(size=size, arm=arm, smoke=False), seed)
-                    finally:
-                        if cell.exists():
-                            cell.rename(run.out / cell.name)
-                    run.log(
-                        cells=(0 if size == "v3" else 8)
-                        + (ordinal - 1) * 2
-                        + SEEDS.index(seed)
-                        + 1
-                    )
+                        completed += 1
+                        run.log(cells=completed)
 
 
 def training_jobs() -> list[TrainingJob[Config]]:
     return [
         TrainingJob(
-            name="solo",
+            name="solo-timing",
             train=train,
             config=Config(),
             smoke=Config(smoke=True),
@@ -345,7 +356,7 @@ def training_jobs() -> list[TrainingJob[Config]]:
                 Variable(name="MKL_NUM_THREADS", value="2"),
             ),
             max_hours=8,
-            max_usd=Decimal("10"),
+            max_usd=Decimal("9"),
             max_attempts=1,
         )
     ]

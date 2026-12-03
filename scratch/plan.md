@@ -39,117 +39,11 @@ Freeze both arms at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2` including Rust pr
 * For packing, log update wall timestamps. Take fully overlapping post-warmup update intervals and state exactly which ordinals were used. Compare each packed seed to its solo run on those ordinals, and report games and decisions per common wall hour alongside each seed's latency. Require at least three complete overlapping updates per seed. Record compile-worker and training-process RSS, available host RAM, cgroup peak/current versus limit, CUDA allocated and reserved peaks and device free memory including during startup. Standing two-slot limits are 24 GiB RSS and 11 GiB reserved VRAM per process. Stop at capacity failure or memory pressure.
 * Keep original per-update rows, settings, raw/EMA and Adam tensor-content digests (when EMA exists), counts, saved state, and sampled game seeds/actions/endings per run. A byte-identical repeat is the deterministic control. For CUDA compare eager repeats on identical saved Prepared rows and parameters first. Require identical masks, finite legal logits/values/gradients, zero rejected or skipped steps, and no change in replay validity. Predeclare the tolerance on matched logits, values, gradients and selected log-ratios as the maximum same-input eager-repeat difference per metric. Publish absolute differences even on failure. Differences outside that envelope or diverging games require a separate paired-seed learning screen at matched updates and wall time, with held-out paired deals, early and sharp-policy checkpoints and the standing combat guards, before any default decision. Eight updates cannot establish strength.
 
-### Etude solo driver
+### First L4 attempt and corrected driver
 
-The first local smoke found a concrete limit in the copied benchmark driver: serializing the 7,859-deck roster into `BenchmarkConfig` produced a 6.4 MiB value, which Etude rejected at its 1 MiB `RunRecord.config` limit. The Etude experiment binds the same digest-verified corpus as an input and reconstructs the settings in each cell. It uses the same self-play loop and Etude update clocks and retains the complete settings alongside the saved state.
+The [report](../experiments/reports/tla_compile.md) records the canceled first allocation, its single eager cell, and the corrected driver. Etude uploaded live cell files from the run directory even when they were outside `out/`. Stop timing on that source. The corrected driver stages files outside the courier's discovery tree and exposes them after the timed work. The staged CPU smoke and scoped verifier passed (228 tests, 54.737 seconds). The full roster stays a digest-verified input because the expanded settings exceed Etude's run-config limit.
 
-The revised CPU smoke passed and retained one timed update, the portable save and 771 tensor digests. `uv run --no-sync python scripts/verify_plan.py run --base e88ca2d9fced9c48ef7faad8b1203113b1e40615` passed 227 tests in 853.568 seconds including the native extension build. Etude assigned `tla_compile/solo@0` at `2659ed47abc9` to `colab-l4-b2ec484ff3f9` under the stored USD 10 cap.
-
-### Manual reproduction on a dedicated CUDA host
-
-The maintained bench invokes its Etude worker with a hard 240 s timeout and deletes its temporary home. The prior compiled u1 alone took 620 s. For this deferred measurement, generate an ignored copy of the driver with a longer timeout, a retained home and a worker-local arm selector. The recipe, row reader, per-update clocks and training function are the maintained benchmark's. No installed or frozen source changes. Run from the pinned checkout with Bash.
-
-```bash
-set -eu
-dir="$PWD/.runs/mtg689"
-mkdir -p "$dir"
-uv sync --locked --python 3.13 --extra artifacts --extra dev
-doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-export PYTHONPATH="$dir:$PWD" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-cat > "$dir/arms.py" <<'PY'
-from contextlib import nullcontext
-import os
-from unittest.mock import patch
-
-import torch
-from manabot.backends.torch.policy import ActorCritic
-from manabot.recipes.tla_trophy import Config, settings
-from manabot.training.loops.self_play import SelfPlay
-from scripts.bench_training_update import BenchmarkConfig, train as train_update
-
-def v3() -> SelfPlay:
-    return settings(Config(device="cuda"))
-
-def v2() -> SelfPlay:
-    base = v3()
-    model = base.model.model_copy(update=dict(hidden_dim=160, num_attention_heads=5,
-        attention_feedforward_dim=1280, attention_qk_norm=False))
-    learning = base.learning.model_copy(update=dict(epochs=2, logit_z_loss=0.0))
-    return base.model_copy(update=dict(model=model, learning=learning))
-
-def train(config: BenchmarkConfig) -> None:
-    assert config.settings.device == "cuda" and config.settings.precision == "bf16"
-    scope = nullcontext()
-    if os.environ["BENCH_ARM"] == "compiled":
-        body = torch.compile(ActorCritic._forward_distribution_body,
-                             backend="inductor", dynamic=True)
-        scope = patch.object(ActorCritic, "_forward_distribution_body", body)
-    with scope:
-        train_update(config)
-PY
-sed -e 's/timeout=240,/timeout=7200,/' \
-    -e 's/TemporaryDirectory(prefix="manabot-update-")/nullcontext(os.environ["BENCH_HOME"])/' \
-    -e 's/from scripts.bench_training_update import BenchmarkConfig, train/from arms import BenchmarkConfig, train/' \
-    scripts/bench_training_update.py > "$dir/bench.py"
-
-cell() (
-    size=$1 seed=$2 arm=$3 group=$4 rep=$5
-    out="$dir/$size/$group/$rep-$arm/$seed"
-    mkdir -p "$(dirname "$out")"
-    mkdir "$out"
-    export BENCH_ARM="$arm" BENCH_HOME="$out" TORCHINDUCTOR_CACHE_DIR="$out/inductor" TRITON_CACHE_DIR="$out/triton"
-    hostname > "$out/host.txt"
-    lscpu >> "$out/host.txt"
-    taskset -pc $$ >> "$out/host.txt"
-    cat /proc/self/cgroup >> "$out/host.txt"
-    nvidia-smi -q > "$out/gpu.txt"
-    sha256sum uv.lock > "$out/build.txt"
-    uv run --no-sync python -c 'import managym._managym as m; print(m.__file__)' | xargs sha256sum >> "$out/build.txt"
-    /usr/bin/time -v -o "$out/time.txt" uv run --no-sync python "$dir/bench.py" \
-        --recipe "arms:$size" --device cuda --seed "$seed" --streams 256 --updates 8 \
-        --json "$out/rows.json" > "$out/summary.json" 2> "$out/run.log"
-)
-# One sampler per host. On cgroup v2 resolve the training shell's limits.
-cg="/sys/fs/cgroup$(cut -d: -f3 < <(rg '^0::' /proc/self/cgroup))"
-test -r "$cg/memory.max" || cg=/sys/fs/cgroup
-test -r "$cg/memory.current"
-test -r "$cg/cpu.max"
-test -r "$cg/memory.max"
-cat "$cg/cpu.max" "$cg/memory.max" > "$dir/host-limits.txt"
-(
-    while true; do
-        date -u +%s.%N
-        rg 'MemAvailable:' /proc/meminfo
-        cat "$cg/memory.current"
-        ps -eo pid=,ppid=,rss=,comm=
-        nvidia-smi --query-gpu=uuid,memory.free,memory.used --format=csv,noheader,nounits
-        sleep 2
-    done
-) > "$dir/host-samples.txt" &
-sampler=$!
-trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT
-for size in v2 v3; do
-    for group in solo packed; do
-        rep=0
-        for arm in eager compiled compiled eager; do
-            rep=$((rep+1))
-            if [ "$group" = solo ]; then
-                cell "$size" 40901 "$arm" solo "$rep"
-                cell "$size" 40902 "$arm" solo "$rep"
-            else
-                cell "$size" 40901 "$arm" packed "$rep" & first=$!
-                cell "$size" 40902 "$arm" packed "$rep" & second=$!
-                result=0
-                wait "$first" || result=1
-                wait "$second" || result=1
-                test "$result" = 0
-            fi
-        done
-    done
-done
-```
-
-Join the UTC host samples to the Etude writer timestamps and attribute workers by process tree. The two-second sampler bounds the observed peak from below. Read the cgroup high-water counter when scoped to the cell, and distinguish sampled host headroom from the allocator's peak. Use a fresh results directory for a new pass. Profile launches or transfers separately only if attribution remains open.
+The next measurement starts both arms from scratch on one dedicated L4. Use the corrected `solo-timing` job, with its USD 9 job ceiling under the existing USD 10 experiment ceiling. Keep its raw update rows, host sample logs, settings, tensor digests and replays. Read the CUDA host and transfer receipts before making a timing claim.
 
 ## Conditional integration and focused checks
 
@@ -167,4 +61,4 @@ PRs #711, #723, #722 and #536 were open at measurement. Recheck their Torch or r
 
 ## Delete — do not maintain
 
-Discard the local benchmark adapter and compiler caches after retaining the evidence. Keep the historical experiment and its receipts at their frozen identities. Carry forward no instance-dictionary binding, deepcopy workaround, public compile flag, second policy-input path, CUDA Graphs mode or profiler in the timed path.
+Discard generated compiler caches. Keep the experiment entry point and its immutable measurements for reproduction. Keep the historical experiment and its receipts at their frozen identities. Carry forward no instance-dictionary binding, deepcopy workaround, public compile flag, second policy-input path, CUDA Graphs mode or profiler in the timed path.

@@ -1,5 +1,9 @@
 """The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
+from pathlib import Path
+
+from etude.carriage import publication
+from etude.run import run_directories
 import pytest
 
 from experiments import (
@@ -134,6 +138,28 @@ def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
     assert large.precision == "bf16"
     assert large.streams == 256
     assert large.learning.minibatch_rows == 256
+
+
+def test_compile_benchmark_keeps_timed_files_out_of_the_courier(tmp_path: Path) -> None:
+    run = tmp_path / "experiment" / "solo@0"
+    out = run / "out"
+    out.mkdir(parents=True)
+    (run / "run.json").touch()
+
+    with pytest.raises(RuntimeError, match="measurement failed"):
+        with tla_compile.staged_cells(out) as staging:
+            nested_run = staging / "cell" / "track" / "measurement@40901"
+            nested_run.mkdir(parents=True)
+            (nested_run / "run.json").touch()
+            assert publication(run, tail_seconds=0).keys == ("run.json",)
+            assert list(run_directories(tmp_path)) == [run]
+            raise RuntimeError("measurement failed")
+
+    assert (
+        "out/cell/track/measurement@40901/run.json"
+        in publication(run, tail_seconds=0).keys
+    )
+    assert not staging.exists()
 
 
 def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:

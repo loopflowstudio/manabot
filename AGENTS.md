@@ -160,6 +160,9 @@ it.
   local smoke that needs no GitHub publication, run `uv run etude train` with
   the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
   directory to `uv run etude smoke --step eval --step report --source`.
+- Keep timed Etude benchmark work files outside the run root. Etude's courier
+  scans siblings of `out/` too. Publish cell receipts after timed work so
+  compiler-cache and checkpoint uploads cannot compete with training.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call
