@@ -33,3 +33,5 @@ From concept review 3 (2026-12-03, at `bc25c4cad`), headless defaults for pass 5
 20. **Pooled arena seat records `sampling: "physical_deal"`** (new literal value, required for pooled seats, refused by the teacher; default stays `compatible_prior`). Alternative: keep `compatible_prior` and rely on the source digest — passed over because the stored name would then mean two samplers. Frozen once the GPU run records registrations — confirm at ship-review.
 21. **Pin Academy/arena equivalence with one parity test**, not a shared helper or a `SearchConfig.prior_floor` field.
 22. **Built-in "Search N" random-playout bot rename filed as its own Task** (`d6e1ed`).
+
+23. **CPU target parity allows a `1e-7` absolute tolerance.** The two float32 preparation paths differed by about `9e-10` on Quick's target. World digests, branch seeds, searched offers and the sampled action compare exactly.

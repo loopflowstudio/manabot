@@ -1,4 +1,4 @@
-at: 3ec9cf3de06bf2d49d0ad5f2b6082407e49b38cc
+at: f31ff15f9a15ed5e4a3eb2aa2d84cde01bc712b3
 first:
   - path: experiments/reports/search_sweep.md
     why: Measured Play presets, prefix scores and pending CUDA results
@@ -13,9 +13,11 @@ first:
   - path: managym/search.py
     why: Shared physical draws, batched plies and staged updates
   - path: manabot/sim/search/local_update_receipt.py
-    why: Search settings and default-zero floor serialization
+    why: Pooled sampler contract and stable teacher config serialization
   - path: manabot/eval/agents.py
     why: Search registration and shared checkpoint residency
+  - path: manabot/sim/registration.py
+    why: Validate the sampler in recorded arena registrations
   - path: manabot/eval/vector.py
     why: Batch waiting legs and preserve live Command recording
   - path: manabot/eval/search_seat.py
@@ -33,7 +35,9 @@ first:
   - path: tests/eval/test_search_sweep.py
     why: Paired uncertainty and matched finalist deal schedules
   - path: tests/eval/test_vector_eval.py
-    why: Paired Command replay parity across one and eight slots
+    why: Academy CPU parity, sampler admission and paired Command replay
+  - path: tests/sim/test_local_update.py
+    why: Teacher sampler admission and historical config digest
   - path: tests/academy/test_played_analysis.py
     why: Batched offer estimates preserve viewpoint and disclosure
   - path: tests/sim/test_rollout_values.py
