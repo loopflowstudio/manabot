@@ -97,6 +97,131 @@ median. Peak process RSS was 2.90 GiB on M4 Max and 3.12 GiB on L4. The
 viewer-state hashes, simulated Command counts, and sampled offers matched
 across both machines.
 
+## CUDA forward breakdown and compaction
+
+**Verdict: better.** Enabling `bucketed_shapes=True` and `live_tokens=True` on
+CUDA `BaselineSession` cuts 1,000 × 40 forward wall time on an NVIDIA L4 by
+**13.5–14.4×** (`13.8–14.0 s` down to **`0.96–1.06 s`**) and full decision wall
+time by **5.1–6.1×** (`20.9–24.9 s` down to **`3.77–4.18 s`** across 5
+alternating pairs per position, zero overlap between ranges), while matching
+**120,080 of 120,080 simulated Commands** bit-for-bit across all three positions.
+GPU compute per decision drops from **`11.0 s`** to **`0.56–0.61 s`**.
+
+### Why padded CUDA forward took 13.9 s
+
+Both baseline (`search_sweep/ataraxos-w64@42` at `127b6bbf6`, `rp-l4-s2-884dfb7d8f6d`)
+and compact (`search_sweep/ataraxos-w64-compact@42` at `541a5bb89`,
+`rp-l4-s2-e08a8696787c`) runs logged one row per searched decision under nested
+`time/search/...` timers (`manabot.infra.profiler.Profiler`) so
+`etude.report.Flame` draws the rollout hierarchy directly.
+
+Forward call count was not the cause: each decision made **40 calls** (one per
+ply) of 1,000 or 1,002 rows, never hitting the 1,024-row cap. Readback
+(`8.8 ms/decision`, 0.06% of forward) and host legal masking (`5.1 ms/decision`,
+0.04%) were negligible, and Python launch overhead (`forward/model`,
+`0.38 s/decision`) had no implicit CUDA syncs.
+
+The dominant cost was **unbucketed dense padding on CUDA**. `load_torch_policy`
+loaded `ActorCritic` with `bucketed_shapes=False, live_tokens=False`, so every
+1,000-row ply ran at the observation space's static limits: **482 object slots**
+when turn 3 had **14 live objects** (97.1% zero padding), **512 fact slots**
+when 0 were live (100% padding), and **256 relation slots** when 0 were live.
+Each ply prepared and transferred **493.3 MB** across four slabs (**19.95 GB per
+decision**), and `torch.profiler` showed `aten::_native_multi_head_attention`
+alone spending **151.6 ms/call** (56% of GPU kernel time: `aten::bmm` 70.8 ms +
+`aten::_masked_softmax` 65.6 ms + `_transform_bias_rescale_qkv` 6.5 ms) over
+482×482 padded attention matrices, with the rest of the 270.9 ms GPU compute in
+dense projections, `add`, `native_layer_norm`, `clamp_min`, `cat`, and
+`masked_fill_` over zero-padded slots. Pinned host staging (`pin_memory()` on
+493 MB every call) added another **67.8 ms/call** (`2.8 s/decision` by CUDA
+events, vs 37.0 ms unpinned).
+
+### Etude Flame panel (9 decisions per job, NVIDIA L4, PyTorch 2.15.0+cu132, fp32)
+
+Totals below read directly from `etude.report.Flame` (`time/` prefix) over the
+three seed-42 positions × 3 repeats (warmups run before decision 1, so `untimed`
+was `0.00 s` on both jobs):
+
+| Flame node (`time/...`) | Padded baseline (9d / per decision) | Share | Compact fix (9d / per decision) | Share | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `search` (total active wall) | 186.44 s (20.72 s) | 100.0% | 35.36 s (3.93 s) | 100.0% | 5.27× |
+| `search/rollout` | 185.34 s (20.59 s) | 99.4% | 34.33 s (3.81 s) | 97.1% | 5.40× |
+| `search/rollout/forward` | 125.27 s (13.92 s) | 67.2% | 8.93 s (0.99 s) | 25.2% | **14.03×** |
+| `.../forward/sync` | 100.33 s (11.15 s) | 53.8% | 0.37 s (0.041 s) | 1.1% | 269.3× |
+| `.../forward/transfer` | 20.93 s (2.33 s) | 11.2% | 3.04 s (0.337 s) | 8.6% | 6.90× |
+| `.../forward/model` | 3.43 s (0.38 s) | 1.8% | 5.05 s (0.561 s) | 14.3% | 0.68× |
+| `.../forward/readback` | 0.08 s (0.009 s) | 0.04% | 0.04 s (0.004 s) | 0.11% | 2.07× |
+| `.../forward/mask` | 0.05 s (0.005 s) | 0.02% | 0.04 s (0.004 s) | 0.10% | 1.29× |
+| `.../forward/unattributed` | 0.45 s (0.050 s) | 0.24% | 0.39 s (0.044 s) | 1.11% | 1.16× |
+| `search/rollout/prepare` | 37.79 s (4.20 s) | 20.3% | 7.67 s (0.85 s) | 21.7% | 4.93× |
+| `search/rollout/step` | 10.23 s (1.14 s) | 5.5% | 6.04 s (0.67 s) | 17.1% | 1.70× |
+| `search/rollout/sample` | 8.73 s (0.97 s) | 4.7% | 8.60 s (0.96 s) | 24.3% | 1.02× |
+| `search/rollout/encode` | 1.66 s (0.18 s) | 0.9% | 1.60 s (0.18 s) | 4.5% | 1.04× |
+| `search/rollout/load` | 0.55 s (0.061 s) | 0.3% | 0.55 s (0.061 s) | 1.6% | 1.00× |
+| `search/rollout/gather` | 0.05 s (0.006 s) | 0.03% | 0.06 s (0.006 s) | 0.16% | 0.96× |
+| `search/rollout/unattributed` | 1.05 s (0.116 s) | 0.56% | 0.89 s (0.099 s) | 2.53% | 1.17× |
+| `search/worlds` | 0.93 s (0.104 s) | 0.50% | 0.86 s (0.095 s) | 2.42% | 1.09× |
+| `search/root` + `update` + `unattributed` | 0.16 s (0.018 s) | 0.09% | 0.18 s (0.020 s) | 0.51% | 0.90× |
+
+### Bare-forward floor and layout ablations (turn 3, ply 0, 1,000 rows, L4 fp32)
+
+Timed on one captured 1,000-row `ObservationBatch` (5 warmups, 20 repeats,
+median wall time; receipt in `.runs/search-profile/l4-baseline/cuda-profile-receipt.json`):
+
+| Variant | Object / fact slots | H2D MB | Prepare | H2D only | GPU only | Full forward | Speedup | Max legal logit diff | Max value diff |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`padded`) | 482 / 512 | 493.3 | 42.9 ms | 67.8 ms | 270.9 ms | 333.1 ms | 1.0× | 0 | 0 |
+| `bare_h2d_unpinned` (padded) | 482 / 512 | 493.3 | 42.9 ms | 37.0 ms | 270.9 ms | 307.0 ms | 1.1× | 0 | 0 |
+| `live_tokens=True` only | 482 / 512 | 493.4 | 118.3 ms | 62.5 ms | 76.5 ms | 139.0 ms | 2.4× | 5.7×10⁻⁶ | 1.4×10⁻⁷ |
+| `used_columns` (attn + facts) | 482 / 0 | 444.2 | 76.4 ms | 62.4 ms | 56.9 ms | 118.4 ms | 2.8× | 5.7×10⁻⁶ | 1.4×10⁻⁷ |
+| `bucketed_shapes=True` only | 58 / 8 | 41.5 | 21.3 ms | 5.7 ms | 14.7 ms | 20.3 ms | 16.4× | 2.9×10⁻⁶ | 1.3×10⁻⁷ |
+| **`bucketed_shapes + live_tokens`** | **58 / 8** | **41.6** | **20.9 ms** | **5.6 ms** | **11.9 ms** | **18.5 ms** | **18.0×** | **5.7×10⁻⁶** | **1.5×10⁻⁷** |
+| `tf32` on `bucketed + live_tokens` | 58 / 8 | 41.6 | 22.9 ms | 5.7 ms | 13.0 ms | 18.5 ms | 18.0× | 6.9×10⁻³ | 5.8×10⁻⁴ |
+
+### Matched alternating comparison on L4 (`bucketed_shapes=True, live_tokens=True`)
+
+Five alternating baseline/candidate pairs per position ran in the same process
+on `rp-l4-s2-e08a8696787c` (receipt in
+`.runs/search-profile/l4-compact/matched-comparison.json`):
+
+| Turn | Baseline decision median (range) | Compact decision median (range) | Paired speedup (range) | Forward median (base → compact) | Prepare (base → compact) | H2D GB (base → compact) | Differing Commands | Max target / leaf diff |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 23.16 s (21.85–24.30) | **3.77 s** (3.64–3.84) | **6.12×** (5.90–6.67×) | 13.79 → 0.956 s (14.4×) | 6.47 → 0.79 s | 19.92 → 2.38 GB | 0 / 40,000 | 1.4×10⁻⁹ / 5.4×10⁻⁷ |
+| 6 | 24.93 s (23.91–25.92) | **4.18 s** (4.14–4.31) | **5.99×** (5.55–6.20×) | 13.88 → 1.002 s (13.8×) | 7.63 → 0.98 s | 19.97 → 2.53 GB | 0 / 40,000 | 3.2×10⁻¹¹ / 1.8×10⁻⁶ |
+| 9 | 20.87 s (20.18–25.68) | **4.07 s** (4.04–4.12) | **5.08×** (4.99–6.34×) | 13.98 → 1.062 s (13.5×) | 4.14 → 0.93 s | 19.95 → 2.53 GB | 0 / 40,080 | 2.4×10⁻¹¹ / 6.3×10⁻⁷ |
+
+### Remaining limiters and next steps
+
+With `bucketed_shapes=True, live_tokens=True` now enabled by default for CUDA
+`BaselineSession`, GPU compute is no longer the bottleneck (`0.56–0.61 s` across
+40 plies; `forward/sync` fell from `11.15 s` to `0.041 s`). The remaining
+**~3.9–4.2 s/decision** on this 8-vCPU L4 splits nearly evenly across four
+host-side phases:
+1. `forward` host launch + H2D (`0.99 s`, 25.2% — `model` Python/jagged dispatch
+   `0.56 s` + `transfer` `0.34 s` for 2.4–2.5 GB),
+2. `sample` (`0.96 s`, 24.3% — Python per-row `policy_probabilities` + `rng.choice`
+   over 40,000 rows),
+3. `prepare` (`0.85 s`, 21.7% — Rust host preparation across 40 plies),
+4. `step` + `encode` (`0.85 s`, 21.6% — native Rust rules stepping and encoding).
+
+Reaching the ~1.3–2.0 s range at 1,000 × 40 on L4 would require addressing the
+host-side phases (vectorizing `sample` and/or overlapping `step` + `prepare`
+with GPU execution via double-buffering), not further GPU kernel work for w64.
+For wider checkpoints such as `w384l8` in bf16 (one entry in `BENCH_CHECKPOINTS`
+once MTG-681 lands), `bucketed_shapes + live_tokens` is even more critical
+because quadratic 482×482 attention and 493 MB transfers would otherwise dominate.
+The paired arena (`manabot/eval/agents.py:prepare_batch`) still hardcodes
+unbucketed padded preparation and was left untouched in this pass.
+
+Both L4 rentals (`rp-l4-s2-884dfb7d8f6d`, `~$0.09`, and `rp-l4-s2-e08a8696787c`,
+`~$0.14`; **~$0.23 total**, well under the USD 3 cap) were confirmed deleted.
+Inspect the side-by-side Flame panels with:
+
+```bash
+doppler run -p manabot -c prd -- etude report experiments/search_sweep.py \
+  --source r2://manabot/jobs/search_sweep
+```
+
 ## Rollout phase profile
 
 At `317efd796`, the M4 Max ran the hosted width-64 checkpoint in MLX
