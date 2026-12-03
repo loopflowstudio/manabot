@@ -1563,6 +1563,7 @@ class _Renderer:
             "choose_pile",
             "target_shares",
             "retarget",
+            "additional_cost",
         }:
             # Older captures carry the retarget prefix only as a summary.
             lines.extend(

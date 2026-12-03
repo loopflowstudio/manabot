@@ -426,7 +426,7 @@ fn village_ironsmith() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![front_upkeep],
-            text_box: format!("First strike\n{front_text}"),
+            text_box: format!("First strike\n{front_text}").into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -438,7 +438,7 @@ fn village_ironsmith() -> CardDefinition {
             color_override: Some([Color::Red].into()),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![back_upkeep],
-            text_box: format!("First strike\n{back_text}"),
+            text_box: format!("First strike\n{back_text}").into(),
             ..Default::default()
         })),
         ..Default::default()
@@ -469,7 +469,7 @@ fn instigator_gang() -> CardDefinition {
             toughness: Some(3),
             statics: vec![boost_attackers(1)],
             abilities: vec![front_upkeep],
-            text_box: format!("Attacking creatures you control get +1/+0.\n{front_text}"),
+            text_box: format!("Attacking creatures you control get +1/+0.\n{front_text}").into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -482,7 +482,8 @@ fn instigator_gang() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![boost_attackers(3)],
             abilities: vec![back_upkeep],
-            text_box: format!("Trample\nAttacking creatures you control get +3/+0.\n{back_text}"),
+            text_box: format!("Trample\nAttacking creatures you control get +3/+0.\n{back_text}")
+                .into(),
             ..Default::default()
         })),
         ..Default::default()
