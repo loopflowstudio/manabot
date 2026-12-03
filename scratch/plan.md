@@ -134,6 +134,27 @@ cards.
   - *F6 superseded:* receipt + `CostStage` stays the one representation of
     chosen-not-made costs (questions.md).
 
+- **Slice 3c — done** in `824cf3d9e`: `CostStage::{ManaAbilities, Costs,
+  ChosenCostsMade}`. A help tap or a delve of a graveyard card moves the payment to
+  `Costs`. `CostPermissionContext::stage` carries the stage into `HelpedCost`, so
+  `CoupledSearch` keys and closes on it. `PaymentModel::close_mana_abilities`
+  (fixed taps only where `!stateful_tap`) is the one closure, used by live
+  offers (`reserve_announced_payment`), `help_taps` and the delve filter. The
+  arrivals shortcut in `delve_payment_objects` is gone. Reconciled tests:
+  `help_tap_cannot_enable_the_mana_for_a_colored_pip`,
+  `convoke_cannot_precede_a_mana_sacrifice`, and
+  `tla::yue_reserves_her_tap_through_nested_mana_payment` (filter asked before
+  waterbend taps). New witness:
+  `convoke_tap_ends_the_mana_abilities_but_keeps_land_taps`. Passing: card
+  roots a_c 89, d_g 147, h_l 99, s_z 152, tdm 22, tla 504, vow 48;
+  `managym-engine --lib flow::mana` 107; `rules_tests` 293. Not built: the
+  Thrill + graveyard-exiling mana ability negative test (no mana activation can carry
+  that cost), and folding the 601.2a pricing fork into `CoupledSearch` (it prices, the
+  search pays). Both are recorded in questions.md. Deferred: verify_plan,
+  `cargo check --features python`, conformance (Slice 5).
+  - *Finding:* `sensitive_tap` must not close fixed taps. Teval's statics
+    set it and stranded the Swamp after a delve.
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
@@ -269,20 +290,7 @@ cards.
 
 ### Slice 3b — done (`66ffe3054`): graveyard-exile picks after the mana; see Build progress. F6 superseded (questions.md).
 
-### Slice 3c — help taps and delve close 601.2g; coupled 601.2a fork (~45 min)
-- **Close 601.2g on 601.2h actions:** a delve of an existing card or a
-  convoke/improvise/waterbend tap is a 601.2h payment; after it (and after a
-  `CostStep`) offer only commuting fixed taps. Reconcile
-  `coupled_boards.rs` `coupled_help_tap_enables_the_mana_for_a_colored_pip`
-  and `coupled_convoke_keeps_delve_for_a_later_sacrifice` (CR order).
-  Negative witness: Thrill + a graveyard-exiling mana ability cannot exile the
-  discarded card (find or define the mana ability's card).
-- **CoupledSearch:** absorb `payable_spell_cost`'s 601.2a pricing fork;
-  count chosen arrivals for stateful-delve candidates exactly instead of the
-  "graveyard candidates bypass the coupled filter while an arrival is
-  offered" shortcut (`delve_payment_objects`, `mana/help.rs:242`).
-- **Tests:** `--test a_c --test d_g --test h_l --test tdm --test tla --test s_z`,
-  `managym-engine --lib flow::mana`, `rules_tests cr_601 cr_602`.
+### Slice 3c — done (`824cf3d9e`): help taps and delve close 601.2g; see Build progress. The 601.2a-fork absorption was declined (questions.md).
 
 ### Slice 4 — CR 616.1c–d entering face in `member_question` + CR 614.12 prospective ability-removal/counter-grant + citation/comment cleanup (~35–45 min)
 - **Prerequisite:** MTG-577 (`cfd9b86243742625f0a5b369e23298662f045f06`: `day_night.rs`, `vow.rs`) synced into checkout.
