@@ -1182,3 +1182,12 @@ with one CUDA skip. The repaired L4 setup supplies that CUDA check.
 After u10 replay and confirmed smoke cleanup, Etude admitted 50903 and
 50904 at `0ebc997d0` on separate L4s `mtg344-l4-0301699b36bf` and
 `mtg344-l4-afba19da0351`. No endpoint is scored until its checkpoint arrives.
+
+Both u400 seeds finished and RunPod confirmed both rentals gone. The normal
+`etude eval` call spent its startup walking the shared bucket and was
+interrupted before it played any games. A scoped Etude evaluation read the
+parity experiment prefix and ran the same frozen declaration. All 80 deals
+and 320 games completed and replayed. Raw replay receipts and the readout
+are in `.runs/mtg-609-r12d/output` and
+`.runs/mtg-609-r12d/final-readout.json`. The score and timing claims are
+in the parity report at `33a21a0f1`.

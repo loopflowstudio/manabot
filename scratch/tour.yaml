@@ -1,17 +1,21 @@
-at: 7106af1aba52da0235b5bd155926bf20c5291bbc
+at: 33a21a0f1d704d6422f86b1f7431764999db4cdd
 first:
   - path: experiments/reports/tla_scene_parity.md
-    why: Records the frozen comparison and failed CUDA gate
-  - path: scratch/plan.md
-    why: Specifies the cache repair and remaining comparison
+    why: Shows the parity gate, timing, scores and replay evidence
   - path: manabot/backends/torch/scene_policy.py
-    why: Caches encoded printings using tensor version counters
-  - path: manabot/backends/torch/learner.py
-    why: Chooses fused Adam on CUDA
-  - path: experiments/tla_scene_parity.py
-    why: Pins controls and declares smoke, training and evaluation
+    why: Owns the shared printed-program encoder and frozen inference scope
+  - path: manabot/backends/torch/collection.py
+    why: Closes the collector's printing table before learning
+  - path: manabot/eval/agent_loader.py
+    why: Retains a table for each loaded evaluator
+  - path: manabot/sim/player.py
+    why: Binds the scalar player's catalog lifetime
+  - path: manabot/sim/policy_provider.py
+    why: Gives Academy sessions their own printing tables
   - path: tests/training/test_scene_self_play.py
-    why: Checks CPU and CUDA rollout agreement across Adam
-  - path: tests/eval/test_experiment_files.py
-    why: Checks the frozen seed and deal assignments
+    why: Reproduces the fused Adam failure across scopes
+  - path: tests/model/test_scene_optional_payments.py
+    why: Plays both native counter payments through Scene
+  - path: tests/sim/test_tracking.py
+    why: Checks scalar cleanup when players share policy weights
 hide: []

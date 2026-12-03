@@ -447,19 +447,14 @@ value error 0.027, L4 BF16 0.031; emptying both dictionaries restores 2.4e-7).
   same version-counter cache). [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
 - **R12c** (`7106af1ab`): L4 parity failed after fused Adam; rental deleted, no
   u400 submitted. [Report](../experiments/reports/tla_scene_parity.md#launch-record).
-- **R12d implementation and smoke** (`0ebc997d0`, `74dcac09c`, evidence
-  `5fb5d9c7d`). Frozen inference scopes own pooled printing vectors. Merged
-  counter payments, CPU fused-Adam parity, L4 BF16 parity and u10 Command replay
-  passed.
-- **R12d paid comparison (running).** Score seeds 50903 and 50904 from the
-  repaired revision against the pinned v11 controls, native-v4, fixed v11 u50
-  and own u50. Record scores, timing, errors and rental cleanup in
-  [the parity report](../experiments/reports/tla_scene_parity.md).
-- **R13 — report and ship.** If Scene still trails, name the next one-factor
-  screen (printed-frame columns, transformer encoder, depth, LR) on a
-  development seed confirmed on fresh seeds, as a follow-up Task. Remaining
-  done-when 3 (five seeds) and 4–6 on the current view folded in where cheap;
-  full Rust debug suite and Engine Budget in CI.
+- **R12d** (`0ebc997d0`, `74dcac09c`). Frozen inference scopes own pooled
+  printing vectors. Synced counter payments, CPU fused-Adam parity, L4 BF16
+  parity and u10 Command replay passed.
+- **R13 report** (`33a21a0f1`). Both u400 seeds cleared the 45% v11 score
+  target at 30/64 and 39/64. Both exceeded 1.5× control active time at 1.981×
+  and 1.575×. All 320 crossed games passed replay. Next is ML review of the
+  [parity report](../experiments/reports/tla_scene_parity.md). The broader
+  Rust debug suite and Engine Budget remain with CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
