@@ -395,6 +395,9 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
             warmup=100,
             max_game_actions=40000,
             recover_capacity=True,
+            unreadable_threshold=0.01
+            if scene is not None and config.size != SMALL
+            else 0,
         ),
         run_settings=RunSettings(combat_probe_every=0) if capped else RunSettings(),
         device=config.device,
@@ -530,16 +533,14 @@ class HostSpeed(StrictModel):
 
 
 class GameErrorCounts(StrictModel):
-    """A run's settled game attempts by outcome, from `TrainingRun.game_errors`.
-
-    `engine_error` and `resource_limit` are the aborted games `recover_capacity`
-    keeps apart; their samples are discarded and training continued.
-    """
+    """A run's settled game attempts by outcome, from `TrainingRun.game_errors`."""
 
     attempted: int
     completed: int
     engine_error: int
     resource_limit: int
+    unreadable: int = 0
+    unreadable_counts: dict[str, int] = Field(default_factory=dict)
     discarded_samples: int
     stop_reason: str | None
 
@@ -557,6 +558,8 @@ def _game_error_counts(found: object) -> GameErrorCounts | None:
         completed=state.completed,
         engine_error=totals["engine_error"],
         resource_limit=totals["resource_limit"],
+        unreadable=totals["unreadable"],
+        unreadable_counts=state.unreadable_counts,
         discarded_samples=state.discarded_samples,
         stop_reason=state.stop_reason,
     )

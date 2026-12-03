@@ -1,7 +1,10 @@
 //! Combatants, their defenders and the damage assigned so far this step.
-use super::{answer, choices::unsupported, number, AnswerLabel, AskTerm, EdgeKind, Projection};
+use super::{
+    answer, choices::unsupported, number, AnswerLabel, AskTerm, EdgeKind, Projection,
+    SceneReadError,
+};
 use crate::{
-    agent::action::{Action, AgentError},
+    agent::action::Action,
     flow::{game::CombatDamagePass, proposed_event::ProposedDamageTarget},
     state::game_object::Target,
 };
@@ -35,7 +38,7 @@ impl Projection<'_> {
         pass: CombatDamagePass,
         assigned: &[i32],
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let game = self.game;
         let split = game
             .visit_combat_damage(pass, assigned, |source, target, amount| {
@@ -48,7 +51,9 @@ impl Projection<'_> {
                     .literal
                     .extend(number(amount));
             })
-            .ok_or_else(|| AgentError("combat damage assignments already complete".into()))?;
+            .ok_or_else(|| {
+                SceneReadError::projection("combat damage assignments already complete")
+            })?;
         self.ask_term = Some(AskTerm::CombatDamage);
         let holder = self.card(split.attacker)?;
         self.ask_on(holder);
@@ -63,7 +68,7 @@ impl Projection<'_> {
                 .permanent_of(split.attacker)
                 .and_then(|id| game.state.combat.as_ref()?.defender(id))
                 .and_then(|defender| game.attack_target_subject(defender))
-                .ok_or_else(|| AgentError("missing combat damage defender".into()))?;
+                .ok_or_else(|| SceneReadError::projection("missing combat damage defender"))?;
             let target = self.target(defender);
             self.context.push((answer(AnswerLabel::Defender), target));
         }

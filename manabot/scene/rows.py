@@ -18,6 +18,12 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class SceneReadFailure:
+    site: str
+    message: str
+
+
+@dataclass(frozen=True)
 class SceneSpace:
     """Native match and offer settings for Scene collection."""
 
@@ -68,23 +74,39 @@ class SceneSpace:
         env.identities["policy_input"] = "scene"
 
     def vector_rows(self, env: "RecordedVectorEnv", slots: np.ndarray) -> "SceneRows":
-        """Read only the chosen slots and retain their current replay on failure."""
+        """Read chosen slots, with strict failure evidence for policy evaluation."""
+        rows, failures = self.read_vector(env, slots)
+        if failures:
+            failed = np.fromiter(failures, dtype=np.intp)
+            mask = [slot in failures for slot in range(len(env.games))]
+            with env.guard_decision_rows(failed, mask):
+                raise managym.AgentError(next(iter(failures.values())).message)
+        return rows
+
+    def read_vector(
+        self, env: "RecordedVectorEnv", slots: np.ndarray
+    ) -> tuple["SceneRows", dict[int, SceneReadFailure]]:
+        """Return readable decisions in request order and failures by native slot."""
         active = np.zeros(len(env.games), dtype=bool)
         active[slots] = True
         mask = active.tolist()
 
         with env.guard_decision_rows(slots, mask):
-            batch = PackedScenes.from_tables(
-                env.native._scene_rows(
-                    mask, self.settings.max_actions, self.settings.action_overflow
-                )
+            tables, errors = env.native._scene_rows(
+                mask, self.settings.max_actions, self.settings.action_overflow
             )
-            return SceneRows(
-                tuple(
-                    batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
-                ),
-                self.settings.max_actions,
-            )
+        failures = {
+            slot: SceneReadFailure(site, message) for slot, site, message in errors
+        }
+        if failures:
+            failed = np.fromiter(failures, dtype=np.intp)
+            active[failed] = False
+            slots = slots[active[slots]]
+        batch = PackedScenes.from_tables(tables)
+        rows = tuple(
+            batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
+        )
+        return SceneRows(rows, self.settings.max_actions), failures
 
 
 def scene_table(data: bytes, fields: str, *, real: tuple[str, ...] = ()) -> np.ndarray:

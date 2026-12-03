@@ -28,12 +28,11 @@ use nodes::{Node, NodeData};
 use self::instructions::Instructions;
 use crate::{
     agent::{
-        action::AgentError, continuation::VisibleReference, observation::CastPermissionData,
-        play_grant::PlayGrantTerms,
+        continuation::VisibleReference, observation::CastPermissionData, play_grant::PlayGrantTerms,
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{name_value, rules_tokens, TokenKind},
+        tokens::{definition_tokens_unchecked, name_value, rules_tokens_unchecked, TokenKind},
     },
     flow::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
@@ -58,6 +57,101 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) type Word = (u16, i32);
 pub(crate) type Program = Vec<Word>;
+
+#[derive(Debug)]
+pub enum SceneReadError {
+    Projection {
+        site: String,
+        message: String,
+    },
+    #[cfg(any(feature = "python", test))]
+    Word(Word),
+}
+
+impl std::fmt::Display for SceneReadError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Projection { site, message } => {
+                write!(formatter, "Scene projection at {site}: {message}")
+            }
+            #[cfg(any(feature = "python", test))]
+            Self::Word(word) => write!(formatter, "unadmitted Scene program word {word:?}"),
+        }
+    }
+}
+
+impl SceneReadError {
+    #[track_caller]
+    pub(crate) fn projection(message: impl Into<String>) -> Self {
+        let location = std::panic::Location::caller();
+        Self::Projection {
+            site: format!("{}:{}", location.file(), location.line()),
+            message: message.into(),
+        }
+    }
+
+    #[cfg(feature = "python")]
+    pub fn site(&self) -> String {
+        match self {
+            Self::Projection { site, .. } => site.clone(),
+            Self::Word(word) => format!("{word:?}"),
+        }
+    }
+}
+
+#[cfg(any(feature = "python", test))]
+fn admit_words(words: impl IntoIterator<Item = Word>) -> Result<(), SceneReadError> {
+    use crate::agent::record_vocabulary::PROGRAM_VOCABULARY;
+    use std::sync::LazyLock;
+
+    static SCENE_WORDS: LazyLock<HashSet<Word>> = LazyLock::new(|| {
+        let mut words = PROGRAM_VOCABULARY.clone();
+        words.extend(vocabulary_words());
+        words
+    });
+    for word in words {
+        let kind = TokenKind::of(word.0);
+        if !kind.is_numeric() && kind != TokenKind::DefinitionRef && !SCENE_WORDS.contains(&word) {
+            return Err(SceneReadError::Word(word));
+        }
+    }
+    Ok(())
+}
+
+impl Scene {
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn admit(self) -> Result<Self, SceneReadError> {
+        // The remaining words are typed node, edge and answer labels declared
+        // by Scene itself. Verify runtime text before packing loses ownership.
+        let programs = self.nodes.iter().flat_map(|node| &node.programs);
+        let literals = self.edges.iter().map(|edge| &edge.literal);
+        admit_words(programs.chain(literals).flatten().copied())?;
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn unadmitted_word_is_a_read_failure() {
+    use crate::state::player::PlayerConfig;
+
+    #[derive(Serialize)]
+    struct SceneAdmissionFixture;
+
+    let deck = std::collections::BTreeMap::from([("Island".to_owned(), 24)]);
+    let game = Game::new(
+        ["first", "second"]
+            .map(|seat| PlayerConfig::new(seat, deck.clone()))
+            .to_vec(),
+        609,
+        true,
+    );
+    let mut scene = project(&game).unwrap();
+    let text = program(&SceneAdmissionFixture).unwrap();
+    let word = text[0];
+    scene.nodes[scene.turn].programs.push(text);
+    assert!(matches!(scene.admit(), Err(SceneReadError::Word(missing)) if missing == word));
+}
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,8 +344,9 @@ fn vocabulary_words() -> Vec<Word> {
     words
 }
 
-pub(crate) fn program(value: &impl Serialize) -> Result<Program, AgentError> {
-    rules_tokens(value, default_content_pack()).map_err(|error| AgentError(error.to_string()))
+pub(crate) fn program(value: &impl Serialize) -> Result<Program, SceneReadError> {
+    rules_tokens_unchecked(value, default_content_pack())
+        .map_err(|error| SceneReadError::projection(error.to_string()))
 }
 
 fn number(value: i32) -> Program {
@@ -353,7 +448,7 @@ impl Projection<'_> {
         profile: SpellProfile,
         effects: &[Effect],
         exile_instead_of_graveyard: bool,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
@@ -371,7 +466,7 @@ impl Projection<'_> {
         grant: &PlayGrant,
         caster: PlayerId,
         cost: Option<ManaCost>,
-    ) -> Result<Program, AgentError> {
+    ) -> Result<Program, SceneReadError> {
         let terms = CastPermissionData::from_grant(self.game, grant, caster, cost);
         program(&PlayGrantTerms::of(
             &terms,
@@ -379,7 +474,7 @@ impl Projection<'_> {
         ))
     }
 
-    fn exile_permissions(&mut self) -> Result<(), AgentError> {
+    fn exile_permissions(&mut self) -> Result<(), SceneReadError> {
         let game = self.game;
         for grant in &game.state.cast_permissions.grants {
             if grant.prepared || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile) {
@@ -403,7 +498,7 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn board(&mut self) -> Result<(), AgentError> {
+    fn board(&mut self) -> Result<(), SceneReadError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
@@ -507,13 +602,10 @@ impl Projection<'_> {
                 Modification::Copy(values) => {
                     let mut text = vec![TextTerm::Copy.word()];
                     text.extend(
-                        crate::cards::tokens::definition_tokens(
-                            &values.definition,
-                            default_content_pack(),
-                        )
-                        .map_err(|error| AgentError(error.to_string()))?
-                        .into_iter()
-                        .map(|(kind, value)| (kind as u16, value)),
+                        definition_tokens_unchecked(&values.definition, default_content_pack())
+                            .map_err(|error| SceneReadError::projection(error.to_string()))?
+                            .into_iter()
+                            .map(|(kind, value)| (kind as u16, value)),
                     );
                     text.extend(program(&effect.duration)?);
                     text
@@ -553,7 +645,7 @@ impl Projection<'_> {
         item: &StackObject,
         stack_depth: i32,
         copy_face: Option<&Object>,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let viewer_controls = (item.controller() == self.viewer).into();
         let ability = EffectNode {
             viewer_controls,
@@ -599,7 +691,7 @@ impl Projection<'_> {
         node: usize,
         item: &StackObject,
         text: &Instructions<'_>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         match item {
             StackObject::Spell(s) => self.cost_objects(node, &s.spent),
             StackObject::TriggeredAbility(t) => {
@@ -669,11 +761,10 @@ impl Projection<'_> {
         )
     }
 
-    fn card(&self, object: ObjectId) -> Result<usize, AgentError> {
-        self.cards
-            .get(&object)
-            .copied()
-            .ok_or_else(|| AgentError("offer names a card outside the viewer's board".into()))
+    fn card(&self, object: ObjectId) -> Result<usize, SceneReadError> {
+        self.cards.get(&object).copied().ok_or_else(|| {
+            SceneReadError::projection("offer names a card outside the viewer's board")
+        })
     }
 
     fn target(&mut self, target: Target) -> usize {
@@ -778,7 +869,7 @@ impl Projection<'_> {
         targets: &[Target],
         requirements: &[usize],
         amounts: TargetAmounts<'_>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
             if let Some(amount) = amounts.get(slot) {
@@ -811,7 +902,7 @@ impl Projection<'_> {
         requirement: usize,
         target: Target,
         role: Relation,
-    ) -> Result<&mut Edge, AgentError> {
+    ) -> Result<&mut Edge, SceneReadError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
         Ok(self.instruction_edge(source, (span.start, span.end), role, target, operand))
@@ -821,17 +912,17 @@ impl Projection<'_> {
 /// Read the full viewer-safe position and its published question. The caller
 /// can request a first-legal prefix after enforcing its own action capacity.
 #[cfg(test)]
-pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
+pub(crate) fn project(game: &Game) -> Result<Scene, SceneReadError> {
     project_with_offer_limit(game, usize::MAX)
 }
 
-pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scene, AgentError> {
+pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scene, SceneReadError> {
     let space = game
         .action_space()
-        .ok_or_else(|| AgentError("Scene requires a decision".into()))?;
+        .ok_or_else(|| SceneReadError::projection("Scene requires a decision"))?;
     let viewer = space
         .player
-        .ok_or_else(|| AgentError("Scene requires a chooser".into()))?;
+        .ok_or_else(|| SceneReadError::projection("Scene requires a chooser"))?;
     let actions = &space.actions[..space.actions.len().min(limit)];
     let mut view = Projection {
         game,

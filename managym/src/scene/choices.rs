@@ -7,10 +7,10 @@ use super::{
     number, program,
     replacements::{exile_instead_of_graveyard, name_word},
     terms, AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, ObjectNode, Program,
-    Projection, Relation, Span, TargetAmounts, TextTerm, Word,
+    Projection, Relation, SceneReadError, Span, TargetAmounts, TextTerm, Word,
 };
 use crate::{
-    agent::action::{Action, ActionSpaceKind, AgentError},
+    agent::action::{Action, ActionSpaceKind},
     cards::{
         content_pack::default_content_pack,
         tokens::{public_activation, ProgramKind, TokenKind},
@@ -44,7 +44,7 @@ use crate::{
 use serde::Serialize;
 use std::collections::HashMap;
 
-fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
+fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
     #[derive(Serialize)]
     #[serde(rename = "ManaCost")]
     struct Pips<'a> {
@@ -66,7 +66,7 @@ fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
 fn activation_program(
     ability: &ActivatedAbilityDefinition,
     effective_cost: Option<ManaCost>,
-) -> Result<Program, AgentError> {
+) -> Result<Program, SceneReadError> {
     let mut public = public_activation(ability);
     if let Some(mut cost) = effective_cost {
         cost.purpose = public.mana_cost.purpose;
@@ -81,11 +81,11 @@ fn activation_program(
     Ok(body)
 }
 
-fn tap_payment(paid: TapPayment) -> Result<Program, AgentError> {
+fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
     program(&(paid.toward, paid.color))
 }
 
-fn resolution_costs(payment: &PaymentProgress) -> Result<Program, AgentError> {
+fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
     // Use the printed payment vocabulary for the parts still owed. Only
     // these three components can occur during resolution.
     let costs = payment
@@ -98,7 +98,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, AgentError> {
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
-            _ => Err(AgentError("unknown resolving cost".into())),
+            _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
         .collect::<Result<Vec<_>, _>>()?;
     program(&costs)
@@ -152,11 +152,11 @@ impl<'game> Projection<'game> {
         player: PlayerId,
         cast: CastChoices,
         chosen: &[usize],
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let card = &self.game.state[object];
         let (definition, face) = default_content_pack()
             .spell_printing(card, cast.profile)
-            .ok_or_else(|| AgentError("missing announced face".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing announced face"))?;
         let node = self.spell_node(
             ObjectNode {
                 viewer_controls: (self.viewer == player).into(),
@@ -182,7 +182,7 @@ impl<'game> Projection<'game> {
         &mut self,
         player: PlayerId,
         spell: &AnnouncedSpell,
-    ) -> Result<(usize, Instructions<'game>), AgentError> {
+    ) -> Result<(usize, Instructions<'game>), SceneReadError> {
         let face = spell.cast.spell(&self.game.state[spell.object]);
         let node = self.announce(spell.object, player, spell.cast, &spell.chosen_modes)?;
         let text = Instructions::spell(face, &spell.chosen_modes);
@@ -202,7 +202,7 @@ impl<'game> Projection<'game> {
     fn spell_targeting(
         &mut self,
         targeting: &SpellTargeting,
-    ) -> Result<Instructions<'game>, AgentError> {
+    ) -> Result<Instructions<'game>, SceneReadError> {
         let t = targeting;
         let face = t.cast.spell(&self.game.state[t.object]);
         let node = self.announce(t.object, t.player, t.cast, &t.chosen_modes)?;
@@ -220,7 +220,7 @@ impl<'game> Projection<'game> {
     fn activation_targeting(
         &mut self,
         targeting: &'game ActivatedTargeting,
-    ) -> Result<Instructions<'game>, AgentError> {
+    ) -> Result<Instructions<'game>, SceneReadError> {
         let t = targeting;
         let effects = &t.ability.effects;
         let node = self.announce_activation(t.player, t.source, program(effects)?, t.x);
@@ -241,10 +241,10 @@ impl<'game> Projection<'game> {
         profile: SpellProfile,
         role: Option<Word>,
         permission: Option<(&PlayGrant, PlayerId)>,
-    ) -> Result<(Vec<Program>, Vec<usize>), AgentError> {
+    ) -> Result<(Vec<Program>, Vec<usize>), SceneReadError> {
         let (definition, face) = default_content_pack()
             .spell_printing(&self.game.state[object], profile)
-            .ok_or_else(|| AgentError("missing offered face".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing offered face"))?;
         let mut operands = vec![literal(role, program(&face.spell_effects)?)];
         // The focus stays on the physical card, even when the offered back
         // face has its own catalog embedding and no spell instructions.
@@ -271,7 +271,7 @@ impl<'game> Projection<'game> {
         suspended: &SuspendedResolution,
         offer: &CastOffer,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::CastSpell);
         let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
         let zone = match &offer.cards {
@@ -369,7 +369,7 @@ impl<'game> Projection<'game> {
         &mut self,
         player: PlayerId,
         payment: &Payment,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let node = match &payment.operation {
             Operation::Spell(spell) => self.announced_spell(player, spell)?.0,
             Operation::Activation {
@@ -406,7 +406,7 @@ impl<'game> Projection<'game> {
         predicate: &CardPredicate,
         remaining: usize,
         toward: Toward,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Tap);
         self.ask_text = program(&(predicate, toward))?;
         self.remaining = Some(remaining as i32);
@@ -418,7 +418,7 @@ impl<'game> Projection<'game> {
         player: PlayerId,
         payment: &Payment,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let (cost, _) = payment.mana();
         self.ask_text = pips(cost)?;
         self.payment_subject(player, payment)?;
@@ -471,7 +471,7 @@ impl<'game> Projection<'game> {
         &mut self,
         component: &CostComponent,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         // RemoveCounters can carry the chosen object. A public join retains
         // the choice without putting an object ID into the token stream.
         if let CostComponent::RemoveCounters {
@@ -518,7 +518,7 @@ impl<'game> Projection<'game> {
         &mut self,
         payment: &PaymentProgress,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         if let Some(
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
@@ -583,7 +583,7 @@ impl<'game> Projection<'game> {
         player: PlayerId,
         permanent: PermanentId,
         activation: &ManaUpfrontActivation,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         // Payment can change the source's abilities. Show the terms the engine retained.
         let mut costs = Vec::new();
         if let Some(tap) = &activation.tap_cost {
@@ -629,7 +629,7 @@ impl<'game> Projection<'game> {
         &mut self,
         suspended: &SuspendedResolution,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let Decision::ManaUpfront {
             player,
             permanent,
@@ -664,7 +664,7 @@ impl<'game> Projection<'game> {
         player: PlayerId,
         suspended: &SuspendedResolution,
         mut caller: Option<&Decision>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let holder = self.holder;
         let mut paying = false;
         // A mana activation can pay the fee of another activation. Keep
@@ -716,7 +716,7 @@ impl<'game> Projection<'game> {
         &mut self,
         suspended: &SuspendedResolution,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let Decision::ManaChoice {
             player,
             choices,
@@ -756,7 +756,7 @@ impl<'game> Projection<'game> {
     fn permanent_ability_offer(
         &mut self,
         a: &Action,
-    ) -> Result<(Vec<Program>, Vec<usize>), AgentError> {
+    ) -> Result<(Vec<Program>, Vec<usize>), SceneReadError> {
         let (role, body, focus) = match a {
             Action::TapForMana { permanent, .. } => (
                 Some(TextTerm::Tap.word()),
@@ -775,7 +775,7 @@ impl<'game> Projection<'game> {
                 let focus = if ability.has_grantor_cost() {
                     let grant = ability
                         .granted_by
-                        .ok_or_else(|| AgentError("missing activation grantor".into()))?;
+                        .ok_or_else(|| SceneReadError::projection("missing activation grantor"))?;
                     let grantor = self.card(grant.grantor)?;
                     let node = self.announced_ability(a.player(), None, body.clone(), 0);
                     self.edge(node, source, (EdgeKind::Source, None));
@@ -794,8 +794,8 @@ impl<'game> Projection<'game> {
     pub(super) fn offers(
         &mut self,
         actions: &[Action],
-        mut read: impl FnMut(&mut Self, &Action) -> Result<(Vec<Program>, Vec<usize>), AgentError>,
-    ) -> Result<(), AgentError> {
+        mut read: impl FnMut(&mut Self, &Action) -> Result<(Vec<Program>, Vec<usize>), SceneReadError>,
+    ) -> Result<(), SceneReadError> {
         for native in actions {
             let (parts, targets) = read(self, native)?;
             self.offers.push((terms(parts), targets));
@@ -803,7 +803,7 @@ impl<'game> Projection<'game> {
         Ok(())
     }
 
-    fn modes(&mut self, actions: &[Action], modes: &[Vec<Effect>]) -> Result<(), AgentError> {
+    fn modes(&mut self, actions: &[Action], modes: &[Vec<Effect>]) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
             Ok((
@@ -817,7 +817,7 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn announce_x(&mut self, actions: &[Action]) -> Result<(), AgentError> {
+    fn announce_x(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::X);
         self.offers(actions, |_, action| match action {
             Action::ChooseMode { mode, .. } => Ok((vec![program(mode)?], vec![])),
@@ -830,7 +830,7 @@ impl<'game> Projection<'game> {
         actions: &[Action],
         text: &Instructions<'_>,
         requirement: usize,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.ask_target(text, requirement)?;
         self.target_offers(actions)
     }
@@ -839,7 +839,7 @@ impl<'game> Projection<'game> {
         &mut self,
         text: &Instructions<'_>,
         requirement: usize,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let holder = self.holder.expect("targets belong to a spell or ability");
         let (span, slot) = text.binding(requirement, &self.nodes[holder].programs[0])?;
         self.ask_slot = slot;
@@ -858,7 +858,7 @@ impl<'game> Projection<'game> {
         requirement: usize,
         target: Target,
         remaining: i32,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         (self.ask_text, self.ask_slot) = text.prompt(requirement)?;
         self.remaining = Some(remaining);
         self.ask_term = Some(AskTerm::Division);
@@ -878,11 +878,11 @@ impl<'game> Projection<'game> {
         object: &Retargeted,
         chosen: &[Target],
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let game = self.game;
         let item = game
             .retargeted_stack_object(object)
-            .ok_or_else(|| AgentError("missing retarget subject".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing retarget subject"))?;
         let copy_face = match object {
             Retargeted::Copy(copy) => copy.face.as_ref(),
             Retargeted::Stack(_) => None,
@@ -905,7 +905,7 @@ impl<'game> Projection<'game> {
             .targets()
             .get(slot)
             .copied()
-            .ok_or_else(|| AgentError("missing inherited target".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing inherited target"))?;
         let requirement = item.target_clause(slot);
         let amounts = TargetAmounts::stack(item);
         self.bind_target(
@@ -940,7 +940,7 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn target_offers(&mut self, actions: &[Action]) -> Result<(), AgentError> {
+    fn target_offers(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget { target, .. } => Ok((vec![], vec![view.target(*target)])),
             Action::Decline { .. } => Ok((
@@ -956,7 +956,7 @@ impl<'game> Projection<'game> {
         actions: &[Action],
         take: Program,
         finish: Option<Program>,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } => {
                 Ok((vec![take.clone()], vec![view.card(*object)?]))
@@ -969,7 +969,7 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn learn(&mut self, actions: &[Action], player: PlayerId) -> Result<(), AgentError> {
+    fn learn(&mut self, actions: &[Action], player: PlayerId) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Learn);
         let learner = self.target(Target::Player(player));
         self.context.push((answer(AnswerLabel::From), learner));
@@ -1008,7 +1008,7 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn inspected_cards(&mut self, node: usize, looked: &[ObjectId]) -> Result<(), AgentError> {
+    fn inspected_cards(&mut self, node: usize, looked: &[ObjectId]) -> Result<(), SceneReadError> {
         for (rank, &object) in looked.iter().enumerate() {
             let card = self.card(object)?;
             self.edge(node, card, answer(AnswerLabel::Looked)).slot = rank;
@@ -1023,7 +1023,7 @@ impl<'game> Projection<'game> {
         looked: &[ObjectId],
         top: &[ObjectId],
         bottom: &[ObjectId],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Scry);
         self.inspected_cards(node, looked)?;
         let top_word = program(&LibraryEnd::Top)?;
@@ -1062,7 +1062,7 @@ impl<'game> Projection<'game> {
         &mut self,
         trigger: &PendingTrigger,
         rule: TriggerRule<'_>,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let node = self.announced_ability(
             trigger.controller,
             Some(self.game.pending_trigger_definition(trigger)),
@@ -1079,11 +1079,11 @@ impl<'game> Projection<'game> {
         placement: &TriggerPlacement,
         kind: ActionSpaceKind,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let game = self.game;
         let rule = |trigger| {
             game.pending_trigger_rule(trigger)
-                .ok_or_else(|| AgentError("missing trigger rule".into()))
+                .ok_or_else(|| SceneReadError::projection("missing trigger rule"))
         };
         let mut waiting = HashMap::new();
         for trigger in placement
@@ -1101,7 +1101,7 @@ impl<'game> Projection<'game> {
             if kind == ActionSpaceKind::Modal {
                 let modes = rule
                     .modes()
-                    .ok_or_else(|| AgentError("missing trigger modes".into()))?;
+                    .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes);
             }
             let text = Instructions::new(rule.effects, &trigger.chosen_modes);
@@ -1119,10 +1119,9 @@ impl<'game> Projection<'game> {
             let Action::ChooseTrigger { trigger_id, .. } = action else {
                 return Err(unsupported(action));
             };
-            let node = waiting
-                .get(trigger_id)
-                .copied()
-                .ok_or_else(|| AgentError("offer names a trigger outside the group".into()))?;
+            let node = waiting.get(trigger_id).copied().ok_or_else(|| {
+                SceneReadError::projection("offer names a trigger outside the group")
+            })?;
             Ok((vec![Program::new()], vec![node]))
         })
     }
@@ -1131,7 +1130,7 @@ impl<'game> Projection<'game> {
         &mut self,
         kind: ActionSpaceKind,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let game = self.game;
         if let Some(opening) = game.state.opening() {
             self.ask_term = match opening.stage {
@@ -1748,7 +1747,7 @@ impl<'game> Projection<'game> {
                     let choice = cast.with_optional_cost(card, pay);
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
-                        .ok_or_else(|| AgentError("missing offered cast cost".into()))?;
+                        .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;
                     Ok((vec![literal(role, pips(&mana)?)], vec![]))
                 })
             }
@@ -1877,12 +1876,14 @@ impl<'game> Projection<'game> {
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
                     | CostComponent::TapGrantor(_) => {
-                        return Err(AgentError("automatic cost published a decision".into()));
+                        return Err(SceneReadError::projection(
+                            "automatic cost published a decision",
+                        ));
                     }
                 };
                 self.ask_term = match toward {
                     Toward::Crew | Toward::Saddle => Some(AskTerm::TapPower),
-                    _ => return Err(AgentError("unknown tap-for-power cost".into())),
+                    _ => return Err(SceneReadError::projection("unknown tap-for-power cost")),
                 };
                 self.ask_text = program(toward)?;
                 self.remaining = i32::try_from(*power).ok();
@@ -1965,7 +1966,7 @@ impl<'game> Projection<'game> {
             {
                 let Some((_, _, creature)) = game.action_space().and_then(|space| space.declarer())
                 else {
-                    return Err(AgentError("combat prompt has no declarer".into()));
+                    return Err(SceneReadError::projection("combat prompt has no declarer"));
                 };
                 let creature = self.target(Target::Permanent(creature));
                 self.ask_on(creature);
@@ -2081,11 +2082,12 @@ impl<'game> Projection<'game> {
                     _ => view.permanent_ability_offer(a),
                 })
             }
-            _ => Err(AgentError("unsupported decision".into())),
+            _ => Err(SceneReadError::projection("unsupported decision")),
         }
     }
 }
 
-pub(super) fn unsupported(action: &Action) -> AgentError {
-    AgentError(format!("unsupported offer {:?}", action.action_type()))
+#[track_caller]
+pub(super) fn unsupported(action: &Action) -> SceneReadError {
+    SceneReadError::projection(format!("unsupported offer {:?}", action.action_type()))
 }

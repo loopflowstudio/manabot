@@ -160,8 +160,7 @@ pub fn rules_tokens<T: Serialize>(
     Ok(writer.into_rules_tokens())
 }
 
-/// Serialize a definition for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize a definition for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn definition_tokens_unchecked(
     definition: &ObjectDefinition,
@@ -172,8 +171,7 @@ pub fn definition_tokens_unchecked(
     Ok(writer.tokens)
 }
 
-/// Serialize rules for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize rules for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn rules_tokens_unchecked<T: Serialize>(
     value: &T,

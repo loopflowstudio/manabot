@@ -118,7 +118,7 @@ from manabot.training.state.game_errors import (
     GameOutcome,
     RecordAttempt,
 )
-from managym import WORLD_SETUP, Deck, GameSetup, PlayerConfig, SlotLoad
+from managym import WORLD_SETUP, AgentError, Deck, GameSetup, PlayerConfig, SlotLoad
 from managym.recording import DecisionAnnotation
 
 __all__ = [
@@ -1829,6 +1829,14 @@ def _collect(
             learner_turn = acting == collector.learner_seat
             learner_rows = np.flatnonzero(active & learner_turn)
             opp_rows = np.flatnonzero(active & ~learner_turn)
+        observation = None
+        if isinstance(collector._input, SceneCollection) and collector.game_errors:
+            observation = _read_scene_rows(
+                collector, collector._input, learner_rows, active, acting
+            )
+            learner_rows = learner_rows[active[learner_rows]]
+            if not len(learner_rows):
+                continue
         if len(learner_rows):
             actions[learner_rows] = _sample_learning_rows(
                 collector,
@@ -1836,6 +1844,7 @@ def _collect(
                 acting,
                 inference,
                 collector.stats.learner_action_types,
+                observation=observation,
             )
 
         if len(opp_rows):
@@ -2720,6 +2729,7 @@ def _settle_attempt(
     error: str | None = None,
     frame_json: str | None = None,
     native_trace: str | None = None,
+    unreadable_site: str | None = None,
 ) -> None:
     """Settle this game's rows and persist its receipt before clearing replay inputs.
 
@@ -2791,6 +2801,10 @@ def _settle_attempt(
             error=error,
             frame_json=frame_json,
             native_trace=native_trace,
+            unreadable_site=unreadable_site,
+            scene_settings=collector._input.settings
+            if outcome == "unreadable"
+            else None,
             observation=observation,
             discarded_samples=discarded,
             learned_samples=learned,
@@ -2802,6 +2816,44 @@ def _settle_attempt(
     collector._game_started[row] = time.perf_counter()
 
 
+def _read_scene_rows(
+    collector: Collector,
+    source: SceneCollection,
+    rows: np.ndarray,
+    active: np.ndarray,
+    acting: np.ndarray,
+) -> SceneRows:
+    """Settle unreadable games at the published decision and pause their slots."""
+    env = collector._env
+    with (
+        collector.profiler.track("Observation retention"),
+        collector.profiler.track("Observation encoding"),
+    ):
+        observation, failures = source.space.read_vector(env, rows)
+    if not failures:
+        return observation
+    mask = [slot in failures for slot in range(collector.num_envs)]
+    frames = env.native.semantic_decision_frames_json(mask)
+    seeds = env.current_game_seeds()
+    for slot, failure in failures.items():
+        _settle_attempt(
+            collector,
+            slot,
+            seeds[slot],
+            int(acting[slot]),
+            "unreadable",
+            error_class=AgentError.__name__,
+            error=failure.message,
+            frame_json=frames[slot],
+            unreadable_site=failure.site,
+        )
+        active[slot] = False
+        collector._needs_refill.add(slot)
+    if collector.game_error_state.stop_reason:
+        raise GameErrorLimit(collector.game_error_state.stop_reason)
+    return observation
+
+
 def _sample_learning_rows(
     collector: Collector,
     rows: np.ndarray,
@@ -2809,9 +2861,12 @@ def _sample_learning_rows(
     inference: CollectionScope,
     action_types: dict[str, int],
     operation: str = "learner_inference",
+    *,
+    observation: ObservationSelection | SceneRows | None = None,
 ) -> np.ndarray:
     with collector.operation(operation, per_step=True):
-        observation = _retain_obs_rows(collector, rows)
+        if observation is None:
+            observation = _retain_obs_rows(collector, rows)
         sampled = inference.sample(
             observation, collector.profiler, execution_rows=collector.execution_rows
         )

@@ -1,6 +1,6 @@
 //! The source spans of the effective spell or ability. A requirement index
 //! addresses the flattened selected text; the policy sees its original bullet.
-use super::{program, AgentError, Program};
+use super::{program, Program, SceneReadError};
 use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
@@ -13,7 +13,7 @@ use crate::{
 use std::ops::Range;
 
 /// A mode borrowing abilities binds the exiled printing by catalog reference.
-pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, AgentError> {
+pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, SceneReadError> {
     if let [Effect::HaveAbilitiesOf { definition }] = effects {
         return Ok(vec![
             (
@@ -82,7 +82,7 @@ impl<'a> Instructions<'a> {
         }
     }
 
-    fn clause(&self, requirement: usize) -> Result<(usize, usize), AgentError> {
+    fn clause(&self, requirement: usize) -> Result<(usize, usize), SceneReadError> {
         if self.whole {
             return Ok((0, requirement));
         }
@@ -109,10 +109,12 @@ impl<'a> Instructions<'a> {
                 return Ok((index, 0));
             }
         }
-        Err(AgentError("target has no consuming instruction".into()))
+        Err(SceneReadError::projection(
+            "target has no consuming instruction",
+        ))
     }
 
-    pub fn prompt(&self, requirement: usize) -> Result<(Program, usize), AgentError> {
+    pub fn prompt(&self, requirement: usize) -> Result<(Program, usize), SceneReadError> {
         let (index, operand) = self.clause(requirement)?;
         Ok((program(&self.spans[index])?, operand))
     }
@@ -123,7 +125,7 @@ impl<'a> Instructions<'a> {
         &self,
         requirement: usize,
         body: &Program,
-    ) -> Result<(Range<usize>, usize), AgentError> {
+    ) -> Result<(Range<usize>, usize), SceneReadError> {
         let (index, operand) = self.clause(requirement)?;
         let effects: Vec<_> = self.spans.iter().flat_map(|span| span.iter()).collect();
         let selected = program(&effects)?;
@@ -132,7 +134,7 @@ impl<'a> Instructions<'a> {
         } else {
             body.windows(selected.len())
                 .rposition(|window| window == selected)
-                .ok_or_else(|| AgentError("target is outside its source program".into()))?
+                .ok_or_else(|| SceneReadError::projection("target is outside its source program"))?
         };
         if self.whole {
             return Ok((base..base + selected.len(), operand));

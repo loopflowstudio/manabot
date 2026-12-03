@@ -1,14 +1,14 @@
 //! Public event proposals and the choices that must finish before they commit.
 use super::{
     answer, choices::unsupported, instructions::effect_program, literal, number, program,
-    AnswerLabel, AskTerm, EdgeKind, EventWord, Program, Projection, TextTerm, Word,
+    AnswerLabel, AskTerm, EdgeKind, EventWord, Program, Projection, SceneReadError, TextTerm, Word,
 };
 use crate::{
-    agent::action::{Action, AgentError},
+    agent::action::Action,
     cards::{
         content_pack::default_content_pack,
         names::{NameOption, NameScope, NameVocabulary},
-        tokens::{definition_tokens, name_value, TokenKind},
+        tokens::{definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
@@ -28,7 +28,7 @@ use crate::{
     },
 };
 
-pub(super) fn exile_instead_of_graveyard() -> Result<Program, AgentError> {
+pub(super) fn exile_instead_of_graveyard() -> Result<Program, SceneReadError> {
     program(&ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::This,
         to: Redirect::Exile,
@@ -53,14 +53,14 @@ pub(super) fn name_word(name: &str, installed: &NameVocabulary) -> Word {
 
 /// A copy carries the values captured by its creating instruction. There may
 /// be no permanent left to point to when the creation asks for an order.
-fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
+fn token_program(source: &TokenSource) -> Result<Program, SceneReadError> {
     let pack = default_content_pack();
     let word = |d: crate::state::card::CardDefId| (TokenKind::DefinitionRef as u16, d.0 as i32);
     match source {
         TokenSource::Registered(key) => {
             let definition = pack
                 .token_id(key)
-                .ok_or_else(|| AgentError(format!("unknown token {key}")))?;
+                .ok_or_else(|| SceneReadError::projection(format!("unknown token {key}")))?;
             Ok(vec![word(definition)])
         }
         TokenSource::Copy { values, exceptions } => {
@@ -76,8 +76,8 @@ fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
             let printed = values.definition_id.and_then(|d| pack.definition(d));
             if printed.is_none_or(|node| node.printed != values.definition.printed) {
                 text.extend(
-                    definition_tokens(&values.definition, pack)
-                        .map_err(|e| AgentError(e.to_string()))?
+                    definition_tokens_unchecked(&values.definition, pack)
+                        .map_err(|e| SceneReadError::projection(e.to_string()))?
                         .into_iter()
                         .map(|(k, v)| (k as u16, v)),
                 );
@@ -93,7 +93,7 @@ impl Projection<'_> {
         &mut self,
         node: usize,
         choice: &EntryChoice,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let (kind, value) = match choice {
             EntryChoice::Color(color) => (EntryChoiceKind::Color, program(color)?),
             EntryChoice::CreatureType(kind) => (EntryChoiceKind::CreatureType, program(kind)?),
@@ -115,7 +115,7 @@ impl Projection<'_> {
 
     /// The answers of a simultaneous move belong to their own public
     /// entrants, including tokens that have not acquired a zone yet.
-    fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), AgentError> {
+    fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), SceneReadError> {
         for pending in &batch.events {
             if let ProposedEvent::ZoneMove {
                 object_id,
@@ -177,7 +177,11 @@ impl Projection<'_> {
         Some(node)
     }
 
-    fn entry_terms(&mut self, entry: &ZoneEntry, terms: &mut Program) -> Result<(), AgentError> {
+    fn entry_terms(
+        &mut self,
+        entry: &ZoneEntry,
+        terms: &mut Program,
+    ) -> Result<(), SceneReadError> {
         use crate::flow::proposed_event::EntryFace;
         if entry.tapped {
             terms.push(EventWord::EntersTapped.word());
@@ -218,15 +222,15 @@ impl Projection<'_> {
     pub(super) fn event_prompt<'frame>(
         &mut self,
         frame: &'frame EffectFrame,
-    ) -> Result<&'frame ProposedEvent, AgentError> {
+    ) -> Result<&'frame ProposedEvent, SceneReadError> {
         let batch = frame
             .batch
             .as_ref()
-            .ok_or_else(|| AgentError("missing replacement batch".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing replacement batch"))?;
         let pending = batch
             .events
             .get(batch.cursor)
-            .ok_or_else(|| AgentError("missing replacement event".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing replacement event"))?;
         self.answered_entries(batch)?;
         let (event, terms, recipient, source) = match &pending.event {
             ProposedEvent::Damage {
@@ -349,7 +353,7 @@ impl Projection<'_> {
                 )
             }
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
-                return Err(AgentError("unnormalized replacement event".into()));
+                return Err(SceneReadError::projection("unnormalized replacement event"));
             }
         };
         if let Some(target) = recipient {
@@ -368,16 +372,16 @@ impl Projection<'_> {
         frame: &EffectFrame,
         replacement_index: usize,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let event = self.event_prompt(frame)?;
         let ProposedEvent::ZoneMove { entry, .. } = event else {
-            return Err(AgentError("entry copy needs a zone move".into()));
+            return Err(SceneReadError::projection("entry copy needs a zone move"));
         };
         self.ask_term = Some(AskTerm::EntersAsCopy);
         let replacement = self
             .game
             .entry_copy_replacement(event, replacement_index)
-            .ok_or_else(|| AgentError("missing entry copy replacement".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing entry copy replacement"))?;
         let mut copy = vec![program(replacement)?];
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x > 0) {
             copy.push(number(spell.x.into()));
@@ -396,7 +400,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Attackers);
         self.offers(actions, |view, action| match action {
@@ -413,11 +417,11 @@ impl Projection<'_> {
         frame: &EffectFrame,
         questions: &[MemberQuestion],
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let batch = frame
             .batch
             .as_ref()
-            .ok_or_else(|| AgentError("missing entry batch".into()))?;
+            .ok_or_else(|| SceneReadError::projection("missing entry batch"))?;
         self.answered_entries(batch)?;
         self.ask_term = Some(AskTerm::Order);
         if let Some(source) = frame.source().and_then(|id| self.replacement_object(id)) {
@@ -435,7 +439,7 @@ impl Projection<'_> {
                 entry,
             } = question.event(batch)
             else {
-                return Err(AgentError("entry order needs a zone move".into()));
+                return Err(SceneReadError::projection("entry order needs a zone move"));
             };
             let entrant = view
                 .move_subject(*object_id, *from, *to, entry)
@@ -458,7 +462,7 @@ impl Projection<'_> {
         kind: EntryChoiceKind,
         scope: NameScope,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
@@ -493,7 +497,7 @@ impl Projection<'_> {
         frame: &EffectFrame,
         decision: &Decision,
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         let Decision::NameCard {
             after,
             names,
@@ -554,7 +558,7 @@ impl Projection<'_> {
         frame: &EffectFrame,
         candidates: &[ReplacementCandidate],
         actions: &[Action],
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), SceneReadError> {
         self.event_prompt(frame)?;
         self.ask_term = Some(AskTerm::Replacements);
         self.offers(actions, |view, action| {

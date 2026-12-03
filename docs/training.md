@@ -1602,6 +1602,14 @@ observation-capacity failures during active steps, recorded as `resource_limit`
 separately from engine errors. This option defaults to false and is omitted
 from serialization when false, preserving frozen configurations.
 
+Scene training records an `unreadable` game when the native projection fails
+or returns a word outside the input vocabulary. `unreadable_threshold` sets
+an additional allowance as a fraction of the full window, enforced from the
+first game. At `0.01` with `window=100`, one unreadable game can be replaced
+and a second in that window stops the run with its word or projection site.
+The default zero stops on the first unreadable game. Run state counts these
+receipts by token key or native projection site.
+
 Recovery discards only the affected game's uncommitted samples from both seats;
 earlier completed games, committed updates and other streams survive. Other
 active streams advance once. Replacement uses the native next seed and declared
@@ -1614,7 +1622,8 @@ replacement rows until the batch again holds `streams × transitions`
 ([batch closure](#batch-closure)).
 
 The rolling window counts completed games, engine failures, resource limits,
-truncations and action limits once per settled native game. Run interruptions
+unreadable decisions, truncations and action limits once per settled native
+game. Run interruptions
 are Etude attempts, outside that denominator. Each attempt appends to its own
 ledger under `game-attempts/` and starts by counting every earlier one, so a
 resumed run keeps counting from where it stopped, including games after the
@@ -1626,7 +1635,7 @@ recovery with threshold `0.25`, window `100` and warmup `100`: 25/100 continues,
 26/100 stops. These are pilot settings, not changed global defaults.
 
 Setup/reset, malformed buffers, invalid provenance, numerical and infrastructure
-failures remain fatal. An unencodable replacement root stops the run; process
+failures remain fatal. A v11 replacement root that exceeds its buffers stops the run. Process
 aborts, OOM and hangs belong to the external supervisor. Evaluation retains
 failed/incomplete games in their original scheduled slots, never replacing them
 with successful games. Training replacement biases learning toward games that
@@ -1635,9 +1644,11 @@ fit the declared limits.
 Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
 A failure receipt retains the setup, seed, stream, seat, action prefix through
 the rejected action, native pre-command frame and error. Resource-limit
-receipts also retain the observation configuration. When the ledger opens, it
-binds the engine build and writes it in the top-level `identities` object on
-each subsequent non-completed line.
+receipts also retain the observation configuration. An unreadable receipt
+keeps the Scene decision settings and the pending frame after all retained
+actions. Replay reads that decision again with those settings. Each
+non-completed line writes the engine build bound at ledger open in its
+`identities` object.
 
 Replay a receipt by its one-based line number. Selecting a completed game
 exits with code 2.

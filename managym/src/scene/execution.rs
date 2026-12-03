@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
     answer, instructions::effect_program, nodes::EffectNode, number, program, target_amount,
-    AgentError, AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection,
+    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -43,7 +43,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         choice: &Decision,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let node = self.resolving_node(frame, choice)?;
         if frame.batch.is_some() {
             self.event_prompt(frame)?;
@@ -58,7 +58,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         choice: &Decision,
-    ) -> Result<usize, AgentError> {
+    ) -> Result<usize, SceneReadError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
@@ -186,7 +186,7 @@ impl Projection<'_> {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
-                    _ => return Err(AgentError("unknown operation completion".into())),
+                    _ => return Err(SceneReadError::projection("unknown operation completion")),
                 };
                 self.nodes[node]
                     .programs

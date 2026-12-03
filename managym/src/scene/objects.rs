@@ -1,15 +1,16 @@
 //! Visible cards, remembered zone facts and the remaining disclosed deck pool.
 use super::{
     answer, nodes::POOL_ZONE, program, AnswerLabel, EdgeKind, NodeData, ObjectNode, Projection,
+    SceneReadError,
 };
 use crate::{
-    agent::{action::AgentError, observation::visit_visible_cards},
+    agent::observation::visit_visible_cards,
     state::{card::CardDefId, game_object::PlayerId, zone::ZoneType},
 };
 use std::collections::{BTreeMap, HashSet};
 
 impl Projection<'_> {
-    pub(super) fn zone_cards(&mut self, seats: [PlayerId; 2]) -> Result<(), AgentError> {
+    pub(super) fn zone_cards(&mut self, seats: [PlayerId; 2]) -> Result<(), SceneReadError> {
         let game = self.game;
         let visible = game.visible_objects(self.viewer);
         let mut concealed = seats.map(|seat| {

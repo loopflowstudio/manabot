@@ -1350,8 +1350,10 @@ The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
 from `managym/src/scene/`. It shares action capacity, overflow and seat mana
 settings with v11. Scalar and vector evaluation can seat both families in one
 game. Scene checkpoints store `policy_input: "scene"`, their decision settings
-and their writer's learned keys. Open a Scene checkpoint from before typed
-edge labels using its writing revision.
+and their writer's learned keys. All-Scene game receipts store the shared
+decision settings. Scene training records unreadable decisions in the
+[game failure ledger](../docs/training.md#game-failures). Open a Scene
+checkpoint from before typed edge labels using its writing revision.
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
