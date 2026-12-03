@@ -46,6 +46,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         plain_spirit(),
         flying_spirit(),
         spirit_4_4_w_flying(),
+        spirit_cleric(),
+        blood(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -913,6 +915,54 @@ fn spirit_4_4_w_flying() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             ..creature(base, 4, 4, [Color::White])
+        },
+    )
+}
+
+/// Hallowed Haunting's token (first token printing, VOW): a `*/*` whose
+/// characteristic-defining ability counts the Spirits its controller
+/// controls, itself included (CR 604.3).
+fn spirit_cleric() -> TokenDefinition {
+    let spirits = ObjectSelector::each_you_control(CardPredicate::subtype("Spirit")).count();
+    token(
+        "token.spirit_cleric",
+        "5212bae5-d768-45ab-aba8-94c4f9fabc79",
+        PrintedCharacteristics {
+            color_override: Some(Colors::from_iter([Color::White])),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(spirits.clone()),
+                toughness: Some(spirits),
+            }])],
+            ..face(
+                [CardType::Creature],
+                &["Spirit", "Cleric"],
+                "This creature's power and toughness are each equal to the number of Spirits you control.",
+            )
+        },
+    )
+}
+
+/// Sigarda's Imprisonment's token (first token printing, VOW).
+fn blood() -> TokenDefinition {
+    token(
+        "token.blood",
+        "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Discard,
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            ..face(
+                [CardType::Artifact],
+                &["Blood"],
+                "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
+            )
         },
     )
 }

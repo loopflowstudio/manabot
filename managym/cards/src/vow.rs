@@ -7,11 +7,11 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, CombatRule, EntryCopyScope, EntryScope,
-        GraveyardMover, Keyword, Keywords, PrintedCharacteristics, Redirect, ReplacementEffect,
-        Restriction, SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction,
-        StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, EntryCopyScope,
+        EntryScope, GraveyardMover, Keyword, Keywords, PrintedCharacteristics, Redirect,
+        ReplacementEffect, Restriction, SourceQuality, StaticAbility, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, ManaCost},
@@ -76,6 +76,20 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         militia_rallier(),
         dreamshackle_geist(),
         fleeting_spirit(),
+        dawnhart_geist(),
+        hallowed_haunting(),
+        heron_blessed_geist(),
+        nebelgast_beguiler(),
+        nurturing_presence(),
+        sigardas_imprisonment(),
+        supernatural_rescue(),
+        voice_of_the_blessed(),
+        cradle_of_safety(),
+        fear_of_death(),
+        geistlight_snare(),
+        steelclad_spirit(),
+        wanderlight_spirit(),
+        whispering_wizard(),
     ]
 }
 
@@ -1635,19 +1649,31 @@ fn back_aura(
     abilities: Vec<Ability>,
     rules: &str,
 ) -> PrintedCharacteristics {
-    let (subtypes, enchant_line) = match enchant {
-        TargetSpec::Player => (vec!["Aura".into(), "Curse".into()], "Enchant player"),
-        _ => (vec!["Aura".into()], "Enchant creature"),
+    let (curse, enchant_line) = match enchant {
+        TargetSpec::Player => (true, "Enchant player"),
+        _ => (false, "Enchant creature"),
     };
+    let mut face = aura(name, enchant, &format!("{enchant_line}\n{rules}"));
+    if curse {
+        face.subtypes.push("Curse".into());
+    }
+    PrintedCharacteristics {
+        color_override: Some(colors.iter().copied().collect()),
+        statics,
+        abilities,
+        ..face
+    }
+}
+
+/// An Aura enchanting what `enchant` names (CR 303.4a); its mana cost or
+/// color indicator, abilities and full printed text are the caller's.
+fn aura(name: &str, enchant: TargetSpec, text_box: &str) -> PrintedCharacteristics {
     PrintedCharacteristics {
         name: name.into(),
         types: CardTypes::new([CardType::Enchantment]),
-        subtypes,
-        color_override: Some(colors.iter().copied().collect()),
+        subtypes: vec!["Aura".into()],
         spell_effects: vec![Effect::enchant(enchant)],
-        statics,
-        abilities,
-        text_box: format!("{enchant_line}\n{rules}"),
+        text_box: text_box.into(),
         ..Default::default()
     }
 }
@@ -2535,6 +2561,408 @@ fn fleeting_spirit() -> CardDefinition {
                 },
             ],
             ..creature("Fleeting Spirit", "{1}{W}", &["Spirit"], 3, 1, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// White and blue Spirits, Auras and enchantments
+// ---------------------------------------------------------------------------
+
+/// "if you control a [predicate]" / "you control seven or more
+/// [predicate]s".
+fn you_control_at_least(count: usize, predicate: CardPredicate) -> Condition {
+    Condition::ControlsAtLeast {
+        distinct_names: false,
+        count,
+        predicate,
+    }
+}
+
+fn enchantment() -> CardPredicate {
+    CardPredicate::card_type(CardType::Enchantment)
+}
+
+/// "Whenever you cast an enchantment spell, [effects]."
+fn on_enchantment_cast(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, enchantment()),
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn dawnhart_geist() -> CardDefinition {
+    CardDefinition {
+        key: "vow.dawnhart_geist",
+        scryfall_id: "a1d27617-2d3d-44a1-b93f-0694253b6774",
+        printed: PrintedCharacteristics {
+            abilities: vec![on_enchantment_cast(vec![Effect::gain_life(2)])],
+            ..creature(
+                "Dawnhart Geist",
+                "{1}{W}",
+                &["Spirit", "Warlock"],
+                1,
+                3,
+                "Whenever you cast an enchantment spell, you gain 2 life.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn hallowed_haunting() -> CardDefinition {
+    let text_box = "As long as you control seven or more enchantments, creatures you control have flying and vigilance.\nWhenever you cast an enchantment spell, create a white Spirit Cleric creature token with \"This token's power and toughness are each equal to the number of Spirits you control.\"";
+    CardDefinition {
+        key: "vow.hallowed_haunting",
+        scryfall_id: "674c0a50-9c37-4c29-84d8-eb3e34f34d37",
+        printed: PrintedCharacteristics {
+            name: "Hallowed Haunting".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::creature()),
+                condition: Some(you_control_at_least(7, enchantment())),
+                keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            })],
+            abilities: vec![on_enchantment_cast(vec![Effect::create_tokens(
+                "token.spirit_cleric",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn heron_blessed_geist() -> CardDefinition {
+    let text_box = "Flying\n{3}{W}, Exile this card from your graveyard: Create two 1/1 white Spirit creature tokens with flying. Activate only if you control an enchantment and only as a sorcery.";
+    CardDefinition {
+        key: "vow.heron_blessed_geist",
+        scryfall_id: "83bacf4a-4e99-4008-97e4-3a82dddd4e45",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{W}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    condition: Some(you_control_at_least(1, enchantment())),
+                    ..Default::default()
+                },
+                effects: vec![Effect::create_tokens("token.flying_spirit", 2)],
+                ..Default::default()
+            }],
+            ..creature("Heron-Blessed Geist", "{4}{W}", &["Spirit"], 3, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn nebelgast_beguiler() -> CardDefinition {
+    CardDefinition {
+        key: "vow.nebelgast_beguiler",
+        scryfall_id: "04c68dbd-e61b-49a7-aa17-da6b26c9fd29",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{W}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                ..Default::default()
+            }],
+            ..creature(
+                "Nebelgast Beguiler",
+                "{4}{W}",
+                &["Spirit"],
+                2,
+                5,
+                "{W}, {T}: Tap target creature.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn nurturing_presence() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature has \"Whenever a creature you control enters, this creature gets +1/+1 until end of turn.\"\nWhen this Aura enters, create a 1/1 white Spirit creature token with flying.";
+    let grows = Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::creature()),
+        vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::pump(1, 1),
+        )],
+    );
+    CardDefinition {
+        key: "vow.nurturing_presence",
+        scryfall_id: "35e109ea-8b86-4432-b15e-5a6201caf2aa",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            statics: enchanted(vec![Modification::GrantTriggered(Box::new(grows))]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.flying_spirit",
+                1,
+            )])],
+            ..aura("Nurturing Presence", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn sigardas_imprisonment() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature can't attack or block.\n{4}{W}: Exile enchanted creature. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+    CardDefinition {
+        key: "vow.sigardas_imprisonment",
+        scryfall_id: "118995a6-8471-47ac-9404-700ce7fc46f6",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantAttackOrBlock,
+                scope: StaticScope::Attached,
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}"),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Attached),
+                    Effect::create_tokens("token.blood", 1),
+                ],
+                ..Default::default()
+            }],
+            ..aura("Sigarda's Imprisonment", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn supernatural_rescue() -> CardDefinition {
+    let text_box = "This spell has flash as long as you control a Spirit.\nWhen you cast this spell, tap up to two target creatures you don't control.\nEnchant creature you control\nEnchanted creature gets +1/+2.";
+    CardDefinition {
+        key: "vow.supernatural_rescue",
+        scryfall_id: "960ca69c-916d-4af3-82a4-5f6fb614d6a4",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            statics: vec![
+                StaticAbility::FlashIf(you_control_at_least(1, CardPredicate::subtype("Spirit"))),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![Modification::pump(1, 2)],
+                ),
+            ],
+            // In a two-player game "creatures you don't control" are the
+            // opponent's.
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::YouCastThis,
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, TargetSpec::CreatureOpponentControls),
+                    effects: vec![Effect::tap(ObjectSelector::Targets(
+                        TargetSpec::CreatureOpponentControls,
+                    ))],
+                }],
+            }],
+            ..aura(
+                "Supernatural Rescue",
+                TargetSpec::CreatureYouControl,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+/// "As long as this creature has `count` or more +1/+1 counters on it, it
+/// has [keywords]."
+fn keywords_at_counters(count: i32, keywords: &[Keyword]) -> StaticAbility {
+    StaticAbility::KeywordGrant(StaticKeywordGrant {
+        scope: StaticScope::This,
+        condition: Some(Condition::SourceCountersAtLeast {
+            kind: CounterKind::PlusOnePlusOne,
+            count,
+        }),
+        keywords: Keywords::of(keywords),
+    })
+}
+
+fn voice_of_the_blessed() -> CardDefinition {
+    let text_box = "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as this creature has four or more +1/+1 counters on it, it has flying and vigilance.\nAs long as this creature has ten or more +1/+1 counters on it, it has indestructible.";
+    CardDefinition {
+        key: "vow.voice_of_the_blessed",
+        scryfall_id: "a16c0871-3f40-4d5a-9d21-e7f944b64a65",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            statics: vec![
+                keywords_at_counters(4, &[Keyword::Flying, Keyword::Vigilance]),
+                keywords_at_counters(10, &[Keyword::Indestructible]),
+            ],
+            ..creature(
+                "Voice of the Blessed",
+                "{W}{W}",
+                &["Spirit", "Cleric"],
+                2,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn cradle_of_safety() -> CardDefinition {
+    let text_box = "Flash\nEnchant creature you control\nWhen this Aura enters, enchanted creature gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)\nEnchanted creature gets +1/+1.";
+    CardDefinition {
+        key: "vow.cradle_of_safety",
+        scryfall_id: "42cbad81-152a-435f-9289-f4b6483a059b",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Attached,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+            )])],
+            statics: enchanted(vec![Modification::pump(1, 1)]),
+            ..aura("Cradle of Safety", TargetSpec::CreatureYouControl, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn fear_of_death() -> CardDefinition {
+    let text_box = "Enchant creature\nWhen this Aura enters, mill two cards. (Put the top two cards of your library into your graveyard.)\nEnchanted creature gets -X/-0, where X is the number of cards in your graveyard.";
+    CardDefinition {
+        key: "vow.fear_of_death",
+        scryfall_id: "b81704d2-d555-4894-b36c-6b65d1ebe681",
+        printed: PrintedCharacteristics {
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            abilities: vec![Ability::enters(vec![Effect::MillCards {
+                count: 2.into(),
+                target: None,
+                player: None,
+            }])],
+            statics: enchanted(vec![Modification::ModifyPt {
+                power: EffectValue::Scaled {
+                    factor: -1,
+                    divisor: None,
+                    value: Box::new(EffectValue::GraveyardMatching {
+                        base: 0,
+                        predicate: CardPredicate::default(),
+                    }),
+                },
+                toughness: 0.into(),
+            }]),
+            ..aura("Fear of Death", TargetSpec::Creature, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn geistlight_snare() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast if you control a Spirit. It also costs {1} less to cast if you control an enchantment.\nCounter target spell unless its controller pays {3}.";
+    let costs_one_less = |predicate| StaticAbility::CostsLess {
+        amount: 1.into(),
+        condition: Some(you_control_at_least(1, predicate)),
+    };
+    CardDefinition {
+        key: "vow.geistlight_snare",
+        scryfall_id: "7302b5da-cac5-4ce7-ad38-2ff4e410891b",
+        printed: PrintedCharacteristics {
+            name: "Geistlight Snare".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![
+                costs_one_less(CardPredicate::subtype("Spirit")),
+                costs_one_less(enchantment()),
+            ],
+            targeting: vec![TargetRequirement::one(TargetSpec::Spell)],
+            spell_effects: vec![Effect::CounterUnlessPays {
+                cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn steelclad_spirit() -> CardDefinition {
+    let text_box = "Defender\nWhenever an enchantment you control enters, this creature can attack this turn as though it didn't have defender.";
+    CardDefinition {
+        key: "vow.steelclad_spirit",
+        scryfall_id: "55fb1426-5a6f-48dd-938b-c64b1a28ee59",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(enchantment()),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::GrantStatic(Box::new(StaticAbility::CombatRule {
+                        scope: StaticScope::This,
+                        rule: CombatRule::AttacksDespiteDefender,
+                        condition: None,
+                    })),
+                )],
+            )],
+            ..creature("Steelclad Spirit", "{1}{U}", &["Spirit"], 3, 3, text_box)
+        },
+        ..Default::default()
+    }
+}
+
+fn wanderlight_spirit() -> CardDefinition {
+    CardDefinition {
+        key: "vow.wanderlight_spirit",
+        scryfall_id: "7bb3ce5d-330d-427e-a053-8cc4eeb2941b",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::excluding(CardPredicate::keyword(
+                    Keyword::Flying,
+                ))),
+            )],
+            ..creature(
+                "Wanderlight Spirit",
+                "{2}{U}",
+                &["Spirit"],
+                2,
+                3,
+                "Flying\nThis creature can block only creatures with flying.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn whispering_wizard() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, create a 1/1 white Spirit creature token with flying. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "vow.whispering_wizard",
+        scryfall_id: "54fb422d-71f2-44ed-9589-32630ab87050",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::noncreature(),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.flying_spirit", 1)],
+            }],
+            ..creature(
+                "Whispering Wizard",
+                "{3}{U}",
+                &["Human", "Wizard"],
+                3,
+                2,
+                text_box,
+            )
         },
         ..Default::default()
     }

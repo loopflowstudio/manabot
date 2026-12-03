@@ -8,13 +8,14 @@ use crate::support::{
         plant_in_graveyard, player_effect, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, card_of, counters, counters_of, current_object, hand, keywords, now,
-        offer_labels, offered_cards, offered_cards_with_aliases, permanent, permanent_of,
-        top_spell, zone_of,
+        can_activate, can_activate_card, card_of, counters, counters_of, current_object, hand,
+        keywords, now, offer_labels, offered_cards, offered_cards_with_aliases, permanent,
+        permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, cast, cast_card, castable, choose_mode, pass_until, resolve_top,
-        select_card, settle, spend_colorless, target_opponent,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable,
+        choose_mode, pass_until, resolve_top, select_card, settle, spend_colorless,
+        target_opponent,
     },
 };
 use managym::{
@@ -2544,4 +2545,353 @@ fn offers_first_strike(s: &Scenario, spirit: PermanentId) -> bool {
     s.action_space().actions.iter().any(|action| {
             matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == spirit)
         })
+}
+
+// White and blue Spirits, Auras and enchantments ----------------------------
+
+fn spirit_clerics(s: &Scenario) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(0, "Spirit Cleric Token")
+}
+
+/// Enchantment spells, a disturbed Aura included, gain life from Dawnhart
+/// Geist (which grows Voice of the Blessed) and make Hallowed Haunting's
+/// Spirit Clerics, whose power and toughness count the Spirits you control
+/// as they come and go (CR 604.3). Nurturing Presence makes a flying Spirit
+/// and its creature grows when that Spirit enters.
+#[test]
+fn enchantment_casts_gain_life_grow_voice_and_make_spirit_clerics() {
+    let mut s = five_color_setup(&[
+        "Dawnhart Geist",
+        "Voice of the Blessed",
+        "Hallowed Haunting",
+        "Drogskol Infantry",
+        "Nurturing Presence",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dawnhart Geist");
+    let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+    s.force_permanent_on_battlefield(0, "Hallowed Haunting");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    disturb_onto(&mut s, "Drogskol Infantry", ogre);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    assert_eq!(counters_of(&s, voice, CounterKind::PlusOnePlusOne), 1);
+    let clerics = spirit_clerics(&s);
+    assert_eq!(clerics.len(), 1);
+    assert_eq!(s.game().characteristics(clerics[0]).pt(), (3, 3));
+
+    cast(&mut s, "Nurturing Presence");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 24);
+    assert_eq!(counters_of(&s, voice, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(spirit_tokens(&s), 1);
+    let clerics = spirit_clerics(&s);
+    assert_eq!(clerics.len(), 2);
+    for cleric in &clerics {
+        assert_eq!(s.game().characteristics(*cleric).pt(), (5, 5));
+    }
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 5),
+        "Armaments' +2/+2 and one entering Spirit"
+    );
+
+    let voice = card_of(&s, voice);
+    move_card(&mut s, voice, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(clerics[0]).pt(), (4, 4));
+}
+
+/// Voice of the Blessed has flying and vigilance from four +1/+1 counters
+/// and indestructible from ten.
+#[test]
+fn voice_of_the_blessed_gains_keywords_at_four_and_ten_counters() {
+    let mut s = five_color_setup(&["Voice of the Blessed"]);
+    let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+    for (count, flying, indestructible) in [
+        (3, false, false),
+        (4, true, false),
+        (9, true, false),
+        (10, true, true),
+    ] {
+        set_counters(&mut s, voice, CounterKind::PlusOnePlusOne, count);
+        let held = keywords(&s, voice);
+        assert_eq!(held.has(Keyword::Flying), flying, "{count}");
+        assert_eq!(held.has(Keyword::Vigilance), flying, "{count}");
+        assert_eq!(held.has(Keyword::Indestructible), indestructible, "{count}");
+    }
+}
+
+/// Hallowed Haunting gives your creatures flying and vigilance only while
+/// you control seven or more enchantments.
+#[test]
+fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
+    let mut s = five_color_setup(&["Hallowed Haunting", "Howling Moon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Hallowed Haunting");
+    }
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Howling Moon");
+    }
+    assert!(!keywords(&s, ogre).has(Keyword::Flying), "six enchantments");
+    s.force_permanent_on_battlefield(0, "Howling Moon");
+    let held = keywords(&s, ogre);
+    assert!(held.has(Keyword::Flying) && held.has(Keyword::Vigilance));
+    assert!(!keywords(&s, enemy).has(Keyword::Flying));
+}
+
+/// Whispering Wizard makes one flying Spirit for the turn's first
+/// noncreature spell; a creature spell and a second noncreature spell make
+/// none.
+#[test]
+fn whispering_wizard_makes_a_spirit_once_each_turn() {
+    let mut s = five_color_setup(&["Whispering Wizard", "Gray Ogre", "Giant Growth"]);
+    let wizard = s.force_permanent_on_battlefield(0, "Whispering Wizard");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 0);
+    for _ in 0..2 {
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(wizard)));
+        settle(&mut s);
+    }
+    assert_eq!(spirit_tokens(&s), 1);
+}
+
+/// Supernatural Rescue has flash only while you control a Spirit, and
+/// casting it taps up to two creatures you don't control.
+#[test]
+fn supernatural_rescue_flashes_with_a_spirit_and_taps_two_creatures() {
+    for spirit in [false, true] {
+        let mut s = five_color_setup(&[
+            "Supernatural Rescue",
+            "Dawnhart Geist",
+            "Gray Ogre",
+            "Giant Growth",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if spirit {
+            s.force_permanent_on_battlefield(0, "Dawnhart Geist");
+        }
+        let rescue = force_new_card_in_hand(&mut s, 0, "Supernatural Rescue");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert_eq!(castable(&mut s, rescue), spirit, "{spirit}");
+    }
+
+    let mut s = five_color_setup(&["Supernatural Rescue", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemies = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    cast(&mut s, "Supernatural Rescue");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    for enemy in enemies {
+        assert!(s.choose_target(Target::Permanent(enemy)));
+    }
+    settle(&mut s);
+    assert!(enemies.iter().all(|&enemy| permanent(&s, enemy).tapped));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 4));
+}
+
+/// Cradle of Safety gives its creature +1/+1 and hexproof until end of
+/// turn.
+#[test]
+fn cradle_of_safety_grants_hexproof_until_end_of_turn() {
+    let mut s = five_color_setup(&["Cradle of Safety", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Cradle of Safety");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
+
+/// Fear of Death mills two as it enters, and its creature's power falls by
+/// the number of cards in the Aura controller's graveyard as that changes.
+#[test]
+fn fear_of_death_mills_two_and_shrinks_by_your_graveyard() {
+    let mut s = five_color_setup(&["Fear of Death", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Fear of Death");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 3));
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert_eq!(s.game().characteristics(giant).pt(), (-1, 3));
+    plant_in_graveyard(&mut s, 1, "Hill Giant");
+    assert_eq!(s.game().characteristics(giant).pt(), (-1, 3));
+}
+
+/// Geistlight Snare costs {1} less for a Spirit and {1} less again for an
+/// enchantment.
+#[test]
+fn geistlight_snare_costs_less_for_a_spirit_and_an_enchantment() {
+    for (spirit, enchantment, islands, castable_with) in [
+        (false, false, 2, false),
+        (true, false, 2, true),
+        (false, true, 2, true),
+        (true, false, 1, false),
+        (true, true, 1, true),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Geistlight Snare",
+            "Dawnhart Geist",
+            "Howling Moon",
+            "Gray Ogre",
+            "Giant Growth",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if spirit {
+            s.force_permanent_on_battlefield(0, "Dawnhart Geist");
+        }
+        if enchantment {
+            s.force_permanent_on_battlefield(0, "Howling Moon");
+        }
+        s.set_player_mana_pool(0, "G");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        force_lands(&mut s, 0, "Island", islands);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let snare = force_new_card_in_hand(&mut s, 0, "Geistlight Snare");
+        assert_eq!(
+            castable(&mut s, snare),
+            castable_with,
+            "{spirit} {enchantment} {islands}"
+        );
+    }
+}
+
+/// Steelclad Spirit attacks despite defender only on a turn an enchantment
+/// you control entered.
+#[test]
+fn steelclad_spirit_attacks_the_turn_an_enchantment_enters() {
+    let mut s = five_color_setup(&["Steelclad Spirit", "Howling Moon", "Gray Ogre"]);
+    let steelclad = s.force_permanent_on_battlefield(0, "Steelclad Spirit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, steelclad);
+    clear_summoning_sickness(&mut s, ogre);
+    let asked_steelclad = |s: &mut Scenario| {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        walk_attack_declaration(s, &[])
+            .into_iter()
+            .any(|(creature, _)| creature == steelclad)
+    };
+    assert!(!asked_steelclad(&mut s));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20GGGG");
+    cast(&mut s, "Howling Moon");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(asked_steelclad(&mut s));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!asked_steelclad(&mut s), "only this turn");
+}
+
+/// Wanderlight Spirit can block only creatures with flying.
+#[test]
+fn wanderlight_spirit_blocks_only_fliers() {
+    let mut s = five_color_setup(&["Wanderlight Spirit", "Lantern Bearer", "Gray Ogre"]);
+    let wanderlight = s.force_permanent_on_battlefield(1, "Wanderlight Spirit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bearer = s.force_permanent_on_battlefield(0, "Lantern Bearer");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, bearer);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, bearer]);
+    assert_eq!(
+        walk_block_declaration(&mut s),
+        [(wanderlight, vec![bearer])]
+    );
+}
+
+/// Heron-Blessed Geist exiles itself from the graveyard for two flying
+/// Spirits, only while you control an enchantment.
+#[test]
+fn heron_blessed_geist_makes_two_spirits_from_the_graveyard_with_an_enchantment() {
+    let mut s = five_color_setup(&["Heron-Blessed Geist", "Howling Moon"]);
+    let heron = move_from_library(&mut s, 0, "Heron-Blessed Geist", ZoneType::Graveyard);
+    refresh(&mut s);
+    assert!(!can_activate_card(&s, heron), "no enchantment");
+    s.force_permanent_on_battlefield(0, "Howling Moon");
+    refresh(&mut s);
+    assert!(can_activate_card(&s, heron));
+    activate_card(&mut s, heron, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, heron), Some(ZoneType::Exile));
+    assert_eq!(spirit_tokens(&s), 2);
+}
+
+/// Nebelgast Beguiler taps a creature for {W} and itself.
+#[test]
+fn nebelgast_beguiler_taps_target_creature() {
+    let mut s = five_color_setup(&["Nebelgast Beguiler", "Gray Ogre"]);
+    let beguiler = s.force_permanent_on_battlefield(0, "Nebelgast Beguiler");
+    let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, beguiler);
+    activate(&mut s, beguiler, 0);
+    assert!(s.choose_target(Target::Permanent(enemy)));
+    settle(&mut s);
+    assert!(permanent(&s, enemy).tapped && permanent(&s, beguiler).tapped);
+}
+
+/// Sigarda's Imprisonment stops its creature attacking, then exiles it for
+/// {4}{W} and makes a Blood token, which loots for {1}, {T}, a discard and
+/// itself.
+#[test]
+fn sigardas_imprisonment_holds_then_exiles_and_its_blood_loots() {
+    let mut s = five_color_setup(&["Sigarda's Imprisonment", "Gray Ogre", "Hill Giant"]);
+    let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, enemy);
+    clear_summoning_sickness(&mut s, other);
+    let enemy_card = card_of(&s, enemy);
+    let imprisonment = cast(&mut s, "Sigarda's Imprisonment");
+    assert!(s.choose_target(Target::Permanent(enemy)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let imprisonment = permanent_of(&s, imprisonment).expect("the Aura resolves");
+
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let asked: Vec<_> = walk_attack_declaration(&mut s, &[])
+        .into_iter()
+        .map(|(creature, _)| creature)
+        .collect();
+    assert_eq!(asked, [other]);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWW");
+    activate(&mut s, imprisonment, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, enemy_card), Some(ZoneType::Exile));
+    let blood = only(&s, 0, "Blood Token");
+
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, blood, 0);
+    select_card(&mut s, giant);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
 }
