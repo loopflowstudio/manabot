@@ -2106,7 +2106,7 @@ impl Game {
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
                     | CostComponent::Remove { .. }
-                    | CostComponent::Behold { .. },
+                    | CostComponent::Behold(_),
                 ) = payment.current()
                 {
                     let mut actions: Vec<_> = self
@@ -2979,7 +2979,7 @@ impl Game {
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::Remove { .. }
-                        | CostComponent::Behold { .. }
+                        | CostComponent::Behold(_)
                 )
             ) =>
             {

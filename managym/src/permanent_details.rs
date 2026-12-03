@@ -49,9 +49,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             crate::agent::ability_description::paid_object_verb(*how),
             crate::agent::ability_description::paid_object_name(what)
         ),
-        PaymentCost::Behold(cost) => format!(
+        PaymentCost::Behold(predicate) => format!(
             "Behold {}",
-            crate::agent::ability_description::predicate_description(&cost.predicate, "a card")
+            crate::agent::ability_description::predicate_description(predicate, "a card")
         ),
         PaymentCost::Tap(cost, _) => format!(
             "Tap {} untapped {}",

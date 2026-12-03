@@ -1604,10 +1604,9 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Object { what, how } => {
             format!("{} {}", paid_object_verb(*how), paid_object_name(what))
         }
-        PaymentCost::Behold(cost) => format!(
-            "behold {}",
-            predicate_description(&cost.predicate, "a card")
-        ),
+        PaymentCost::Behold(predicate) => {
+            format!("behold {}", predicate_description(predicate, "a card"))
+        }
         PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
         PaymentCost::AddCounters { kind, count } => {
