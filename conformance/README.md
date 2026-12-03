@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples-vow.json`.
+  traces must match the per-case `trace_sha256` in `evidence-cast-order.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,11 +19,15 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `fra-rules-examples-vow` receipts use match-state hash version 41 and
-bind the FRA rules examples and VOW day/night cards together. The hash binds
-day or night and the completed turn's active seat, casts and player histories.
-The separate `fra-rules-examples` and `vow-day-night` receipts retain their
-original evidence. The earlier `cr-effects-fra-history` receipts retain
+The `cast-order` receipts use match-state hash version 41 and record casting
+in the Comprehensive Rules order: the spell moves to the stack when it is
+announced (CR 601.2a), so its zone-move event and stack object belong to the
+cast Command rather than to the completed payment. Their Commands, action
+spaces and event totals equal the `fra-rules-examples-vow` receipts', which
+bind the FRA rules examples and VOW day/night cards together and retain their
+original evidence. The hash binds day or night and the completed turn's active
+seat, casts and player histories. The separate `fra-rules-examples` and
+`vow-day-night` receipts also retain their original evidence. The earlier `cr-effects-fra-history` receipts retain
 version 40, the
 `cr-effects-cast-counts` and `cr-effects-turn-history` receipts version 39,
 the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
