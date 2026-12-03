@@ -2256,6 +2256,11 @@ When Yuyan Archers enters, Scene shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and conditional draw
 instructions. Declining leaves their hand and library as they were.
 
+When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
+prompt to the opponent and shows the nonland permanent filter. The reveal
+adds every printing in that hand to the opponent’s known hand counts. Each
+legal offer points to the card the opponent will discard.
+
 When Perforating Artist's raid trigger reaches the sacrifice choice, Scene
 links the prompt to the resolving ability and to the player selecting a
 permanent. Each legal sacrifice offer points to the exact nonland permanent
