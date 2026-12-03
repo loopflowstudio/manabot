@@ -1254,6 +1254,26 @@ struct Instruction {
     value: ResolvedValue,
 }
 
+/// Shared only while generating instructions against one unchanged ability-layer board.
+#[derive(Default)]
+struct AbilityBatch {
+    creature_grants: [Option<Range<usize>>; 2],
+    type_thresholds: BTreeMap<(PlayerId, CardType, usize), bool>,
+}
+
+fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
+    let Condition::ControlsAtLeast {
+        count,
+        predicate,
+        distinct_names: false,
+    } = condition
+    else {
+        return None;
+    };
+    let kind = predicate.card_type?;
+    (*predicate == CardPredicate::card_type(kind)).then_some((kind, *count))
+}
+
 /// Reused scratch buffers across all layer passes in one `evaluate_board`.
 #[derive(Default)]
 struct PassScratch {
@@ -1583,14 +1603,14 @@ pub(super) fn evaluate_board<T>(
                     pass.ranges.clear();
                     // Only this pending batch sees the same immutable board. The
                     // independent oracle and prospective entry views enumerate afresh.
-                    let mut creature_grants = [None, None];
-                    let share = retain_sources && entry.is_none() && layer == Layer::Ability;
+                    let mut batch = (retain_sources && entry.is_none() && layer == Layer::Ability)
+                        .then(AbilityBatch::default);
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
                             layer,
                             &mut pass.instructions,
-                            share.then_some(&mut creature_grants),
+                            batch.as_mut(),
                         );
                         pass.ranges.push(range);
                     }
@@ -2284,7 +2304,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         node: &EvalNode,
         layer: Layer,
         out: &mut Vec<Instruction>,
-        creature_grants: Option<&mut [Option<Range<usize>>; 2]>,
+        mut batch: Option<&mut AbilityBatch>,
     ) -> Range<usize> {
         let start = out.len();
         debug_assert!(self.exists(node));
@@ -2345,12 +2365,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             return start..out.len();
         }
-        if plan
-            .condition
-            .as_ref()
-            .is_some_and(|c| !self.condition(c, source))
-        {
-            return start..out.len();
+        if let Some(condition) = &plan.condition {
+            let check = || self.condition(condition, source);
+            let holds = match batch.as_deref_mut().and_then(|batch| {
+                let (kind, count) = type_threshold(condition)?;
+                Some(
+                    batch
+                        .type_thresholds
+                        .entry((self.controller_of(source), kind, count)),
+                )
+            }) {
+                Some(entry) => *entry.or_insert_with(check),
+                None => check(),
+            };
+            if !holds {
+                return start..out.len();
+            }
         }
         let (predicate, only_other, controlled) = match &plan.scope {
             StaticScope::This => {
@@ -2382,7 +2412,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         // Each instruction for this exact grant has part 0 and no resolved
         // value. Only the recipients are shared: apply reads the keywords,
         // origin and timestamp from the node whose turn it is.
-        let shared = creature_grants
+        let shared = batch
             .filter(|_| {
                 matches!(plan.scope, StaticScope::YouControl(_))
                     && matches!(
@@ -2394,7 +2424,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     )
                     && *predicate == CardPredicate::creature()
             })
-            .map(|ranges| &mut ranges[controller.0]);
+            .map(|batch| &mut batch.creature_grants[controller.0]);
         if let Some(Some(range)) = shared.as_deref() {
             return range.clone();
         }

@@ -5238,6 +5238,7 @@ fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Garruk's Uprising");
+    s.force_permanent_on_battlefield(1, "Hallowed Haunting");
     for _ in 0..3 {
         s.force_permanent_on_battlefield(0, "Fervor");
         s.force_permanent_on_battlefield(0, "Hallowed Haunting");
@@ -5248,7 +5249,7 @@ fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
 
     // Only the seventh enchantment grants its keywords after the loss.
     until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
-    s.force_permanent_on_battlefield(0, "Hallowed Haunting");
+    let seventh = s.force_permanent_on_battlefield(0, "Hallowed Haunting");
     let held = keywords(&s, ogre);
     assert!(held.has(Keyword::Flying) && held.has(Keyword::Vigilance));
     assert!(!held.has(Keyword::Haste) && !held.has(Keyword::Trample));
@@ -5259,6 +5260,11 @@ fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
     let entrant = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let fresh = keywords(&s, entrant);
     assert!(fresh.has(Keyword::Flying) && fresh.has(Keyword::Haste));
+
+    let seventh = card_of(&s, seventh);
+    move_card(&mut s, seventh, ZoneType::Graveyard);
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    assert!(!keywords(&s, entrant).has(Keyword::Vigilance));
 }
 
 /// Whispering Wizard makes one flying Spirit for the turn's first
