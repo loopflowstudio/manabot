@@ -1,13 +1,15 @@
-at: 970e8258bdb61d5ea083b40adb93afcf212b059e
+at: 9b033d1c87a0420b20575aa0d2f9f8b226026179
 first:
   - path: docs/engine.md
-    why: Describes the copy choice and its entry effects
-  - path: managym/src/scene/replacements.rs
-    why: Projects the entrant, active replacement, and paid X
+    why: Describes the entering token's defender choice
+  - path: managym/src/scene/nodes.rs
+    why: Identifies the entering attacker's prompt
   - path: managym/src/scene/offers.rs
-    why: Routes the suspended decision to the copy offers
-  - path: tests/model/test_scene_permanent_choices.py
-    why: Scores and executes all six branches
+    why: Routes the suspended defender choice
+  - path: managym/src/scene/replacements.rs
+    why: Projects the entrant and its legal defenders
+  - path: tests/model/test_scene_board.py
+    why: Executes both offers and verifies combat damage
   - path: scratch/plan.md
-    why: Records verification and the attacking entrant fixture
+    why: Records verification and the next entry fixtures
 hide: []
