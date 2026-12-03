@@ -509,17 +509,15 @@ def read_metadata(path: str | Path) -> dict[str, Any]:
     except (struct.error, ValueError) as error:
         raise NotAContainer(f"{path} is not a policy checkpoint container") from error
     require_policy_kind(path, metadata)
+    missing = [key for key in _METADATA_KEYS if key not in metadata]
+    if missing:
+        raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")
     try:
-        missing = [key for key in _METADATA_KEYS if key not in metadata]
-        if missing:
-            raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")
         return {
             key: value if key == "converted_from" else json.loads(value)
             for key, value in metadata.items()
         }
-    except (struct.error, ValueError, KeyError, TypeError) as error:
-        if isinstance(error, NotAContainer):
-            raise
+    except (ValueError, TypeError) as error:
         raise NotAContainer(f"{path} is not a policy checkpoint container") from error
 
 

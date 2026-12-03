@@ -87,17 +87,12 @@ saves still refused).
 
 ## Shared mechanisms
 
-- Learner bytes: `export_continuation` (`state/continuation.py:171`) already
-  writes `raw/*`, `ema/*`, `adam/{step,exp_avg,exp_avg_sq}` and
-  `param_steps` in one safetensors file. Factor one writer for those arrays +
-  header and use it from both the save and the milestone.
-- Loading: `create()` (`loops/self_play.py:617`) builds the learner from
-  `load_published_policy`; a learner-file branch loads raw into the agent,
-  EMA (or raw when the file has none and the run wants EMA), then Adam
-  through the backend `Continuation.load_adam` path used by
-  `restore_continuation`.
-- Provenance: `learning_fork = {"parent_learning": <header learning | None>,
-  "changed": [keys]}` written by `run_record.py` beside the attempt.
+- `state/learner_checkpoint.py` owns raw, EMA and Adam tensor encoding,
+  admission and loading for both rolling saves and learner milestones.
+- `create()` builds the learner from a seed or a published policy. When a
+  fresh run has an admitted learner milestone, `restore_pretrained_learner`
+  installs its tensors and returns the parent's learning record and changed
+  keys for the attempt. A selected rolling save goes through ordinary recovery.
 
 ## Docs (written before implementation)
 
@@ -129,6 +124,14 @@ Design question surfaced by writing the docs (`questions.md` Q4):
 
 ### Pass 2 — learner milestones and warm forks
 - `6112bbea0` ships opt-in learner milestones in Etude's output inventory and admits them through `SelfPlay.pretrained`. A local parent advanced to update 4 and replaced its update-2 rolling save. The fork inherited exact update-2 raw, EMA and Adam tensors, recorded the changed learning keys, retried from retained bytes after the staged input disappeared, and resumed under ordinary learning guards after its first save. The fixture passed on Torch and in both Torch/MLX directions. Acceptance passed 158 tests in 131.75s and the public API snapshot matched. `verify_plan.py` from `c75e7b8cd` passed 233 tests in 17.285s including the dev extension build. No cloud runs.
+
+### Compress
+
+The checkpoint format has one owner. The self-play loop binds milestone
+publication once per run and retains the `publish` hook that the teacher
+actor-rows trial uses for wall-time measurements. The focused warm-fork,
+resume, weight-only and metadata checks passed on Torch and MLX (20 tests).
+The public API snapshot matched.
 
 ## Acceptance check
 
@@ -172,10 +175,6 @@ remain for another pass; ship-review decides the open questions below.
 - Drop — `Learning` (PPO) warmup; reopen on a real PPO fork caller.
 - File Task if wanted — learner file roughly triples milestone size; a
   retention policy for learner milestones (keep only named fork points).
-- Drop (compress pass) — `loading_settings` hides a learner file from
-  `create`, and `self_play`/`fresh_iteration` each repeat the `is_learner`
-  check before `restore_pretrained_learner`; correct, folding it in would
-  thread setup and counts through `create`.
 - Drop — learner header lacks the parent's `learner_transitions` (only a
   `decision_schedule` parent needs it to compute held rates; none today);
   rolling `state/.../learner.safetensors` is not accepted by `pretrained`

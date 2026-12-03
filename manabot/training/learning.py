@@ -214,13 +214,8 @@ class DampedPolicyLearning(Strict):
                 if self.iteration_schedule is not None
                 else iteration
             )
-        rate = min(
-            self.learning_rate_max,
-            max(
-                self.learning_rate_min,
-                self.learning_rate_scale / position**self.learning_rate_power,
-            ),
-        )
+        rate = self.learning_rate_scale / position**self.learning_rate_power
+        rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
         if iteration <= self.warmup_updates:
             rate *= (iteration - 1) / self.warmup_updates
         return rate, self.tau_scale / position**self.tau_power

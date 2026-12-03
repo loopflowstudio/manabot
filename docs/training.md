@@ -259,10 +259,9 @@ or digest before using it.
   settings and input references, its `target_updates` after applying `--until`,
   and the producing `source_commit` and `source_dirty` marker. An attempt
   that restores state records `restored_state_sha256`. A fresh run started from
-  a learner file records `learning_fork` with `parent_learning` (the parent
-  header's learning record) and `changed` (the sorted list
-  of differing learning keys, empty for a matched control arm), copied into
-  `config.json` from the first committed attempt. A retry at the same
+  a learner file records the parent's learning settings in
+  `learning_fork.parent_learning` and the sorted keys the arm changed in
+  `learning_fork.changed`. The first attempt also supplies `config.json`. A retry at the same
   starting update keeps earlier attempts of that run in `prior_attempts`, oldest
   first. Same-run retries follow Etude's rolling save retention.
 - **`out/inputs/`** holds content-addressed companions.
@@ -291,8 +290,7 @@ or digest before using it.
     settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies.** When a recipe supplies a policy or
-    learner file,
+  - **Pretrained and teacher inputs.** When a recipe supplies a checkpoint,
     the saved settings omit its worker path. Read the reference from
     `inputs.pretrained` or `inputs.teacher`. It records the SHA-256 of the bytes the
     learner loads, their `path` relative to the consuming run's `out/`
@@ -679,15 +677,11 @@ DampedPolicyLearning(gradient="damped_policy", warmup_updates=20)
 
 To advance the learning rate and τ by one reference iteration per batch of B learner decisions, set `transitions = B × (reference_steps − 1)`.
 
-`DampedPolicyLearning.warmup_updates` (default `0`, serialized explicitly)
-scales the damped-policy learning rate linearly over the first `N` absolute
-updates: update `k ≤ N` multiplies the clamped rate by `(k − 1) / N`, so update
-1 runs at learning rate `0` (populating Adam's moments without moving weights)
-and update `N + 1` reaches the full scheduled rate. Warmup applies after the
-`[learning_rate_min, learning_rate_max]` clamp, leaves `tau` unchanged, reads
-the absolute update count (so a resumed run past `N` never re-warms), and is
-not offered on PPO `Learning`. When `warmup_updates=0`, rates are unchanged bit
-for bit.
+With `warmup_updates=N`, update `k` scales the clamped learning rate by
+`(k − 1) / N` for the first `N` updates. Update 1 fills Adam's moments at
+zero learning rate. Update `N + 1` uses the full scheduled rate. The default
+of zero skips warmup. τ follows its usual schedule, and a resumed run keeps
+its place.
 
 | Learning record | What its rates read | Past the horizon |
 | --- | --- | --- |
@@ -851,135 +845,76 @@ policy published before cards were added still loads
 ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 An EMA policy never loads as raw.
 
-`SelfPlay.pretrained` accepts either a published policy file
-(`NNNNNNNN-{raw,ema}.safetensors`, weights only) or a *learner file*
-(`NNNNNNNN-learner.safetensors`, carrying raw weights, EMA weights and Adam
-moments). What the new run inherits follows from what the file holds:
+`SelfPlay.pretrained` starts a fresh run from either file below. Updates
+and learner decisions start at zero, and the new seed sets the game streams.
 
-- **Published policy file (weights only).** Only the policy weights are
-  inherited: Adam, EMA, streams and the schedule start fresh. The published
-  model must equal the run's, with one exception: a control that keeps the
-  decision log may seed a memory encoder
-  ([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
-  A fresh learner uses the checkpoint's weights and readings with the run's row
-  budgets. Set `warmup_updates` on `DampedPolicyLearning` when starting a fresh
-  Adam optimizer on trained weights so update 1 fills Adam's moments at rate `0`
-  before weights move:
+| Starting file | What the arm inherits |
+| --- | --- |
+| Published raw or EMA policy | Weights and input readings. Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
+| Learner milestone | Raw weights, EMA when present, and Adam's moments and step counts. `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
 
-  ```python
-  arm = base.model_copy(
-      update={
-          "pretrained": run.input("start"),
-          "learning": base.learning.model_copy(
-              update={"warmup_updates": 20, "filter_scope": "actor"}
-          ),
-      }
-  )
-  ```
+A published policy must match the arm's model, except that a control with a
+decision log can seed a decision-memory encoder. For a weight-only start, set
+`warmup_updates` on the arm's damped-policy learning settings to let Adam
+accumulate moments before weights move.
+[Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
+[Schedules and clocks](#schedules-and-clocks)
 
-- **Learner file (warm-optimizer fork).** Set `checkpoint_learner=True` on the
-  parent's `SelfPlay` (default `False`, serialized explicitly) so each
-  milestone writes `out/policies/NNNNNNNN-learner.safetensors` beside `-raw`
-  and `-ema`. Because Etude deletes rolling saves under `out/state/` as a run
-  advances, milestone learner files keep earlier fork points reachable even
-  after the parent trains past them (each learner file roughly triples
-  milestone bytes). Learner files stay out of `run.checkpoints` so evaluation
-  jobs and `run.final` remain policy-only; `load_checkpoint`, `manabot.eval`,
-  Academy and `SelfPlay.teacher` refuse a learner file cleanly.
+To keep warm Adam at a fork point, set `checkpoint_learner=True` on the
+parent. Each milestone then retains an additional
+`out/policies/NNNNNNNN-learner.safetensors` after the rolling save moves on.
+With EMA and Adam moments for every parameter, the learner takes about twice
+the space of its raw and EMA siblings combined. Evaluation, Academy and
+kickstart teachers use the sibling policy files.
+A fork requires matching model and observation settings, input readings and
+lookup-buffer digests. Belief trainers start fresh.
 
-  ```python
-  # Parent recipe: publish learner files at each milestone.
-  parent_settings = base.model_copy(
-      update={"checkpoint_every": 400, "checkpoint_learner": True}
-  )
+For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
+For a shipped Etude run, declare the same input on each arm's training job
+and use `run.input("start")` inside its training function.
 
-  # Experiment declaration: hand a shipped parent's u400 learner file to each arm.
-  learner = parent.out.file("policies/00000400-learner.safetensors").input("start")
-  arm_job = TrainingJob(
-      name="actor-only",
-      train=train_arm,
-      config=ArmConfig(filter_scope="actor", logit_z_loss=0.0),
-      inputs=(learner,),
-      seeds=(parent.seed,),
-      max_hours=6,
-      max_usd=Decimal(5),
-  )
+```python
+# In the experiment declaration, with a shipped parent at update 400
+start = parent.out.file("policies/00000400-learner.safetensors").input("start")
+arm_job = TrainingJob(
+    name="actor-only",
+    train=train_arm,
+    config=ArmConfig(filter_scope="actor"),
+    inputs=(start,),
+    seeds=(parent.seed,),
+    max_hours=6,
+    max_usd=Decimal(5),
+)
+```
 
-  # Every arm, control included, holds the parent's rates at the fork point
-  # (see "Schedule position" below), then changes only its treatment.
-  lr, tau = base.learning.rates(400 + 1)
-  held = base.learning.model_copy(
-      update={
-          "learning_rate_scale": lr,
-          "learning_rate_power": 0.0,
-          "tau_scale": tau,
-          "tau_power": 0.0,
-      }
-  )
+**Schedule position.** Each arm reads its own update from 1 for the learning
+rate, τ, kickstart fade and warmup. Even an arm with identical learning
+settings restarts the schedule. To hold the parent's rates at the fork point,
+compute the rates for its next update and use them in every arm, including
+the control. For a decision schedule, also pass the parent's completed
+`learner_transitions` to `rates`.
 
-  # Arm training function: pass the same `pretrained` field and change learning settings.
-  def train_arm(config: ArmConfig) -> None:
-      with track(config=config) as run:
-          arm = base.model_copy(
-              update={
-                  "pretrained": run.input("start"),
-                  "learning": held.model_copy(
-                      update={
-                          "filter_scope": config.filter_scope,
-                          "logit_z_loss": config.logit_z_loss,
-                      }
-                  ),
-              }
-          )
-          self_play(arm, run, updates=800)
-  ```
+```python
+# Inside train_arm, using the parent's damped-policy settings as the base
+lr, tau = base.learning.rates(401)
+learning = base.learning.model_copy(update={
+    "learning_rate_min": lr,
+    "learning_rate_max": lr,
+    "warmup_updates": 0,
+    "tau_scale": tau,
+    "tau_power": 0.0,
+    "filter_scope": config.filter_scope,
+})
+arm = base.model_copy(update={"pretrained": run.input("start"), "learning": learning})
+self_play(arm, run, updates=800)
+```
 
-  For a local run without Etude remote shipping, point `pretrained` directly at
-  the parent's `out/policies/00000400-learner.safetensors`. The forked arm
-  starts a fresh run at `updates=0` and `learner_transitions=0` with its own
-  seed, streams and schedule clock, while inheriting raw weights, EMA (or initializing EMA from raw
-  when the file has none and the arm enables EMA) and warm Adam state
-  (`exp_avg`, `exp_avg_sq`, per-parameter step counts and global `adam.step`).
-  Its `counts.optimizer_updates` starts at the parent's `adam.step`, which
-  is above zero once the parent has taken an optimizer step.
-
-  Admission checks the learner file's header for matching model, observation,
-  readings and lookup-buffer digests — architecture or value-head changes are
-  not supported from a learner file (use a published policy file with
-  `warmup_updates` instead), and belief trainers are not carried. The arm
-  retains the learner bytes in `out/inputs/policy-<sha256>.safetensors` and
-  records `learning_fork` in `attempts/0.json` and `config.json`:
-
-  ```json
-  {
-    "parent_learning": { "filter_scope": "actor_critic", "logit_z_loss": 0.0001, "...": "..." },
-    "changed": ["filter_scope", "logit_z_loss"]
-  }
-  ```
-
-  `changed` lists every learning key that differs from the parent's record,
-  so an arm holding the parent's rates lists the four rate keys
-  beside its treatment. An arm recording `"changed": []`
-  has the parent's settings but not the parent's rates: its schedule starts
-  again at update 1. The control is the arm that changes nothing besides the
-  held rates. A retry before the arm's first save reloads the retained companion even if the
-  source path disappears; once the arm writes its first save it is an ordinary
-  run, and ordinary resume refuses further learning changes. To continue the
-  same run without changing learning settings or resetting streams and clocks,
-  use `--resume` or `etude continue` ([recovery](#recovery)).
-  [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
-
-**Schedule position.** A run started from either file kind reads its own
-update from 1: the learning rate, τ, kickstart fade and `warmup_updates` all
-restart, whatever the parent's position was. An arm with the parent's
-learning settings therefore runs the start of the parent's curve, not the
-point it forked from; on the frontier recipe an arm forked a sixth of the
-way through runs τ several times the parent's. To continue the parent's
-rates, hold them as constants with `rates(U + 1)` at fork update `U`, as in
-the example above, and give every arm the same held record. A parent on a
-`decision_schedule` needs its `learner_transitions` at `U` for that call.
-Warm Adam does not change this: `warmup_updates` on a weights-only fork
-ramps the rate in, and τ still restarts.
+The arm's first attempt records every changed learning key, including those
+used to hold rates fixed. A retry before the first save reloads the retained
+input even if the staged path disappears. After that save, ordinary recovery
+restores the arm and checks its learning settings.
+[Run record](#run-record) · [Recovery](#recovery) ·
+[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 ## Experiments
 

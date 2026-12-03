@@ -47,7 +47,7 @@ if TYPE_CHECKING:
         SnapshotBank,
         SnapshotScorer,
     )
-    from manabot.training.state.continuation import LearningFork
+    from manabot.training.state.learner_checkpoint import LearningFork
 
 
 class SnapshotRequirement(TypedDict):

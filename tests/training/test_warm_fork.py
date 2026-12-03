@@ -1,4 +1,4 @@
-"""Damped-policy warm starts preserve the update clock and Adam state."""
+"""Warm forks inherit Adam while the learning schedule starts at update one."""
 
 import json
 from pathlib import Path
@@ -199,17 +199,15 @@ def test_fork_from_shipped_learner_after_parent_advances(
         checkpoint.name.endswith("-ema.safetensors")
         for checkpoint in shipped.checkpoints
     )
-    assert {
-        member.path
+    learners = {
+        member.path: member
         for member in shipped.out
         if member.path.endswith("-learner.safetensors")
-    } == {f"policies/{update:08d}-learner.safetensors" for update in (0, 2, 4)}
-    member = next(
-        member
-        for member in shipped.out
-        if member.path == "policies/00000002-learner.safetensors"
-    )
-    source = member.input("start")
+    }
+    assert learners.keys() == {
+        f"policies/{update:08d}-learner.safetensors" for update in (0, 2, 4)
+    }
+    source = learners["policies/00000002-learner.safetensors"].input("start")
     inputs = tmp_path / "staged"
     inputs.mkdir()
     monkeypatch.setenv("ETUDE_INPUTS_DIR", str(inputs))
@@ -373,7 +371,7 @@ def test_fresh_iteration_forks_without_an_ema(tmp_path: Path) -> None:
         for key, value in expected.items()
         if key.startswith("raw/")
     }
-    arm = fork_settings(ema=0.5).model_copy(
+    arm = parent.model_copy(
         update={
             "pretrained": source,
             "learning": parent.learning.model_copy(
