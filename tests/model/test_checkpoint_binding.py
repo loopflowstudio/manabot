@@ -94,6 +94,10 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
         (2, "offset"),
     ):
         tokens[key(kind, name)] = tokens[old]
+    # A renamed field whose successor the writer had already learned with its
+    # own vector: the successor keeps it.
+    successor_row = tokens[key(2, "exile_instead_of_graveyard")]
+    tokens[key(2, "exile_instants_and_sorceries")] = tokens[old]
     # Unnamed tokens were once named for their bare subtypes (CR 111.4).
     renamed_names = {
         key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
@@ -131,6 +135,9 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     for renamed, row in renamed_names.items():
         assert restored_names[renamed] == row
     assert restored_rows("token")[key(6, "Elf Warrior Token")] == renamed_text
+    assert (
+        restored_rows("token")[key(2, "exile_instead_of_graveyard")] == successor_row
+    )
     env = managym.Env(seed=17, decision_memory_include_own=True)
     env.reset(players)
     for _ in range(4):

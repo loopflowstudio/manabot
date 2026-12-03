@@ -247,6 +247,7 @@ def rebind_program_tokens(
             continue
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
         writer_keys, writer_rows = old[keys].tolist(), old[rows].tolist()
+        learned_keys = set(writer_keys)
         for key, row in zip(writer_keys, writer_rows, strict=True):
             kind, value = divmod(key, 1 << 32)
             if family == "record_token" and kind == TOKEN_KINDS["definition_ref"]:
@@ -260,7 +261,10 @@ def rebind_program_tokens(
                         f"unexplained {family} key {key}; classify it in managym/src/cards/token_renames.rs"
                     )
                 key = changes[key]
-                if key is None:
+                # A rename carries its vector only to a successor the writer
+                # never learned; a writer that learned both keeps the
+                # successor's own vector and retires the old one.
+                if key is None or key in learned_keys:
                     retired += 1
                     continue
                 renamed += 1
