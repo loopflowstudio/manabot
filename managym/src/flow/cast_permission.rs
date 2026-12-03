@@ -365,6 +365,13 @@ impl Game {
                     any_mana: true,
                     ..base
                 },
+                LinkedGrant::AnyMana { condition } => PlayGrant {
+                    own_turn_only: false,
+                    follows_source_controller: true,
+                    any_mana: true,
+                    condition: Some(*condition),
+                    ..base
+                },
             }
         });
     }
@@ -460,6 +467,12 @@ impl Game {
         };
         let permanent = self.lookup_current_permanent(source).ok()?;
         let controller = self.state.permanents[permanent].as_ref()?.controller;
+        if grant.follows_source_controller
+            && !grant.prepared
+            && (self.is_phased_out(permanent) || self.layer_view(permanent).abilities_lost)
+        {
+            return None;
+        }
         (grant.follows_source_controller || controller == grant.player).then_some(controller)
     }
 

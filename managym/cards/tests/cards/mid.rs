@@ -133,13 +133,10 @@ fn cathar_commando_sacrifices_itself_to_destroy_an_artifact_and_has_flash() {
 fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_lands, force_new_card_in_hand},
-        inspect::{card_of, has_action, top_spell, zone_of},
-        play::{cast_card, choose, select_card, settle},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose_mode, select_card, settle},
     };
-    use managym::{
-        agent::action::Action,
-        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
-    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
     for sacrifice in [false, true] {
         let mut s = five_color_unfunded_setup(&["Eaten Alive", "Gray Ogre", "Hill Giant"]);
         force_lands(&mut s, 0, "Swamp", if sacrifice { 1 } else { 5 });
@@ -151,16 +148,14 @@ fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
         let eaten = force_new_card_in_hand(&mut s, 0, "Eaten Alive");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, eaten);
+        // One Swamp cannot pay {3}{B}{B}: the sacrifice is the only way
+        // announced, so targeting follows at once.
+        if !sacrifice {
+            choose_mode(&mut s, 1);
+        }
         assert!(s.choose_target(Target::Permanent(giant)));
-        // One Swamp cannot pay {3}{B}{B}: only the sacrifice is offered.
-        assert_eq!(
-            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
-            !sacrifice
-        );
         if sacrifice {
             select_card(&mut s, ogre_card);
-        } else {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         assert_eq!(top_spell(&s).spent.total(), if sacrifice { 1 } else { 5 });
         settle(&mut s);
@@ -220,6 +215,70 @@ fn bloodtithe_collector_makes_each_opponent_discard_after_a_loss() {
         let hand = s.zone_size(1, ZoneType::Hand);
         enter_and_settle(&mut s, "Bloodtithe Collector");
         s.assert_zone_size(1, ZoneType::Hand, hand - usize::from(lost));
+    }
+}
+
+#[test]
+fn slow_lands_count_only_preexisting_lands_you_control() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands},
+        inspect::tapped,
+        play::play_and_settle,
+    };
+    for name in [
+        "Deserted Beach",
+        "Haunted Ridge",
+        "Overgrown Farmland",
+        "Rockfall Vale",
+        "Shipwreck Marsh",
+    ] {
+        for existing in 0..=2 {
+            let mut s = five_color_unfunded_setup(&[name]);
+            force_lands(&mut s, 0, "Mountain", existing);
+            force_lands(&mut s, 1, "Island", 2);
+            play_and_settle(&mut s, name);
+            assert_eq!(
+                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+                existing < 2
+            );
+        }
+    }
+}
+
+#[test]
+fn slow_lands_do_not_count_their_simultaneous_entrants() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        inspect::tapped,
+        play::{cast_card, choose, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::player::ManaPayment,
+    };
+    for existing in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", "Deserted Beach", "Haunted Ridge"]);
+        force_lands(&mut s, 0, "Mountain", existing);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2GGG");
+        let top = pin_top(&mut s, &["Deserted Beach", "Haunted Ridge"]);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        for name in ["Deserted Beach", "Haunted Ridge"] {
+            assert_eq!(
+                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+                existing == 1
+            );
+        }
     }
 }
 

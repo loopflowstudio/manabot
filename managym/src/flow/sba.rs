@@ -38,9 +38,7 @@ impl Game {
                 for id in self.iter_battlefield_permanents(player) {
                     let characteristics = board.view(id);
                     if characteristics.is_legendary
-                        && !characteristics
-                            .exempt_sbas
-                            .contains(StateBasedAction::LegendRule)
+                        && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
                     {
                         let permanent = self.state.permanents[id].as_ref().expect("battlefield");
                         names
@@ -53,6 +51,19 @@ impl Game {
             }
             groups
         })
+    }
+
+    fn sba_exempt(
+        &self,
+        view: &Characteristics,
+        controller: PlayerId,
+        action: StateBasedAction,
+    ) -> bool {
+        view.exempt_sbas.contains(action)
+            || self.player_has(
+                controller,
+                &crate::state::effect::Modification::StateBasedActionDoesntApply(action),
+            )
     }
 
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
@@ -188,9 +199,11 @@ impl Game {
                 // is introduced, its pending trigger must delay this battle SBA.
                 let zero_counters = (characteristics.types.is_planeswalker()
                     && permanent.counter_count(CounterKind::Loyalty) == 0
-                    && !characteristics
-                        .exempt_sbas
-                        .contains(StateBasedAction::ZeroLoyalty))
+                    && !self.sba_exempt(
+                        characteristics,
+                        permanent.controller,
+                        StateBasedAction::ZeroLoyalty,
+                    ))
                     || (characteristics.types.is_battle()
                         && permanent.counter_count(CounterKind::Defense) == 0);
                 let legend_loser = legend_losers.contains(&permanent.object);

@@ -1,12 +1,14 @@
 //! Scars of Mirrodin.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
         TriggerCondition,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
     },
     effect::{CopyException, Modification},
     mana::ManaCost,
@@ -40,6 +42,8 @@ fn genesis_wave() -> CardDefinition {
                     what: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                 },
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
@@ -113,7 +117,7 @@ fn steel_hellkite() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{X}"),
-                    once_each_turn: true,
+                    restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
                         predicate: CardPredicate::nonland(),
@@ -147,6 +151,8 @@ fn painful_quandary() -> CardDefinition {
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Zone(ZoneType::Hand),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -231,7 +237,7 @@ fn mimic_vat() -> CardDefinition {
     };
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
             Effect::If {

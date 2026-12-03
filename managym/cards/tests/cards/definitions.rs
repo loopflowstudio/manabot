@@ -10,12 +10,10 @@
 
 use managym::state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectSelector,
+        TriggerCondition, TurnStep,
     },
-    card::{
-        CardType, LayerCount, LayerValue, PrintedCharacteristics, StaticAbility, StaticScope,
-        StaticTypeGrant,
-    },
+    card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
     effect::Modification,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -139,16 +137,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
             true
         }
         // Pending choices read their own predicate when listing or submitting offers.
-        (
-            "EachPlayerChoosesToExile"
-            | "EachPlayerSacrifices"
-            | "CastFromHandFree"
-            | "CastFromGraveyard"
-            | "CastExiledWithSource"
-            | "RevealHandDiscardChosen"
-            | "SearchDistinctNames",
-            "predicate",
-        ) => true,
+        ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
         // These quantities and conditions are evaluated for the controller alone.
         ("CostsLess", "amount" | "condition")
@@ -240,14 +229,15 @@ fn authored_predicates_only_read_source_where_available() {
 #[test]
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
-        spell_effects: vec![Effect::EachPlayerChoosesToExile {
+        spell_effects: vec![Effect::RevealHandDiscardChosen {
+            target: managym::state::ability::TargetSpec::Opponent,
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
         }],
         ..Default::default()
     };
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation"]
+        ["/spell_effects/0/RevealHandDiscardChosen/predicate/none_of/0/source_relation"]
     );
     definition.spell_effects.clear();
     definition
@@ -306,6 +296,8 @@ fn rejects_source_relation_in_frameless_cost_reduction() {
 fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectCards {
         from,
+        distinct_names: false,
+        may: false,
         predicate: CardPredicate::namesake(),
         min: 0,
         max: EffectValue::Fixed(1),
@@ -340,14 +332,17 @@ fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
     definition
         .statics
         .push(StaticAbility::cda(vec![Modification::SetBasePt {
-            power: Some(LayerValue::Count(Box::new(LayerCount::ColorsAmong(
-                CardPredicate::namesake(),
-            )))),
+            power: Some(
+                ObjectSelector::each_you_control(CardPredicate::namesake()).property(
+                    managym::state::ability::ObjectProperty::Colors,
+                    Aggregate::Distinct,
+                ),
+            ),
             toughness: None,
         }]));
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Count/ColorsAmong/source_relation"]
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/predicate/source_relation"]
     );
 }
 

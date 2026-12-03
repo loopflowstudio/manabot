@@ -182,8 +182,8 @@ def native_fixtures() -> dict[str, managym.Env]:
     alternative = priority_root(
         ("Deadly Precision",), ("Swamp",) * 5 + ("Gray Ogre", "Gray Ogre")
     )
+    # "Pay {4} or sacrifice" is announced before targets (CR 601.2b).
     _choose(alternative, "cast")
-    _choose(alternative, "choose_target")
     mode = priority_root(
         ("Azula Always Lies",), ("Swamp", "Swamp", "Gray Ogre"), opponent=("Gray Ogre",)
     )

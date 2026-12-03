@@ -6,13 +6,13 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue,
+            effect_target_requirements, Ability, Actor, CastFrom, Condition, Effect, EffectValue,
             KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
             TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
-            Keywords, LayerValue, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
+            Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
@@ -473,12 +473,24 @@ impl Effects {
                     self.mark(what, Polarity::Beneficial);
                     self.attach = true;
                 }
-                Effect::DrawCards { count } => {
-                    self.cards += weight * repeat as f32 * estimate(count)
+                Effect::DrawCards { who, count } => {
+                    let targeted = matches!(
+                        who,
+                        PlayerSelector::Target(_) | PlayerSelector::TargetClause(_)
+                    );
+                    if targeted {
+                        self.polarity.include(Polarity::Beneficial);
+                    }
+                    if targeted || *who == PlayerSelector::You {
+                        self.cards += weight * repeat as f32 * estimate(count);
+                    }
                 }
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
-                Effect::ExileUntilNonlandCastFree { .. } => self.cards += 1.35 * weight,
-                Effect::CastLibraryTopFree => self.casts_top_free = true,
+                Effect::MayCast(window) => match window.from {
+                    CastFrom::UntilNonland => self.cards += 1.35 * weight,
+                    CastFrom::LibraryTop if window.free => self.casts_top_free = true,
+                    _ => {}
+                },
                 Effect::LookAndSelect {
                     max_select,
                     to_battlefield,
@@ -625,7 +637,7 @@ impl Profile {
                 if !effects.parts().any(|e| e.fetch || e.mana != 0) {
                     profile.board_bonus += 0.25;
                 }
-                if ability.tap_source && ability.mana_cost.mana_value == 0 {
+                if ability.taps_source() && ability.mana_cost.mana_value == 0 {
                     for part in effects.parts() {
                         profile.mana_colors |= part.mana;
                     }
@@ -668,8 +680,8 @@ impl Profile {
                 for modification in &effect.modifications {
                     match modification {
                         Modification::ModifyPt {
-                            power: LayerValue::Fixed(p),
-                            toughness: LayerValue::Fixed(t),
+                            power: crate::state::ability::EffectValue::Fixed(p),
+                            toughness: crate::state::ability::EffectValue::Fixed(t),
                         } => {
                             profile.attachment.add(*p, *t);
                         }

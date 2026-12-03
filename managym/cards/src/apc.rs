@@ -24,7 +24,7 @@ fn phyrexian_arena() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![
-                    Effect::DrawCards { count: 1.into() },
+                    Effect::draw_cards(1.into()),
                     Effect::LoseLife {
                         player: PlayerSelector::You,
                         amount: 1.into(),

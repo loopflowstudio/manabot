@@ -24,7 +24,7 @@ fn token_producer_imperious_perfect() {
 fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        play::{cast, command, settle, spend_colorless},
+        play::{cast, choose, command, settle, spend_colorless},
     };
     use managym::{
         agent::{action::Action, observation::Observation},
@@ -55,18 +55,11 @@ fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     assert_eq!(world.state[merfolk].definition_id, definition);
 
     let spell = cast(&mut s, "Silvergill Adept");
-    let choice = s.action_space();
-    assert!(choice
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::PayCost { .. })));
-    assert!(choice.actions.iter().all(
-        |a| !matches!(a, Action::SelectCard { object, .. } if *object == island || *object == spell)
-    ));
     let event_cursor = s.game().state.events.len();
-
     let mut mana = s.clone();
-    command(&mut mana, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut mana, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     spend_colorless(&mut mana);
     settle(&mut mana);
     assert!(mana
@@ -77,6 +70,10 @@ fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
         .skip(event_cursor)
         .all(|event| !matches!(event, GameEvent::CardRevealed { .. })));
 
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert!(s.action_space().actions.iter().all(
+        |a| !matches!(a, Action::SelectCard { object, .. } if *object == island || *object == spell)
+    ));
     let (mut replay, _) = command(
         &mut s,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == merfolk),

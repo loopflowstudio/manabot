@@ -131,6 +131,7 @@ fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
     s.set_player_mana_pool(0, "GW");
     cast(&mut s, "Dawnglow Infusion");
     choose_mode(&mut s, 1);
+    choose_mode(&mut s, 0);
     if matches!(
         s.game()
             .state

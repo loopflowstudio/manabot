@@ -1,9 +1,11 @@
 //! Magic 2013.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        LayerCount, LayerValue, PrintedCharacteristics, StaticAbility,
+        PrintedCharacteristics, StaticAbility,
     },
     effect::Modification,
     mana::ManaCost,
@@ -72,7 +74,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
 
 fn crusader_of_odric() -> CardDefinition {
     let text_box = "Crusader of Odric's power and toughness are each equal to the number of creatures you control.";
-    let count = LayerValue::count(LayerCount::YouControl(CardPredicate::creature()));
+    let count = ObjectSelector::each_you_control(CardPredicate::creature()).count();
     CardDefinition {
         key: "m13.crusader_of_odric",
         scryfall_id: "295096bb-1857-4224-bc7b-307b38cfd338",
@@ -106,7 +108,7 @@ fn krenko_mob_boss() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens(
                     "token.goblin_1_1_r",
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
@@ -129,7 +131,7 @@ fn omniscience() -> CardDefinition {
             name: "Omniscience".into(),
             mana_cost: Some(ManaCost::parse("{7}{U}{U}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CastFromHandWithoutManaCost],
+            statics: vec![StaticAbility::CastFromHandWithoutManaCost { max_mv: None }],
             text_box: rules_text.into(),
             ..Default::default()
         },

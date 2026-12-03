@@ -1,4 +1,6 @@
 //! Onslaught.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Actor, Effect, ObjectSelector, PlayerSelector, Scope},
     card::{
@@ -109,8 +111,8 @@ fn arcanis_the_omnipotent() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    effects: vec![Effect::DrawCards { count: 3.into() }],
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::draw_cards(3.into())],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {

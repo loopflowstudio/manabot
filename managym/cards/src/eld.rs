@@ -1,16 +1,17 @@
 //! Throne of Eldraine.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRelation,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRelation,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
@@ -119,9 +120,13 @@ fn fabled_passage() -> CardDefinition {
             name: "Fabled Passage".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::basic_land(),
                     max_mana_value: None,
@@ -168,11 +173,9 @@ fn return_of_the_wildspeaker() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Modal {
                 modes: vec![
-                    vec![Effect::DrawCards {
-                        count: EffectValue::GreatestPowerYouControl {
-                            predicate: non_human(),
-                        },
-                    }],
+                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
+                        predicate: non_human(),
+                    })],
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(non_human()),
                         Modification::pump(3, 3),
@@ -202,7 +205,7 @@ fn the_great_henge() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::CostsLessByGreatestPower(creature())],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
                 ..Default::default()
             }],
@@ -219,9 +222,7 @@ fn the_great_henge() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
             }],
             text_box: text_box.into(),
@@ -253,6 +254,7 @@ fn wildborn_preserver() -> CardDefinition {
                 },
                 effects: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
+                        x: None,
                         effects: vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,
@@ -277,10 +279,8 @@ fn thrill_of_possibility() -> CardDefinition {
             name: "Thrill of Possibility".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Discard],
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(2),
-            }],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -400,7 +400,7 @@ fn heraldic_banner() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
@@ -509,22 +509,43 @@ fn run_away_together() -> CardDefinition {
 fn wishclaw_talisman() -> CardDefinition {
     use managym_state::{ability::PlayerSelector, card::EntryScope, effect::EffectDuration};
     CardDefinition {
-key: "eld.wishclaw_talisman",
-scryfall_id: "07c17b01-ee5d-491a-8403-b3f819b778c4",
-printed: PrintedCharacteristics {
-name: "Wishclaw Talisman".into(),
-mana_cost: Some(ManaCost::parse("{1}{B}")),
-types: CardTypes::new([CardType::Artifact]),
-replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::Wish, count: 3.into(), condition: None }],
-activated_abilities: vec![ActivatedAbilityDefinition {
-own_turn_only: true, mana_cost: ManaCost::parse("{1}"), tap_source: true, remove_counters: Some((CounterKind::Wish, 1)),
-effects: vec![Effect::search_for_card(ZoneType::Hand), Effect::GainControl {what: ObjectSelector::This, player: PlayerSelector::EachOpponent, duration: EffectDuration::Indefinite}], ..Default::default()
-}],
-text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.".into(),
-..Default::default()
-},
-..Default::default()
-}
+        key: "eld.wishclaw_talisman",
+        scryfall_id: "07c17b01-ee5d-491a-8403-b3f819b778c4",
+        printed: PrintedCharacteristics {
+            name: "Wishclaw Talisman".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Wish,
+                count: 3.into(),
+                condition: None,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::remove_counters(CounterKind::Wish, 1),
+                ],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
+                mana_cost: ManaCost::parse("{1}"),
+                effects: vec![
+                    Effect::search_for_card(ZoneType::Hand),
+                    Effect::GainControl {
+                        what: ObjectSelector::This,
+                        player: PlayerSelector::EachOpponent,
+                        duration: EffectDuration::Indefinite,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn giant_killer() -> CardDefinition {
@@ -542,7 +563,7 @@ fn giant_killer() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}{W}"),
                 effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
                 ..Default::default()
