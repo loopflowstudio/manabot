@@ -30,7 +30,7 @@ import numpy as np
 import pytest
 import torch
 
-from experiments.search_sweep import FINALISTS, seatings
+from experiments.search_sweep import FINALISTS, Budget, seatings
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
@@ -368,7 +368,9 @@ def test_quick_search_matches_academy_on_cpu(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
 ) -> None:
     ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
-    player = seatings(ref, FINALISTS[:1], deals=1)[0].players[0]
+    quick_budget = Budget(worlds=16, depth=12, prior_floor=0.01, alpha=0.02, beta=1)
+    (quick,) = (arm for arm in FINALISTS if arm == quick_budget)
+    player = seatings(ref, (quick,), deals=1)[0].players[0]
     assert isinstance(player, CheckpointPlayer)
     config = LocalSearchConfig.model_validate(player.config["local_update"])
     inputs = agent_module.read_checkpoint_inputs(ref)
