@@ -200,6 +200,73 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
     }
 }
 
+/// Feed the Cycle under Teval with one Swamp and a Food token: forage by
+/// the Food and delve pays {1} only when the graveyard holds a card to
+/// exile. The Food token itself is never such a card (CR 111.8). With three
+/// graveyard cards forage can instead exile all three, but then nothing is
+/// left to delve.
+#[test]
+fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, now, top_spell},
+        play::{cast_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::PlayerId,
+            payment::{How, Toward},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Feed the Cycle",
+        "Teval, Arbiter of Virtue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let food = s.game().state.permanents[food].as_ref().unwrap().object;
+    let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, feed), "the Food token can't be delved");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, feed));
+    cast_card(&mut s, feed);
+    // Paying {B} instead is not offered: one Swamp can't pay {B}{B}.
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    select_card(&mut s, food);
+    select_card(&mut s, giant);
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Sacrificed, Toward::Forage)
+            .collect::<Vec<_>>(),
+        [food]
+    );
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
+    assert_eq!(spell.spent.total(), 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
 fn convocation_draw(s: &mut crate::support::game::Scenario) {
     use crate::support::play::activate_named;
     use managym::state::zone::ZoneType;

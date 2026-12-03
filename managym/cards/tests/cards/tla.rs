@@ -10870,7 +10870,7 @@ fn waterbending_lesson_resolution_payment_names_the_creature_tapped() {
 /// payment, suspends a decision of its own; the creature already tapped to
 /// waterbend is still what has paid.
 #[test]
-fn waterbending_lesson_tap_stays_named_while_a_mana_ability_is_being_paid() {
+fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
     let (mut s, _, _) = lesson_payment(
         &[
             "Waterbending Lesson",
@@ -10886,15 +10886,25 @@ fn waterbending_lesson_tap_stays_named_while_a_mana_ability_is_being_paid() {
         &mut s,
         |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
     );
-    // The Prism's own {1} is a decision inside the Lesson's payment.
-    activate_named(&mut s, "Prophetic Prism", 0);
-    assert_ne!(s.action_space().kind, ActionSpaceKind::Waterbend);
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     let [paid] = context.paid.as_slice() else {
         panic!("one tap: {:?}", context.paid)
     };
     assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
-    assert_eq!(paid.object.as_ref().unwrap().label, "Callous Inspector");
+    // The Prism's own {1} is a decision inside the Lesson's payment: its
+    // context is the Prism's cost, with nothing of it paid yet (CR 605.3a).
+    activate_named(&mut s, "Prophetic Prism", 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(
+        context
+            .source
+            .0
+            .as_ref()
+            .map(|source| source.label.as_str()),
+        Some("Prophetic Prism")
+    );
+    assert!(context.paid.is_empty(), "{:?}", context.paid);
 }
 
 #[test]

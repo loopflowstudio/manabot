@@ -12,7 +12,10 @@ use crate::{
     agent::action::{Action, AgentError},
     flow::{
         cast_permission::PlayRoute,
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
+        decision::{
+            Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
+            SuspendedResolution,
+        },
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
@@ -164,14 +167,14 @@ pub enum CostComponent {
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
-    /// are reserved on the receipt and exiled together as the payment
-    /// completes.
+    /// are reserved on the receipt and exiled with the other chosen costs
+    /// (`CostStage`).
     Forage {
         exiled: u8,
     },
     /// Choose `remaining` more cards matching `predicate` from the payer's
     /// graveyard one at a time. Each choice is reserved on the receipt; the cards are
-    /// exiled together, in one event, as the payment completes.
+    /// exiled with the other chosen costs, in one event (`CostStage`).
     ExileFromGraveyard {
         predicate: CardPredicate,
         remaining: u8,
@@ -494,6 +497,31 @@ pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
     pub owed: Vec<CostComponent>,
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub receipt: PaymentReceipt,
+    #[serde(skip_serializing_if = "CostStage::is_mana_abilities")]
+    pub stage: CostStage,
+}
+
+/// Where a payment stands between CR 601.2g and 601.2h. Discards,
+/// sacrifices and graveyard exiles are chosen as their components come up,
+/// but the cards move only once mana abilities are done: together, as the
+/// payment completes, or earlier when delve picks a card one of them puts
+/// into the graveyard. A receipt alone can't tell the two apart: a chosen
+/// sacrifice is on it either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum CostStage {
+    /// CR 601.2g: mana abilities may still be activated; chosen discards,
+    /// sacrifices and graveyard exiles have not happened yet.
+    #[default]
+    ManaAbilities,
+    /// CR 601.2h: the chosen discards, sacrifices and graveyard exiles
+    /// have happened.
+    Costs,
+}
+
+impl CostStage {
+    fn is_mana_abilities(&self) -> bool {
+        *self == Self::ManaAbilities
+    }
 }
 
 impl<A> Payment<A> {
@@ -1097,11 +1125,15 @@ impl Game {
         let mana = payment.mana().0;
         let mut objects = Vec::new();
         if exiled == 0 {
+            let food = SacrificeCost {
+                count: 1,
+                predicate: food(),
+                another: false,
+            };
             objects.extend(
-                self.sacrifice_candidates(player, &food(), Asker::Rules)
-                    .into_iter()
-                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
-                    .filter_map(|id| self.permanent_object(id)),
+                self.sacrifice_payment_choices(player, payment, &food, None)
+                    .filter_map(|id| self.permanent_object(id))
+                    .collect::<Vec<_>>(),
             );
         }
         let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
@@ -1238,9 +1270,11 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
+        let chosen: Vec<_> = payment.receipt.paid_as(How::Discarded).collect();
         match &payment.operation {
             Operation::Spell(spell) => self
                 .discard_candidates(player, Some(spell.object))
+                .filter(|object| !chosen.contains(object))
                 .collect(),
             Operation::Activation {
                 source, ability, ..
@@ -1256,25 +1290,10 @@ impl Game {
                     ability.discards_source(),
                     filter,
                 )
+                .filter(|object| !chosen.contains(object))
                 .collect()
             }
         }
-    }
-
-    /// Whether `player` could forage for `spell` beside paying `cost` in mana.
-    pub(super) fn can_forage(
-        &self,
-        player: PlayerId,
-        spell: ObjectId,
-        cost: &ManaCost,
-        life: u32,
-    ) -> bool {
-        self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
-            && self.can_pay_mana_and_life(player, cost, None, life)
-            || self
-                .sacrifice_candidates(player, &food(), Asker::Rules)
-                .into_iter()
-                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield
@@ -1523,6 +1542,7 @@ impl Game {
                 operation,
                 owed,
                 receipt: PaymentReceipt::default(),
+                stage: CostStage::default(),
             },
         )
     }
@@ -1698,30 +1718,27 @@ impl Game {
         candidates
     }
 
-    pub(crate) fn pay_discard_cost(
+    /// Discard `object` for a resolving payment, then return to `caller`.
+    pub(crate) fn pay_resolution_discard(
         &mut self,
         player: PlayerId,
         object: ObjectId,
-        completion: FrameCompletion,
+        caller: Box<SuspendedResolution>,
     ) -> Result<(), AgentError> {
         self.run_payment_frame(EffectFrame {
             batch: Some(self.discard_batch(
                 EventBinding::ThisWay,
-                match &completion {
-                    FrameCompletion::DiscardDuringResolution(caller) => {
-                        DiscardCause::effect(&caller.frame)
-                    }
-                    _ => DiscardCause::Cost(player),
-                },
+                DiscardCause::effect(&caller.frame),
                 [object],
             )),
-            completion,
+            completion: FrameCompletion::DiscardDuringResolution(caller),
             ..EffectFrame::new(player, Vec::new())
         })
     }
 
     /// Pay the component being paid with `object`. Crew and saddle reserve
-    /// their taps as a set. A sacrifice is reserved until payment completes.
+    /// their taps as a set. A discard, sacrifice or graveyard exile is
+    /// chosen now and made once mana abilities are done (`CostStage`).
     pub(crate) fn pay_with_object(
         &mut self,
         player: PlayerId,
@@ -1783,13 +1800,12 @@ impl Game {
                 {
                     return Err(AgentError("card does not satisfy the discard cost".into()));
                 }
-                self.pending_choice = None;
+                // Discarded with the other chosen costs once mana
+                // abilities are done (CR 601.2g-h).
+                payment
+                    .receipt
+                    .contribute(object, How::Discarded, Toward::Printed);
                 payment.owed.remove(0);
-                return self.pay_discard_cost(
-                    player,
-                    object,
-                    FrameCompletion::DiscardPayment(Box::new(payment)),
-                );
             }
             component @ (CostComponent::Sacrifice(..)
             | CostComponent::Exile { .. }
@@ -1902,8 +1918,12 @@ impl Game {
                     return Err(AgentError("no object pays this cost".into()));
                 }
                 self.pending_choice = None;
-                let exiled = self.move_object(object, ZoneType::Exile);
-                payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);
+                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
+                    // A card a chosen discard or sacrifice puts there: those
+                    // costs are paid first, ending the mana abilities.
+                    return self.pay_chosen_costs(player, payment, Some(object));
+                }
+                self.delve(&mut payment, object);
             }
             CostComponent::AnyOf(_) => {
                 return Err(AgentError("choose the cost alternative first".into()));
@@ -2099,6 +2119,80 @@ impl Game {
     /// mana (life and the source's own costs), sacrifice what was chosen or
     /// is owed, then cast the spell or put the ability on the stack with the
     /// receipt.
+    fn delve(&mut self, payment: &mut Payment, object: ObjectId) {
+        let exiled = self.move_object(object, ZoneType::Exile);
+        payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);
+    }
+
+    /// End CR 601.2g: discard, sacrifice and exile what the payment chose,
+    /// in one event (CR 601.2h), then delve `delve`'s card from where the
+    /// event put it and continue paying.
+    fn pay_chosen_costs(
+        &mut self,
+        player: PlayerId,
+        mut payment: Payment,
+        delve: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let events = self.chosen_card_events(player, &payment)?;
+        let batch = self.announced_cost_batch(&payment.receipt, events);
+        payment.stage = CostStage::Costs;
+        self.run_payment_frame(EffectFrame {
+            batch: Some(batch),
+            completion: FrameCompletion::CostStep {
+                payment: Box::new(payment),
+                delve,
+            },
+            ..EffectFrame::new(player, Vec::new())
+        })
+    }
+
+    /// The chosen costs have happened: delve the card that was picked, if it
+    /// is still a card in the graveyard, and offer what is owed next.
+    pub(crate) fn resume_cost_step(
+        &mut self,
+        player: PlayerId,
+        mut payment: Payment,
+        delve: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let arrival = delve
+            .and_then(|object| self.state.zones.successor(object))
+            .filter(|object| {
+                self.state.zones.is_latest(*object)
+                    && self.state.zones.zone_of(*object) == Some(ZoneType::Graveyard)
+            });
+        if let Some(object) = arrival {
+            self.delve(&mut payment, object);
+        }
+        self.advance_payment(player, payment)
+    }
+
+    /// The chosen discards and graveyard exiles the payment has not yet
+    /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
+    /// A chosen card that has left its zone since is no longer the object
+    /// chosen (CR 400.7): the cost can't be paid.
+    fn chosen_card_events(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Result<Vec<ProposedEvent>, AgentError> {
+        if payment.stage == CostStage::Costs {
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::new();
+        for object in payment.receipt.paid_as(How::Discarded) {
+            if !self.state.zones.is_latest(object)
+                || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
+            {
+                return Err(AgentError(
+                    "a card chosen for discard has left the hand".into(),
+                ));
+            }
+            events.push(self.discard_proposal(object, DiscardCause::Cost(player)));
+        }
+        events.extend(self.reserved_exile_proposals(&payment.receipt)?);
+        Ok(events)
+    }
+
     pub(crate) fn complete_announced_payment(
         &mut self,
         player: PlayerId,
@@ -2108,7 +2202,7 @@ impl Game {
             self.record_bending(player, crate::flow::turn::Bending::Water);
         }
         // Read before the source's own costs join the receipt.
-        let exiles = self.reserved_exile_proposals(&payment.receipt)?;
+        let exiles = self.chosen_card_events(player, &payment)?;
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
@@ -2578,7 +2672,7 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
         .map(|paid| paid.object)
 }
 
-fn food() -> CardPredicate {
+pub(super) fn food() -> CardPredicate {
     CardPredicate {
         subtype: Some("Food".into()),
         ..Default::default()

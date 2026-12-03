@@ -51,7 +51,7 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
         inspect::{card_of, now, offered_cards, top_spell},
-        play::{cast_card, castable},
+        play::cast_card,
     };
     use managym::state::payment::{How, Toward};
     let mut s = five_color_unfunded_setup(&[
@@ -65,11 +65,11 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
     let ogre = card_of(&s, ogre);
     s.force_permanent_on_battlefield(0, "Swamp");
     let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
-    assert!(!castable(&mut s, dispute));
     let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
     cast_card(&mut s, dispute);
     select_card(&mut s, ogre);
-    assert_eq!(offered_cards(&s), [giant]);
+    // The Ogre the cost sacrifices can be delved too (CR 601.2h).
+    assert_eq!(offered_cards(&s), [giant, ogre]);
     select_card(&mut s, giant);
     let spell = top_spell(&s);
     assert_eq!(spell.spent.total(), 1);
@@ -81,6 +81,44 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
         [now(&s, giant)]
     );
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// With an empty graveyard, Deadly Dispute ({1}{B}, sacrifice an artifact
+/// or creature) under Teval delves the creature its own cost sacrifices: the
+/// costs are paid in any order once mana abilities are done (CR 601.2g-h,
+/// 702.66a). Picking the Ogre for delve sacrifices it first.
+#[test]
+fn deadly_dispute_delves_the_creature_it_sacrifices() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, now, offered_cards, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::state::payment::{How, Toward};
+    let mut s =
+        five_color_unfunded_setup(&["Deadly Dispute", "Teval, Arbiter of Virtue", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let dispute = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    assert!(castable(&mut s, dispute));
+    cast_card(&mut s, dispute);
+    select_card(&mut s, ogre);
+    // Chosen, not yet sacrificed: mana abilities come first (CR 601.2g).
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(offered_cards(&s), [ogre]);
+    select_card(&mut s, ogre);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, ogre)]
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
 #[test]

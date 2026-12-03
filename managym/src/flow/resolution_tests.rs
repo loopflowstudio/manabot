@@ -2868,6 +2868,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
     let announce = |object| Payment {
+        stage: Default::default(),
         operation: Operation::Spell(AnnouncedSpell {
             object,
             cast: Default::default(),
@@ -2914,8 +2915,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let casting_or_activating = "cannot sample while the opponent is casting or activating";
     for (label, completion, resume, expected) in [
         (
-            "discard payment",
-            FrameCompletion::DiscardPayment(Box::new(payment.clone())),
+            "cost step",
+            FrameCompletion::CostStep {
+                payment: Box::new(payment.clone()),
+                delve: None,
+            },
             None,
             casting_or_activating,
         ),
@@ -7727,6 +7731,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         Default::default(),
                     );
                     let payment = crate::flow::payment::Payment {
+                        stage: Default::default(),
                         operation: crate::flow::payment::Operation::Spell(
                             crate::flow::payment::AnnouncedSpell {
                                 object,

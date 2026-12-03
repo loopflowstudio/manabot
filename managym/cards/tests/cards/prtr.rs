@@ -42,12 +42,13 @@ fn discard_payment_waits_for_replacement_then_records_one_discard() {
         let mut branch = s.clone();
         choose_militant(&mut branch, PlayerId(0), mode);
         assert_eq!(zone_of(&branch, bolt), Some(ZoneType::Exile));
+        // The receipt names the card chosen, as it does a sacrifice.
         let receipt = &top_spell(&branch).spent;
         assert_eq!(
             receipt
                 .contributed(How::Discarded, Toward::Printed)
                 .collect::<Vec<_>>(),
-            [crate::support::inspect::now(&branch, bolt)]
+            [bolt]
         );
         settle(&mut branch);
     }

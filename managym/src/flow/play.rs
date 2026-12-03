@@ -29,8 +29,8 @@ use crate::{
         },
         knowledge::Announcement,
         payment::{
-            bargain_cost, AnnouncedSpell, CostComponent, CostPermissionContext, Help, Operation,
-            Payment,
+            bargain_cost, food, AnnouncedSpell, CostComponent, CostPermissionContext, Help,
+            Operation, Payment, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
@@ -1210,6 +1210,44 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
+        let help = self.spell_help(player, object, cast, cost);
+        let pool = self.pooled_mana(player);
+        // CR 601.2g-h: mana abilities are activated before any cost is paid,
+        // so they read the graveyard as it is. The costs are then paid in any
+        // order, so each card a discard or sacrifice puts into the graveyard
+        // is one more card delve may exile (CR 702.66a): it pays {1} of the
+        // generic part and nothing else.
+        let payable = |game: &Game, arrivals: usize, sacrifices: Option<&[PermanentId]>| {
+            let cost = match help.delve {
+                Some(_) => cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8),
+                None => cost.clone(),
+            };
+            game.payable_with_help_and_life(
+                player,
+                &pool,
+                &cost,
+                CostPermissionContext::from_help(help),
+                life,
+                sacrifices,
+            )
+        };
+        let discards = extra
+            .iter()
+            .filter(|part| {
+                matches!(
+                    part,
+                    CostComponent::Discard | CostComponent::DiscardMatching(_)
+                )
+            })
+            .count();
+        let discarded = match help.delve {
+            Some(_) if discards > 0 => self
+                .discard_candidates(player, Some(object))
+                .filter(|card| self.joins_graveyard_unreplaced(*card, ZoneType::Hand))
+                .take(discards)
+                .count(),
+            _ => 0,
+        };
         let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
         let sacrifice = extra
             .iter()
@@ -1218,24 +1256,70 @@ impl Game {
                 _ => None,
             })
             .or(bargain.as_ref());
-        if sacrifice.is_none()
+        let forage = sacrifice.is_none()
             && extra
                 .iter()
-                .any(|part| matches!(part, CostComponent::Forage { .. }))
+                .any(|part| matches!(part, CostComponent::Forage { .. }));
+        // Forage (CR 701.61a) may exile three graveyard cards instead of
+        // sacrificing a Food, cards a discard put there first included.
+        if forage
+            && self.forage_by_exile_payable(
+                player,
+                object,
+                discarded,
+                help.delve.is_some(),
+                &payable,
+            )
         {
-            return self.can_forage(player, object, cost, life);
+            return true;
         }
-        let candidates = sacrifice
-            .map(|cost| self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object)));
-        let help = self.spell_help(player, object, cast, cost);
-        self.payable_with_help_and_life(
-            player,
-            &self.pooled_mana(player),
-            cost,
-            CostPermissionContext::from_help(help),
-            life,
-            candidates.as_deref(),
-        )
+        let candidates = match (sacrifice, forage) {
+            (Some(cost), _) => {
+                self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
+            }
+            (None, true) => self.sacrifice_candidates(player, &food(), Asker::Rules),
+            (None, false) => return payable(self, discarded, None),
+        };
+        if help.delve.is_none() {
+            return payable(self, discarded, Some(&candidates));
+        }
+        // A sacrificed card delve can exile pays one more {1}.
+        let (feeding, other): (Vec<_>, Vec<_>) = candidates.into_iter().partition(|&id| {
+            self.permanent_object(id).is_some_and(|object| {
+                self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)
+            })
+        });
+        !feeding.is_empty() && payable(self, discarded + 1, Some(&feeding))
+            || !other.is_empty() && payable(self, discarded, Some(&other))
+    }
+
+    /// Whether `player` can forage for `spell` by exiling three graveyard
+    /// cards and still pay the rest. `discarded` cards a discard cost puts
+    /// into the graveyard can be among the three. With delve the cards forage
+    /// exiles are not there to delve: the rest is asked on a fork without
+    /// them.
+    fn forage_by_exile_payable(
+        &self,
+        player: PlayerId,
+        spell: ObjectId,
+        discarded: usize,
+        delve: bool,
+        payable: &dyn Fn(&Game, usize, Option<&[PermanentId]>) -> bool,
+    ) -> bool {
+        let graveyard = self.graveyard_payers(player, spell);
+        let needed = usize::from(FORAGE_CARDS);
+        if graveyard.len() + discarded < needed {
+            return false;
+        }
+        let from_graveyard = needed.saturating_sub(discarded);
+        if from_graveyard == 0 || !delve {
+            return payable(self, discarded.saturating_sub(needed), None);
+        }
+        let mut fork = self.clone();
+        for card in &graveyard[..from_graveyard] {
+            fork.move_object(*card, ZoneType::Exile);
+        }
+        payable(&fork, 0, None)
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.

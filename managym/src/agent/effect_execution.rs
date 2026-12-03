@@ -306,6 +306,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "triggering player",
     "turn action",
     "zone move",
+    "resume payment after its costs",
+    "delve",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -678,8 +680,11 @@ impl<'a> Projection<'a> {
             FrameCompletion::DiscardDuringResolution(_) => {
                 self.field("return", &"resume discard payment")
             }
-            FrameCompletion::DiscardPayment(payment) => {
-                self.field("return", &"resume discard payment");
+            FrameCompletion::CostStep { payment, delve } => {
+                self.field("return", &"resume payment after its costs");
+                if let Some(object) = delve {
+                    self.object_id("delve", *object);
+                }
                 self.announced_receipt(payment);
                 self.payment(payment);
             }
@@ -2646,6 +2651,7 @@ mod tests {
         game.pending_choice = Some(PendingChoice::Pay {
             player: viewer,
             payment: Box::new(Payment {
+                stage: Default::default(),
                 operation: Operation::Spell(AnnouncedSpell {
                     object: spell,
                     cast: CastChoices::default(),

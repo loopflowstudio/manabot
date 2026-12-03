@@ -2330,6 +2330,21 @@ impl Game {
         }
     }
 
+    /// Whether moving card `object` from `from` to its owner's graveyard
+    /// leaves a card there with no replacement to apply (CR 614.1). A token
+    /// is never such a card: it can't move from the graveyard (CR 111.8).
+    pub(crate) fn joins_graveyard_unreplaced(&self, object: ObjectId, from: ZoneType) -> bool {
+        self.state.card_of(object).is_some()
+            && self
+                .zone_move_replacements(
+                    object,
+                    Some(from),
+                    ZoneType::Graveyard,
+                    &Default::default(),
+                )
+                .is_empty()
+    }
+
     fn zone_move_replacements(
         &self,
         object: ObjectId,

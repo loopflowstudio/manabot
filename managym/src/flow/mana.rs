@@ -3832,7 +3832,7 @@ impl Game {
         if !native_only {
             if let Some((payer, payment, CostComponent::Mana { .. })) = self.paying() {
                 if payer == player {
-                    result.extend(self.announced_obligations(player, payment, coupled));
+                    result.extend(self.announced_obligations(player, payment, coupled, None));
                 }
             }
         }
@@ -4741,7 +4741,7 @@ impl Game {
         let Some((model, _)) = self.announced_model(player, &payment.operation, help) else {
             return false;
         };
-        self.announced_cost_payable(player, payment, &model, selected_tap)
+        self.announced_cost_payable(player, payment, &model, selected_tap, None)
     }
 
     /// Pay the remaining tap, mana and life obligations with the resources
@@ -4752,6 +4752,7 @@ impl Game {
         payment: &Payment<impl Borrow<ActivatedAbilityDefinition>>,
         model: &PaymentModel<'_>,
         selected_tap: Option<PermanentId>,
+        sacrificing: Option<PermanentId>,
     ) -> bool {
         let mut obligations: Vec<_> = payment
             .owed
@@ -4766,7 +4767,12 @@ impl Game {
                 _ => None,
             })
             .collect();
-        obligations.extend(self.announced_obligations(player, payment, model.coupled.is_some()));
+        obligations.extend(self.announced_obligations(
+            player,
+            payment,
+            model.coupled.is_some(),
+            sacrificing.and_then(|permanent| self.permanent_object(permanent)),
+        ));
         let pool = self.pooled_mana(player);
         match selected_tap {
             Some(permanent) => model.plan_after_tap(pool, obligations, permanent).is_some(),
@@ -4801,6 +4807,7 @@ impl Game {
                         payment,
                         &model.reserving_sacrifice(permanent),
                         selected_tap,
+                        Some(permanent),
                     )
                 })
             })
@@ -4862,6 +4869,7 @@ impl Game {
             return self.can_pay_announced_activation(player, &ability.mana_cost, &operation);
         }
         let payment = Payment {
+            stage: Default::default(),
             owed: self.cost_components(player, &operation),
             operation,
             receipt: Default::default(),

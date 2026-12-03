@@ -108,6 +108,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         0,
     );
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &operation),
         operation,
         receipt: Default::default(),
@@ -2190,6 +2191,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         target_shares: vec![],
     });
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &operation),
         operation,
         receipt: Default::default(),
@@ -2276,6 +2278,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         target_shares: vec![],
     });
     let pay = Payment {
+        stage: Default::default(),
         owed: convoke_game.cost_components(player, &op),
         operation: op,
         receipt: Default::default(),
@@ -2369,6 +2372,7 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
         target_shares: vec![],
     });
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &op),
         operation: op,
         receipt: Default::default(),
