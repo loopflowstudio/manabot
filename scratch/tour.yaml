@@ -1,5 +1,15 @@
-at: e8cabc41ae92c2cdd1686352c6bb75c4336b1608
+at: 573bb35b4c1e2773b441d4657a281e8b56619881
 first:
+  - path: docs/engine.md
+    why: What Voyage’s target owner sees during resolution
+  - path: managym/src/scene/execution.rs
+    why: Binds remaining instructions, chosen subjects and completion events
+  - path: managym/src/flow/resolution_tests.rs
+    why: Six retained differences behind identical native offers
+  - path: managym/src/scene/tests.rs
+    why: Checks each operand and executes its native action
+  - path: tests/model/test_scene_execution.py
+    why: Scores both placements and checks their library ranks
   - path: experiments/reports/scene_mode_binding.md
     why: All seven arms, historical priority accuracy and batch timings
   - path: experiments/scene_mode_binding.py
@@ -18,8 +28,6 @@ first:
     why: Exercises real binding swaps and blanked controls
   - path: scratch/plan.md
     why: Remaining decision coverage and open learning criterion
-  - path: docs/engine.md
-    why: What each proposed replacement changes in play
   - path: managym/src/flow/proposed_event.rs
     why: Carries each lifelink source into its own gain
   - path: managym/src/scene/replacements.rs
