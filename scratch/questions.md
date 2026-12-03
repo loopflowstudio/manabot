@@ -187,3 +187,7 @@ Dominating Vampire and Steps attribution
 
 - Measure the printed trigger against the preceding pass’s printed trigger at the same resolution checkpoint. Check its Vampire count separately from instruction timing.
 - Use the first 64 default Steps seeds to locate the excess, then check the implicated scopes on all 512 seeds. Run one instruction probe at a time and compare the complete ordered action-count and choice tape. Use separate uninstrumented Steps and Search-64 runs for the budget comparison.
+
+Performance review pass 3
+
+- Reuse the last synced base and the unchanged 512-game tape for the allocator comparison. Treat page statistics as process totals. A sampled allocation site is a place to measure, and attributing the excess to that site requires a per-caller count.

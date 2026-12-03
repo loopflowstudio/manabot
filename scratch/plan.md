@@ -44,7 +44,7 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**Performance.** The four §6 slices and the Dominating Vampire target-enumeration slice are complete. The remaining curated Steps cost is measured separately in §12.
+**Performance.** The five card-specific slices are complete. Pass 3 found excess allocator page requests on the curated Steps workload. The next pass is scoped in §13.
 
 ## 5. Large-board stress shapes for `card-perf`
 
@@ -252,7 +252,24 @@ The full 512-game comparison reproduced the same game digest and the complete ac
 | `Game::step` | 117,146 | 117,146 | 19,321.2 | 19,475.2 | +154.0 |
 | `evaluate_board` across all callers | 220,889 | 221,255 | 5,032.1 | 5,177.1 | +145.0 |
 
-Within the measured step, most of the extra instructions occurred while constructing the return value. Visible card rows in `managym/src/agent/observation.rs` were its largest measured component. Layer evaluation in `managym/src/flow/layers.rs` grew on the same action tape and can run inside either observation or rules work. The scopes overlap and were measured in separate runs. The uninstrumented whole-process difference includes setup, destruction and work outside those scopes. The probes locate costs without identifying a single source change that explains the whole regression. Review these two paths against the paired figures before proposing a further optimization. All planned implementation passes are built.
+Within the measured step, most of the extra instructions occurred while constructing the return value. Visible card rows in `managym/src/agent/observation.rs` were its largest measured component. Layer evaluation in `managym/src/flow/layers.rs` grew on the same action tape and can run inside either observation or rules work. The scopes overlap and were measured in separate runs. The uninstrumented whole-process difference includes setup, destruction and work outside those scopes. The probes locate costs without identifying a single source change that explains the whole regression. Pass 3 reviews these paths against the paired figures in §13.
+
+## 13. Performance review, pass 3 — iterate
+
+Pass 2 asked for one Vampire count per target enumeration and a matched-position profile of Steps. At 32 creatures per side, placement now evaluates the limit once across 65 candidates and retires 517,844 instructions, down from 1,348,304. Doubling from 16 to 32 now costs 1.72×, down from 2.53×. The four placement records and the full 435-record sweep matched their §11 and §5 digests. All 78 VOW debug tests and both the layer and payment oracles passed on the reviewed engine. The target tests exercise folded copies, control change and the target becoming illegal before resolution.
+
+Fresh locked, default-feature release builds on the M4 Max compared synced base `865fe8975` with checkout `407b7850b` (engine `89ed374b6`). The curated example sources, decks and lockfile match. Counts are whole-process retired instructions with the stock binaries.
+
+| Workload | Base | Candidate | Change | Behavior |
+| --- | ---: | ---: | ---: | --- |
+| Steps | 35,830,376,017 | 36,598,901,565 | +2.14% | 512 games, 117,146 steps, digest `14376018159429316568`, zero caps |
+| Search-64 | 615,321,285,146 | 623,177,163,125 | +1.28% | All 120 action counts, simulations and both digest formats matched, zero cap hits |
+
+**Visible card rows.** The earlier base CPU sample timed out. This review profiled both stock binaries in separate runs by sampling the main thread with a process CPU timer. Both Steps profiles reached mimalloc's fresh-page path while `Observation::printed_characteristics_data` cloned the printed rules text. The call sites in both release binaries read the `text_box` field. The samples locate that allocation. The §12 matched-position counters quantify the 254.5M additional instructions in the enclosing card-row builder. Search profiles reached priority enumeration and ordinary layer evaluation on both revisions.
+
+On the same Steps binaries, `MIMALLOC_SHOW_STATS=1` reported **27.2k total allocator pages on base and 126.2k on candidate**. Peak live pages were 207 and 213. With `MIMALLOC_ARENA_EAGER_COMMIT=1` the totals were again 27.2k and 126.2k, and the candidate still retired 2.22% more instructions. All four statistics runs matched the stock digest. These totals cover the whole process. How many of the extra pages came from rules-text clones remains open.
+
+**Next pass.** Account for the extra page requests by allocation size and caller on the §12 action tape. Start at `printed_characteristics_data` in `managym/src/agent/observation.rs`. Use the candidate engine with base catalog membership as a diagnostic control to distinguish the added definitions from a change to per-step engine work. Keep a fix only if the full-catalog release run reduces the Steps excess and preserves visible rows, including the exact text of each shown face, along with the curated and constructed digests. The remaining superlinear Estate payment and Olivia attachment/trigger work from §11 stays with engine-performance. Full suites and the same-runner time budget remain with CI.
 
 ## Deferred findings
 
