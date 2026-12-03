@@ -69,6 +69,8 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 
 ## Shared mechanisms
 
+*Planned shapes; the built ones differ (concept review N5): `BecomesTargeted { subject, by, spell }`, `SourceQuality::Subtype(&'static str)` with `TargetingSource.subtypes: SubtypeSet`, reuse of `PaymentCost::ExileFromGraveyard { count }` (no `Exile { count }`), mechanism tests in `managym/cards/tests/cards/vow.rs` rather than `rules_tests`. Slice notes are authoritative.*
+
 ### 1. Disturb — Casting a Transforming DFC Transformed from Graveyard (CR 702.146, 712.8e, 712.11–712.12)
 - **Single engine owner:** `managym/src/flow/cast_permission.rs` + `managym/src/flow/play.rs` (`PlayRoute::Disturb`), with face resolution in `managym/src/cards/content_pack.rs` (`spell_face`) and entry face selection in `managym/src/flow/proposed_event.rs` (`EntryFace::played_as`).
 - **Representation:**
@@ -249,6 +251,29 @@ None. Every card in this 41-card cohort composes from existing types or small sh
 - Checks: `cargo test -p managym-cards --test vow` 176/176; `--test conformance_tests` 3/3; `--test catalog scryfall::` 11/11; `managym-engine --lib state_edit` 23/23; `cargo fmt --check` clean.
 - Findings: Brinebound Gift's Oracle exile line says "this Aura" (text override); `refresh_card_fixture.py` now credits a face only with keywords on keyword lines (Katilda's Rising Dawn's granted lifelink); the sync merged unformatted engine code (formatting commit).
 - Handoff checks done (see record below).
+
+### Slice 7 — Concept-review fixes (review at `99bdf21af`) — NEXT
+One 30–50 minute pass, then `refresh_academy_fixtures.py` only if offers change.
+1. **F1 Academy enchant-player display (fix here).** `academy/ui/src/lib/board/view.ts` (`permanentItems`, `side()`) looks up `attached_to` only among permanents, so Sinner's Judgment / Radiant Restraints draw on the caster's support row with no sign of the enchanted player. Match `attached_to` against `PlayerState.id` too; draw the Aura beside that player's life/avatar area labelled "enchanting <player>", keeping its own offers. Field doc becomes "The permanent or player this Aura or Equipment is attached to (CR 303.4)" in `managym/src/agent/observation.rs` (`PermanentData.attached_to`), `academy/ui/src/lib/types.ts:159` and `protocol/{experience,canonical-replay,advice,study,study-index}-v1.schema.json` (patched byte for byte; schema tests compare). Frontend unit test: a player-attached Aura sits under that player. Choice made headless: beside the enchanted player (Arena's placement), not a labelled support-row entry — reversible, flag for ship-review.
+2. **F3 heuristic protection-from-subtype reads printed subtypes (fix here).** `managym/src/agent/heuristic/combat.rs:101` uses the catalog row only. Build subtypes from the observation: printed row subtypes, replaced by `creature_types` when present, plus `temp_subtypes`; match with `SubtypeSet::new(names, all_creature_types)` (the engine's matcher). Delete the incorrect comment. Directed heuristic test: a creature made a Vampire by an effect is not counted as a blocker against Katilda.
+3. **F4 cut unreachable 508.1d branch (fix here).** Remove `completes_requirement` (`managym/src/flow/combat_actions.rs:250`) and its doc-comment sentence; keep the lone-creature `CantAttack` check. Record in `questions.md`: build the 508.1d must-attack + can't-attack-alone case with the first card that grants attacks-each-combat to another creature.
+4. **F2 fold enters-tapped statics (attempt; stop condition).** `EntersTapped`, `OpponentsEnterTapped`, `EnchantedPlayerEntersTapped` → `StaticAbility::EntersTapped { under: Entering, predicate }`, `Entering::{Anyone, Opponent, EnchantedPlayer}`; add `token_renames.rs` entries; run `tests/model/test_pinned_pilot.py` (needs extension rebuild). If the pilot still moves, revert the fold, do **not** declare a break, file a Task for the unification, and record open question 1 in `questions.md`.
+5. Checks: `cargo test -p managym-cards --test vow`; observability nextest; heuristic and combat engine lib tests; Rust schema tests; Academy frontend unit tests for `view.ts`; pinned pilot if F2 lands. `cargo fmt --all` check.
+- Teaches: whether the enters-tapped fold is pilot-neutral; leaves N1 perf to card-perf.
+
+## Review targets
+
+- Casting Sinner's Judgment with disturb targeting the opponent, Academy draws the Curse beside the opponent with an "enchanting" label; a frontend test fails if the player lookup is removed. Field docs say "permanent or player" in observation.rs, types.ts and the five schemas, and schema tests pass.
+- The heuristic refuses a block by a creature that is a Vampire only through `temp_subtypes`/`creature_types` against Katilda (directed test), using `SubtypeSet` from the observation.
+- `completes_requirement` no longer exists; Militia Rallier lone-attack tests still pass.
+- Either one `EntersTapped { under, predicate }` variant with pinned pilot unchanged, or the three variants kept with a filed Task and the open question recorded.
+
+## Deferred findings
+
+- **N1 performance (card-perf step):** every `TargetingSource` builds a 7-word `SubtypeSet` (binary search over 433 names per subtype); only Katilda reads it. Compare `bench_search`/`bench_steps` against base; if it shows, compute subtypes only when matching a `Subtype` quality. Engine Budget CI enforces 10%.
+- **N2 Drop (File Task later):** `Decision::AttachOnEntry` offers only permanents; an enchant-player Aura entering without a stated attachment is prevented instead of choosing a player (CR 303.4f). No catalog card reaches it.
+- **N3 File Task:** Academy's grouped attack draft falls back to one-at-a-time prompts while a can't-attack-alone creature is undeclared (same as must-attack); fixing needs whole-declaration validation in the grouped Select — a separate outcome.
+- **N4 Drop:** Academy restriction badges omit `CantAttackAlone`; the card text box shows it. Needs schema + UI edits.
 
 ---
 
