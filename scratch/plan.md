@@ -561,6 +561,41 @@ The scoped verifier passed at `c5025b2dd` with `--base 32e8788b3` in
 218 Python tests. Two rules tests were skipped. The same-machine output,
 temporary probes and comparison script are in `/tmp/mtg579-threshold10/`.
 
+### Engine performance review, pass 3 — advance
+
+Pass 2 asked whether the curated search cost could be recovered while
+preserving the Comber gain. Search went from +2.14% against synced main in
+that review to +0.88% in the three-arm comparison above. Steps finished at
++0.79%. The main and candidate Cargo fingerprints agree on compiler, release
+profile, default features and flags. The harness and curated decks match.
+All non-timing fields agree across main, pass start and candidate, including
+the per-decision action counts and full search score digests. The percentages
+use retired instructions because host contention varied between runs.
+
+The earlier curated CPU profile found work in the layer evaluator. The
+pass-start probe then counted zero eligible threshold requests in 2,366,049
+ability batches. That rules out map lookup and insertion on this workload.
+The inline change recovered the cost, though these runs cannot distinguish
+batch setup, teardown and compiler effects.
+
+The reviewed engine matches the scoped verifier at `c5025b2dd`. The directed
+debug test passed again for interleaved controllers, ability loss, entry and
+loss of the seventh enchantment. A fresh Comber run matched all 124 work and
+observation rows, including 7/11/19/27 trigger-order choices. A separate CPU
+timer sample of the same four boards found 3 leaf samples in `evaluate_board`
+and 2 in `instruction_range`. Of 176 samples, 120 landed in `madvise` across
+the whole benchmark. This sample cannot apportion the cold rebuild cost.
+
+Cold priority rebuilds retain the 20.7–37.4% reduction against the evaluator
+before threshold sharing. Marginal instructions per added Haunting still
+rise across 4–8, 8–16 and 16–24 copies (4,813 / 6,023 / 7,717). The earlier
+unconditional Fervor control showed almost the same growth (4,563 / 5,695 /
+7,425). The shared evaluator already checks pairs of pending effects on main.
+Pairwise dependency scans in `managym/src/flow/layers.rs` and the earlier
+event-allocation samples remain `engine-performance` follow-ups. The
+comparison supports ending this card-specific pass at sizes 4–24. Full runs
+at 32 and 64 remain unverified for the fixture limits recorded above.
+
 ---
 
 ## Implementation Slices (Build Order, Riskiest Primitive First)
