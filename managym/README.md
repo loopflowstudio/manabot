@@ -913,6 +913,13 @@ search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Ordinary boards use
 the pure solver and its shared `PaymentCache`.
 
+For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
+with delve if its card reaches the caster's graveyard. On a board with fixed
+mana sources and an unconditional delve grant, the engine checks the remaining
+cost once for the graveyard cards and offers each legal exile in order. When a
+mana source depends on which card leaves, the engine checks each exile on its
+own fork.
+
 Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
 and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
 mana and becomes the third graveyard card. When checking whether a mana

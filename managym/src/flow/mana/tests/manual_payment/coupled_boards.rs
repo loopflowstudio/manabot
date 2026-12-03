@@ -1087,7 +1087,7 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
 
 #[test]
 fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
-    let mut game = payment_game(368, [("Forest", 38), ("Mountain", 1), ("Gray Ogre", 1)]);
+    let mut game = payment_game(368, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
     game.mana_floats[PAYER.0] = ManaFloats::All;
     let helper = put(&mut game, "Mountain");
@@ -1097,13 +1097,16 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
         StaticScope::This,
         Some(Condition::GraveyardAtLeast {
             count: 1,
-            predicate: CardPredicate::default(),
+            predicate: CardPredicate::creature(),
         }),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    let graveyard = put_forest_in_graveyard(&mut game);
-    game.state[spell].mana_cost = Some(ManaCost::parse("2GG"));
+    let creature = put(&mut game, "Gray Ogre");
+    let creature = game.permanent_object(creature).unwrap();
+    let graveyard = game.move_object(creature, ZoneType::Graveyard);
+    let forest = put_forest_in_graveyard(&mut game);
+    game.state[spell].mana_cost = Some(ManaCost::parse("3GG"));
     game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Improvise];
     game.state
         .mana_pool_mut(PAYER)
@@ -1119,6 +1122,15 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
         player: PAYER,
         object: graveyard,
     };
+    // Both cards pay one pip, but only the creature keeps the helper an artifact.
+    let exile_forest = Action::SelectCard {
+        player: PAYER,
+        object: forest,
+    };
+    assert!(offer(&game, &improvise));
+    assert!(offer(&game, &exile_forest));
+    assert!(!offer(&game, &exile));
+    step_action(&mut game, exile_forest).unwrap();
     assert_eq!(
         game.action_space().unwrap().actions,
         vec![improvise.clone()]
@@ -1128,7 +1140,7 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     step_action(&mut game, exile).unwrap();
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
-    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 2);
 }
 
 #[test]

@@ -2417,11 +2417,17 @@ impl Game {
         }
     }
 
-    /// Whether moving card `object` from `from` to its owner's graveyard
+    /// Whether moving `object` from `from` to the graveyard of `player`
     /// leaves a card there with no replacement to apply (CR 614.1). A token
     /// is never such a card: it can't move from the graveyard (CR 111.8).
-    pub(crate) fn joins_graveyard_unreplaced(&self, object: ObjectId, from: ZoneType) -> bool {
-        self.state.card_of(object).is_some()
+    pub(crate) fn joins_graveyard_unreplaced(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        from: ZoneType,
+    ) -> bool {
+        self.state[object].owner == player
+            && self.state.card_of(object).is_some()
             && self
                 .zone_move_replacements(
                     object,

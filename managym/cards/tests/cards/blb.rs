@@ -267,6 +267,87 @@ fn feed_the_cycle_forages_a_food_token_and_delves_another_card() {
     s.assert_zone_size(0, ZoneType::Exile, 1);
 }
 
+#[test]
+fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
+    use crate::support::{
+        game::{
+            five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+            until_end_of_turn,
+        },
+        inspect::{can_cast, card_of, now, offered_cards, top_spell},
+        play::{cast_card, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            effect::Modification,
+            game_object::PlayerId,
+            payment::{How, Toward},
+        },
+    };
+
+    for modification in [
+        None,
+        Some(Modification::Control),
+        Some(Modification::ExileIfWouldDie),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Feed the Cycle",
+            "Teval, Arbiter of Virtue",
+            "Copy Artifact",
+            "Gray Ogre",
+        ]);
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        s.force_permanent_on_battlefield(0, "Swamp");
+
+        let token = s
+            .game_mut()
+            .create_token("token.food", PlayerId(1))
+            .unwrap();
+        let printed = s.game().state[card_of(&s, token)].clone();
+        let owner = usize::from(modification == Some(Modification::Control));
+        let copy = s.force_permanent_on_battlefield(owner, "Copy Artifact");
+        let food = card_of(&s, copy);
+        s.game_mut().state[food].become_copy_of(&printed, &[]);
+        let feeds_delve = modification.is_none();
+        if let Some(effect) = modification {
+            until_end_of_turn(&mut s, copy, effect);
+        }
+
+        let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, feed), feeds_delve);
+        let cards = ["Forest", "Island"].map(|name| plant_in_graveyard(&mut s, 0, name));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, feed);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        select_card(&mut s, food);
+
+        let mut expected = cards.map(|card| now(&s, card)).to_vec();
+        if feeds_delve {
+            expected.push(food);
+        }
+        assert_eq!(offered_cards(&s), expected);
+        let chosen = *expected.last().unwrap();
+        select_card(&mut s, chosen);
+        let receipt = &top_spell(&s).spent;
+        assert_eq!(
+            receipt
+                .contributed(How::Sacrificed, Toward::Forage)
+                .collect::<Vec<_>>(),
+            [food]
+        );
+        assert_eq!(
+            receipt
+                .contributed(How::Exiled, Toward::Delve)
+                .collect::<Vec<_>>(),
+            [now(&s, chosen)]
+        );
+    }
+}
+
 fn convocation_draw(s: &mut crate::support::game::Scenario) {
     use crate::support::play::activate_named;
     use managym::state::zone::ZoneType;

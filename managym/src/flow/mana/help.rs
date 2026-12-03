@@ -74,7 +74,11 @@ impl Game {
 
     /// The cards the payment's chosen sacrifices and discards will put into
     /// its payer's graveyard, while they have not yet happened (`CostStage`).
-    pub(super) fn graveyard_arrivals<A>(&self, payment: &Payment<A>) -> Vec<ObjectId> {
+    pub(super) fn graveyard_arrivals<A>(
+        &self,
+        player: PlayerId,
+        payment: &Payment<A>,
+    ) -> Vec<ObjectId> {
         if payment.stage == CostStage::ChosenCostsMade {
             return Vec::new();
         }
@@ -90,7 +94,7 @@ impl Game {
             .map(|object| (object, ZoneType::Hand));
         sacrificed
             .chain(discarded)
-            .filter(|&(object, from)| self.joins_graveyard_unreplaced(object, from))
+            .filter(|&(object, from)| self.joins_graveyard_unreplaced(player, object, from))
             .map(|(object, _)| object)
             .collect()
     }
@@ -140,7 +144,9 @@ impl Game {
     fn delve_arrivals(&self, spell: ObjectId) -> usize {
         self.paying()
             .filter(|(_, payment, _)| payment.operation.spell() == Some(spell))
-            .map_or(0, |(_, payment, _)| self.graveyard_arrivals(payment).len())
+            .map_or(0, |(player, payment, _)| {
+                self.graveyard_arrivals(player, payment).len()
+            })
     }
 
     /// `cost` as the payment model's obligations under `permissions`: delve
@@ -208,6 +214,7 @@ impl Game {
         match sacrifice {
             None => payable(&model, 0),
             Some((candidates, count)) => self.sacrifices_payable(
+                player,
                 &model,
                 candidates,
                 count,
@@ -234,7 +241,9 @@ impl Game {
         if let Some(selected) = selected {
             candidates.retain(|&object| object == selected);
         }
-        let arriving = self.chosen_graveyard_arrivals(payment, cost);
+        let arrivals = self.graveyard_arrivals(player, payment);
+        let has_arrivals = !arrivals.is_empty();
+        let arriving = self.chosen_graveyard_arrivals(player, payment, cost, arrivals);
         // Delving a card already in the graveyard pays part of the cost
         // (CR 601.2h), so only commuting fixed taps may pay the rest.
         if !candidates.is_empty() {
@@ -243,7 +252,7 @@ impl Game {
             if let Some(coupled) = &model.coupled {
                 // `cost_obligations` counts each arriving card's {1}; a
                 // graveyard card delved now takes one arrival's place.
-                let obligations = if self.graveyard_arrivals(payment).is_empty() {
+                let obligations = if !has_arrivals {
                     self.payment_obligations_for(player, &model)
                 } else {
                     self.cost_obligations(
@@ -254,7 +263,7 @@ impl Game {
                         true,
                     )
                 };
-                candidates.retain(|&object| {
+                let payable = |object| {
                     coupled
                         .plan(
                             pool.clone(),
@@ -263,7 +272,18 @@ impl Game {
                             Some(PaymentCandidate::DelveExile(object)),
                         )
                         .is_some()
-                });
+                };
+                if candidates.len() > 1 && coupled.interchangeable_delve_cards() {
+                    let allowed = payable(candidates[0]);
+                    debug_assert!(candidates[1..]
+                        .iter()
+                        .all(|&object| payable(object) == allowed));
+                    if !allowed {
+                        candidates.clear();
+                    }
+                } else {
+                    candidates.retain(|&object| payable(object));
+                }
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
@@ -293,8 +313,13 @@ impl Game {
     /// the mana abilities (CR 601.2g-h), so they are offered only while the
     /// rest stays payable without the sacrificed permanents; each card pays
     /// {1}, so they share one answer.
-    fn chosen_graveyard_arrivals(&self, payment: &Payment, cost: &ManaCost) -> Vec<ObjectId> {
-        let arriving = self.graveyard_arrivals(payment);
+    fn chosen_graveyard_arrivals(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        cost: &ManaCost,
+        arriving: Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
         if arriving.is_empty() {
             return arriving;
         }
@@ -303,9 +328,6 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        let Some((player, _, _)) = self.paying() else {
-            return Vec::new();
-        };
         let permissions = payment.mana_permissions();
         // `cost_obligations` counts the picked card with the others, so
         // the cost as it stands is the rest once that card pays {1}.

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::payment::{GraveyardExile, TapPayment};
-use crate::state::card::{Keyword, Keywords, StaticAbility};
+use crate::state::card::{Keyword, Keywords, PrintedCharacteristics, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -157,12 +157,7 @@ impl<'a> CoupledPayment<'a> {
     /// produces one of its current outputs. A hexproof grant can change on
     /// tap, but no mana ability may read it.
     pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
-        let game = self.game;
-        if self.graveyard.is_some()
-            || game.state.suspended_decision.is_some()
-            || !game.state.effects.is_empty()
-            || game.functioning_command_objects(None).next().is_some()
-        {
+        if self.graveyard.is_some() {
             return None;
         }
         let pips = obligations.iter().try_fold(0, |total, owed| match owed {
@@ -172,20 +167,46 @@ impl<'a> CoupledPayment<'a> {
             } => Some(total + usize::from(cost.mana_value)),
             _ => None,
         })?;
-        // Inspect the copiable rules on both sides, including abilities currently
-        // unavailable. A tap could enable one that the payment model cannot see.
         let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        game.state.permanents.iter().flatten().all(|permanent| {
-            let object = &game.state[permanent.object];
-            object.triggered_mana_abilities.is_empty()
-                && object.statics.iter().all(|ability| {
-                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
-                })
-                && object.activated_abilities.iter().all(|ability| {
-                    !ability.is_mana_ability()
-                        || ability.is_simple_mana_tap() && !profile::ability_reads_board(ability)
-                })
-        }).then_some(pips)
+        self.fixed_mana_sources(|object| {
+            object.statics.iter().all(|ability| {
+                matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+            })
+        })
+        .then_some(pips)
+    }
+
+    /// After one delve exile, fixed sources and unconditional spell grants
+    /// see the same remaining cost whichever graveyard card paid the pip.
+    pub(super) fn interchangeable_delve_cards(&self) -> bool {
+        self.graveyard.is_none()
+            && self.game.state.exile_links.is_empty()
+            && self.fixed_mana_sources(|object| {
+                object.replacement_effects.is_empty()
+                    && object.statics.iter().all(|ability| {
+                        matches!(ability, StaticAbility::SpellsHave { predicate, .. }
+                            if predicate == &CardPredicate::default())
+                    })
+            })
+    }
+
+    /// Inspect both seats' underlying rules, including inactive sources.
+    /// The caller supplies the statics safe for its particular payment step.
+    fn fixed_mana_sources(&self, allows_rules: impl Fn(&PrintedCharacteristics) -> bool) -> bool {
+        let game = self.game;
+        game.state.suspended_decision.is_none()
+            && game.state.effects.is_empty()
+            && game.functioning_command_objects(None).next().is_none()
+            && game.state.permanents.iter().flatten().all(|permanent| {
+                let object = &game.state[permanent.object];
+                allows_rules(object)
+                    && object.triggered_mana_abilities.is_empty()
+                    && object.activated_abilities.iter().all(|ability| {
+                        !ability.is_mana_ability()
+                            || ability.is_simple_mana_tap()
+                                && !profile::ability_reads_board(ability)
+                    })
+            })
     }
 
     pub(super) fn new(

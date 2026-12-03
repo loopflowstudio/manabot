@@ -4810,12 +4810,13 @@ impl Game {
         )
     }
 
-    /// Whether sacrificing `permanent` puts a card into its owner's
+    /// Whether sacrificing `permanent` puts a card into the payer's
     /// graveyard, where delve can exile it in the same payment (CR 601.2h,
     /// 702.66a): a token or a replaced move feeds nothing.
-    fn sacrifice_feeds_graveyard(&self, permanent: PermanentId) -> bool {
-        self.permanent_object(permanent)
-            .is_some_and(|object| self.joins_graveyard_unreplaced(object, ZoneType::Battlefield))
+    fn sacrifice_feeds_graveyard(&self, player: PlayerId, permanent: PermanentId) -> bool {
+        self.permanent_object(permanent).is_some_and(|object| {
+            self.joins_graveyard_unreplaced(player, object, ZoneType::Battlefield)
+        })
     }
 
     /// Whether `count` distinct `candidates` can be sacrificed with the rest
@@ -4825,6 +4826,7 @@ impl Game {
     /// there.
     fn sacrifices_payable(
         &self,
+        player: PlayerId,
         model: &PaymentModel<'_>,
         candidates: &[PermanentId],
         count: usize,
@@ -4838,7 +4840,7 @@ impl Game {
         }
         let (feeding, other): (Vec<_>, Vec<_>) = candidates
             .iter()
-            .partition(|&&id| self.sacrifice_feeds_graveyard(id));
+            .partition(|&&id| self.sacrifice_feeds_graveyard(player, id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
             model.sacrifice_choice_exists(feeding.iter().copied(), fed, |model| {
                 model.sacrifice_choice_exists(other.iter().copied(), count - fed, |model| {
@@ -4870,6 +4872,7 @@ impl Game {
             .sacrifice_payment_candidates(player, payment, cost)
             .collect();
         self.sacrifices_payable(
+            player,
             &model,
             &candidates,
             cost.count,
@@ -4933,19 +4936,23 @@ impl Game {
         (0..candidates.len()).filter_map(move |index| {
             let (model, _) = model.as_ref()?;
             let permanent = candidates[index];
-            let fed = usize::from(delve && self.sacrifice_feeds_graveyard(permanent));
+            let fed = usize::from(delve && self.sacrifice_feeds_graveyard(player, permanent));
             let mut model = model.clone();
             // It can still tap before leaving as the payment completes.
             model.reserve(SourceReservation::owed(permanent, false, true));
+            let payable = |model: &PaymentModel<'_>, arrivals| {
+                self.announced_cost_payable(player, payment, model, selected_tap, fed + arrivals)
+            };
+            if cost.count == 1 {
+                return payable(&model, 0).then_some(permanent);
+            }
             let rest: Vec<_> = candidates[..index]
                 .iter()
                 .chain(&candidates[index + 1..])
                 .copied()
                 .collect();
-            self.sacrifices_payable(&model, &rest, cost.count - 1, delve, |model, arrivals| {
-                self.announced_cost_payable(player, payment, model, selected_tap, fed + arrivals)
-            })
-            .then_some(permanent)
+            self.sacrifices_payable(player, &model, &rest, cost.count - 1, delve, payable)
+                .then_some(permanent)
         })
     }
 

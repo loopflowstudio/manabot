@@ -1243,7 +1243,7 @@ impl Game {
         let discarded = match help.delve {
             Some(_) if discards > 0 => self
                 .discard_candidates(player, Some(object))
-                .filter(|card| self.joins_graveyard_unreplaced(*card, ZoneType::Hand))
+                .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)
                 .count(),
             _ => 0,
