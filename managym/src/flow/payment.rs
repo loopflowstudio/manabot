@@ -1908,7 +1908,10 @@ impl Game {
         let payment = self.pending_payment(player)?;
         match &payment.owed[0] {
             CostComponent::Mana { .. } => self.finish_mana_payment(player),
-            CostComponent::TapPower { power, .. } if *power <= 0 => {
+            CostComponent::TapPower { power, .. } => {
+                if *power > 0 {
+                    return Err(AgentError("more power is owed".into()));
+                }
                 let mut payment = payment.clone();
                 self.finish_tap_power(&mut payment);
                 self.advance_payment(player, payment)
