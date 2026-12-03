@@ -650,9 +650,12 @@ per slot and keeps warm entries when a later batch uses fewer slots. Its weight
 limit is `capacity` forwards keyed by digest and precision. Admission prefers
 resident policies, reserves them until their deal settles, and evicts the least
 recently used idle policy when space is needed. An invalid receipt or a deal
-requiring more policies than capacity emits a match-local error. Small batches
-open only the slots their legs need. Checkpoint opponents and heuristic
-opponents share one vector.
+requiring more policies than capacity emits a match-local error. Small batches open only the slots their legs need. Checkpoint opponents and
+heuristic opponents share one vector. When active paired-deal legs include a
+`local_update` search seat, `play_pairings` pools every waiting search root
+into one `managym.search.rollout_values` call per ply so concurrent games share
+a single batched forward while keeping paired legs, Command replay verification
+and uncertainty intervals unchanged.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
@@ -680,7 +683,11 @@ reconstructed choices, each from the seat that made it.
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
 reads `checkpoint.path` in `"float32"`, `"bf16"`, or `"tf32"` and returns a
 deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
-of float32 masked logits on the host, masking illegal actions once).
+of float32 masked logits on the host, masking illegal actions once). Search
+seats and Academy's baseline provider use a companion precision-aware
+`(logits, values)` evaluator under the same `select_device()` and
+`recommended_eval_precision()` rules, returning both float32 masked logits and
+signed outcome values from the same forward.
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
 and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values

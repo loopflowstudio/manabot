@@ -381,32 +381,65 @@ must match the match's world, use observation-only inputs, and supply either a
 categorical win/draw/loss value or a scalar declared as `signed_outcome`.
 Search requires open decklists.
 
-Academy can compose the baseline provider with its own framework-free
-[Search](../docs/academy.md#search) in `managym.search`, in Play and either
-Watch seat. Academy starts with one world at depth one and a 30-second
-ceiling; its controls accept larger explicit budgets. Other providers with
-compatible probabilities, signed values and isolated current-view forks can use
-it too. Qwen v1 remains search-disabled. Arena's samplers, receipts and
-numerical update stay here, unchanged; Academy Search carries an equal copy of
-the update, and a test holds the two to identical results.
+Academy Search ([Search](../docs/academy.md#search)) and `LocalUpdateTeacher`
+compact-evidence search (`v4` receipts) share the single framework-free rollout
+loop (`managym.search.rollout_values`) and the single two-KL update
+(`managym.search.regularized_update`). Academy accepts up to 1024 worlds and
+requires a batched `SearchPolicySession` (`observation_layout()` and
+`evaluate(ObservationBatch)`); manabot's baseline provider selects the best
+available device and precision (`MLX bf16` on Apple Silicon, `CUDA bf16` on
+aligned CUDA models, or `CPU float32`; `MANABOT_EVAL_DEVICE` overrides) and
+records that backend and precision in its runner identity. Qwen v1 remains
+search-disabled.
 
-At each decision, search samples 16 worlds and rolls out every root action with
-positive base-policy probability in each world, for up to 20 policy choices
-including the root action. Native trivial-decision skipping remains enabled.
-All live branches advance together: after each step, branches needing a policy
-and value share one network forward. Finished games leave the batch. Each
-branch retains its own random stream and uses only its acting player's
-observation. Terminal wins, losses and draws score +1, −1 and 0 for the root
-player; unfinished leaves use the critic value, sign-flipped when the leaf's
-actor is the other player.
+At each decision, compact-evidence search evaluates the base policy once,
+prunes legal actions below `prior_floor` (playing immediately with no rollouts
+when only one action clears the floor), and rolls out every searched root
+action across the sampled worlds for up to `depth` policy choices including the
+root action. Native trivial-decision skipping remains enabled. All live
+branches step in parallel inside `managym.VectorEnv` and share one batched
+policy-and-value forward per ply (chunked to bound memory). Finished games
+leave the batch. Each branch retains its own random stream and uses only its
+acting player's observation. Terminal wins, losses and draws score +1, −1 and 0
+for the root player; unfinished leaves use the critic value, sign-flipped when
+the leaf's actor is the other player.
 
 Batching is automatic; `worlds` and `depth` still control search work. Defaults
-are one world, depth two and a one-second decision budget. Sampling defaults to
-`compatible_prior`; `full_probability=1` uses all requested worlds. Lowering it
-selects a cheaper allocation of `min(cheap_worlds, worlds)` on the remaining
-decisions (`cheap_worlds=1` by default). The local update uses `alpha=0.02` and
-`beta=1.0` by default, retaining zero probability outside the base policy's
-support. Batching does not establish a playing-strength gain or a fixed latency.
+on `LocalSearchConfig` are one world, depth two and a one-second decision
+budget. Sampling defaults to `compatible_prior`; `full_probability=1` uses all
+requested worlds. Lowering `full_probability` selects a random per-decision
+cheaper allocation of `min(cheap_worlds, worlds)` (`cheap_worlds=1` by
+default); this random training-target allocation is distinct from Academy's
+staged probe-then-refine search. The local update (`managym.search.regularized_update`)
+uses `alpha=0.02` and `beta=1.0` by default, retaining exact zero probability
+outside the searched support (both exact base zeros and pruned actions) without
+synthesizing rollout values. Batching does not by itself establish a
+playing-strength gain or a fixed latency.
+
+`managym.search.rollout_values` accepts pre-built worlds and weights from any
+sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
+or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
+
+```python
+import numpy as np
+from managym.search import Root, regularized_update, rollout_values
+
+# worlds: snapshots or materialized Env branches; weights: normalized world weights
+root = Root(viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions, seed=42)
+[result] = rollout_values([root], evaluate_batch, layout, depth=12, threads=8, check=check)
+# result.values has shape [len(worlds), len(searched_actions)]; result.pooled == weights @ result.values
+restricted_base = np.zeros_like(base_probs)
+restricted_base[searched_actions] = base_probs[searched_actions]
+restricted_base /= restricted_base.sum()
+q_values = np.full(len(base_probs), np.nan)
+q_values[searched_actions] = result.pooled
+target = regularized_update(restricted_base, q_values, reference, alpha=0.02, beta=1.0)
+# target sums to 1 over searched_actions and is exact 0.0 on pruned or zero-prior actions
+```
+
+Passing multiple `Root` values pools waiting decisions across games into one
+batched forward per ply.
+
 CPU inference omits object columns unused by the entire batch from attention,
 then restores their original coordinates before action scoring and value pooling.
 It also omits unused fact columns before embedding them, preserving each
@@ -484,13 +517,18 @@ relabels an existing experiment's receipts or registrations.
 
 ### Native frontier encoding
 
-A teacher passes the live branches to
-`managym.encode_observation_batch(envs, space.layout)`. The returned batch
-owns immutable typed rows and their int32 offsets in frontier order. Both
-backends bind the checkpoint's vocabulary and apply its saved readings to these
-rows through the shared host preparation. The teacher
-reads each branch's legal support from `batch.action_counts`. Search requires
-every legal action to fit the checkpoint's layout.
+Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
+encodes all live branches directly inside `managym.VectorEnv` via
+`load_slots_into_buffers` and `step_into_buffers`, returning one packed
+`ObservationBatch` per ply. Full-evidence search (`rollout_evidence="full"`,
+`v3` receipts) retains `SelectedBranchRuntime(audit=True)` for per-Command
+native witnesses and actor viewer hashes, passing its live branches to
+`managym.encode_observation_batch(envs, space.layout)`. In both paths, the
+returned batch owns immutable typed rows and their int32 offsets in frontier
+order. Both backends bind the checkpoint's vocabulary and apply its saved
+readings to these rows through the shared host preparation. The teacher reads
+each branch's legal support from `batch.action_counts`. Search requires every
+legal action to fit the checkpoint's layout.
 
 A teacher owns its search state, so only one search may use it at a time; give
 each concurrent search its own teacher. Recorded search specs that set
@@ -509,13 +547,16 @@ share the machine.
 
 ### Budgets and failures
 
-The decision budget includes viewer-history work. Exceeding it raises
-`TimeoutError` with no target; increase `decision_seconds` or reduce `worlds` or
-`depth` before retrying. The 30-second example is an explicit budget, not a
-timing estimate. An incompatible checkpoint, incomplete legal-action encoding
-or stale history is an error, not a partial search result. Use a compatible
-checkpoint and observation space, and keep the player lifecycle current.
-[Removed compound policies](../docs/training.md#compound-decisions-removed)
+The decision budget includes viewer-history work. Exceeding it in
+`LocalUpdateTeacher` raises `TimeoutError` with no target; increase
+`decision_seconds` or reduce `worlds` or `depth` before retrying. (In Academy's
+staged Search, a deadline after the probe stage completes returns the last
+finished stage's decision; a deadline before the first stage finishes still
+fails with no action committed.) The 30-second example is an explicit budget,
+not a timing estimate. An incompatible checkpoint, incomplete legal-action
+encoding or stale history is an error, not a partial search result. Use a
+compatible checkpoint and observation space, and keep the player lifecycle
+current. [Removed compound policies](../docs/training.md#compound-decisions-removed)
 remain rejected; their historical receipts remain readable.
 
 The [measurement record](../docs/benchmarks/local-update.md) separates the

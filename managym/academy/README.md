@@ -288,19 +288,27 @@ are separate from policy loading.
 
 An optional `SearchConfig` per bot composes an admitted policy with the
 framework-free `managym.search` owner in Play, Watch and launch APIs
-([Search](../../docs/academy.md#search)). Its initial budget is one
-world at depth one, with a 30-second ceiling; explicit larger budgets are retained.
-Native physical-deal sampling and bound Commands remain authoritative; the two-KL numerical update
-lives beside it in `managym.search`. Full legal probabilities, compatible
-signed values and isolated current-view forks are mandatory. Deadline failure
-retains the live decision for an explicit, match/revision-bound pilot retry.
-Budget checks bracket synchronous provider calls; an in-flight call returns
-before its overdue result is rejected, and no overdue action is accepted.
-The searched decision, a `BotDecision` subclass in `managym.search`, carries a
-`SearchSummary` with prior probabilities, budget, timing, hexadecimal seed
-and receipt digest; model outputs stay out of an opponent's live/viewer export.
-Completed Play games expose retained actor-view evidence through Replay's
-**Inspect bot search** link without loading a provider.
+([Search](../../docs/academy.md#search)). Its default budget is one world at
+depth one, with a 30-second ceiling; explicit budgets up to 1024 worlds and
+depth 40 are retained. Native physical-deal sampling, parallel `VectorEnv`
+rollouts (`managym.search.rollout_values`) and bound Commands remain
+authoritative; the two-KL numerical update (`regularized_update`) lives beside
+them in `managym.search`. Full legal probabilities, compatible signed values and
+a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
+`evaluate(batch)`) are mandatory. Actions below the prior floor are pruned with
+exact zero target weight (playing immediately without rollouts if only one
+clears the floor), and receipts retain the searched action set so Watch labels
+pruned actions as **not searched**. Larger budgets run in two stages (a probe
+stage followed by refinement): a deadline after the probe finishes returns the
+last completed stage, while a deadline before the first stage finishes retains
+the live decision for an explicit, match/revision-bound pilot retry. Budget
+checks bracket synchronous provider calls; an in-flight call returns before its
+overdue result is checked. The searched decision, a `BotDecision` subclass in
+`managym.search`, carries a `SearchSummary` with prior probabilities, budget,
+timing, hexadecimal seed and receipt digest; model outputs stay out of an
+opponent's live/viewer export. Completed Play games expose retained actor-view
+evidence through Replay's **Inspect bot search** link without loading a
+provider.
 
 Replacement admission must keep the old GameSession authority intact until the
 new environment resets successfully. Invalid native deck setup can raise

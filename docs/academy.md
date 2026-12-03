@@ -2032,7 +2032,7 @@ its search budget and elapsed waiting time. Reload preserves the configuration.
 
 | Setting | Default | Range |
 |---|---|---|
-| Worlds | 1 | 1–64 |
+| Worlds | 1 | 1–1024 |
 | Depth, including the root choice | 1 | 1–40 |
 | Decision ceiling | 30 seconds | Greater than zero, at most 30 seconds |
 
@@ -2045,33 +2045,50 @@ identity `managym.determinize/physical-deal/v2` names native determinization,
 including foretold slots and rejection against retained selection commitments;
 it is distinct from the historical `physical-compatible-hand/v1` sampler.
 
-Every sampled world is tried under each root action with positive base-policy
-probability. Both rollout seats use that base evaluator from their own views.
-Finished branches use the actual result; cutoffs use the declared signed
-expected-outcome value. The existing regularized mirror update shifts the
-decision distribution without training weights. Exact base zeros stay zero.
-Action priors come from the selected policy, not the uniform hidden-world belief.
-The update also uses a uniform action reference for regularization; this is
-separate from the policy prior. The regularization defaults remain alpha 0.02
+At the root, search evaluates the base policy once and prunes actions whose base
+prior falls below the prior floor. If only one legal action clears the floor,
+search plays it immediately with no rollouts. Otherwise, every sampled world is
+tried under each searched root action in parallel through `managym.VectorEnv`,
+with one batched policy-and-value forward per ply. Both rollout seats use that
+base evaluator from their own views. Finished branches use the actual result;
+cutoffs use the declared signed expected-outcome value. The shared regularized
+mirror update (`managym.search.regularized_update`) shifts the decision
+distribution without training weights. Exact base zeros and pruned actions keep
+exact zero probability in the restricted simplex without synthesizing a rollout
+value. Action priors come from the selected policy, not the uniform hidden-world
+belief. The update also uses a uniform action reference for regularization; this
+is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
-Search requires open decklists, complete legal-action probabilities, a compatible
-signed-outcome or W/D/L value evaluator, and isolated forks. V1 evaluation must
-depend on the current view alone. Recurrent and action-only policies still play
-and Watch, with search unavailable and a reason. Qwen v1 does not support search.
-No missing capability is replaced by a synthetic distribution, terminal rollout,
-raw-policy fallback.
+When `worlds` exceeds the initial probe stage, search completes a fast probe
+stage first and then refines with the remaining worlds. Each stage yields a
+complete `SearchDecision`. If the decision ceiling expires **after** the probe
+stage finishes, search returns the last completed stage's decision (reporting
+the completed world count). If it expires **before** the first stage finishes,
+no bot action commits: the pending decision remains on the board with **Retry
+search**. Only an explicit retry tries it again; reconnecting or changing
+priority stops does not. The retry checks the match and revision. Other search
+failures report their reason without substituting another policy.
 
-On a timeout, no bot action commits. The pending decision remains on the board
-with **Retry search**. Only an explicit retry tries it again; reconnecting or
-changing priority stops does not. The retry checks the match and revision.
-Other search failures report their reason without substituting another policy.
+Search requires open decklists, complete legal-action probabilities, a compatible
+signed-outcome or W/D/L value evaluator, and a batched `ObservationBatch`
+evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
+on the current view alone. Recurrent and action-only policies still play and
+Watch, with search unavailable and a reason. Qwen v1 does not support search.
+No missing capability is replaced by a synthetic distribution, terminal rollout,
+or raw-policy fallback. Manabot's baseline provider loads on the best available
+device and precision (`MLX bf16` on Apple Silicon, `CUDA bf16` on aligned CUDA
+models, or `CPU float32`; `MANABOT_EVAL_DEVICE` overrides) and records that
+backend and precision in its runner identity.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
-hexadecimal seed and receipt digest. The full receipt is not retained and no
-verifier ships; recomputing its digest requires the same provider, position and seed.
-A completed Play replay offers **Inspect bot search** for the same retained evidence. The human opponent's live view and
+hexadecimal seed and receipt digest. Retained receipts record the searched
+action set, so Watch labels pruned actions as **not searched** rather than
+leaving them indistinguishable from zero-prior choices. The full receipt is not
+retained and no verifier ships; recomputing its digest requires the same
+provider, position and seed. A completed Play replay offers **Inspect bot
+search** for the same retained evidence. The human opponent's live view and
 viewer export do not contain these outputs. Sampled hands and private branch
 audits are not stored in the summary. Replay needs no provider or new inference.
 Raw, searched and differently budgeted configurations have distinct recorded
@@ -2084,8 +2101,8 @@ from managym.academy.launch import serve
 from managym.search import SearchConfig
 from managym.policy import PolicySpec
 
-with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.pt")}) as academy:
-    search = SearchConfig(worlds=4, depth=2)
+with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.safetensors")}) as academy:
+    search = SearchConfig(worlds=64, depth=12)
     print(academy.new_game(opponent="challenger", search=search).url)
     print(academy.watch(players=("challenger", "random"), search=(search, None)).url)
     academy.wait()
@@ -2093,21 +2110,23 @@ with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.
 
 ```bash
 uv run --no-project managym academy --policy challenger.json play \
-    --opponent challenger --search '{"worlds":4,"depth":2}'
+    --opponent challenger --search '{"worlds":64,"depth":12}'
 uv run --no-project managym academy --policy challenger.json watch \
-    --player challenger --player random --search '[{"worlds":4,"depth":2},null]'
+    --player challenger --player random --search '[{"worlds":64,"depth":12},null]'
 ```
 
 Search is the only name in the browser, Python and the CLI. Recordings store
 its summary under the serialized key `mirror`, and its error codes and receipt
 schema names keep that spelling, so saved games stay readable. `managym.search`
-holds the configuration, the summary and the magnetic mirror update.
+holds the configuration, the shared batched rollout loop (`rollout_values`), the
+summary and the magnetic mirror update (`regularized_update`).
 
-The initial budget tries each supported root action in one sampled world and
-uses the value evaluator immediately after that action. Increase worlds or depth
-explicitly for more search work. Even the initial budget can time out with a slow
-provider or many legal choices. More search work does not by itself establish
-stronger play.
+The default `SearchConfig()` budget tries each searched root action in one
+sampled world and uses the value evaluator immediately after that action.
+Increase `worlds` or `depth` explicitly for deeper search (up to 1024 worlds and
+depth 40). Even a small budget can time out before the probe finishes with a
+slow provider or many legal choices. More search work does not by itself
+establish stronger play.
 
 #### Independent Python policies
 
@@ -2146,6 +2165,15 @@ optional `ValueEstimate` declares units and viewer seat. Action-only choices
 never become synthetic model probabilities. The shared runner validates them
 before creating the existing bound Command; stale or illegal outputs commit nothing.
 Sessions close on replacement, completion, failed setup and server shutdown.
+
+To enable Search, a non-recurrent policy sets `supports_search=True` on its
+`PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
+returns the `managym.ObservationLayout` used to pack branch observations, and
+`evaluate(batch: managym.ObservationBatch)` returns `(logits, values)`—a 2D
+float array of masked legal-action logits (`-inf` for illegal or padding slots)
+and a 1D float array of acting-seat `signed_outcome` values in `[-1, 1]`. Search
+never calls `fork()` or evaluates branches one by one; all live worlds and
+actions share one `ObservationBatch` per ply.
 
 The descriptor identity pins provider, adapter contract, runner/source, artifacts
 and semantic/runtime configuration. Providers author optional `group` (defaults

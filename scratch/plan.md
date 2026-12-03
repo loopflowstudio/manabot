@@ -117,3 +117,16 @@ What the next concept-review must find true:
 ## Deferred findings
 
 None yet; all six concept-review findings (F1–F6) are scheduled above.
+
+## Docs written ahead of implementation
+
+- `docs/academy.md` (`#search`, `#independent-python-policies`) — lifted `worlds` range `1–1024`, prior-floor pruning and **not searched** Watch labels, staged probe-then-refine deadline rule, batched `SearchPolicySession` (`observation_layout()` + `evaluate(batch)`), and baseline provider device/precision identity.
+- `managym/academy/README.md` — aligned the Search summary paragraph with the batched contract, prior-floor pruning, and staged deadline behavior.
+- `manabot/README.md` (`#local-update-search`) — single `managym.search.rollout_values` + `regularized_update` owner, weighted-world `Root` example, `VectorEnv` compact vs `SelectedBranchRuntime` full evidence split, and `cheap_worlds`/`full_probability` distinction from staged probe-then-refine.
+- `docs/engine-python.md` (`#save-and-restore-game-positions`, `#batched-slot-loading-and-snapshots`) — `GameSnapshot.{skip_trivial, decision_memory_enabled, decision_memory_include_own}`, snapshot-only `load_slots_into_buffers` without a prior reset, and `VectorEnv.winner_indices()`.
+- `docs/evaluation.md` (`#in-process-batched-evaluation`) — cross-game root pooling for `local_update` seats in `play_pairings` and the companion precision-aware `(logits, values)` evaluator.
+
+### Design details surfaced by writing docs
+
+1. **`rollout_values` return record:** A bare `list[ndarray[worlds, actions]]` cannot carry `pooled == weights @ values`, per-rollout `(terminal, commands)` needed by `LocalUpdateTeacher` v4 `RolloutReceipt`s, and per-depth leaf values needed for offline prefix scoring. Return a small frozen result record per `Root` (documented in `manabot/README.md` with `.values` and `.pooled`), and restrict/renormalize `base` to `searched_actions` before calling `regularized_update` (whose check requires finite `values[base > 0]` and `base.sum() == 1`).
+2. **`search_decision` vs staged generator:** `PolicyRunner.__call__` and existing tests call `search_decision(...)` expecting a single `SearchDecision`. Decide in Pass 1 whether to expose a staged generator (e.g. `search_decision_stages(...)`) wrapped by `search_decision(...) -> SearchDecision`, or convert `search_decision` itself into a generator and update every call site.
