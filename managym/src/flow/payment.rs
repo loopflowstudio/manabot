@@ -28,7 +28,7 @@ use crate::{
         ability::{Effect, ObjectSelector, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, Mana, ManaCost},
+        mana::{Color, Mana, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -503,8 +503,8 @@ impl TapPayment {
 /// operation, the cost components still owed in the order they are paid, and
 /// the receipt of what has been paid so far. The total cost is fixed when
 /// `Game::cost_components` builds `owed`; payment reads `owed`, never the
-/// definition again. There is exactly one `Mana` component: it stays until
-/// the mana is spent. What follows it is paid after the mana: graveyard
+/// definition again. There is one `Mana` component until the mana is
+/// spent, and none after. What follows it is paid after the mana: graveyard
 /// exiles are chosen then (CR 601.2h), the rest as the payment completes.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
@@ -550,7 +550,19 @@ impl CostStage {
     }
 }
 
+/// What a payment owes in mana once its mana is spent.
+static NO_MANA: ManaCost = ManaCost {
+    purpose: SpendingContext::Resolving,
+    cost: [0; 7],
+    mana_value: 0,
+    hybrid: Vec::new(),
+    monocolored_hybrid: None,
+    x: 0,
+};
+
 impl<A> Payment<A> {
+    /// The mana still owed and how it may be paid; nothing, with no help,
+    /// once the mana is spent.
     fn mana_component(&self) -> (&ManaCost, Help) {
         self.owed
             .iter()
@@ -558,7 +570,14 @@ impl<A> Payment<A> {
                 CostComponent::Mana { cost, help } => Some((cost, *help)),
                 _ => None,
             })
-            .expect("a payment has its mana component")
+            .unwrap_or((&NO_MANA, Help::default()))
+    }
+
+    /// Whether the mana is still to be spent.
+    fn owes_mana(&self) -> bool {
+        self.owed
+            .iter()
+            .any(|component| matches!(component, CostComponent::Mana { .. }))
     }
 
     /// Whether every choice before the mana is made: the step is the mana.
@@ -1672,6 +1691,16 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         self.clear_staged_announced_actions();
+        // With the mana spent, only graveyard exiles are still chosen.
+        if !payment.owes_mana()
+            && !matches!(
+                payment.owed.first(),
+                Some(CostComponent::ExileFromGraveyard { .. })
+            )
+        {
+            self.pending_choice = None;
+            return self.complete_announced_payment(player, payment);
+        }
         if let CostComponent::TapPower {
             power,
             ref selected,
@@ -1723,15 +1752,12 @@ impl Game {
         }
     }
 
-    /// The receipt of the cost being paid. While a decision is suspended it
-    /// is the innermost payment's in that decision's caller chain: a spend
-    /// choice carries its payment, with the units it has already spent
-    /// appended as completion appends them, and a mana ability's own cost or
-    /// output choice returns to the payment that activated it. Otherwise it
-    /// is the announced payment's.
     /// What has committed to the innermost pending cost: a resolving
     /// payment, a mana ability's own activation cost (CR 605.3a) or the
     /// announced spell or ability that a mana ability is paying toward.
+    /// While a decision is suspended it is the receipt of the innermost
+    /// payment in that decision's caller chain; a spend choice adds the
+    /// units it has already spent. Otherwise it is the announced payment's.
     pub(crate) fn pending_receipt(&self) -> Option<PaymentReceipt> {
         fn receipt_of(caller: ResolutionRef<'_>) -> Option<PaymentReceipt> {
             let ResolutionRef::Decision(decision) = caller else {
@@ -2225,10 +2251,6 @@ impl Game {
         )
     }
 
-    /// The whole announced cost is paid: pay what `owed` holds after the
-    /// mana (life and the source's own costs), sacrifice what was chosen or
-    /// is owed, then cast the spell or put the ability on the stack with the
-    /// receipt.
     fn delve(&mut self, payment: &mut Payment, object: ObjectId) {
         let exiled = self.move_object(object, ZoneType::Exile);
         payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);
@@ -2303,26 +2325,29 @@ impl Game {
         Ok(events)
     }
 
+    /// The mana is spent: its component leaves `owed`. Graveyard exiles owed
+    /// after it are chosen next, now that mana abilities are done (CR
+    /// 601.2g), so they can take cards a mana ability put there (CR
+    /// 601.2h). With nothing left to choose, pay what `owed` still holds
+    /// (life and the source's own costs), make the chosen discards,
+    /// sacrifices and exiles, then cast the spell or put the ability on the
+    /// stack with the receipt.
     pub(crate) fn complete_announced_payment(
         &mut self,
         player: PlayerId,
         mut payment: Payment,
     ) -> Result<(), AgentError> {
-        if let Some(index) = payment
-            .owed
-            .iter()
-            .position(|component| matches!(component, CostComponent::ExileFromGraveyard { .. }))
-        {
-            // The mana is paid and mana abilities are done (CR 601.2g):
-            // choose the graveyard cards now, including any a mana ability
-            // put there (CR 601.2h).
-            let component = payment.owed.remove(index);
-            *payment.mana_step().0 = ManaCost::default();
-            payment.owed.insert(0, component);
-            return self.advance_payment(player, payment);
-        }
         if payment.waterbends() {
             self.record_bending(player, crate::flow::turn::Bending::Water);
+        }
+        payment
+            .owed
+            .retain(|component| !matches!(component, CostComponent::Mana { .. }));
+        if matches!(
+            payment.owed.first(),
+            Some(CostComponent::ExileFromGraveyard { .. })
+        ) {
+            return self.advance_payment(player, payment);
         }
         // Read before the source's own costs join the receipt.
         let exiles = self.chosen_card_events(player, &payment)?;
