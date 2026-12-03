@@ -30,3 +30,8 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 16. The fork shares the standing trophy recipe’s stabilized w384l8 model definition. Its serialized model settings matched the fork on every field before extraction. The fork still declares its own training settings.
 
 PR #708 was still open on 2026-12-03 at the third review; the rename question above stands for ship-review.
+
+## Found at QA (2026-12-03)
+
+- `etude smoke experiments/credit_assignment_forks.py` fails with `input_undelivered`: Etude's local smoke machine cannot fetch the declared `pretrained` R2 input, and `SmokeForm` cannot drop inputs. Same for `tla_turn_lambda.py`. An Etude change (smoke fetching inputs, or per-smoke inputs) fixes it; local `etude train --job` works meanwhile.
+- On a 64-row parent filter replay, every measured `advantage_scale` came out between 0.89 and 1.08 (CPU and MLX). The provisional constants are 0.35–0.55. 64 rows are too few to set the scales, so the full parent probe at launch should decide.

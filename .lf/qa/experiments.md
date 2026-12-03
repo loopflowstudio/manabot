@@ -60,3 +60,14 @@ Read when the change touches experiment launches or reports (`experiments/`).
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Warm-start experiments declaring a remote checkpoint input
+  (`checkpoint_inputs_for(..., "pretrained")`, as in
+  `credit_assignment_forks.py` and `tla_turn_lambda.py`) cannot run `etude
+  smoke`. The local smoke machine has no storage, so it fails with
+  `input_undelivered` even when the smoke config ignores the input. Train
+  one arm locally instead: `ETUDE_HOME=.runs/<x> doppler run -p manabot -c
+  prd -- uv run --no-sync etude train experiments/<file>.py --job <arm>
+  --config '<smoke fields JSON, use_pretrained true>'`. Etude fetches the
+  parent from R2. A `fork-segment-070` update with 2 streams and 64 rows took
+  28 s and peaked at 4.6 GB on CPU. Read `learning_rate`, `tau` and
+  `advantage_scale` from the track to check the parent-matched schedule.

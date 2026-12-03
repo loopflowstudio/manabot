@@ -276,3 +276,22 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   two deals took about 2.7 min on CPU. `manabot sim` with the two checkpoints
   in either seat order is the scalar check (authored-deck files written from
   `managym.authored_deck_setup`).
+- Credit-assignment probe (`scripts/credit_assignment_probe.py`,
+  `manabot/eval/credit_assignment_probe.py`, `timing_drift.py`): fetch the
+  real parent with `doppler run -p etude -c prd -- doppler run -p manabot -c
+  prd --preserve-env=RUNPOD_API_KEY -- uv run --no-sync etude fetch
+  'tla_fdn_champion/w384l8@65501' policies/00000400-raw.safetensors
+  .runs/<x>` (106 MB, about a minute). On CPU, `filter-replay --streams 4
+  --transitions 16` takes 4 s (1.8 GB) and `branch-probe --roots 12
+  --rollouts 4` 78 s (1.8 GB). A `manabot/recipes/local.py` checkpoint is
+  bound to its own roster and is refused by every `--population`. A checkout
+  venv may lack MLX. Add the locked wheels with `uv pip install --python
+  .venv/bin/python mlx==<uv.lock version> mlx-metal==<same>`, then pass
+  `--backend mlx --precision bf16`. For the drift callback, build
+  `checkpoint_player(CheckpointRef(address=..., artifact=ArtifactRef(uri=
+  file://..., sha256, size_bytes)))` for parent and fork and call
+  `timing_drift.play(Match[TimingDeal](...))` with
+  `MANABOT_EVAL_DEVICE=mlx|cpu`. Driver:
+  `.runs/qa679/drivers/drift.py PARENT FORK bf16|float32`. One TLA deal takes
+  6 s on MLX and 43 s on CPU. The parent compared with itself gives exactly
+  zero on CPU and about 1e-5 KL per row on MLX bf16.

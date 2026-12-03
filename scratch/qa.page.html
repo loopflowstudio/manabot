@@ -1,0 +1,40 @@
+<h1>MTG-679 QA: credit-assignment probe, learner knobs and fork experiment</h1>
+<p>Everything ran on the laptop against the real <code data-no-check>tla_fdn_champion/w384l8@65501</code> u400 parent, which <code>etude fetch</code> retrieved from R2 with its digest checked. Nothing was launched in the cloud.</p>
+
+<h2>What works now</h2>
+<ol>
+<li><b>Probe CLI on the parent, default <code>tla-fdn</code> population.</b> <code>filter-replay --streams 4 --transitions 16</code> took 4 s on CPU (1.8 GB) and 2 s on MLX bf16. <code>branch-probe --roots 12 --rollouts 4</code> took 78 s on CPU: 12 roots, 48 complete pairs and no drops. Both commands print the documented tables and write <code>summary.json</code>.
+<pre>| phase | roots | pairs | Q(cast) - Q(pass) | paired SE | win delta (pp) | paired SE (pp) |
+| overall | 12 | 48 | 0.0417 | 0.0743 | 2.0833 | 3.7162 |
+| main1 | 4 | 16 | 0.2500 | 0.1443 | 12.5000 | 7.2169 |
+| main2 | 4 | 16 | -0.1250 | 0.1250 | -6.2500 | 6.2500 |
+| opponent_turn | 4 | 16 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |</pre>
+This was the first run of the MLX/bf16 probe path, which had been unverified.</li>
+<li><b>Training with every new knob on.</b> A local recipe ran with policy clock <code>own-turn 0.10</code>, value clock <code>phase-segment</code>, the decision-0.50 selection trace, <code>advantage_scale=0.45</code>, action-type stratification and actor-scope filtering. It completed 3 updates and resumed to 4. The saved config records each field. Every update logged <code>cast_timing/*</code>, <code>advantage_scale</code> and <code>actor_advantage_abs_mean</code>. An empty opponent-turn bucket logged only <code>rows</code> and <code>retained</code>, and stratification omitted the aggregate threshold, both as documented.
+<p><img src="qa-ml-panel.png" alt="ML report: Main-1 pass with castable spell and Actor advantage magnitude panels" width="900"></p></li>
+<li><b>Resuming a pre-change save.</b> A save was made to look like one from an earlier writer: the six new learning fields were deleted from its recorded settings and its counts were signed again. It resumed to update 3. A save from 6b238481c, which records no learning settings, is refused with the documented message.</li>
+<li><b>The real Wave 3 arm, warm-started from the parent.</b> <code>etude train experiments/credit_assignment_forks.py --job fork-segment-070</code> with the smoke sizes and <code>use_pretrained=true</code> took 28 s and peaked at 4.6 GB. It logged <code>learning_rate=1e-4</code>, <code>tau=0.01023</code> (both matching the parent), <code>advantage_scale=0.55</code> and <code>collection_kl=0.016</code>.</li>
+<li><b>Timing-KL callback.</b> <code>timing_drift.play</code> compared the parent with itself and with that fork on held-out TLA deal 0, with 111/10/16 rows in Main 1/Main 2/Opponent Turn. CPU took 43 s and MLX bf16 took 6 s. Row counts were the same for both forks. Parent against itself scored exactly 0 on CPU and about 1e-5 KL per row on bf16, against 0.013 per row in Main 1 for the fork.</li>
+<li><b><code>etude check</code></b> accepted all nine arms (90 machine-hours, $16.20 ceiling).</li>
+</ol>
+
+<h2>Fixed during QA</h2>
+<ul>
+<li>A missing <code>--checkpoint</code> raised a traceback. It now exits with an argument error.</li>
+<li>A checkpoint used with another population's decks raised a traceback (<code>execution deck is outside checkpoint's exact setup roster</code>). It now exits with that message and names <code>--population</code>. A <code>manabot/recipes/local.py</code> checkpoint hits this with every population, the docs' <code>elemental</code> example included.</li>
+<li>Flag help showed no descriptions or defaults. Each flag now has both.</li>
+<li><code>branch_failures</code> in <code>summary.json</code> had a key <code>pairs</code> that counted dropped pairs. It is now <code>dropped_pairs</code>.</li>
+</ul>
+<lf-diff path="scripts/credit_assignment_probe.py"></lf-diff>
+
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><b><code>etude smoke experiments/credit_assignment_forks.py</code> fails</b> with <code>input_undelivered</code> after 37 s. The local smoke machine cannot fetch the declared R2 <code>pretrained</code> input, and <code>SmokeForm</code> cannot drop inputs, even though the smoke config sets <code>use_pretrained=false</code>. <code>tla_turn_lambda.py</code> has the same problem. The fix belongs in Etude. Until then, the local <code>etude train --job</code> path above works.</li>
+<li><b>The provisional advantage scales differ from these measurements.</b> On 64 parent rows, all 11 traces measured scales between 0.89 and 1.08. The file's constants are 0.35–0.55. The plan already requires replacing them at launch from a full probe. This result means the replacement should be checked, not taken for granted.</li>
+</ol>
+
+<h2>Not reached</h2>
+<ul>
+<li>Etude-managed evaluation on <code>mini-r2</code> and the fork report at real milestones. The local fork reached only u1, which falls on none of the +25/+50/+100 milestones.</li>
+<li>A save written by a real pre-change commit that recorded learning settings. No such local save exists on this machine.</li>
+</ul>
