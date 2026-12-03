@@ -437,10 +437,66 @@ and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
 
 **Activation selectors complete in `db4a42d21`.** Borrowing the selector and checking the payment kind first reduced curated search from 636,330,511,439 to 633,830,650,459 retired instructions (−0.39%, now +2.92% over the gate base). Steps fell from 36,489,799,926 to 36,346,418,482 (−0.39%, +1.58% over base). All 120 search decisions, score digests and the 117,146-step digest matched with zero caps. Loot retained five payment calls and three expanded states at each of sizes 4, 8 and 16. All 195 FRA rows and the aggregate digest matched. Eleven focused debug tests passed, including source and grantor payments, cycling, Loot and the benchmark self-tests. Raw receipts are in `/private/tmp/mtg543-selector.8uyykSiJ/`.
 
-The four profiled slices are complete. Steps pass the 2% gate. At engine performance review, reprofile default `bench_search` against `c3205c05c` to locate the remaining branch-induced cost before choosing further implementation.
+The four profiled slices brought steps within the 2% gate. Search remained above it and prompted the second profile below.
 Trigger matching/indexing occupied 23.55% of base search samples and 22.86%
 of candidate samples. Payment-model construction occupied 9.08% and 9.07%.
 Broader work on those existing costs belongs to `engine-performance`.
+
+### Engine performance review, decision pass 1 (2026-12-02)
+
+**Iterate on default search.** The four changes reduced steps by 1.47% and
+search by 0.68% against the initial FRA candidate. The optimized release
+still retires 2.92% more search instructions than the gate base.
+
+| Default workload | Gate base `c3205c05c` | Initial FRA `d2af7dfac` | Optimized FRA `db4a42d21` | Optimized vs. base |
+| --- | ---: | ---: | ---: | ---: |
+| `bench_steps` | 35,780,941,218 | 36,889,411,360 | 36,346,418,482 | +1.58% |
+| `bench_search` | 615,831,165,364 | 638,190,343,325 | 633,830,650,459 | +2.92% |
+
+These are the same-machine, uninstrumented release receipts above.
+`204683b65` changes only scratch files after the optimized build. All 512
+games still take 117,146 steps, digest `14376018159429316568`. All 120
+search decisions match the base on action counts, simulations and full
+score digests, with zero cap hits. All 195 FRA stress rows match across
+sizes 4, 8 and 16, including work counters and witnesses. Those sizes show
+no consistent superlinear growth. The 15 Behold and Extrapolate projections
+and captures match byte for byte, and all 11 final activation and benchmark
+debug checks passed. Visibility reuse improved steps but showed no search
+gain. The Loot microbenchmark showed no consistent instruction saving.
+
+Both default search binaries ran again, separately, under macOS `sample`
+at 2 ms through exit. The fresh runs reproduced all three seeds' receipts.
+The base yielded 31,983 main-thread samples and the optimized build 23,463.
+The following shares locate work under contention. Savings require a
+separate retired-instruction measurement. Profiles and search receipts
+are in `/private/tmp/mtg543-review.xengJ7P0/`.
+
+1. **Classify mana activations once.** No samples in either profile showed
+   selector destruction under an activation method. However, `mana_parts`
+   still accounted for 57/23,463 optimized samples (0.24%) against
+   25/31,983 on base (0.08%). In `managym/state/src/card.rs`, the branch
+   walks the payment list repeatedly before checking whether the leading
+   effect produces mana. In `managym/src/flow/mana.rs`, `payment_sources`
+   classifies an ability, then `is_simple_mana_tap` can classify it again.
+   Test rejecting non-mana outputs first and reusing a successful
+   classification within that call. Keep one authored cost list. Check
+   Loot's dynamic mana, loyalty mana using the stack, simple taps, and
+   sacrifice and counter costs.
+2. **If search is still above the gate, move predicate inspection outside
+   the zone scan.** In `managym/src/flow/layers.rs`, `Eval::zone_cards`
+   uses one predicate for every object. Of 118 candidate samples in its
+   predicate-read checks, 42 were in the branch's `reads_mana_value`.
+   The base's corresponding graveyard scan spent 97 samples in the other
+   read checks. Determine which properties the predicate reads once per
+   scan, while `off_battlefield_matches` in `managym/src/flow/statics.rs`
+   continues to read each object's values in the current layer. Check
+   Dragonfly Swarm, nested predicates and a predicate that reads mana value.
+
+Measure each change against its parent with the default release workloads.
+Keep a gain only if the step and full search receipts, affected stress
+witnesses and focused debug tests agree. Trigger matching/indexing (22.76%
+base, 22.48% optimized) and payment-model construction (10.05%, 10.17%)
+remain broader `engine-performance` work.
 
 ## Deferred findings
 
