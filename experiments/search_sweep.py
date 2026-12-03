@@ -52,6 +52,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
+from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
 from manabot.sim.policy_provider import BaselineFactory, BaselineSession
@@ -61,6 +62,7 @@ from managym.decision import DecisionFrame
 from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
 from managym.search import (
     FloatArray,
+    RolloutTimings,
     Root,
     SearchConfig,
     SearchError,
@@ -116,6 +118,17 @@ class TimedSession(BaselineSession):
         super().__init__(spec, seed=seed)
         self.rows: list[int] = []
         self.seconds = 0.0
+        self.forward_seconds = 0.0
+        assert self.evaluator is not None
+        forward = self.evaluator.forward
+
+        def timed_forward(prepared: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+            started = perf_counter()
+            result = forward(prepared)
+            self.forward_seconds += perf_counter() - started
+            return result
+
+        self.evaluator = replace(self.evaluator, forward=timed_forward)
 
     def evaluate(
         self, batch: managym.ObservationBatch
@@ -150,6 +163,9 @@ class PositionRecord(BaseModel):
     evaluation_seconds: float
     evaluation_rows: list[int]
     simulated_commands: int
+    stepping_seconds: float | None = None
+    encoding_seconds: float | None = None
+    forward_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -301,9 +317,12 @@ def record_position(
     world_seconds = perf_counter() - started
     root = Root.from_physical_worlds(viewer, samples, actions)
     first_forward, initial_forward_seconds = len(session.rows), session.seconds
+    initial_model_seconds = session.forward_seconds
+    timings = RolloutTimings()
     started = perf_counter()
     (result,) = rollout_values(
-        [root], session.evaluate, layout, depth=depth, threads=threads, check=check
+        [root], session.evaluate, layout, depth=depth, threads=threads, check=check,
+        timings=timings,
     )
     rollout_seconds = perf_counter() - started
     if env.state_digest() != initial_digest:
@@ -320,6 +339,9 @@ def record_position(
             evaluation_seconds=session.seconds - initial_forward_seconds,
             evaluation_rows=session.rows[first_forward:],
             simulated_commands=int(result.commands.sum()),
+            stepping_seconds=timings.stepping_seconds,
+            encoding_seconds=timings.encoding_seconds,
+            forward_seconds=session.forward_seconds - initial_model_seconds,
         ),
         result.by_depth,
     )
@@ -459,6 +481,7 @@ def throughput(
             position, session, worlds=worlds, depth=depth, threads=threads
         )
         row = run.position
+        assert row.forward_seconds is not None
         yield {
             **row.model_dump(mode="json", exclude={"evaluation_rows"}),
             "worlds": worlds,
@@ -468,6 +491,7 @@ def throughput(
             "forward_calls": len(row.evaluation_rows),
             "max_forward_rows": max(row.evaluation_rows, default=0),
             "evaluation_rows": sum(row.evaluation_rows),
+            "preparation_and_checks_seconds": row.evaluation_seconds - row.forward_seconds,
             "commands_per_second": row.simulated_commands / row.rollout_seconds,
         }
 

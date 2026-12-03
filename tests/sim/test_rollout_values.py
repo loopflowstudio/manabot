@@ -10,7 +10,7 @@ from manabot.belief.deck_belief import UniformDeckBelief, deck_evidence
 from manabot.sim.search.deck_worlds import hypothesized_worlds
 import managym
 from managym.decision import DecisionFrame
-from managym.search import Root, physical_search_worlds, rollout_values
+from managym.search import RolloutTimings, Root, physical_search_worlds, rollout_values
 from tests.env.test_game_snapshot import setup
 from tests.sim.test_closed_deck_search import _history, _tla_root
 
@@ -39,9 +39,12 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
     [scalar_threads] = rollout_values(
         [root], uniform, layout, depth=6, threads=1, check=lambda: None
     )
+    timings = RolloutTimings()
     [parallel_threads] = rollout_values(
-        [root], uniform, layout, depth=6, threads=8, check=lambda: None
+        [root], uniform, layout, depth=6, threads=8, check=lambda: None, timings=timings
     )
+    assert timings.stepping_seconds > 0
+    assert timings.encoding_seconds > 0
     np.testing.assert_array_equal(scalar_threads.by_depth, parallel_threads.by_depth)
     np.testing.assert_array_equal(scalar_threads.commands, parallel_threads.commands)
     np.testing.assert_array_equal(scalar_threads.terminal, parallel_threads.terminal)

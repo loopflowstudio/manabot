@@ -278,6 +278,14 @@ class RolloutSlots:
     active: list[bool]
 
 
+@dataclass
+class RolloutTimings:
+    """Cumulative native timings across the rollout's snapshot loads and steps."""
+
+    stepping_seconds: float = 0.0
+    encoding_seconds: float = 0.0
+
+
 def rollout_values(
     roots: Sequence[Root],
     evaluate: Evaluate,
@@ -287,6 +295,7 @@ def rollout_values(
     threads: int = 8,
     action_overflow: str = "error",
     check: Callable[[], None],
+    timings: RolloutTimings | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
@@ -437,6 +446,12 @@ def rollout_values(
         if not pending:
             by_depth[ply + 1 :] = values
             break
+
+    if timings is not None:
+        for pool in pools:
+            stepping, encoding = pool.vector.buffered_call_timings()
+            timings.stepping_seconds += stepping
+            timings.encoding_seconds += encoding
 
     results = []
     for root, weights, span in zip(roots, weights_by_root, spans, strict=True):
