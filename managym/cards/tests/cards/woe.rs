@@ -271,7 +271,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
                 .spent
                 .contributed(How::Exiled, Toward::Delve)
                 .collect::<Vec<_>>(),
-            [giant]
+            [now(&s, giant)]
         );
         assert!(s
             .battlefield_permanents_named(0, "Elemental Bond")
@@ -308,6 +308,163 @@ fn archons_glory_bargain_reserves_sacrifice_against_treasure_mana() {
     assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })
         && s.action_space().kind
             == managym::agent::action::ActionSpaceKind::PayOrNot));
+}
+
+/// Improvise from the cast's own permissions counts toward bargain: the
+/// Treasure reserved for the sacrifice still taps to improvise {1} before it
+/// is sacrificed as the payment completes (CR 601.2h).
+#[test]
+fn archons_glory_bargain_allows_improvise_tap_before_sacrifice() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_cast, has_action, top_spell},
+        play::{cast_card, choose, pass_until, pay_rest, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            payment::{How, Toward},
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Ironheart, Clever Champion",
+        "Thalia, the Survivor",
+    ]);
+    let ironheart = s.force_permanent_on_battlefield(0, "Ironheart, Clever Champion");
+    s.game_mut().state.permanents[ironheart]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let treasure_object = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, glory));
+
+    cast_card(&mut s, glory);
+    assert!(
+        has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+        "bargain is offered when the Treasure can improvise and be sacrificed"
+    );
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ironheart)));
+    for _ in 0..6 {
+        if crate::support::inspect::offered_cards(&s).contains(&treasure_object) {
+            select_card(&mut s, treasure_object);
+        } else if has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == treasure),
+        ) {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == treasure),
+            );
+        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        } else {
+            break;
+        }
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Sacrificed, Toward::Bargain)
+            .collect::<Vec<_>>(),
+        [treasure_object]
+    );
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Tapped, Toward::Improvise)
+            .collect::<Vec<_>>(),
+        [treasure_object]
+    );
+    assert!(s.game().state.permanents[treasure].is_none());
+}
+
+/// Cast from the graveyard with Iroh's flashback, Archon's Glory is already
+/// moving to the stack and can't delve itself (CR 601.2a): bargain and the
+/// cast both wait for another graveyard card.
+#[test]
+fn archons_glory_flashback_bargain_delve_excludes_itself() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{can_cast, has_action, now, offered_cards, top_spell},
+        play::{cast_card, choose, pass_until, pay_rest, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::Target,
+            payment::{How, Toward},
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Iroh, Grand Lotus",
+        "Teval, Arbiter of Virtue",
+        "Elemental Bond",
+        "Hill Giant",
+        "Thalia, the Survivor",
+    ]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
+    let bond = s.game().state.permanents[bond].as_ref().unwrap().object;
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    let glory = plant_in_graveyard(&mut s, 0, "Archon's Glory");
+    let glory = now(&s, glory);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, glory));
+
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = now(&s, giant);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, glory));
+    cast_card(&mut s, glory);
+    assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(teval)));
+    for _ in 0..4 {
+        let offered = offered_cards(&s);
+        if offered.contains(&bond) {
+            assert_eq!(offered, [bond]);
+            select_card(&mut s, bond);
+        } else if offered.contains(&giant) {
+            assert_eq!(offered, [giant]);
+            select_card(&mut s, giant);
+        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        } else {
+            break;
+        }
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Sacrificed, Toward::Bargain)
+            .collect::<Vec<_>>(),
+        [bond]
+    );
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
 }
 
 /// Mocking Sprite makes its controller's instant and sorcery spells cost {1}

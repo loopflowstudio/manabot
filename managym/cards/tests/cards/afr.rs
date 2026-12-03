@@ -266,7 +266,7 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
             .spent
             .contributed(How::Exiled, Toward::Delve)
             .collect::<Vec<_>>(),
-        [giant]
+        [now(&s, giant)]
     );
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
