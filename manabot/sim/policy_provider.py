@@ -246,6 +246,8 @@ class BaselineSession:
         seed: int,
         profiler: Profiler | None = None,
         metrics: ForwardMetrics | None = None,
+        bucketed_shapes: bool | None = None,
+        live_tokens: bool | None = None,
     ) -> None:
         from manabot.backends import resolve
 
@@ -258,12 +260,17 @@ class BaselineSession:
         device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
         self.runner_identity = runner_identity(device, precision)
+        use_cuda_compaction = device == "cuda"
         self.evaluator: PolicyEvaluator | None = load_evaluator(
             checkpoint,
             precision,
             device=device,
             profiler=profiler,
             metrics=metrics,
+            bucketed_shapes=use_cuda_compaction
+            if bucketed_shapes is None
+            else bucketed_shapes,
+            live_tokens=use_cuda_compaction if live_tokens is None else live_tokens,
         )
 
     def observe(self, view: PolicyView) -> None:

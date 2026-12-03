@@ -177,6 +177,8 @@ def load_evaluator(
     device: EvalTarget,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
 ) -> PolicyEvaluator:
     """Return masked host logits and critic values in one precision-aware forward."""
     validate_eval_precision(device, precision)
@@ -193,7 +195,13 @@ def load_evaluator(
         from manabot.backends.torch import placement
 
         model, logits, forward = placement.load_forward(
-            path, precision, device, profiler=profiler, metrics=metrics
+            path,
+            precision,
+            device,
+            profiler=profiler,
+            metrics=metrics,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
         )
 
     def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
