@@ -20,7 +20,7 @@ use crate::{
             DiscardCause, EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent,
             TokenSource, ZoneEntry,
         },
-        statics::Asker,
+        statics::{Asker, Characteristics},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -37,17 +37,17 @@ use crate::{
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CopiableValues, Object, ObjectId, ObjectLki, PermanentId, PlayerId,
-            PublicId, Target,
+            AbilitySource, AttachmentTarget, CopiableValues, Object, ObjectId, ObjectLki,
+            PermanentId, PlayerId, PublicId, Target,
         },
-        mana::{Color, Colors, ManaCost},
+        mana::{Color, ManaCost},
         payment::{How, Toward},
         permanent::{CounterKind, Counters, Permanent},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
-        subtype::{subtype_corresponds_to, CreatureTypes},
+        subtype::{subtype_corresponds_to, CreatureTypes, SubtypeSet},
         zone::ZoneType,
     },
 };
@@ -82,11 +82,14 @@ impl EffectFrame {
 /// Characteristics of the spell or ability source, with its decision's
 /// controller. An ability keeps its controller even if its source changes hands.
 /// Stored as compact bitmasks so target legality checks never allocate.
+/// One value answers every protection and hexproof-from quality (CR 702.16:
+/// damage, enchanting or equipping, blocking and targeting alike).
 #[derive(Clone, Copy)]
 pub(crate) struct TargetingSource {
     pub(super) controller: PlayerId,
     colors: u8,
     types: u16,
+    subtypes: SubtypeSet,
 }
 
 #[inline]
@@ -107,14 +110,30 @@ impl TargetingSource {
             controller,
             colors: face.color_bits(),
             types: types_mask(&face.types),
+            subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
         }
     }
 
-    fn from_characteristics(controller: PlayerId, colors: &Colors, types: &CardTypes) -> Self {
+    /// A permanent's characteristics after continuous effects.
+    pub(super) fn layered(controller: PlayerId, view: &Characteristics) -> Self {
         Self {
             controller,
-            colors: Color::bits(colors),
-            types: types_mask(types),
+            colors: Color::bits(&view.colors),
+            types: types_mask(&view.types),
+            subtypes: SubtypeSet::new(&view.subtypes, view.has_all_creature_types()),
+        }
+    }
+
+    fn from_lki(controller: PlayerId, lki: &ObjectLki) -> Self {
+        let facts = &lki.battlefield;
+        Self {
+            controller,
+            colors: Color::bits(&facts.colors),
+            types: types_mask(&facts.types),
+            subtypes: SubtypeSet::new(
+                &facts.subtypes,
+                lki.creature_types.is_all() && facts.types.has_creature_subtypes(),
+            ),
         }
     }
 
@@ -125,6 +144,7 @@ impl TargetingSource {
             SourceQuality::ChosenColor => false,
             SourceQuality::Color(color) => (self.colors & color.bit()) != 0,
             SourceQuality::CardType(card_type) => (self.types & card_type_bit(card_type)) != 0,
+            SourceQuality::Subtype(subtype) => self.subtypes.contains(subtype),
         }
     }
 }
@@ -211,20 +231,15 @@ impl Game {
         source: ObjectId,
     ) -> TargetingSource {
         if let Some(id) = self.state.permanent_of(source) {
-            let view = self.layer_view(id);
-            TargetingSource::from_characteristics(controller, &view.colors, &view.types)
+            TargetingSource::layered(controller, &self.layer_view(id))
         } else if let Some(lki) = self.object_lki(source) {
-            TargetingSource::from_characteristics(
-                controller,
-                &lki.battlefield.colors,
-                &lki.battlefield.types,
-            )
+            TargetingSource::from_lki(controller, lki)
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
-            TargetingSource::from_characteristics(
-                controller,
-                &spell.colors,
-                &self.recorded_spell_printing(source, spell.profile).types,
-            )
+            let printing = self.recorded_spell_printing(source, spell.profile);
+            TargetingSource {
+                colors: Color::bits(&spell.colors),
+                ..TargetingSource::printed(controller, printing)
+            }
         } else {
             TargetingSource::printed(controller, self.state.source_base(source).1)
         }
@@ -248,10 +263,12 @@ impl Game {
         recipient: PermanentId,
         source: PermanentId,
     ) -> bool {
-        self.protected_from(recipient, |quality| {
-            let view = self.layer_view(source);
-            quality.matches(&view.colors, &view.types)
-        })
+        let controller = self.state.permanents[source]
+            .as_ref()
+            .expect("live protection source")
+            .controller;
+        let source = TargetingSource::layered(controller, &self.layer_view(source));
+        self.protected_from(recipient, |quality| source.matches(quality))
     }
 
     pub(crate) fn permanent_power_or_lki(&self, object: ObjectId) -> Option<i32> {
@@ -1203,10 +1220,20 @@ impl Game {
             return self.attached_permanent(permanent);
         }
         let attached = match self.object_lki(source) {
-            Some(lki) => lki.attached_to,
+            Some(lki) => lki.attached_to.and_then(AttachmentTarget::object),
             None => frame.attached,
         }?;
         self.lookup_current_permanent(attached).ok()
+    }
+
+    /// The player the resolving ability's Aura enchants, or enchanted as it
+    /// left the battlefield (CR 608.2h).
+    fn frame_enchanted_player(&self, frame: &EffectFrame) -> Option<PlayerId> {
+        let source = frame.source_ref()?;
+        match self.lookup_current_permanent(source) {
+            Ok(aura) => self.state.permanents[aura].as_ref()?.attached_player(),
+            Err(_) => self.object_lki(source)?.attached_to?.player(),
+        }
     }
 
     /// Put library cards into their owners' graveyards as one simultaneous
@@ -1268,6 +1295,9 @@ impl Game {
                 .filter(|seat| frame.accepting[seat.0])
                 .collect(),
             PlayerSelector::Owner => Vec::new(),
+            PlayerSelector::EnchantedPlayer => {
+                self.frame_enchanted_player(frame).into_iter().collect()
+            }
             PlayerSelector::TargetOwner => frame
                 .primary_target()
                 .and_then(|target| match target {
@@ -1636,6 +1666,7 @@ impl Game {
                 with_counter,
                 add_type,
                 linked,
+                attach_to,
             } => {
                 // Select before clearing: a `Moved` selector reads the objects
                 // the previous instruction moved (flicker's return).
@@ -1674,6 +1705,15 @@ impl Game {
                     Some(PlayerSelector::Owner) => None,
                     Some(selector) => match self.selected_players(selector, frame)[..] {
                         [player] => Some(player),
+                        _ => return None,
+                    },
+                };
+                // "Attached to target opponent": nothing to attach to once
+                // that player is no longer a legal target.
+                let attached_to = match attach_to {
+                    None => None,
+                    Some(selector) => match self.selected_players(selector, frame)[..] {
+                        [player] => Some(AttachmentTarget::of_player(player)),
                         _ => return None,
                     },
                 };
@@ -1723,6 +1763,7 @@ impl Game {
                             counters: counters.clone(),
                             type_grant,
                             controller,
+                            attached_to,
                             library_top_departure,
                             inspected_library_departure,
                             ..ZoneEntry::default()
@@ -2993,9 +3034,22 @@ impl Game {
                 None
             }
             Effect::AttachSourceTo { what } => {
+                // Enchant player (CR 303.4, 702.5d): the chosen target is a player.
+                if let (ObjectSelector::Target(_), Some(Target::Player(player))) =
+                    (what, self.present_primary_target(frame))
+                {
+                    if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
+                        *attach_to = Some(AttachmentTarget::of_player(player));
+                    } else {
+                        self.attach_source_to_player(frame, player);
+                    }
+                    return None;
+                }
                 for permanent_id in self.selected_permanents(what, frame) {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
-                        *attach_to = self.permanent_object(permanent_id);
+                        *attach_to = self
+                            .permanent_object(permanent_id)
+                            .map(AttachmentTarget::Permanent);
                     } else {
                         self.attach_source_to(frame, permanent_id);
                     }
@@ -3593,6 +3647,7 @@ impl Game {
                             with_counter: None,
                             add_type: None,
                             linked: None,
+                            attach_to: None,
                         }]),
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
@@ -4247,11 +4302,32 @@ impl Game {
         {
             return;
         }
+        self.attach_source(frame, AttachmentTarget::Permanent(object));
+    }
+
+    /// Attach the resolving Aura to `player` if it can enchant them.
+    fn attach_source_to_player(&mut self, frame: &EffectFrame, player: PlayerId) {
+        let Some(aura) = self.source_permanent_id(frame) else {
+            return;
+        };
+        let Some(permanent) = self.state.permanents[aura].as_ref() else {
+            return;
+        };
+        let controller = permanent.controller;
+        let legal = self.state[permanent.object]
+            .enchant()
+            .is_some_and(|enchant| self.can_enchant_player(player, enchant, controller));
+        if legal {
+            self.attach_source(frame, AttachmentTarget::of_player(player));
+        }
+    }
+
+    fn attach_source(&mut self, frame: &EffectFrame, attachment: AttachmentTarget) {
         let timestamp = self.state.id_gen_mut().next_id();
-        if let Some(equipment) = self.source_permanent_mut(frame) {
-            equipment.attached_to = Some(object);
+        if let Some(source) = self.source_permanent_mut(frame) {
+            source.attached_to = Some(attachment);
             // CR 613.7e: an attachment receives a new timestamp.
-            equipment.timestamp = timestamp;
+            source.timestamp = timestamp;
         }
     }
 
@@ -4296,6 +4372,7 @@ impl Game {
                 controller,
                 colors: 0,
                 types: 0,
+                subtypes: SubtypeSet::default(),
             },
             Asker::Rules,
         )

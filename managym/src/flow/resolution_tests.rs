@@ -2047,9 +2047,10 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                 CardType::Land,
             ))),
         }];
-        game.state[enemy].statics = vec![StaticAbility::OpponentsEnterTapped(
-            CardPredicate::creature(),
-        )];
+        game.state[enemy].statics = vec![StaticAbility::EntersTapped {
+            under: crate::state::card::EntersUnder::Opponent,
+            predicate: CardPredicate::creature(),
+        }];
         for source in [own, enemy] {
             game.state[source]
                 .replacement_effects

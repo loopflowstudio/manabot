@@ -2241,11 +2241,10 @@ impl Game {
             .as_ref()
             .into_iter()
             .flat_map(|combat| combat.attackers_to_declare.iter().copied());
-        if current
-            .into_iter()
-            .chain(pending.clone())
-            .any(|attacker| self.must_attack(attacker))
-        {
+        if current.into_iter().chain(pending.clone()).any(|attacker| {
+            self.must_attack(attacker)
+                || self.has_restriction(attacker, crate::state::card::Restriction::CantAttackAlone)
+        }) {
             return true;
         }
         let Some(combat) = self.state.combat.as_deref() else {

@@ -59,6 +59,8 @@ impl Ability {
             intervening_if: None,
             condition: TriggerCondition::BecomesTargeted {
                 subject: TriggerSubject::This,
+                by: Actor::Opponent,
+                spell: None,
             },
             effects: vec![Effect::CounterUnlessPays { cost }],
         }
@@ -389,11 +391,18 @@ pub enum TriggerCondition {
     TappedForMana {
         subject: TriggerSubject,
     },
-    /// "Whenever [subject] becomes the target of a spell or ability an
-    /// opponent controls." (Ward, CR 702.21.) The triggering spell or ability
+    /// "Whenever [subject] becomes the target of a [spell] [or ability]
+    /// [`by`] control[s]." Ward (CR 702.21) is the opponent's spell or
+    /// ability form. `spell` restricts the targeting object to a spell
+    /// matching it ("an Aura spell", "a spell you control"); an ability on
+    /// the stack is never a spell (CR 113.8). The triggering spell or ability
     /// is threaded to the ability's effects as the trigger context target.
     BecomesTargeted {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Actor::is_opponent")]
+        by: Actor,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spell: Option<CardPredicate>,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the
@@ -697,6 +706,10 @@ pub enum Condition {
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
+    /// Source question: the source creature is attacking and no other
+    /// creature is (CR 506.5), read from live combat so a partner removed
+    /// from combat leaves it attacking alone.
+    SourceAttackingAlone,
     SourceUnprepared,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
@@ -936,6 +949,7 @@ impl Condition {
             | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
+            | Condition::SourceAttackingAlone
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::AttachedMatches(_)
@@ -978,6 +992,7 @@ impl Condition {
             | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
+            | Condition::SourceAttackingAlone
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::AttachedMatches(_)
@@ -1022,6 +1037,10 @@ pub enum Actor {
 impl Actor {
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
+    }
+
+    pub fn is_opponent(&self) -> bool {
+        *self == Self::Opponent
     }
 
     /// Whether `player` is this actor for an ability controlled by `you`.
@@ -1245,6 +1264,9 @@ pub enum PlayerSelector {
     /// The owner of the object an instruction moves ("under its owner's
     /// control"); only [`Effect::Move`] reads it.
     Owner,
+    /// The player the source Aura enchants, as it is or last existed
+    /// ("enchanted player", CR 303.4, 702.5d).
+    EnchantedPlayer,
 }
 
 impl PlayerSelector {
@@ -1264,7 +1286,8 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
-            | Self::Owner => None,
+            | Self::Owner
+            | Self::EnchantedPlayer => None,
         }
     }
 }
@@ -2316,6 +2339,11 @@ pub enum Effect {
         add_type: Option<super::card::CardType>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
+        /// An Aura entering the battlefield enters attached to this player
+        /// ("attached to target opponent", CR 303.4f); when it cannot
+        /// legally enchant that player it stays where it is (CR 303.4g).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attach_to: Option<PlayerSelector>,
     },
     /// Tap each permanent `what` names.
     Tap {
@@ -3752,6 +3780,10 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
+            Effect::Move {
+                attach_to: Some(player),
+                ..
+            } => player.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
             | Effect::EachPlayerChooses { effects, .. }
@@ -4172,6 +4204,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4191,6 +4224,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4224,6 +4258,7 @@ impl Effect {
                 with_counter: with_counter.map(Into::into),
                 add_type: None,
                 linked: None,
+                attach_to: None,
             },
         ]
     }
@@ -4246,6 +4281,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             linked: None,
+            attach_to: None,
             library_end: None,
         }
     }
@@ -4297,6 +4333,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }
     }
 
@@ -4329,6 +4366,7 @@ impl Effect {
             with_counter: None,
             add_type: None,
             linked: Some(linked),
+            attach_to: None,
         }
     }
 
