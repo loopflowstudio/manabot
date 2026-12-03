@@ -369,6 +369,12 @@ label; (4) precision demo checks choose the announced `Pay {4}` mode (Playwright
 spec updated, run deferred to CI); (6) `Decision::publicly_revealed` feeds one
 `Game::pending_public_objects` rule read by `exposed_library`, the hand rule,
 `populate_cards`, continuation references and sampler pinning.
+Commits `fc5e3211e`, `b5e8f606c`, `ffd3b44b4`. Passing: `tla` Confrontation and
+Teachings tests, engine `every_decision_code` + `known_decklist` (22),
+precision demo checks, text-stage witness. Deferred: the extension was not
+rebuilt, so `test_every_native_decision_code_has_a_label` fails locally against
+the stale `.so` (44 vs 45) until rebuild/CI; Playwright precision spec, pinned
+pilot and v11 column parity go to CI.
 
 Then advance through `card-review`, `card-perf` (timing at HEAD is unmeasured), `compress`, `pr-publish`, `ship-review`. Unchanged from the 2026-12-02 steer: leave `Game::cost_components`/`pays_at_named_step`; CR 608.2h stays deferred.
 
