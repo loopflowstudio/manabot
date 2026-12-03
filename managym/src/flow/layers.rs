@@ -947,32 +947,35 @@ impl SourcePlan {
                 }
             }
         }
-        reads.state.hand |= !self.is_fixed_subtype_pump();
+        reads.state.hand |= !self.independent_of_hand();
         self.layers = layers;
         self.reads = reads;
         self
     }
 
-    /// A fixed P/T bonus can read battlefield or graveyard subtypes without
-    /// reading a hand. Other plans may reach a hand indirectly, for example
-    /// through a graveyard Maro's power in an otherwise similar predicate.
-    fn is_fixed_subtype_pump(&self) -> bool {
+    /// Type counts and fixed bonuses can survive a hand change. An unclassified
+    /// expression can read a hand indirectly, e.g. through a graveyard Maro.
+    fn independent_of_hand(&self) -> bool {
         fn subtype_only(predicate: &CardPredicate) -> bool {
             predicate
                 .subtype
                 .as_ref()
                 .is_some_and(|subtype| *predicate == CardPredicate::subtype(subtype))
         }
-        let [(
-            _,
-            Operation::Modify(Modification::ModifyPt {
-                power: EffectValue::Fixed(_),
-                toughness: EffectValue::Fixed(_),
-            }),
-        )] = self.parts.as_slice()
-        else {
+        let [(_, Operation::Modify(modification))] = self.parts.as_slice() else {
             return false;
         };
+        match modification {
+            Modification::ModifyPt {
+                power: EffectValue::Fixed(_),
+                toughness: EffectValue::Fixed(_),
+            } => {}
+            Modification::SetBasePt {
+                power: Some(power),
+                toughness: None,
+            } if counts_by_card_type(power) => {}
+            _ => return false,
+        }
         let scope = match &self.scope {
             StaticScope::This | StaticScope::Attached => true,
             StaticScope::Other(p)
@@ -989,6 +992,40 @@ impl SourcePlan {
                 _ => false,
             }
     }
+}
+
+fn counts_by_card_type(value: &EffectValue) -> bool {
+    let EffectValue::Objects {
+        of,
+        predicate: None,
+        in_zone: None,
+    } = value
+    else {
+        return false;
+    };
+    let predicate = if let ObjectSelector::ZoneMatching {
+        zone: ZoneType::Graveyard,
+        predicate,
+        except: None,
+        owner: _,
+    } = of.as_ref()
+    {
+        predicate
+    } else if let Some(predicate) = each_you_control(of) {
+        predicate
+    } else {
+        return false;
+    };
+    // Compare the whole predicate so a new field cannot silently qualify.
+    predicate.none_of.iter().all(|p| {
+        p.card_type
+            .is_some_and(|ty| *p == CardPredicate::card_type(ty))
+    }) && *predicate
+        == CardPredicate {
+            card_type: predicate.card_type,
+            none_of: predicate.none_of.clone(),
+            ..Default::default()
+        }
 }
 
 #[inline]

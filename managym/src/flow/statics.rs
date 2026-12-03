@@ -2659,8 +2659,7 @@ fn printed_property(printing: &PrintedCharacteristics, property: ObjectProperty)
 mod cache_tests {
     use super::*;
     use crate::state::{
-        ability::EffectValue,
-        ability::{Effect, PaymentCost},
+        ability::{Actor, Effect, EffectValue, PaymentCost},
         card::StaticContinuous,
         effect::{EffectDuration, Modification},
         mana::Mana,
@@ -2985,6 +2984,61 @@ mod cache_tests {
     }
 
     #[test]
+    fn announcing_a_spell_reuses_type_counts_until_the_counted_zones_change() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "a",
+                    [
+                        ("Dragonfly Swarm".into(), 10),
+                        ("Suki, Kyoshi Warrior".into(), 10),
+                        ("Firebending Lesson".into(), 10),
+                        ("Maro".into(), 10),
+                    ]
+                    .into(),
+                ),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let swarm = game
+            .scenario_force_battlefield(player, "Dragonfly Swarm", true)
+            .unwrap();
+        assert_eq!(game.characteristics(swarm).power, 0);
+        assert_cast_reuses_board(&mut game);
+        let suki = game
+            .scenario_force_battlefield(player, "Suki, Kyoshi Warrior", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 2);
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_cast_reuses_board(&mut game);
+
+        let maro = game
+            .scenario_force_battlefield(player, "Maro", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 3);
+        let before = game.characteristics(maro).power;
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(maro).power, before - 1);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_eq!(game.characteristics(suki).power, 3);
+    }
+
+    #[test]
     fn announcing_a_spell_refreshes_direct_and_indirect_hand_thresholds() {
         let player = PlayerId(0);
         let mut game = Game::new(
@@ -3032,12 +3086,27 @@ mod cache_tests {
             announce_from_hand(&mut fork);
             assert_eq!(fork.characteristics(ogre).pt(), (2, 2));
         }
+
+        // Count graveyard creatures excluding those whose power is at the
+        // threshold. Casting makes Maro cross it without changing graveyards.
+        let predicate = CardPredicate::creature().and_not(CardPredicate {
+            min_power: Some(hand_size),
+            ..CardPredicate::creature()
+        });
+        let object = game.live_permanent(ogre).object;
+        game.state[object]
+            .statics
+            .push(StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::graveyard(Actor::You, predicate).count()),
+                toughness: None,
+            }]));
+        assert_eq!(game.characteristics(ogre).power, 0);
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(ogre).power, 1);
     }
 
     #[test]
     fn announcing_a_spell_updates_power_read_through_a_graveyard_card() {
-        use crate::state::ability::Actor;
-
         let player = PlayerId(0);
         let mut game = Game::new(
             vec![

@@ -743,9 +743,12 @@ state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and
 costs refresh separately. Moving a front-face spell from hand to stack preserves
 the board and trigger index when the only layer effects are counters, resolved
-earthbend animation, or fixed power/toughness bonuses that check only subtypes.
+earthbend animation, fixed subtype bonuses, or base power set by counting
+controlled permanents or graveyard cards by card type.
 First-Time Flyer still updates when a Lesson enters the graveyard. White Lotus
 Reinforcements keeps its bonus on its controller's other Allies across a cast.
+Dragonfly Swarm counts noncreature, nonland cards in its controller's graveyard.
+Suki counts its controller's creatures. Changes to either count update power.
 A hand-size threshold or a check on a graveyard Maro's power refreshes the
 board when the hand changes. On an unchanged
 position, Voldaren Estates controlled by the same player share one Vampire count. A discount that reads its source
