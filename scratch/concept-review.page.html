@@ -1,0 +1,273 @@
+<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks</h1>
+
+<p><strong>Area taken:</strong> how a researcher chooses the unit in which an outcome's credit decays
+(the <em>clock</em>), trains an arm with it, and reads whether cast timing moved. That is the plan in
+<code>scratch/plan.md</code> together with the own-turn clock from MTG-572 (PR #708, still open) that this
+branch is stacked on. Nothing of MTG-679 is built yet, so this reviews the whole planned surface and
+whether its first pass is the right one.</p>
+
+<p><strong>Setup served:</strong> one researcher, the laptop or <code>mini-r2</code> for the probe, rented GPUs
+for nine short fork arms from one parent checkpoint.</p>
+
+<p><strong>Verdict:</strong> the experiment design holds. The code plan gives one idea, a clock, a new
+representation at every layer it crosses, and gives one other idea, a cast-timing decision, four
+definitions. Fixing both makes Pass 1 smaller and removes the plan's oddest piece (a private field
+on a published dataclass). One choice needs a person before PR #708 merges (question 1).</p>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<thead><tr><th>What the researcher works with</th><th>What the code has (base + plan)</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr>
+<td><strong>Clock</strong>: the unit a trace decays in (decision, own turn, phase segment, game turn, non-pass)</td>
+<td><code>LambdaClock</code> literal (3 values); <code>PROBE_CLOCKS</code> (5 kinds); <code>turns_completed</code> and planned <code>phase_segments_completed</code> on <code>TurnState</code>; <code>_acting_player_rounds</code> and planned <code>_acting_player_phase_segments</code>; public <code>RolloutBatch.own_turn_rounds</code> and planned private <code>_phase_segments</code>; parameter <code>own_turn_rounds</code> in <code>transition_gae</code>, <code>categorical_lambda_returns</code>, both backends and the <code>RL</code> protocol</td>
+<td><strong>No</strong></td>
+<td>One idea under six names. Each new clock adds a counter, a native read, four fakes, a batch field and a copy path by hand. The second clock already travels under the first one's name (<code>own_turn_rounds=batch._phase_segments</code>).</td>
+</tr>
+<tr>
+<td><strong>Trace</strong>: a clock with a lambda, for a role (policy advantage, value target, row selection)</td>
+<td><code>policy_lambda</code> + <code>policy_lambda_clock</code>, <code>value_lambda</code> + <code>value_lambda_clock</code>, planned <code>selection_lambda</code> + <code>selection_lambda_clock</code>, each selection field falling back to policy on its own</td>
+<td>Mostly</td>
+<td>The selection pair half-inherits. Setting only the clock gives a trace nobody chose (finding 5).</td>
+</tr>
+<tr>
+<td><strong>Cast-timing decision</strong>: a priority decision offering both a spell and a pass, in Main 1, Main 2 or the opponent's turn</td>
+<td><code>CastTiming</code> in <code>manabot/eval/behaviour.py</code> (base); planned <code>main1_pass_with_cast_diagnostics</code> (tensor projection), branch-probe root sampler, <code>main1_pass_with_cast_mask</code> for filter-replay, timing-KL row generator</td>
+<td><strong>No</strong></td>
+<td>One rule, about to have five implementations over two input forms. If they disagree, the training panel, the probe and the eval curve count different rows under the same label.</td>
+</tr>
+<tr>
+<td><strong>Row filter</strong>: which rows the actor learns from</td>
+<td><code>filter_kind</code>, <code>filter_scope</code>, <code>advantage_quantile</code>, planned <code>filter_stratify</code></td>
+<td>Yes</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Gradient share</strong>: keep the surrogate's weight against the regularizers equal across arms</td>
+<td>planned <code>advantage_scale</code>, a fixed scalar on the surrogate</td>
+<td>Yes</td>
+<td>Right shape. The value is a measurement from the probe, see finding 6.</td>
+</tr>
+<tr>
+<td><strong>Probe</strong>: before spending, measure each clock's bias and variance and what the filter keeps</td>
+<td><code>manabot/eval/credit_assignment_probe.py</code> with <code>branch-probe</code>, <code>filter-replay</code>, <code>timing-kl</code></td>
+<td>Partly</td>
+<td>One name for two ideas: timing-KL is the fork experiment's drift readout, not a study of estimators (finding 4).</td>
+</tr>
+<tr>
+<td><strong>Fork arm</strong>: the parent at update 400, one change, same seed</td>
+<td><code>experiments/credit_assignment_forks.py</code>, nine arms in three waves, parent-matched constant <code>(lr, tau)</code></td>
+<td>Mostly</td>
+<td><code>fork-clock-best</code> is not an arm yet; it is a slot for a later decision (finding 6).</td>
+</tr>
+<tr>
+<td><strong>Resume</strong>: a run continues if its learning settings are unchanged</td>
+<td><code>resume_learning</code> compares raw dictionaries; the plan validates the saved one through the model first, tagged for removal in 0.4.0</td>
+<td>Yes, once untagged</td>
+<td>Comparing by content is the permanent rule, not a shim (finding 7).</td>
+</tr>
+</tbody>
+</table>
+
+<h2>The biggest mismatch: a clock has no single representation</h2>
+
+<p>Walk the common use. The researcher writes <code>policy_lambda_clock="phase-segment"</code> on an arm. For
+that to train, the plan adds a counter to the rules state, a getter on <code>Env</code>, a read on
+<code>VectorEnv</code>, a PyO3 method, an entry in <code>_VECTOR_READS</code>, the same method on four fake
+environments, a field on <code>_Pending</code>, a private field on <code>RolloutBatch</code>, three hand-written copy
+paths, a validation entry and a branch in <code>targets.py</code>. MTG-572 did the same walk for own-turn. The
+probe then defines two more clocks in Python that training cannot run.</p>
+
+<p>The base already shows the cost. The decay code is clock-neutral but named for the first clock:</p>
+
+<lf-file path="manabot/policy/returns.py" lines="72-84"></lf-file>
+
+<p>And the batch copies its per-decision arrays by name from one tuple, which a field with
+<code>init=False</code> cannot join:</p>
+
+<lf-file path="manabot/training/rollout/collection.py" lines="251-257"></lf-file>
+
+<p>So <code>_phase_segments</code> needs its own lines in <code>as_trajectories</code>, <code>concatenate</code> and
+<code>_build_batch</code>, and any path that rebuilds a batch through its constructor drops the clock
+silently. The plan chose it to keep <code>tests/public_api.json</code> untouched. That goal is stricter than
+the repository rule: a non-breaking addition is recorded with plain <code>public_api.py record</code>, and
+PR #708 already does exactly that for <code>own_turn_rounds</code>. The real rule is to keep exploratory
+design off the published surface, and a per-clock field, public or underscored, grows that surface
+once per clock.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Planned: one representation per clock per layer</strong></p>
+<pre><code># managym TurnState
+turns_completed: [u32; 2]
+phase_segments_completed: [u32; 2]
+
+# native reads (and four fakes each)
+_acting_player_rounds(slots)
+_acting_player_phase_segments(slots)
+
+# RolloutBatch
+own_turn_rounds: np.ndarray | None = None        # published by #708
+_phase_segments: ... = field(init=False)          # hand-copied
+
+# targets.py
+_clock_counter(batch, clock)   # training's 3 clocks
+# eval/credit_assignment_probe.py
+PROBE_CLOCKS                   # the probe's 5 clocks
+
+# returns.py / backends / RL protocol
+transition_gae(..., own_turn_rounds=batch._phase_segments)</code></pre>
+</slot>
+<slot name="after">
+<p><strong>Proposed: the engine reports clock readings; one table names clocks</strong></p>
+<pre><code># managym: one read, one row per acting decision
+_acting_player_clocks(slots) -> [N, 3]
+#   columns: own-turn, phase-segment, game-turn
+
+# RolloutBatch: one optional per-decision array
+clock_readings: np.ndarray | None = None   # [T, E, 3] int64
+# joins OPTIONAL_DECISION_FIELDS; no bespoke copy code
+
+# manabot/policy/returns.py (framework-free; training and eval both import it)
+Clock = Literal["decision", "own-turn", "phase-segment",
+                "game-turn", "non-pass"]
+def clock_counter(clock, readings, action_types) -> np.ndarray | None
+def transition_gae(..., lam, bootstrap_indexes=None, counter=None)
+
+# targets.py and the probe both call clock_counter</code></pre>
+</slot>
+</lf-component>
+
+<p><strong>Traced through.</strong> Engine: the two per-seat counters stay (extra turns and additional
+combats make both underivable from the observation's turn number and phase); <code>game-turn</code> is the
+existing <code>turn_number</code>. One native read replaces two, and each fake implements one method.
+Collection: <code>_Pending</code> holds one small tuple; the batch field rides the existing tuple of optional
+decision arrays. Learning: <code>clock_counter</code> picks a column, or derives <code>non-pass</code> from action
+types; <code>"decision"</code> returns <code>None</code>, so the default path stays bit-identical. Probe: it stops
+owning clock definitions and only owns the list of (clock, lambda) pairs to compare. Training then
+accepts all five clocks for free, so whichever one Phase 0 favours can be an arm without another
+engine pass.</p>
+
+<p><strong>What survives:</strong> exact counters under extra turns, extra combats and end-the-turn; the
+monotonicity check; MTG-572's saved configs (<code>policy_lambda_clock</code> values keep their spelling).
+<strong>What changes on purpose:</strong> <code>RolloutBatch.own_turn_rounds</code> becomes
+<code>clock_readings</code>, and the <code>own_turn_rounds</code> parameter becomes <code>counter</code>.
+<strong>Counterexample checked:</strong> a snapshot restore in the branch probe. <code>GameSnapshot</code> holds
+a cloned <code>TrackedState</code>, so the <code>serde(skip)</code> counters survive a restore and continuation rows
+do not read a decreased counter.</p>
+
+<p><strong>Passed over:</strong> (a) the plan's private field, for the reasons above; (b) deriving clocks
+from observation rows in Python, which is wrong for extra turns and additional combats and would
+make the fakes' approximation the real rule; (c) a dictionary of arrays on the batch, which the
+existing copy and validation code would need a special case for.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. One clock transport: clock_readings on the batch, one native read" recommendation="Fix here">
+<p>As above. This branch adds the second instance to a split that its base opened, so closing it is
+this work. It replaces Pass 1's engine and transport slice rather than adding to it.</p>
+<p><strong>Cannot be undone once shipped:</strong> PR #708 publishes <code>RolloutBatch.own_turn_rounds</code>.
+While #708 is open the rename is free. After it merges, <code>main</code> is patch-compatible and the old
+field needs a deprecation wrapper. See question 1.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. One clock table in manabot/policy/returns.py, shared by training and the probe" recommendation="Fix here">
+<p><code>_clock_counter</code> in <code>targets.py</code> and <code>PROBE_CLOCKS</code> in the probe would define the same
+mapping twice with different coverage. Put <code>Clock</code> and <code>clock_counter</code> beside
+<code>round_decay</code>; rename the <code>own_turn_rounds</code> parameter and the two error messages that say
+"own-turn rounds" through <code>returns.py</code>, both backends and the <code>RL</code> protocol.
+<code>LambdaClock</code> in <code>learning.py</code> becomes that literal. <code>manabot.policy.returns</code> is not a
+published module, so no API record is needed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. One owner for the cast-timing bucket" recommendation="Fix here">
+<p>The base wrote the rule once, inline in the eval reducer:</p>
+<lf-file path="manabot/eval/behaviour.py" lines="121-137"></lf-file>
+<p>The plan restates it in the training telemetry, the probe's root sampler, the filter-replay mask
+and the timing-KL row generator. Extract one function over plain facts,
+<code>cast_timing(is_active, phase, offers_cast, offers_pass) -&gt; "main1" | "main2" | "opponent_turn" | None</code>,
+in a Torch-free module both sides import. The reducer calls it from the <code>Observation</code>; the
+training telemetry calls it from the projected columns; "Main-1 pass with a castable spell" is then
+the slice <code>bucket == "main1"</code> and <code>action == pass</code>, not a rule of its own. The telemetry can
+report all three buckets at no extra cost, which is what the experiment's cast-timing curves
+compare against.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Timing-KL is an evaluation readout, not a probe" recommendation="Fix here">
+<p>The probe answers "which estimator, before spending". Timing-KL answers "how far did this fork drift
+from its parent", and its only planned caller is the experiment's <code>EvalJob</code>. Put it in its own
+<code>manabot/eval</code> module (it needs an importable top-level callback anyway) and drop the
+<code>timing-kl</code> subcommand. The probe CLI keeps two verbs that share one purpose.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. The selection trace is set whole or not at all" recommendation="Fix here">
+<p>Planned: <code>sel_lam = selection_lambda ?? policy_lambda</code> and
+<code>sel_clock = selection_lambda_clock ?? policy_lambda_clock</code>, independently. Counterexample from
+the plan's own arms: <code>fork-round-000</code> with only <code>selection_lambda_clock="decision"</code> selects
+rows by decision-clock lambda 0.0, a one-step TD filter that no arm intends and that the saved
+config shows as <code>selection_lambda: null</code>. Every declared arm sets both. Reject one without the
+other in the model validator and delete the per-field fallback.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Arms are what they are at the commit" recommendation="Fix here">
+<p>Two planned pieces are placeholders. <code>fork-clock-best</code> has a configurable clock, lambda,
+selection and scale: its name says a decision will be made, not what trains. And the
+<code>advantage_scale</code> values (0.35, 0.45, 0.55) come from a noise model, "CLI-overridable once
+Phase 0d measures exact ratios". Filter-replay already reports the ratio of advantage standard
+deviations per clock, which is the scale. Declare Wave 3's default as the arm it is
+(<code>fork-segment-070</code>), and write the measured scales into the file in the commit that launches
+Waves 2 and 3. Then a run's name, its config and the report agree without reading launch
+arguments. <code>tla_turn_lambda.training_jobs</code> does take <code>winner_*</code> arguments, so this is a
+tightening and not a rule the base already follows; see question 2.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. Resume compares learning settings by content, permanently" recommendation="Fix here">
+<p><lf-file path="manabot/training/loops/self_play.py" lines="662-668"></lf-file></p>
+<p>Validating the saved dictionary through <code>Learning | DampedPolicyLearning</code> before comparing is
+the right fix: it removes a precondition (same spelling) instead of adding one. The plan tags it
+<code># compatibility: remove in 0.4.0</code>. Removing it would make every later field addition refuse to
+resume again. Keep it untagged as the rule.</p>
+</lf-component>
+
+<h2>Notes (no change asked)</h2>
+<ul>
+<li><strong>Counters in rules state.</strong> <code>turns_completed</code> and the planned segment counter sit on
+<code>TurnState</code> with <code>serde(skip)</code>, "used only for training trace lengths". Cold replay rebuilds
+them by replaying; in-memory snapshots clone them. Acceptable. If a third engine counter is ever
+wanted, group them in one small struct then.</li>
+<li><strong>Only differences matter.</strong> <code>round_decay</code> reads elapsed counts between consecutive
+same-seat rows, so the plan's "0 during opening, else 1 + completed" offset has no effect on
+training. Keep whichever is simplest; do not test the absolute value.</li>
+<li><strong>Stratified filter diagnostics.</strong> Per-stratum thresholds mean <code>threshold=None</code> on
+<code>SourceSelection</code>. Fine for one arm (<code>fork-strat</code>); not worth a per-stratum record
+until an arm wins with it.</li>
+<li><strong>The source plan.</strong> <code>fable-credit-assignment-plan.md</code> is cited by section but is not
+in this checkout, so the 4-segments-per-round and scale figures were taken from
+<code>scratch/plan.md</code> as written.</li>
+</ul>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Where does the clock_readings rename land">
+<p>1. <code>RolloutBatch.own_turn_rounds</code> is published by PR #708, which is open. Where should the
+rename to <code>clock_readings</code> land? Recommended: (a).</p>
+<button data-value="a">a. In #708 before it merges; MTG-679 builds on it</button>
+<button data-value="b">b. In MTG-679, and hold #708 so both merge together</button>
+<button data-value="c">c. #708 merges as is; MTG-679 deprecates own_turn_rounds with a wrapper</button>
+<button data-value="d">d. Keep per-clock fields as planned</button>
+</div>
+
+<div data-choice="q2" data-label="2. Placeholder arm and launch-time scales">
+<p>2. Should Wave 3 and the advantage scales be fixed in the file at the launching commit
+(finding 6), or stay launch arguments as in <code>tla_turn_lambda</code>? Recommended: (a).</p>
+<button data-value="a">a. Fixed in the file; arm named for its clock</button>
+<button data-value="b">b. Launch arguments, as planned</button>
+</div>
+
+<div data-choice="q3" data-label="3. Clocks training accepts">
+<p>3. With one clock table, training can accept <code>game-turn</code> and <code>non-pass</code> as well.
+Recommended: (a), since the probe may favour either.</p>
+<button data-value="a">a. All five clocks train</button>
+<button data-value="b">b. Training keeps three; the probe alone has five</button>
+</div>
