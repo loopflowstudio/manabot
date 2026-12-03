@@ -392,8 +392,7 @@ impl Env {
         self.reset_setup = Some(Arc::new(player_configs));
         self.player_policies = player_policies;
         self.game = None;
-        self.provenance = None;
-        self.slot_replay = None;
+        self.forget_provenance();
         self.heuristics = [None, None];
         self.gameplay_seat = None;
         Ok(())
@@ -679,7 +678,7 @@ impl Env {
     /// Set chooser policies without changing game configuration or world identity.
     pub fn with_player_policies(mut self, policies: [PlayerPolicy; 2]) -> Self {
         if self.player_policies != policies && self.game.is_some() {
-            self.provenance = None;
+            self.forget_provenance();
         }
         self.player_policies = policies;
         self
@@ -897,7 +896,7 @@ impl Env {
         if result.2 {
             self.add_profiler_info(&mut result.4);
         }
-        self.provenance = None;
+        self.forget_provenance();
         self.remember_heuristic_events(&result.0);
         let (observation, reward, terminated, truncated, info) = result;
         Ok((observation, reward, terminated, truncated, info, 1))
@@ -1807,8 +1806,7 @@ impl Env {
         if self.game.as_ref().is_some_and(|game| game.is_game_over()) {
             return Err(AgentError(format!("env.{method} called after game over")));
         }
-        self.provenance = None;
-        self.slot_replay = None;
+        self.forget_provenance();
         self.game
             .as_mut()
             .ok_or_else(|| AgentError(format!("env.{method} called before reset")))
@@ -1914,11 +1912,11 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<Option<usize>, AgentError> {
+        self.forget_provenance();
         let game = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env.random_playout called before reset".to_string()))?;
-        self.provenance = None;
         self.heuristic_events.clear();
         game.reseed(seed);
         game.random_playout(max_steps, None)
@@ -2144,12 +2142,13 @@ impl Env {
 
     pub fn random_action_index(&mut self) -> Result<usize, AgentError> {
         let action = self.sample_action_index()?;
-        self.provenance = None;
+        self.forget_provenance();
         Ok(action)
     }
 
     pub(super) fn forget_provenance(&mut self) {
         self.provenance = None;
+        self.slot_replay = None;
     }
 
     pub(super) fn sample_action_index(&mut self) -> Result<usize, AgentError> {

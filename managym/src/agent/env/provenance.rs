@@ -26,23 +26,32 @@ impl RecordedAction {
 /// to its slot; the scalar snapshot export still requires a replayable deal.
 #[derive(Debug)]
 pub(super) struct SlotReplay {
-    root: Arc<GameSnapshot>,
+    snapshot: Arc<GameSnapshot>,
     options: RestoreOptions,
-    // With a dealt journal, the suffix already lives there at this offset.
-    at_action: usize,
+    // Imported games can already have a journal. Reuse its suffix after the restore.
+    first_action: usize,
     pub(super) local_actions: Vec<RecordedAction>,
+}
+
+impl SlotReplay {
+    fn suffix<'a>(&'a self, trace: Option<&'a GameProvenance>) -> &'a [RecordedAction] {
+        match trace {
+            Some(trace) => &trace.actions[self.first_action..],
+            None => &self.local_actions,
+        }
+    }
 }
 
 impl Env {
     pub(in crate::agent) fn retain_slot_root(
         &mut self,
-        root: Arc<GameSnapshot>,
+        snapshot: Arc<GameSnapshot>,
         options: RestoreOptions,
     ) {
         self.slot_replay = Some(Box::new(SlotReplay {
-            root,
+            snapshot,
             options,
-            at_action: self
+            first_action: self
                 .provenance
                 .as_ref()
                 .map_or(0, |trace| trace.actions.len()),
@@ -50,42 +59,32 @@ impl Env {
         }));
     }
 
-    /// Hold a length, not a reference to the live copy-on-write action journal.
+    /// Keep only a length so marking a step never forks the copy-on-write journal.
     pub(in crate::agent) fn isolated_step_boundary(&mut self) -> Result<usize, AgentError> {
+        if let Some(root) = &self.slot_replay {
+            return Ok(root.suffix(self.provenance.as_ref()).len());
+        }
         if let Some(trace) = &self.provenance {
             return Ok(trace.actions.len());
-        }
-        if let Some(replay) = &self.slot_replay {
-            return Ok(replay.local_actions.len());
         }
         self.retain_slot_root(Arc::new(self.snapshot()?), RestoreOptions::default());
         Ok(0)
     }
 
-    pub(in crate::agent) fn isolated_error_frame(
-        &self,
-        boundary: usize,
-    ) -> Result<String, AgentError> {
-        let before = if let Some(replay) = &self.slot_replay {
-            let mut env = replay.root.restore(replay.options.clone())?;
-            let actions = self
-                .provenance
-                .as_ref()
-                .map_or(replay.local_actions.as_slice(), |trace| &trace.actions);
-            for action in &actions[replay.at_action..boundary] {
+    pub(in crate::agent) fn replay_before_step(&self, boundary: usize) -> Result<Env, AgentError> {
+        if let Some(root) = &self.slot_replay {
+            let mut env = root.snapshot.restore(root.options.clone())?;
+            for action in &root.suffix(self.provenance.as_ref())[..boundary] {
                 action.replay(&mut env)?;
             }
-            env
+            Ok(env)
         } else {
-            // A dealt vector slot receives only indices. Loaded slots, including
-            // any Commands and object bindings they inherited, use their snapshot.
-            self.provenance
-                .as_ref()
-                .expect("marked dealt slot")
-                .replay_prefix(self.reset_seed, boundary, Default::default())?
-        };
-        serde_json::to_string(&before.semantic_decision_frame()?)
-            .map_err(|e| AgentError(e.to_string()))
+            self.provenance.as_ref().expect("dealt game").replay_prefix(
+                self.reset_seed,
+                boundary,
+                BTreeSet::new(),
+            )
+        }
     }
 }
 

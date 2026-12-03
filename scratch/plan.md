@@ -24,6 +24,10 @@ All 90 deterministic large-board work rows and both behavior digests matched the
 
 The scoped `verify_plan.py run --base fc8149af4644` passed in 179.924 s, with 337 Rust tests and 284 Python tests including the one- and two-worker overflow oracle. Successful isolated steps projected zero frames. A gameplay error after mutation, a caught panic, a restored object-bearing decision and both ordinary and terminal overflow returned the exact pre-action scalar JSON. The six additional training replay and binding checks passed in 2.04 s, the public API check in 0.98 s, and the payment-cache and object-bound snapshot oracles in 0.41 s. All four debug `bench_states` self-tests passed in 2.08 s (36.11 s including compilation).
 
+## Compression check
+
+All 42 focused native vector and snapshot replay tests passed after compression. The terminal writer overflow oracle starts from a journaled snapshot with a forced action and compares the recovered JSON to the independently stepped scalar game. Release measurements above refer to `01de86e19`.
+
 ## Release controls
 
 Measured 2026-12-03 on an Apple M4 Max, 16 CPUs, Rust 1.98.1. The one-minute load average was 111 at entry. Timings below are descriptive. The Task base and pre-implementation engine are both `7b115505fe9a`. Two runs of the same optimized binaries establish repeatability before an engine change.
