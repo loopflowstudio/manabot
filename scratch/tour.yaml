@@ -1,4 +1,4 @@
-at: 3b004280e99a349f33abcd9e8bba98601b3cd471
+at: 101a0ec6402f461e9b5ee69aafe41b33dbb23cf7
 first:
   - path: scratch/plan.md
     why: Card cohort, rules decisions and measured costs
@@ -15,7 +15,7 @@ first:
   - path: managym/examples/bench_states.rs
     why: Five constructed boards reach the measured decisions
   - path: managym/src/flow/layers.rs
-    why: Recipient reuse and its independent dependency check
+    why: Shared thresholds, recipients and independent dependency probes
   - path: managym/cards/tests/cards/vow.rs
     why: Playable interactions, threshold and timestamp witnesses
 hide: []

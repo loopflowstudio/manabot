@@ -413,18 +413,44 @@ checkpoint needed 33 stack rows with capacity 32. At 64 the first cast came
 from seat 1 and the fixture missed its intended Aura target. Neither larger
 size supplies a full-workload comparison.
 
-**Slice 9 — share the seven-enchantment check within one immutable layer
-pass.** In `managym/src/flow/layers.rs`, evaluate an identical,
-source-independent type threshold once per effective controller for that
-pass. Keep dependency probes and the fresh debug evaluation independent.
-Measure cold instructions with `managym/examples/bench_states.rs` at 4, 8,
-16 and 24 copies. Compare every Comber work row and digest, both curated
-release benchmarks, and the threshold and timestamp witnesses in
-`managym/cards/tests/cards/vow.rs`. Keep the change if it reduces measured
-rebuild cost with those checks intact. The sample also reached the shared
-pairwise dependency check, and Fervor shows residual curvature without the
-threshold. That shared cost and event allocation belong to
-`engine-performance`.
+### Slice 9 — Share type thresholds within one immutable ability-layer batch — DONE `101a0ec64`
+
+Identical simple card-type thresholds now reuse the first result for the same
+effective controller, type and count. Both true and false answers expire before
+applying effects. Source-dependent predicates, distinct-name counts, entry
+views, dependency probes and the fresh debug board keep their original reads.
+
+Same checkout and release flags at pass start `a6759f3da` and candidate
+`101a0ec64`. Median retired instructions across three cold characteristics
+reads at the Comber priority checkpoint, bracketed with the same temporary
+`proc_pid_rusage` probe in both arms:
+
+| Hallowed Hauntings | Before | After | Reduction |
+|---:|---:|---:|---:|
+| 4 | 66,721 | 51,961 | 22.1% |
+| 8 | 104,972 | 71,193 | 32.2% |
+| 16 | 190,946 | 119,155 | 37.6% |
+| 24 | 290,652 | 180,631 | 37.9% |
+
+Every non-timing field matched across 124 ordinary Comber rows and 16
+probed characteristics rows. The full digest remained
+`ac9d2c843e2515ea6eec524f2954657523ae8c9c0fb207c57cfe6baabb50c561`;
+trigger-order offers remained 7, 11, 19 and 27. The probed digest was
+`344d9c0bb5b7b90748eb1d7e725955040d50d2a827c86b6f465cd9173b302d70`.
+The full workload remains unverified at 32 and 64 for the fixture limits
+recorded above. Shared dependency and event costs remain outside this pass.
+
+Default-argument uninstrumented release benchmarks under `/usr/bin/time -l`:
+
+| Workload | Before instructions | After instructions | Difference | Before / after seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,041,548,402 | 36,281,232,974 | +0.67% | 2.65 / 5.98 |
+| `bench_search` | 644,340,373,251 | 652,941,174,919 | +1.33% | 49.30 / 124.74 |
+
+These are pass-to-pass measurements. The candidate overlapped a release
+build. Search score and action digests, all counts and cap hits, and the step
+digest across 117,146 steps matched. The preceding review contains the
+comparison against synced main.
 
 ---
 
