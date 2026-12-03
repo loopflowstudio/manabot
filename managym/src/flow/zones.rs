@@ -1241,7 +1241,15 @@ impl Game {
         let object_id = self
             .state
             .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
-        entry.show_profile(&mut self.state[object_id]);
+        // A front-face spell from hand already shows its cast profile.
+        // mint_appearance recorded the hand change. A mutable object borrow
+        // here would also invalidate every battlefield characteristic.
+        if !(old_zone == Some(ZoneType::Hand)
+            && to_zone == ZoneType::Stack
+            && entry.profile.is_front())
+        {
+            entry.show_profile(&mut self.state[object_id]);
+        }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
                 self.state

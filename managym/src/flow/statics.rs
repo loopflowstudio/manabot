@@ -933,7 +933,12 @@ impl Game {
             LayerBoard {
                 player_modifications,
                 control_changes,
-                reads: evaluated.reads,
+                // A layer can read another card's power, whose defining
+                // ability in turn reads its owner's hand (e.g. Maro).
+                reads: StateReads {
+                    hand: evaluated.has_layer_effects || evaluated.reads.hand,
+                    ..evaluated.reads
+                },
                 dynamic_activations,
                 arithmetic,
                 restrictions,
@@ -2884,6 +2889,37 @@ mod cache_tests {
         assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
+    }
+
+    #[test]
+    fn announcing_a_front_face_from_hand_reuses_an_unmodified_board() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new("b", [("Helpful Hunter".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(PlayerId(1), "Helpful Hunter", true)
+            .unwrap();
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let hand_size = game.hand_size(player);
+        let board = game.layer_board();
+        game.snapshot_trigger_sources();
+        let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+
+        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
+        assert_eq!(game.hand_size(player), hand_size - 1);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        game.snapshot_trigger_sources();
+        assert!(Arc::ptr_eq(
+            &triggers,
+            game.derived.borrow().trigger_index.as_ref().unwrap()
+        ));
     }
 
     #[test]
