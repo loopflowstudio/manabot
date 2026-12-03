@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cache
 import json
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict, cast
@@ -18,28 +19,48 @@ from managym.enums import ActionEnum, StepEnum, ZoneEnum
 from managym.recording import GameInputs
 
 
+class PrintedCost(TypedDict):
+    cost: list[int]
+    mana_value: int
+    hybrid: NotRequired[list[list[str]]]
+
+
 class PrintedSpell(TypedDict):
     name: str
     types: dict[str, list[str]]
+    mana_cost: PrintedCost | None
+
+
+class PrintedMana(TypedDict):
+    mana: dict[str, list[int]]
 
 
 class Definition(PrintedSpell):
     adventure: NotRequired[PrintedSpell]
     omen: NotRequired[PrintedSpell]
     back_face: NotRequired[str]
+    mana_abilities: list[PrintedMana]
+    color_override: list[str] | None
+    abilities: list[dict[str, object]]
 
 
-type InstantProfiles = dict[tuple[int, int], str]
+type InstantProfiles = dict[tuple[int, int], PrintedSpell]
 type TurnSide = Literal["own", "opponent"]
 
 
+@cache
+def definitions() -> list[Definition]:
+    return cast(list[Definition], json.loads(managym.card_definitions_json()))
+
+
+@cache
 def instant_profiles() -> InstantProfiles:
-    """Index native spell profiles by their definition and offer profile."""
-    definitions = cast(list[Definition], json.loads(managym.card_definitions_json()))
-    by_name = {card["name"]: card for card in definitions}
+    """Index native instant profiles by their definition and offer profile."""
+    cards = definitions()
+    by_name = {card["name"]: card for card in cards}
     return {
-        (key, profile): spell["name"]
-        for key, card in enumerate(definitions)
+        (key, profile): spell
+        for key, card in enumerate(cards)
         for profile, spell in enumerate(
             (
                 card,
@@ -60,9 +81,9 @@ def instant_offers(
         if int(action.action_type) != ActionEnum.PRIORITY_CAST_SPELL:
             continue
         card = cards[action.focus[0]]
-        name = profiles.get((card.registry_key, action.spell_profile))
-        if name is not None:
-            yield index, card, name
+        spell = profiles.get((card.registry_key, action.spell_profile))
+        if spell is not None:
+            yield index, card, spell["name"]
 
 
 @dataclass(frozen=True, slots=True)

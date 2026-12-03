@@ -31,7 +31,8 @@ from experiments.hand_sensitivity import (
     decision_tags,
     measure_hand_sensitivity,
 )
-from experiments.planted_hand_tell import planted_choice
+from experiments.instant_readout import InstantReadout, instant_table, untapped_mana
+from experiments.planted_hand_tell import enriched_pools, planted_choice, shows_blue
 from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_input, corpus_path
 from manabot.backends.torch.arrays import device_of, to_numpy
@@ -117,6 +118,7 @@ class Config(StrictModel):
     arms: tuple[Arm, ...] = ARMS
     hand_sensitivity: bool = False
     reuse_vast_journals: bool = False
+    instant_rich: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +127,7 @@ class HeldRoot:
     root: HandTrajectoryRoot
     lands: int
     slices: frozenset[str]
+    mana_at_pass: int | None
 
 
 @dataclass(frozen=True)
@@ -200,7 +203,7 @@ def suspicious_combat(ours: np.ndarray, theirs: np.ndarray) -> bool:
     )
 
 
-def tag_roots(seat: Seat) -> list[HeldRoot]:
+def tag_roots(seat: Seat, *, instant_readout: bool = False) -> list[HeldRoot]:
     """Walk public board cuts and passes up through each selected decision."""
     roots = {root.step: root for root in seat.roots}
     open_turns: set[int] = set()
@@ -221,24 +224,29 @@ def tag_roots(seat: Seat) -> list[HeldRoot]:
         }
         turns[len(opponent) - 1] = step.turn
         lands = untapped = 0
+        mana_at_pass = None
         for board, turn in turns.items():
             other = theirs.records[theirs.offsets[board] : theirs.offsets[board + 1]]
             land = other["is_land"] != 0
             lands = int(land.sum())
             untapped = int((land & (other["tapped"] == 0)).sum())
             player = opponent[board]
+            passed = False
+            for group in np.flatnonzero(delta.header["board"] == board):
+                start, end = delta.pass_offsets[group : group + 2]
+                if (delta.passes["seat"][start:end] == 1).any():
+                    passed = True
+                    break
+            if instant_readout and passed:
+                mana_at_pass = untapped_mana(other)
             if player["is_active"]:
                 land_plays[turn] = max(
                     land_plays.get(turn, 0), int(delta.lands_played[board])
                 )
             if player["hand_count"] <= 0 or untapped == 0:
                 continue
-            if not player["is_active"] and untapped >= 2:
-                for group in np.flatnonzero(delta.header["board"] == board):
-                    start, end = delta.pass_offsets[group : group + 2]
-                    if (delta.passes["seat"][start:end] == 1).any():
-                        open_turns.add(turn)
-                        break
+            if not player["is_active"] and untapped >= 2 and passed:
+                open_turns.add(turn)
             if turn > attack_turn and (other["attacking"] != 0).any():
                 own = ours.records[ours.offsets[board] : ours.offsets[board + 1]]
                 if suspicious_combat(own, other):
@@ -269,6 +277,7 @@ def tag_roots(seat: Seat) -> list[HeldRoot]:
                 frozenset(
                     tag for tag, include in zip(SLICES, flags, strict=True) if include
                 ),
+                mana_at_pass,
             )
         )
     return tagged
@@ -436,13 +445,42 @@ class Readout:
     context: Tensor
 
 
+@dataclass(frozen=True, slots=True)
+class RootScore:
+    nll: float
+    instant: np.ndarray | None
+
+
+def root_score(
+    root: HandTrajectoryRoot,
+    score: Callable[[np.ndarray], np.ndarray],
+    readout: InstantReadout | None,
+    index: int,
+) -> RootScore:
+    probabilities = readout.probability(score, index) if readout is not None else None
+    return RootScore(exact_nll(root, score), probabilities)
+
+
+def record_scores(
+    name: str,
+    rows: Sequence[RootScore],
+    scores: dict[str, list[float]],
+    predictions: dict[str, list[np.ndarray]],
+) -> None:
+    scores[name] = [row.nll for row in rows]
+    instant = [row.instant for row in rows if row.instant is not None]
+    if instant:
+        predictions[name] = instant
+
+
 @torch.no_grad()
 def score_history(
     model: HandHistoryPredictor,
     arm: Arm,
     held: Sequence[Seat],
     donors: Sequence[int],
-) -> tuple[list[float], list[float]]:
+    instant: Sequence[InstantReadout | None],
+) -> tuple[list[RootScore], list[RootScore]]:
     model.encoder.cache_programs()
     device = device_of(model)
     current_only = arm == "none"
@@ -460,7 +498,7 @@ def score_history(
             for end, context in zip(ends.tolist(), contexts, strict=True)
         )
 
-    def likelihood(root: HandTrajectoryRoot, context: Tensor) -> float:
+    def likelihood(root: HandTrajectoryRoot, context: Tensor, index: int) -> RootScore:
         inputs = HandInputs.batch([root.conditions])
         ids = torch.as_tensor(inputs.definition_ids, device=device)
         counts = torch.as_tensor(inputs.features, device=device, dtype=torch.float32)
@@ -478,23 +516,27 @@ def score_history(
                 )
             )
 
-        return exact_nll(root, score)
+        return root_score(root, score, instant[index], index)
 
     actual = []
     shuffled = []
-    for root, readout, donor in zip(roots, readouts, donors, strict=True):
-        actual.append(likelihood(root, readout.context))
+    for index, (root, readout, donor) in enumerate(
+        zip(roots, readouts, donors, strict=True)
+    ):
+        actual.append(likelihood(root, readout.context, index))
         if not current_only:
             swapped = torch.cat((readouts[donor].values[:-1], readout.values[-1:]))
             end = torch.tensor([len(swapped)], device=device)
-            shuffled.append(likelihood(root, model.contexts(swapped, end)[0]))
+            shuffled.append(likelihood(root, model.contexts(swapped, end)[0], index))
     return actual, shuffled
 
 
 @torch.no_grad()
 def reference_scores(
-    model: OpponentHandPredictor, roots: Sequence[HeldRoot]
-) -> list[float]:
+    model: OpponentHandPredictor,
+    roots: Sequence[HeldRoot],
+    instant: Sequence[InstantReadout | None],
+) -> list[RootScore]:
     model.encoder.cache_programs()
     encoded = encode_roots(model, [(entry.game_key, entry.root) for entry in roots])
     scores = []
@@ -506,7 +548,7 @@ def reference_scores(
                 encoded, np.full(len(partial), index), inputs, partial
             )
 
-        scores.append(exact_nll(entry.root, score))
+        scores.append(root_score(entry.root, score, instant[index], index))
     return scores
 
 
@@ -650,6 +692,9 @@ def play_journals(
 ) -> dict[str, dict[str, int | float]]:
     train_pools, _ = training_pools(corpus)
     held_pools = [pool for pool in corpus.pools if pool.split == "held_out"]
+    if config.policy == "planted" or config.instant_rich:
+        train_pools = enriched_pools(train_pools, config.games)
+        held_pools = enriched_pools(held_pools, config.held_out_games)
     splits = (
         ("train", train_pools, config.games, seed),
         ("held_out", held_pools, config.held_out_games, seed + config.games),
@@ -671,12 +716,19 @@ def play_journals(
         }
     if config.policy == "planted":
         heuristic = HeuristicSnapshotPolicy()
+        blue = [False, False]
+
+        def reset() -> None:
+            heuristic.reset()
+            blue[:] = [False, False]
 
         def act_planted(observations: Sequence[managym.Observation]) -> list[int]:
             (obs,) = observations
+            seat = obs.agent.player_index
+            blue[seat] |= shows_blue(obs)
             return [
                 planted_choice(
-                    obs, heuristic.heuristics[obs.agent.player_index].select_action
+                    obs, heuristic.heuristics[seat].select_action, blue_seen=blue[seat]
                 )
             ]
 
@@ -689,7 +741,7 @@ def play_journals(
                 num_games=count,
                 seed=split_seed,
                 batch_size=1,
-                reset_policy=heuristic.reset,
+                reset_policy=reset,
             )
             for split, pools, count, split_seed in splits
         }
@@ -734,7 +786,8 @@ def benchmark(
         for offset, split in enumerate(("train", "held_out"))
     ]
     train, held = (seats(trajectories) for trajectories in data)
-    tagged_seats = [tag_roots(seat) for seat in held]
+    read_instants = config.policy == "planted" or config.instant_rich
+    tagged_seats = [tag_roots(seat, instant_readout=read_instants) for seat in held]
     roots = [root for tagged in tagged_seats for root in tagged]
     train_roots = [root for seat in train for root in seat.roots]
     overflows = [sum(game.capacity_overflows for game in split) for split in data]
@@ -778,6 +831,19 @@ def benchmark(
             physical_hand_nll(r.root.conditions.available, r.root.target) for r in roots
         ]
     }
+    readouts = (
+        [InstantReadout.from_root(entry.root) for entry in roots]
+        if read_instants
+        else []
+    )
+    instant: Sequence[InstantReadout | None] = (
+        readouts if read_instants else [None] * len(roots)
+    )
+    predictions = (
+        {"physical": [readout.physical() for readout in readouts]}
+        if read_instants
+        else {}
+    )
     losses = {}
     timings = {}
     arm_start = perf_counter()
@@ -798,7 +864,9 @@ def benchmark(
         np.random.default_rng(seed),
         steps=config.steps,
     )
-    scores["reference"] = reference_scores(reference, roots)
+    record_scores(
+        "reference", reference_scores(reference, roots, instant), scores, predictions
+    )
     timings["reference"] = perf_counter() - arm_start
     del optimizer, reference
 
@@ -810,9 +878,10 @@ def benchmark(
         torch.manual_seed(seed)
         model = make_history_model(space, arm, config.device)
         losses[arm] = fit_history(model, arm, train, config.steps, seed)
-        scores[arm], shuffled = score_history(model, arm, held, donors)
+        actual, shuffled = score_history(model, arm, held, donors, instant)
+        record_scores(arm, actual, scores, predictions)
         if shuffled:
-            scores[f"{arm}_shuffled"] = shuffled
+            record_scores(f"{arm}_shuffled", shuffled, scores, predictions)
         timings[arm] = perf_counter() - arm_start
         del model
     if not all(
@@ -821,6 +890,11 @@ def benchmark(
     ):
         raise ValueError("benchmark produced a nonfinite score")
     table = score_tables(roots, scores, np.random.default_rng(seed + 3))
+    instant_rows = (
+        instant_table([entry.mana_at_pass for entry in roots], readouts, predictions)
+        if readouts
+        else []
+    )
     print(
         f"Held-out exact multiset NLL per unknown hand card ({len(roots)}/{len(roots)} roots exact)"
     )
@@ -852,6 +926,7 @@ def benchmark(
             "training_loss": losses,
             "arm_seconds": timings,
             "scores": table,
+            "instant_readout": instant_rows,
             "hand_sensitivity": sensitivity,
             "seconds": perf_counter() - started,
         },
@@ -880,7 +955,7 @@ def train(config: Config) -> None:
 
 def training_jobs(
     revision: str,
-    comparison: Literal["gate", "w160l8-diagnostics", "w384l8-qk"] = "gate",
+    comparison: Literal["gate", "w160l8-diagnostics", "w384l8-qk", "planted"] = "gate",
 ) -> list[TrainingJob]:
     if comparison == "w160l8-diagnostics":
         config = Config(
@@ -895,6 +970,10 @@ def training_jobs(
         )
         inputs = (corpus_input(), teacher_input("w384l8-qk"))
         hours, cap = Decimal("3"), Decimal("4")
+    elif comparison == "planted":
+        config = Config(policy="planted")
+        inputs = (corpus_input(),)
+        hours, cap = Decimal("4"), Decimal("4.95")
     else:
         config = Config()
         inputs = (corpus_input(), teacher_input())
@@ -905,6 +984,7 @@ def training_jobs(
                 "gate": "offline_hand_belief",
                 "w160l8-diagnostics": "w160l8-journal-diagnostics",
                 "w384l8-qk": "w384l8-qk",
+                "planted": "planted",
             }[comparison],
             train=train,
             config=config,
@@ -940,6 +1020,11 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--journals", type=Path)
     run.add_argument("--hand-sensitivity", action="store_true")
+    run.add_argument(
+        "--instant-rich",
+        action="store_true",
+        help="Use the planted control's deck schedule and instant readouts",
+    )
     run.add_argument("--arms", choices=(*ARMS, "leak_ceiling"), nargs="+", default=ARMS)
     args = parser.parse_args(argv)
     path = corpus_path()
@@ -955,6 +1040,7 @@ def main(argv: list[str] | None = None) -> None:
         device=args.device,
         arms=tuple(args.arms),
         hand_sensitivity=args.hand_sensitivity,
+        instant_rich=args.instant_rich,
     )
     benchmark(config, path, args.out, args.seed, journals=args.journals)
 

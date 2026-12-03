@@ -177,15 +177,25 @@ Run the hand-redraw diagnostic and private-history ceiling against existing
 journals with `--hand-sensitivity` and `--arms leak_ceiling`. The ceiling can
 read the opponent's earlier private observations and chosen actions. It uses
 the same held-out roots, multiset likelihood and shuffled control as the
-viewer-safe arms. `--policy planted` generates a separate heuristic control
-that reserves two basics including an Island while holding It'll Quench Ya!
-Pair it with `--policy heuristic` using the same seed and split sizes.
+viewer-safe arms. `--policy planted` generates a heuristic control that
+reserves mana for its most expensive payable instant and makes risky attacks
+when it holds a payable pump spell or removal for the blocker. The control
+holds creature removal for combat or the opponent's end step and uses an
+earlier window when it sees a tapped-out blue opponent. Each seat draws from
+human builds with at least four instants, prioritizing builds with an instant
+of mana value four or more within the frozen split. Pair it with
+`--policy heuristic --instant-rich` using the same seed and split sizes.
+`scores.json` includes the predicted and observed rates for any instant,
+Lost Days, and instants of mana value two or less. Buckets use the last
+opposing pass since the viewer's previous decision and the number of ready
+untapped mana sources at that pass.
 
 Etude's `--comparison w160l8-diagnostics` uses the delivered gate journals by
 digest. `--comparison w384l8-qk` generates new journals with the pinned
 QK-RMSNorm checkpoint and scores all three viewer-safe arms and the ceiling.
-Quote either job in the same `offline_hand_belief` experiment to check it
-against the shared spending limit.
+`--comparison planted` scores the expanded control on the three viewer-safe
+arms and their shuffled controls. Quote these jobs in the same
+`offline_hand_belief` experiment to check the shared spending limit.
 
 Replay one or more held-out journal directories to measure when the producers
 cast instants and how often they kept a castable instant through the opponent's

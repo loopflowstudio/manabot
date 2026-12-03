@@ -276,3 +276,27 @@ learned producer on the engine frozen in `f1a3023a3`. The QK timing row
 uses the first attempt's delivered journals. Its hand scoring uses the
 retry's separate journals. The heuristic rows use the original Quench-only
 smoke, before the expanded removal-timing control.
+
+### Expanded positive control
+
+Does public history recover a tell deliberately tied to instants? I predict
+that the log lowers NLL by at least 0.010 nats per unknown card on the
+open-mana slice and beats the shuffled log there. A paired 95% interval
+entirely above −0.010 rules out the predicted magnitude. An interval
+crossing zero versus shuffled history leaves the game-specific gain unresolved.
+I also predict that the held-out rate of Lost Days is higher after a pass
+with at least five ready sources than after a pass with at most two.
+The USD 10 experiment cap includes prior runs and startup.
+
+The control preserves its largest payable instant through development,
+attacks into a larger untapped blocker with a payable pump or removal
+spell, and times removal by the public combat and priority windows. Both
+seats use frozen-split human builds with at least four instants and at
+least one instant of mana value four or more. The scored control uses
+600 training games, 128 held-out games and 2,000 updates per arm.
+Mana buckets use the latest opposing pass in each root's public delta.
+Actual and predicted hand events include known cards. Learned probabilities
+use 64 autoregressive hand draws per root, with exact one-card readouts.
+Late turns and changes in deck composition can raise the Lost Days rate
+alongside the reserve tell. The paired heuristic fixture checks that the
+controls use identical deals.
