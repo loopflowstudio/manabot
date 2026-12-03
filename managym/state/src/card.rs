@@ -1708,6 +1708,10 @@ pub enum StaticAbility {
         action: StateBasedAction,
         scope: StaticScope,
     },
+    /// Disturb (CR 702.146a): a transforming double-faced card may be cast
+    /// transformed from its owner's graveyard by paying this cost rather
+    /// than its mana cost. Printed on the front face.
+    Disturb(ManaCost),
 }
 
 /// Casting and activation restrictions, distinct from timing permissions.
@@ -2148,7 +2152,7 @@ impl PrintedCharacteristics {
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(self.modal_back.then_some(SpellProfile::BackFace))
+            .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
@@ -2432,6 +2436,19 @@ impl PrintedCharacteristics {
             StaticAbility::CastFromGraveyardRemovingCounters(count) => Some(*count),
             _ => None,
         })
+    }
+
+    pub fn disturb(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disturb(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The front-face permission to cast the back face (CR 712.11): a modal
+    /// back face, or a transforming back face cast with disturb.
+    pub fn casts_back_face(&self) -> bool {
+        self.modal_back || self.disturb().is_some()
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {

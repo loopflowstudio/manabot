@@ -345,6 +345,9 @@ impl Game {
                     if card.graveyard_counter_cast().is_some() {
                         routes.push(PlayRoute::PrintedGraveyard);
                     }
+                    if card.disturb().is_some() {
+                        routes.push(PlayRoute::Disturb);
+                    }
                     let sources = &permissions.graveyard_type_sources;
                     if !active
                         || sources.is_empty()
@@ -354,8 +357,13 @@ impl Game {
                     }
                     // CR 305.9: a land face (even an artifact land) uses only the
                     // Land permission; other permanent types come from spell faces.
-                    let back = crate::cards::content_pack::default_content_pack()
-                        .spell_definition(card, SpellProfile::BackFace);
+                    let back = card
+                        .modal_back
+                        .then(|| {
+                            crate::cards::content_pack::default_content_pack()
+                                .spell_definition(card, SpellProfile::BackFace)
+                        })
+                        .flatten();
                     let mut kinds = Vec::new();
                     for types in std::iter::once(&card.types).chain(back.map(|spell| &spell.types))
                     {
@@ -459,6 +467,12 @@ impl Game {
         // The one land-play rule: a land face is played only through a
         // permission to play lands ("you may play"), never one to cast
         // spells (CR 305.9: a land can't be cast).
+        // CR 712.11: only a modal double-faced card is cast with its back
+        // face up, except by disturb, which casts nothing else.
+        let back = cast.profile == SpellProfile::BackFace;
+        if back != (route == PlayRoute::Disturb) && !(back && self.state[object].modal_back) {
+            return false;
+        }
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
@@ -505,6 +519,7 @@ impl Game {
             PlayRoute::PrintedGraveyard => {
                 !land && cast.profile.is_front() && face.graveyard_counter_cast().is_some()
             }
+            PlayRoute::Disturb => !land && self.state[object].disturb().is_some(),
         }
     }
 
@@ -623,6 +638,8 @@ impl Game {
             match cast.route? {
                 PlayRoute::PrintedFlashback => spell.flashback().map(|(mana, _)| mana.clone()),
                 PlayRoute::GrantedFlashback => self.granted_flashback_cost(object),
+                // Printed on the front face, which the card shows until cast.
+                PlayRoute::Disturb => self.state[object].disturb().cloned(),
                 PlayRoute::Grant(_) => self.grant_base_cost(cast.grant(self, object)?, spell),
                 _ => spell.mana_cost.clone(),
             }
@@ -941,7 +958,7 @@ impl Game {
                     ZoneType::Battlefield,
                     ZoneEntry {
                         controller,
-                        face: EntryFace::played_as(profile),
+                        face: EntryFace::played_as(profile, &game.state[object]),
                         library_top_departure: game.is_library_top(object),
                         ..Default::default()
                     },

@@ -111,9 +111,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback { .. } | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
-            FunctionZones::Graveyard
-        }
+        StaticAbility::Flashback { .. }
+        | StaticAbility::CastFromGraveyardRemovingCounters(_)
+        | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
         StaticAbility::CostsLessPerPermanent(_)
         | StaticAbility::CostsLessPerPermanentOnBattlefield(_)
         | StaticAbility::CostsLessPerGraveyardCard(_)

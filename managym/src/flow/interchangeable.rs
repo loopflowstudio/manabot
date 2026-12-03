@@ -568,7 +568,8 @@ impl<'a> ReferenceCensus<'a> {
             | PlayRoute::GrantedFlashback
             | PlayRoute::Grant(_)
             | PlayRoute::ExileCounter(_)
-            | PlayRoute::PrintedGraveyard => {}
+            | PlayRoute::PrintedGraveyard
+            | PlayRoute::Disturb => {}
             PlayRoute::GraveyardType {
                 source,
                 permanent_id: _,

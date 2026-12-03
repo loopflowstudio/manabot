@@ -143,6 +143,10 @@ impl Game {
                         let count = card.graveyard_counter_cast().unwrap_or_default();
                         format!("from graveyard by removing {count} counters")
                     }
+                    PlayRoute::Disturb => match self.state[*object].disturb() {
+                        Some(cost) => format!("with disturb for {}", cost_label(cost)),
+                        None => "with disturb".into(),
+                    },
                     PlayRoute::ExileCounter(kind) => format!(
                         "from exile with a {} counter",
                         kind.name().replace('_', " ")

@@ -2025,6 +2025,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters",
         ),
+        StaticAbility::Disturb(_) => witnessed(
+            "StaticAbility::Disturb",
+            Seen::Actions("the graveyard card is offered as a back-face cast on the disturb route"),
+            "Drogskol Infantry",
+            "vow",
+            "drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only",
+        ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
             Seen::Actions("foretelling is offered from hand; then the foretold permission columns"),
@@ -2367,6 +2374,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::CastFromGraveyardRemovingCounters(6),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
+        StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::NoMaximumHandSize,
         StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::AdditionalLandPlay,

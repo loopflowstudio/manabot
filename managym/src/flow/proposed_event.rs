@@ -158,12 +158,16 @@ pub(crate) enum EntryFace {
 
 impl EntryFace {
     /// The face a permanent spell or land shows when it resolves or is played
-    /// as `profile`: only a modal back face differs from the front.
-    pub(crate) fn played_as(profile: SpellProfile) -> Self {
-        if profile == SpellProfile::BackFace {
-            Self::ModalBack
-        } else {
-            Self::Front
+    /// as `profile`. A back face is a modal card's back face, or the
+    /// transformed face of a card cast with disturb (CR 702.146b, 712.14).
+    pub(crate) fn played_as(
+        profile: SpellProfile,
+        card: &crate::state::game_object::Object,
+    ) -> Self {
+        match profile {
+            SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
+            SpellProfile::BackFace => Self::Transformed,
+            _ => Self::Front,
         }
     }
 }

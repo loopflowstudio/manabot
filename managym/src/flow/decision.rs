@@ -1827,7 +1827,7 @@ impl Game {
                                             .spell_on_stack(object)
                                             .filter(|_| self.state[object].is_card())
                                             .map(|spell| spell.cast_from),
-                                        face: EntryFace::played_as(profile),
+                                        face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(frame.controller, spell)
                                     },
                                 )

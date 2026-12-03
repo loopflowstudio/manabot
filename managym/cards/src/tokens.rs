@@ -45,6 +45,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         monk(),
         plain_spirit(),
         flying_spirit(),
+        spirit_4_4_w_flying(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -869,6 +870,19 @@ fn flying_spirit() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             ..creature(base, 1, 1, [Color::White])
+        },
+    )
+}
+
+/// Dorothea's Retribution's token (first token printing, VOW).
+fn spirit_4_4_w_flying() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Spirit"], "Flying");
+    token(
+        "token.spirit_4_4_w_flying",
+        "b61e7f44-c112-4501-8850-0565fc857397",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(base, 4, 4, [Color::White])
         },
     )
 }
