@@ -197,10 +197,16 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
+        exile_instead_of_graveyard: bool,
     ) -> Result<usize, AgentError> {
         let node = self.node(NodeData::Spell(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.scene.nodes[node].programs.push(vec![word]);
+        }
+        if exile_instead_of_graveyard {
+            self.scene.nodes[node]
+                .programs
+                .push(replacements::exile_instead_of_graveyard()?);
         }
         Ok(node)
     }
@@ -448,6 +454,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
+                    s.exile_instead_of_graveyard,
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(

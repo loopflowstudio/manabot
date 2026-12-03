@@ -4,7 +4,7 @@ use super::{
     instructions::effect_program,
     nodes::{EventWord, Spell},
     number, program,
-    replacements::name_word,
+    replacements::{exile_instead_of_graveyard, name_word},
     Ability, Card, EdgeRole, Instructions, NodeData, Offer, OfferRole, Operand, Program,
     Projection, PromptKind, TargetAmounts,
 };
@@ -172,6 +172,7 @@ impl<'game> Projection<'game> {
             definition,
             cast.profile,
             &face.spell_effects_for_modes(chosen),
+            cast.exile_instead_of_graveyard,
         )?;
         self.prompt_edges.push((EdgeRole::About, node));
         Ok(node)
@@ -267,65 +268,107 @@ impl<'game> Projection<'game> {
         Ok((operands, focus))
     }
 
-    fn free_cast_during_resolution(
+    fn cast_during_resolution(
         &mut self,
         suspended: &SuspendedResolution,
         offer: &ResolutionCastOffer,
         actions: &[Action],
     ) -> Result<(), AgentError> {
         self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
-        let decline_to_hand = match offer {
+        let mut decline = OfferRole::Decline.bare();
+        let mut decline_focus = None;
+        match offer {
             ResolutionCastOffer::Hand { predicate } => {
                 self.resolving_choice(&suspended.frame, &suspended.decision)?;
                 self.prompt_program = program(&(ZoneType::Hand, predicate))?;
-                None
             }
             ResolutionCastOffer::Exiled { object, below } => {
                 self.resolving_choice(&suspended.frame, &suspended.decision)?;
                 self.prompt_program = program(&(ZoneType::Exile, below))?;
-                Some(self.card(*object)?)
+                decline = OfferRole::Decline.text(program(&ZoneType::Hand)?);
+                decline_focus = Some(self.card(*object)?);
             }
-            ResolutionCastOffer::AmongExiled { objects } => {
+            ResolutionCastOffer::AmongExiled { objects }
+            | ResolutionCastOffer::ChooseExiled { objects, .. } => {
                 self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                self.prompt_program = program(&Effect::ExileEachLibraryTopCastFree)?;
+                self.prompt_program =
+                    if let ResolutionCastOffer::ChooseExiled { if_declined, .. } = offer {
+                        decline = OfferRole::Decline.text(effect_program(if_declined)?);
+                        program(&ZoneType::Exile)?
+                    } else {
+                        program(&Effect::ExileEachLibraryTopCastFree)?
+                    };
                 for object in objects {
                     if let Some(&card) = self.cards.get(object) {
                         self.prompt_edges.push((EdgeRole::SelectsFrom, card));
                     }
                 }
-                None
             }
             ResolutionCastOffer::LibraryTop { object } => {
                 let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                 self.prompt_program = program(&Effect::CastLibraryTopFree)?;
                 self.inspected_cards(node, std::slice::from_ref(object))?;
-                None
             }
             ResolutionCastOffer::Cascade { object, below, .. } => {
                 self.prompt_edges
                     .push((EdgeRole::About, self.card(*object)?));
                 self.prompt_program = program(&(Effect::Cascade, below))?;
-                None
             }
-            ResolutionCastOffer::Graveyard { .. }
-            | ResolutionCastOffer::ChooseExiled { .. }
-            | ResolutionCastOffer::ExiledWith { .. } => {
-                return Err(AgentError(
-                    "unsupported Scene resolution cast source".into(),
-                ))
+            ResolutionCastOffer::Graveyard { predicate, .. } => {
+                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&(ZoneType::Graveyard, predicate))?;
             }
-        };
+            ResolutionCastOffer::ExiledWith { predicate, .. } => {
+                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                self.prompt_program = program(&Effect::CastExiledWithSource {
+                    predicate: predicate.clone(),
+                })?;
+            }
+        }
+        let game = self.game;
+        let authority = suspended
+            .decision
+            .cast_authority()
+            .expect("resolution cast");
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
-                view.play_offer(*object, action.spell_profile(), OfferRole::CastFree, None)
+                let player = action.player();
+                let profile = action.spell_profile();
+                let cast = game
+                    .cast_choices(player, *object, profile, authority)
+                    .ok_or_else(|| unsupported(action))?;
+                let role = if cast.free {
+                    OfferRole::CastFree
+                } else {
+                    OfferRole::Cast
+                };
+                let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
+                let face = cast.spell(&game.state[*object]);
+                // Only quote mana that is fixed before announcement. The
+                // payment prompt prices the choices made in the meantime.
+                let fixed = (!cast.free
+                    && !game.cast_needs_x_announcement(*object, cast)
+                    && face.cost_reduction_if_targets().is_none()
+                    && face.reveal_or().is_none()
+                    && face.forage_or().is_none()
+                    && face
+                        .sacrifice_cost()
+                        .is_none_or(|cost| cost.or_mana.is_none()))
+                .then(|| game.fixed_cast_cost_choices(player, *object, cast))
+                .flatten();
+                if let Some(cost) =
+                    fixed.and_then(|cast| game.effective_spell_cost(player, *object, cast, None))
+                {
+                    operands.push(OfferRole::Pay.text(pips(&cost)?));
+                }
+                if cast.exile_instead_of_graveyard {
+                    operands.push(OfferRole::Permission.text(exile_instead_of_graveyard()?));
+                }
+                Ok((operands, focus))
             }
-            Action::Decline { .. } => match decline_to_hand {
-                Some(card) => Ok((
-                    vec![OfferRole::Decline.text(program(&ZoneType::Hand)?)],
-                    vec![card],
-                )),
-                None => Ok((vec![OfferRole::Decline.bare()], vec![])),
-            },
+            Action::Decline { .. } => {
+                Ok((vec![decline.clone()], decline_focus.into_iter().collect()))
+            }
             _ => Err(unsupported(action)),
         })
     }
@@ -1402,10 +1445,8 @@ impl<'game> Projection<'game> {
                         ))
                     });
                 }
-                Decision::CastDuringResolution {
-                    offer, paid: false, ..
-                } => {
-                    return self.free_cast_during_resolution(suspended, offer, actions);
+                Decision::CastDuringResolution { offer, .. } => {
+                    return self.cast_during_resolution(suspended, offer, actions);
                 }
                 Decision::PartitionPiles {
                     looked,

@@ -19,7 +19,7 @@ use crate::{
     },
     state::{
         ability::Effect,
-        card::EntryChoiceKind,
+        card::{EntryChoiceKind, GraveyardMover, Redirect, ReplacementEffect},
         game_object::{ObjectId, Target},
         mana::Color,
         permanent::EntryChoice,
@@ -27,6 +27,13 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+pub(super) fn exile_instead_of_graveyard() -> Result<Program, AgentError> {
+    program(&ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::This,
+        to: Redirect::Exile,
+    })
+}
 
 pub(super) fn name_text(name: &str) -> Word {
     (TokenKind::Text as u16, name_value(name))

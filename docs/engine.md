@@ -1860,6 +1860,15 @@ that card and gives the hand as its destination. If the chooser casts an
 alternate face such as Charring Bite, that face's instructions carry through
 target selection and onto the stack.
 
+For a paid cast during resolution, Scene shows the spell face and the mana
+price when it is already determined. Chandra, Torch of Defiance's decline
+offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
+offers Spew Flame at its reduced price and keeps the exile replacement
+visible through targeting, payment, and stacking. Boiling Rock Rioter
+offers only eligible Allies linked to the Rioter whose attack triggered the
+cast, even if another Rioter has exiled its own Allies. Declining Bilbo's or
+the Rioter's offer leaves the card in the zone it would have been cast from.
+
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
 below five. If it finds Scavenger Regent, the chooser can cast Regent, cast
 Exude Toxin at X=0, or decline. The resulting spell must also have mana
