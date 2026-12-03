@@ -60,7 +60,8 @@ words!(EdgeRole {
     CopiedFrom,
     ChosenOpponent,
     TappedForCost,
-    DiscardedForCost
+    DiscardedForCost,
+    BeheldForCost
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -136,7 +137,8 @@ words!(PromptKind {
     ManifestDread,
     AdditionalCost,
     AnnounceHybrid,
-    DiscardCost
+    DiscardCost,
+    Behold
 });
 words!(OfferRole {
     Cast,
@@ -191,7 +193,9 @@ words!(OfferRole {
     NameCard,
     NameGroup,
     TurnFaceUp,
-    Foretell
+    Foretell,
+    Behold,
+    RevealToBehold
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

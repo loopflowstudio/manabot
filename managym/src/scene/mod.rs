@@ -524,6 +524,7 @@ impl Projection<'_> {
                 (How::Tapped, Toward::Crew | Toward::Saddle) => EdgeRole::TappedForPower,
                 (How::Tapped, Toward::Printed | Toward::Station) => EdgeRole::TappedForCost,
                 (How::Discarded, _) => EdgeRole::DiscardedForCost,
+                (How::Beheld, _) => EdgeRole::BeheldForCost,
                 _ => continue,
             };
             self.object_edge(subject, paid.object, role);

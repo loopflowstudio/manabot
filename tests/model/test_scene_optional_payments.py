@@ -395,6 +395,164 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
 
 
 @torch.no_grad()
+def test_countersculpt_scores_both_behold_offers_and_the_mana_alternative(
+    policy: ScenePolicy,
+) -> None:
+    spell, victim = "Countersculpt", "Gray Ogre"
+    hand_jace, board_jace = "The Theorist, Jace Beleren", "Jace, Reality Sculptor"
+    # Hideout gives manual payment an alternative to tapping Islands.
+    env = priority_root(
+        (spell, victim, hand_jace, "Forest"),
+        ("Mountain",) * 3 + ("Island",) * 3 + ("White Lotus Hideout", board_jace),
+    )
+    caster = env.decision_observation().agent.player_index
+    opponent = 1 - caster
+    names = definition_names(env)
+    (hand_definition,) = [key for key, name in names.items() if name == hand_jace]
+    (hand_card,) = [
+        card.id
+        for card in env.decision_observation().agent_cards
+        if card.characteristics.name == hand_jace and card.zone == managym.ZoneEnum.HAND
+    ]
+    (permanent,) = [
+        permanent.id
+        for permanent in env.decision_observation().agent_permanents
+        if permanent.characteristics.name == board_jace
+    ]
+    env.edit_game_state([managym.GameStateEdit.set_counters(permanent, "loyalty", 5)])
+    choose(env, victim)
+    for _ in range(3):
+        choose(env, "Tap Mountain for {R}")
+    choose(env, spell)
+
+    cost = observe(env)
+    assert cost.prompt_kind == word("PromptKind", "AdditionalCost")
+    assert printing(names, cost, about(cost)) == spell
+    position = policy.prepare(cost)
+    logits, value = policy(position)
+    assert logits.shape == (2,) and logits.unique().numel() == 2
+    assert logits.isfinite().all() and value.isfinite()
+    paths: dict[str | None, managym.Env] = {}
+    for offer in cost.offers:
+        (payment,) = offer.operands
+        assert payment.role == word("OfferRole", "Pay")
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        choose(branch, victim)
+        prompt = observe(branch)
+        if token("variant", "CostComponent::Behold") not in payment.program:
+            assert token("variant", "CostComponent::Mana") in payment.program
+            assert mana_value(payment.program) == 1
+            assert prompt.prompt_kind == word("PromptKind", "PayMana")
+            paths[None] = branch
+            continue
+
+        assert prompt.prompt_kind == word("PromptKind", "Behold")
+        assert printing(names, prompt, about(prompt)) == spell
+        (terms,) = prompt.nodes[-1].programs
+        assert token("text", "Jace") in terms
+        assert mana_value(terms) == 2
+        before = branch.observation_for_player(opponent)
+        assert not before.opponent.known_hand
+        assert not any(
+            card.zone == managym.ZoneEnum.HAND for card in before.opponent_cards
+        )
+        selection = policy.prepare(prompt)
+        scores, value = policy(selection)
+        assert scores.shape == (2,) and scores.unique().numel() == 2
+        assert scores.isfinite().all() and value.isfinite()
+        for pick in prompt.offers:
+            (focus,) = pick.focus
+            (operand,) = pick.operands
+            card_name = printing(names, prompt, focus)
+            expected = "RevealToBehold" if card_name == hand_jace else "Behold"
+            assert operand.role == word("OfferRole", expected)
+            assert prompt.nodes[focus].kind == word(
+                "NodeKind", "Card" if card_name == hand_jace else "Permanent"
+            )
+            paid = branch.clone_env()
+            paid.step(selection.actions[pick.action])
+            paths[card_name] = paid
+
+    assert paths.keys() == {None, hand_jace, board_jace}
+    for beheld, branch in paths.items():
+        paid_mana = 3 if beheld is None else 2
+        payment_scene = observe(branch)
+        assert payment_scene.prompt_kind == word("PromptKind", "PayMana")
+        assert mana_value(payment_scene.nodes[-1].programs[0]) == paid_mana
+        for _ in range(paid_mana):
+            choose(branch, "Tap Island for {U}")
+        top = branch.decision_observation().stack_objects[0]
+        assert top.characteristics is not None and top.characteristics.name == spell
+        assert top.mana_spent == paid_mana
+
+        payer_view = observe(branch)
+        choose(branch, "Pass priority")
+        assert branch.current_agent_index() == opponent
+        opponent_view = observe(branch)
+        for scene in (payment_scene, payer_view, opponent_view):
+            subject = about(scene)
+            assert printing(names, scene, subject) == spell
+            assert [
+                printing(names, scene, edge.target)
+                for edge in scene.edges
+                if edge.source == subject
+                and edge.role == word("EdgeRole", "BeheldForCost")
+            ] == ([] if beheld is None else [beheld])
+
+        revealed = beheld == hand_jace
+        opponent_observation = branch.observation_for_player(opponent)
+        assert [
+            card.id
+            for card in opponent_observation.opponent_cards
+            if card.zone == managym.ZoneEnum.HAND
+        ] == ([hand_card] if revealed else [])
+        choose(branch, "Pass priority")
+        empower = observe(branch)
+        (pick_token,) = empower.offers
+        assert [printing(names, empower, row) for row in pick_token.focus] == [
+            "Jace Token"
+        ]
+        branch.step(policy.prepare(empower).actions[pick_token.action])
+        resolved = branch.observation_for_player(caster)
+        assert not resolved.stack_objects
+        assert any(
+            card.characteristics.name == victim
+            and card.zone == managym.ZoneEnum.GRAVEYARD
+            for card in resolved.agent_cards
+        )
+        (jace_token,) = [
+            permanent
+            for permanent in resolved.agent_permanents
+            if permanent.characteristics.name == "Jace Token"
+        ]
+        assert jace_token.counters["loyalty"] == 1
+
+        choose(branch, "Pass priority")
+        assert branch.current_agent_index() == opponent
+        after = observe(branch)
+        assert not any(
+            node.kind == word("NodeKind", "Card") and node.definition == hand_definition
+            for node in after.nodes
+        )
+        assert [
+            badge
+            for badge in after.nodes[1].programs
+            if badge[0] == word("PlayerFact", "KnownHand")
+        ] == (
+            [
+                [
+                    word("PlayerFact", "KnownHand"),
+                    (TOKEN_KINDS["integer"], 1),
+                    (TOKEN_KINDS["definition_ref"], hand_definition),
+                ]
+            ]
+            if revealed
+            else []
+        )
+
+
+@torch.no_grad()
 @pytest.mark.parametrize(
     "subject,helpers",
     [

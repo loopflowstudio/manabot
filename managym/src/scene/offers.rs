@@ -1650,6 +1650,24 @@ impl<'game> Projection<'game> {
                         self.payment_subject(*player, payment)?;
                         return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
                     }
+                    CostComponent::Behold(predicate) => {
+                        self.scene.prompt_kind = PromptKind::Behold.word();
+                        self.prompt_program = program(predicate)?;
+                        self.prompt_program.extend(pips(payment.mana().0)?);
+                        self.payment_subject(*player, payment)?;
+                        return self.offers(actions, |view, action| {
+                            let Action::SelectCard { object, .. } = action else {
+                                return Err(unsupported(action));
+                            };
+                            let role = if game.state.zones.zone_of(*object) == Some(ZoneType::Hand)
+                            {
+                                OfferRole::RevealToBehold
+                            } else {
+                                OfferRole::Behold
+                            };
+                            Ok((vec![role.bare()], vec![view.card(*object)?]))
+                        });
+                    }
                     CostComponent::TapPower {
                         power,
                         toward,

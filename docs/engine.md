@@ -2466,6 +2466,14 @@ before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
 
+For Countersculpt, Scene shows the choice of beholding a Jace or paying
+{1} before targeting. The behold prompt distinguishes choosing a Jace on
+the battlefield from revealing one in hand and shows the mana still owed.
+The paid card stays linked to Countersculpt through payment and on the
+stack. While the spell is on the stack, the opponent sees the exact hand
+card revealed for it. After the spell leaves the stack, the opponent sees
+only the remembered printing and minimum hand count.
+
 During resolution the prompt shows the remaining payment, and each offer
 carries the instructions its branch will execute. For The Fire Nation Drill,
 accepting taps the Drill and creates a reflexive trigger. The controller
