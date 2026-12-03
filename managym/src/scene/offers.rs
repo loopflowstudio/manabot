@@ -15,7 +15,7 @@ use crate::{
         tokens::{public_activation, ProgramKind, TokenKind},
     },
     flow::{
-        cast_permission::{PlayGrant, PlayRoute},
+        cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
             pile_members, Decision, ManaProduction, ManaUpfrontActivation, ResolutionCastOffer,
@@ -1312,7 +1312,10 @@ impl<'game> Projection<'game> {
                         SpendCompletion::Resolution(_) => {
                             self.resolving_choice(&suspended.frame, &suspended.decision)?;
                         }
-                        SpendCompletion::Foretell(_) => {}
+                        SpendCompletion::Foretell(card) => {
+                            let subject = self.card(game.state.object_of(*card))?;
+                            self.prompt_edges.push((EdgeRole::About, subject));
+                        }
                     }
                     let choices = game.mana_spend_choices(*player, cost);
                     return self.offers(actions, |_, a| {
@@ -1630,6 +1633,10 @@ impl<'game> Projection<'game> {
                             vec![view.card(*object)?],
                         ))
                     }
+                    Action::Foretell { object, .. } => Ok((
+                        vec![OfferRole::Foretell.text(pips(&ManaCost::parse(FORETELL_ACTION_COST))?)],
+                        vec![view.card(*object)?],
+                    )),
                     Action::ActivateCardAbility {
                         object,
                         ability_index,

@@ -5,6 +5,7 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import SceneInput
+from manabot.verify.representation import advance_to_next_turn
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -122,35 +123,143 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
         assert columns(scene, -1)["step"] == int(step) + 1
 
 
+@torch.no_grad()
 def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
-    cards = ("Sozin's Comet", "Dwarven Reinforcements")
-    env = priority_root(cards, ("Mountain",) * 2)
+    cast_costs = {"Sozin's Comet": 3, "Dwarven Reinforcements": 2}
+    lands = ("Mountain", "Mountain", "Forest")
+    env = priority_root(tuple(cast_costs), lands, mana_floats="all")
+    chooser = env.decision_observation().agent.player_index
+    env.scenario_clear_hand(1 - chooser)
+    env.scenario_refresh()
+    names = definition_names(env)
+    for land in lands:
+        choose(env, f"({land})")
+
     policy = ScenePolicy(32, 4).eval()
-    positions = []
-    faces = []
-    for card in cards:
+    scene = observe(env)
+    foretell = {
+        printing(names, scene, offer.focus[0]): offer
+        for offer in scene.offers
+        if offer.operands[0].role == word("OfferRole", "Foretell")
+    }
+    assert foretell.keys() == cast_costs.keys()
+    prepared = policy.prepare(scene)
+    logits, value = policy(prepared)
+    assert logits.shape == (len(scene.offers),) and logits.isfinite().all()
+    assert value.isfinite()
+    assert len({logits[offer.action].item() for offer in foretell.values()}) == 2
+    labels = choices(env)
+    cases: dict[str, list[SceneInput[torch.Tensor]]] = {"R": [], "G": []}
+    for card, offer in foretell.items():
+        assert labels[offer.action].endswith(f"Foretell {card}")
         branch = env.clone_env()
-        choose(branch, f"Foretell {card}")
-        for owner in (True, False):
-            scene = observe(branch)
-            (exiled,) = [
-                node
-                for i, node in enumerate(scene.nodes)
-                if node.kind == word("NodeKind", "Card")
-                and columns(scene, i)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+        branch.step(prepared.actions[offer.action])
+        spending = observe(branch)
+        assert spending.prompt_kind == word("PromptKind", "Spend")
+        assert spending.nodes[-1].programs == [offer.operands[0].program]
+        subject = about(spending)
+        assert printing(names, spending, subject) == card
+        assert columns(spending, subject)["zone"] == int(managym.ZoneEnum.HAND) + 1
+        opponent = branch.observation_for_player(1 - chooser)
+        assert all(c.characteristics.name != card for c in opponent.opponent_cards)
+        assert not opponent.action_space.actions
+        payment = policy.prepare(spending)
+        scores, value = policy(payment)
+        assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()
+        assert scores[0] != scores[1]
+
+        spend_labels = choices(branch)
+        for color, outcome, remaining in (
+            ("R", branch.clone_env(), (0, 0, 0, 0, 1, 0)),
+            ("G", branch, (0, 0, 0, 1, 0, 0)),
+        ):
+            (spend,) = [
+                i for i in payment.actions if f"Spend {{{color}}}" in spend_labels[i]
             ]
-            if owner:
-                assert exiled.definition is not None
-                faces.append(exiled.definition)
-                choose(branch, "Pass priority")
-            else:
-                assert exiled.definition is None
-                positions.append(policy.prepare(scene))
-    assert faces[0] != faces[1]
-    for field in fields(SceneInput):
-        torch.testing.assert_close(
-            getattr(positions[0], field.name), getattr(positions[1], field.name)
+            after = outcome.step(spend)[0]
+            if color == "R":
+                second = observe(outcome)
+                assert printing(names, second, about(second)) == card
+                choose(outcome, "Spend {R}")
+                after = outcome.decision_observation()
+            assert tuple(after.agent.mana) == remaining and not after.stack_objects
+            (exiled,) = [
+                c for c in after.agent_cards if c.zone == managym.ZoneEnum.EXILE
+            ]
+            assert exiled.characteristics.name == card and exiled.face_down
+            (grant,) = exiled.cast_permissions
+            assert grant.foretold and grant.after_turn == after.turn.turn_number
+            assert grant.cost is not None and grant.cost.mana_value == cast_costs[card]
+            assert not any("using foretell" in label for label in choices(outcome))
+
+            choose(outcome, "Pass priority")
+            assert outcome.current_agent_index() == 1 - chooser
+            hidden = observe(outcome)
+            (back,) = [
+                i
+                for i, node in enumerate(hidden.nodes)
+                if node.kind == word("NodeKind", "Card")
+                and columns(hidden, i)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+            ]
+            assert (
+                hidden.nodes[back].definition is None
+                and not hidden.nodes[back].programs
+            )
+            assert not any(edge.source == back for edge in hidden.edges)
+            cases[color].append(policy.prepare(hidden))
+
+        for _ in range(2):
+            advance_to_next_turn(branch)
+        for _ in range(8):
+            if any("using foretell" in label for label in choices(branch)):
+                break
+            choose(branch, "Pass priority")
+        else:
+            pytest.fail("Foretell cast was never offered on the owner's next turn")
+        for land in lands:
+            choose(branch, f"({land})")
+        cast = observe(branch)
+        (cast_offer,) = [
+            cast.offers[i]
+            for i, label in enumerate(choices(branch))
+            if label.endswith(f"using foretell for {{{cast_costs[card] - 1}}}{{R}}")
+        ]
+        (focus,) = cast_offer.focus
+        assert printing(names, cast, focus) == card
+        (_, permission) = cast_offer.operands
+        assert permission.role == word("OfferRole", "Permission")
+        (may_cast,) = [
+            edge
+            for edge in cast.edges
+            if edge.source == focus and edge.role == word("EdgeRole", "MayCast")
+        ]
+        assert may_cast.span is not None
+        assert (
+            permission.program == cast.nodes[focus].programs[0][slice(*may_cast.span)]
         )
+        ready = policy.prepare(cast)
+        cast_scores, _ = policy(ready)
+        assert cast_scores.isfinite().all()
+        after = branch.step(ready.actions[cast_offer.action])[0]
+        if cast_costs[card] == 2:
+            choose(branch, "Spend {G}")
+            after = branch.decision_observation()
+        (spell,) = after.stack_objects
+        assert spell.characteristics is not None and spell.characteristics.name == card
+        assert (
+            sum(branch.observation_for_player(chooser).agent.mana)
+            == 3 - cast_costs[card]
+        )
+        choose(branch, "Pass priority")
+        assert branch.current_agent_index() == 1 - chooser
+        revealed = observe(branch)
+        assert printing(names, revealed, about(revealed)) == card
+
+    for left, right in cases.values():
+        for field in fields(SceneInput):
+            torch.testing.assert_close(
+                getattr(left, field.name), getattr(right, field.name)
+            )
 
 
 @pytest.fixture(scope="module")

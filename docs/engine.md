@@ -2405,6 +2405,12 @@ shows the mana that permanent already produced. If the choice interrupts a
 payment, the spell or ability that owes the cost keeps its remaining balance
 in view.
 
+Each Foretell offer points to the card in hand and gives the {2} price.
+While choosing which mana to spend, the player still sees the card in hand.
+After payment, the opponent sees a card back in exile, and the owner sees
+the printing and its permission to cast for the foretell cost on a later
+turn. The later cast offer carries that same permission.
+
 For Deadly Precision, Scene keeps the spell and its chosen target in view
 while the caster chooses a creature or artifact to sacrifice, or pays {4}
 extra. Each offer shows the mana that will still be owed. During mana payment,

@@ -185,7 +185,8 @@ words!(OfferRole {
     ChooseEntrant,
     NameCard,
     NameGroup,
-    TurnFaceUp
+    TurnFaceUp,
+    Foretell
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
