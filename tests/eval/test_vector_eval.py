@@ -41,7 +41,7 @@ from manabot.eval.evaluate import registration_source_paths, source_digest
 from manabot.eval.match import build_cell_plan
 from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.prepare import Prepared
 from manabot.scene.rows import SceneRows, SceneSpace
@@ -49,7 +49,12 @@ from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.match import play_game
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
-from manabot.sim.replay import read_trace, replay_failure, replay_game
+from manabot.sim.replay import (
+    read_trace,
+    replay_environment,
+    replay_failure,
+    replay_game,
+)
 import managym
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
@@ -215,11 +220,22 @@ def _allies_lessons_matchup() -> DeckMatchup:
 
 
 def test_scene_only_vector_opens_without_v11_layout() -> None:
-    space = SceneSpace.from_config(
-        ObservationConfig(max_actions=1, action_overflow="first-legal")
-    )
+    config = ObservationConfig(max_actions=1, action_overflow="first-legal")
+    space = SceneSpace.from_config(config)
     game = vector_runner.game_input(space, space, seat_mana=False)
     assert game.v11 is None
+    settings = game.replay_config().model_dump()
+    assert settings == space.settings.model_dump()
+    receipt = {
+        "seat_players": ["first", "second"],
+        "deal_seed": 609,
+        "match_hypers": MatchConfig().model_dump(),
+    }
+    for serialized in (settings, config.model_dump()):
+        replay, _ = replay_environment({**receipt, "observation_hypers": serialized})
+        with closing(replay):
+            assert replay.game_input.settings == space.settings
+            assert (replay.game_input.v11 is None) == (serialized == settings)
     vector, _ = vector_runner.open_vector(1, game)
     try:
         vector.reset_all_into_buffers(

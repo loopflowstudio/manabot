@@ -119,11 +119,11 @@ class GamePolicyInput:
     def decision_memory_include_own(self) -> bool:
         return self.v11 is not None and self.v11.config.decision_memory_include_own
 
-    def replay_config(self) -> ObservationConfig:
-        """Keep the existing game receipt format for replay readers."""
+    def replay_config(self) -> ObservationConfig | DecisionSettings:
+        """Record the input settings used by the game's seats."""
         if self.v11 is not None:
             return self.v11.config
-        return ObservationConfig(**self.settings.model_dump())
+        return self.settings
 
     def shares_vector(self, other: "GamePolicyInput") -> bool:
         return (
