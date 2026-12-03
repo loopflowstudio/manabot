@@ -126,3 +126,7 @@ that describe the attack and damage together.
 ## Concept review 8 (headless, Q1 (a))
 
 `CardMove.nth` is required only when the origin's copies of the printing differ in recorded state. Alternatives for ship-review: require it on every duplicate departure; document first-copy and keep the Kaldheim 314 s repaint; defer to the 30-game Task.
+
+## Concept review 9 (headless, Q1 (a), Q2 (a))
+
+The report splits erased plays into seen by a look / needed by a later play / unconfirmed; "seen" is a floor. One copy selector for states and moves: `nth` required only when the copies differ. Alternatives for ship-review: one reworded number; keep the stricter state rule; defer both to the 30-game Task.

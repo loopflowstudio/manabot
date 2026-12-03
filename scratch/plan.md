@@ -108,6 +108,18 @@ Verdict: review 7's fixes hold and the stated success is met. One mismatch: `Car
 
 ### Pass 14 — Complete in `c58c4cbbc`. Moves name the departing copy when recorded states differ. Four departures needed ordinals. [Parser, log comparison and Academy checks](broadcast-review.md#pass-14)
 
+### Concept review 9 (`efbd873c6`, `scratch/concept-review.html`) — adopted headless (Q1 (a), Q2 (a)), marked for ship-review
+
+Verdict: review 8's fix holds and the stated success is met. One mismatch: `unchecked_plays` (`manabot/pro_games/validate.py:125-151`) counts any `ValueError` after erasing a play as "confirmed". Across nine games (at `f6c89553f`): 201 plays are rejected at a look, 153 only at a later play (136 card absent, 17 copy ordinal; e.g. Kaldheim 55 s draw needed by the 57 s land drop), 171 accepted. Pass 14's 172 → 171 moved with no new look.
+
+1. **Report says what rejected an erased play.** `positions` raises `TimelineError(ValueError)` carrying the entry (message unchanged); the erasure trial returns per play: look, later play, or nothing; report prints "Moves or life: N seen by a look · M needed by a later play · K unconfirmed (of T plays)" then lists the unconfirmed group by VOD second as now; "card state only (never checked)" line unchanged. Docs paragraph: a look is the only confirmation, "seen by a look" is a floor. Test: draw + land drop with no look → needed by a later play (also when a hand listing follows); life change + life look → seen. Kaldheim upper final G1 expected 41 · 7 · 13 of 61. *Passed over:* one number reworded to "plays nothing depends on"; list all 153; land now and hand to the 30-game Task.
+2. **One rule for "which copy".** One selector shared by `apply_card_state` and `departing_copy`: ordinal required only when the copies differ in recorded state, for states and moves alike. All 55 existing ordinals stay valid; no transcript changes. *Passed over:* leave two rules (states always need `nth` among duplicates).
+3. `Play.kind`/`Play.seat` and hand-cleared combat: left (reviews 7–8 answers).
+
+### Pass 15 — Next: build concept review 9 findings 1–2 (code + docs + test only; no data or log-format change)
+
+Deliver the three-way report and the shared copy selector; rerun `report` over all nine games (expect 201 · 153 · 171 of 525, give or take ordinals the relaxed state rule no longer forces), the corpus tests, compile byte-comparison of all nine logs (must be unchanged), Torch-free import and `scripts/public_api.py check`. Teaches whether the record is otherwise settled for the 30-game Task.
+
 ## Scope (Q3 (a))
 
 Land this Task at nine games covering all ten players with the record fixed; the 30 queued selections become their own Task (direction: "prove out the pipeline … before we try to craft it into a full eval actually"). *Passed over:* transcribing the queue here.
@@ -115,7 +127,7 @@ Land this Task at nine games covering all ten players with the record fixed; the
 ## Done when
 
 - Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection. (Done, `077d58afb`.)
-- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown showing each play's moves and card states, one spelling for card state (listings name cards only), moves that name the departing copy when copies differ, per-play positions whose card state (moves, life, taps, attacks, sizes) matches the narration at each step; `report` prints checkable erasure coverage and state-only plays apart; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
+- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown showing each play's moves and card states, one spelling for card state (listings name cards only), moves and card states that name a copy by one rule (ordinal only when copies differ), per-play positions whose card state (moves, life, taps, attacks, sizes) matches the narration at each step; `report` splits erased plays into seen by a look / needed by a later play / unconfirmed and prints state-only plays apart; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings
@@ -127,7 +139,7 @@ Land this Task at nine games covering all ten players with the record fixed; the
 - **Exhaustive appearance index for the ten players** (concept-review finding 6; carried by CR4 finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
 
 - **Academy reader for real Arena logs** (state diffs, one viewer, hidden opponent hand): MTG-666's work. Build it against a real 17Lands log first so the reader is not shaped by this corpus's full-state, both-hands dialect.
-- **Transcription accuracy across broadcast styles**: a hand-checked set beyond Pass 1's one game. A Task once the corpus is used for evaluation.
+- **Transcription accuracy across broadcast styles**: a hand-checked set beyond Pass 1's one game, starting from the plays no look settled (the "needed by a later play" and "unconfirmed" groups). A Task once the corpus is used for evaluation.
 
 ## Open choices for ship-review
 
