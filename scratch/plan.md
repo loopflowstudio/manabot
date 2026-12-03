@@ -8,7 +8,7 @@ Stacked on `MTG-572` (PR #708, branch `jack/mtg-572-test-turn-based-lambda-decay
 
 Jack Heart directed on 2026-12-03, “Run the probe at full scale before any review.” Use the digest-pinned `tla_fdn_champion/w384l8@65501` raw u400 checkpoint on `mini-r2`, with about 500 roots and 16 paired rollouts per action, plus a full-batch filter replay. Record cast-minus-pass by phase with paired errors, each trace's bias, variance and MSE, and pass versus cast retention for each filter in `scratch/credit-assignment-probe.md`. Say what the results distinguish. The reported 120-root run is preliminary. Its raw outputs were absent from this checkout. Keep PR #722 out of review and leave the fork scales provisional until the full run is read. If it distinguishes the clocks, cut the PR to the probe and changes the evidence supports. Otherwise record the result and stop that work.
 
-The pass-retention telemetry has separate authorization to land on PR #708's stack. Extract the `97557f799` behavior and the **Cast-timing telemetry** docs section to a metrics-only PR, using the final shared classifier in `manabot/policy/cast_timing.py`. Keep the extra clocks, learner knobs, probe and fork declaration on the evidence-gated branch.
+The pass-retention telemetry is open in [PR #727](https://github.com/loopflowstudio/manabot/pull/727), stacked on #708 at `2a1026137`. It carries the `97557f799` behavior, the final shared classifier, and the **Cast-timing telemetry** docs. The extra clocks, learner knobs, probe and fork declaration remain on the evidence-gated branch. PR #722 is in draft.
 
 ---
 
@@ -207,6 +207,8 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 7. **Done in `8dd738dab` and `72034f24f`.** QA exercised the real u400 checkpoint on short filter and branch probes, knob-enabled training, legacy resume, and the Wave 3 warm start. The CLI and docs reflect the verified commands.
 8. **Done in `e274480f0`.** Replayed all four filters and 11 traces on 16,384 held-out u400 rows on `mini-r2`. The global decision-0.50 filter retained 11.9% of passes and 38.4% of casts, and action-type stratification retained 25.0% of each.
 9. **Paired branch evidence.** Run the staged `scripts/credit_assignment_probe.py branch-probe` on `mini-r2` with 500 roots × 16 paired rollouts. Append the phase and trace results and what they distinguish to `scratch/credit-assignment-probe.md` before returning to review.
+
+The independent telemetry split in `2a1026137` passed `verify_plan.py run --base 061d013d9` in 292.625 seconds with 285 tests passing and 3 skips. The package-boundary check passed 51 tests with one skip in 28.24 seconds. The public API and scoped Ruff checks passed.
 
 ### Pass 1 verification
 
