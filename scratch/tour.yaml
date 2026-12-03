@@ -1,0 +1,19 @@
+at: 01de86e191fc4bd6f6a1f4ebf1992df13b8fbe6f
+first:
+  - path: scratch/plan.md
+    why: Measurements, exact digests, and first-step costs
+  - path: docs/engine-python.md
+    why: Failure receipt at the Python boundary
+  - path: managym/src/agent/env/provenance.rs
+    why: Rebuild the attempted decision from committed inputs
+  - path: managym/src/agent/env/snapshot/replay.rs
+    why: Snapshot imports share the prefix replay
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Retain the loaded position for recovery
+  - path: managym/src/agent/env.rs
+    why: Journal actions and invalidate edited roots
+  - path: managym/src/agent/vector_env.rs
+    why: Isolate failures and verify exact scalar frame bytes
+  - path: managym/examples/bench_isolated.rs
+    why: Compare strict, explicit-frame, and isolated writers
+hide: []

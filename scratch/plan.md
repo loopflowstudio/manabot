@@ -1,14 +1,22 @@
 # MTG-690 isolated step measurements
 
-## One slice to implement
+## Implemented and measured
 
-Defer the complete diagnostic decision frame until an isolated slot fails. On the 512-game curated matchup, explicitly requesting that frame accounts for 9.65 billion of the 9.70 billion extra instructions in the isolated writer. The hypothesis is that retaining the attempted boundary cheaply and rendering the frame on failure will recover most of those instructions.
+Pass start `fc8149af4644`. Commit `01de86e19` defers the entire diagnostic frame until an isolated slot fails. A dealt game marks the length of its existing action journal. A loaded game retains its shared source snapshot and restore options, then replays only the committed suffix. An unjournaled scenario takes one snapshot at its first isolated action after an edit. A recoverable writer overflow uses the same pre-action boundary even at terminal.
 
-- Delete the unconditional frame projection and JSON encoding in `VectorEnv::step_isolated_with_writer`. Keep the JSON string in `game_error_frame` byte-for-byte equal to the scalar frame immediately before the attempted action.
-- For a reset-dealt game, mark the committed action-prefix length before the call. Reuse the native replay inputs on failure, including the admitted setup, root seed, chooser policies and boundary interventions. Holding a clone of the action-list Arc across `Env::step` would force a copy of the entire prefix at each append. A length suffices. A returned error may follow partial gameplay or built-in settlement. A caught panic may also leave the game partially mutated. A capacity error comes from the writer *after* a successful step, potentially at terminal with the attempted action already journaled. Use the same pre-step boundary for all three.
-- Account for snapshot-loaded slots and unjournaled scenario edits. Seed and indices alone cannot reconstruct every such position. Anchor recovery at the exact loaded or edited position when necessary and retain its committed suffix. Preserve explicitly issued object-candidate bindings and use the existing frame projector on recovery. Keep masked slots untouched, sibling writes and poisoning intact, and malformed buffer errors fatal.
-- Check exact frame bytes for the existing post-mutation gameplay-error fixture (`empty_non_terminal_action_space_is_a_slot_error`), an unwind after mutation inside gameplay, and recoverable writer overflow, including at terminal. Use an independent scalar oracle and include a restored or edited root and an object-bearing decision. Run the existing Python overflow and replay-binding checks in `tests/verify/test_native_buffer_capacities.py` and `tests/training/test_game_errors.py`. Verify successful isolated steps perform zero diagnostic projections and encodings.
-- Repeat the release and stress commands below. Keep the slice if isolated instructions fall with identical digests, complete offers, observation capacities, skipping and cache/debug invariants. The CI scalar workloads and exact stress witnesses guard behavior. The isolated writer measures the optimization.
+| Workload | Candidate elapsed | Candidate retired instructions |
+|---|---:|---:|
+| Scalar steps | 2.268 s | 35,889,553,936 |
+| Search, summed replies | 38.504 s | 640,113,862,720 |
+| Strict writer | 2.257 s | 36,081,481,719 |
+| Strict with explicit frame JSON | 2.890 s | 45,658,359,948 |
+| Isolated writer | 2.282 s | 36,089,935,271 |
+
+Isolated stepping used **21.4% fewer instructions** than the measured base and 0.023% more than the candidate strict writer. All three writer arms and scalar stepping completed 512 games and 117,146 decisions with the original digest and zero caps. Search matched all three full score digests, per-decision action counts, simulation counts and cap hits. Worst search reply was 0.947 s. These numbers cover native stepping.
+
+All 90 deterministic large-board work rows and both behavior digests matched the originals below. At sizes 4, 8 and 16, mixed priority took 28, 42 and 54 µs, choices object took 29, 31 and 47 µs, and crew took 24, 28 and 37 µs. Each fixed-state sample starts with an unjournaled fixture and pays for its first diagnostic snapshot. The mixed-priority and crew samples were slower than baseline. The one-minute load average during the release run was 152.
+
+The scoped `verify_plan.py run --base fc8149af4644` passed in 179.924 s, with 337 Rust tests and 284 Python tests including the one- and two-worker overflow oracle. Successful isolated steps projected zero frames. A gameplay error after mutation, a caught panic, a restored object-bearing decision and both ordinary and terminal overflow returned the exact pre-action scalar JSON. The six additional training replay and binding checks passed in 2.04 s, the public API check in 0.98 s, and the payment-cache and object-bound snapshot oracles in 0.41 s. All four debug `bench_states` self-tests passed in 2.08 s (36.11 s including compilation).
 
 ## Release controls
 
