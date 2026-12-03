@@ -183,3 +183,13 @@
 - Moved the parent's direct graveyard count into the shared evaluator's
   retained-printing reader. The parent adds a Dragonfly Swarm witness in hand.
   Keep MTG-622's plan and tour. The parent's measurements remain in its commit.
+
+## Publication sync onto MTG-543 at `40bfbbd0c`
+
+- Keep the parent's mana classification change. Its 13 focused debug checks
+  and matching step and search digests are recorded in its plan. Only the
+  scratch files conflicted.
+- Against this parent, the enum drops from 41 variants to 17 and card
+  definitions change in 49 set files. MTG-543 already removed `LayerValue`
+  and `LayerCount`. MTG-622 moves those layer expressions onto its shared
+  evaluator and updates the stored token dispositions for composed values.
