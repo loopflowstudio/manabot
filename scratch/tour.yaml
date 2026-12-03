@@ -1,4 +1,4 @@
-at: c608496d69ff691e238fe00230450971c64e16dc
+at: 3f5dde1cff7d41ce102b83b6b4fa6c1e0b9e8ef4
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
@@ -12,16 +12,18 @@ first:
     why: Ordered costs and their receipts
   - path: managym/src/flow/mana/help.rs
     why: Delve offers and borrowing costs without arrival credit
+  - path: managym/src/flow/interchangeable.rs
+    why: Which physical mana sources the rules can exchange
   - path: managym/src/flow/mana/coupled.rs
-    why: When a payment needs reserved sources
+    why: Graveyard bindings and reserved sources
   - path: managym/src/flow/mana.rs
-    why: Source offers and automatic payment consumers
+    why: Shared feasibility checks preserve every physical offer
   - path: managym/src/flow/proposed_event.rs
     why: Order entry replacements before choosing the face
   - path: managym/src/flow/mana/tests.rs
     why: Borrowed costs and partial or excess delve credit
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Fee funding, tap reservations and layer-dependent delve witnesses
+    why: Only two of three equal-output sacrifices qualify
   - path: managym/cards/tests/cards/blb.rs
     why: Food choices, graveyard destinations, and paid receipts
   - path: managym/cards/tests/cards/vow.rs

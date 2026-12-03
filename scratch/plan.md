@@ -671,6 +671,32 @@ All 60 payment and eight entry rows reproduced their combined digests. The 41 de
 
 ---
 
+#### Wolfrider mana-source offers, Slice 15
+
+The pass base was `706928cc2`. Slice 14 had ruled out skipping layer invalidation during spell announcement. Slice 15 (`3f5dde1cf`) tested the independent payment proposal from that review. At a graveyard shortfall the engine now shares an activation feasibility mask only when both the rules census and the payment model can exchange the sources. The census includes live caller bindings. The model also excludes reserved sources and the named graveyard-cost source, and checks membership in counted-tap sets. Each source emits its own actions in the original order. Debug builds check every reused answer against exact coupled search on that source.
+
+| Clones | Open payment, base / slice (M instructions) | Tap first Swamp, base / slice (M instructions) | Clone aliases in both |
+|---:|---:|---:|---:|
+| 8 | 2.41 / 1.00 | 2.26 / 0.89 | 7 |
+| 16 | 5.17 / 1.37 | 5.20 / 1.38 | 15 |
+| 32 | 14.37 / 2.26 | 14.38 / 2.59 | 31 |
+
+A temporary copy of the release `bench_states` allocation driver read macOS process instructions around each native operation. Opening now grows 1.66× from 16 to 32 Clones (base 2.78×). At 32, allocation fell from 5,937,500 to 785,348 bytes and board rebuilds from 34 to three. Tapping the Swamp took two rebuilds at all three sizes. Enumerating priority at 32 still took 12.40M instructions (base 12.41M). These operations start from different checkpoints.
+
+Both builds produced identical records of the three checkpoints at each size and forks taking both payment actions and all seven immediate replies per size. The records include every physical alias in order, the five mana colors, the next offers, state digest, acting observation, continuation and capture. The SHA-256 of the paired 45-line outputs was `97b8f7ca06cdf156fd36f5ecce94ab04a87a9f1818dbbfc073d9e25632451171`. All 15 shortfall rows matched on outputs, plan counts and ordered witness digests (`--sizes 8,16,32 --layers actions,step:activate,step:choice`, combined digest `43c5610d…`). The original 60 payment and eight night-entry rows also reproduced both recorded digests.
+
+Default-feature locked release builds of both revisions ran the CI examples on the same M4 Max. All 512 games took 116,980 steps. The full search matched every action count, simulation count and score digest across all 120 decisions, with zero cap hits.
+
+| Curated workload | Base / slice, billion retired instructions | Change | Base / slice, wall seconds |
+|---|---:|---:|---:|
+| 512 games | 36.165 / 36.221 | +0.16% | 2.70 / 2.97 |
+| Seed 1, first four search decisions | 30.866 / 30.865 | <0.01% | 2.29 / 2.36 |
+| 120 search decisions | 683.445 / 683.131 | −0.05% | 39.89 / 40.78 |
+
+The prefix reproduced all 768 simulations and score digest `1444c945…`. It remains about 3.14% above the previously measured stack parent (29.925B). The source-sharing result applies to Wolfrider's payment offers. The Maro counterexample still sets the correctness requirement for any future change to cast invalidation in `flow/layers.rs` and `flow/zones.rs`.
+
+All 28 coupled-board debug checks passed (50.15 s build, 0.09 s test), including the new board where only one Ogre can spend the blue mana. The redirected Ogre is illegal and both graveyard-bound Ogres resolve to the same published offer. Fourteen layer-cache tests passed in 0.43 s. All four debug benchmark self-tests passed in 52.17 s. Nextest marked the simultaneous-Ogre-entry test leaky once. Its isolated rerun passed in 2.48 s without the marker. The pass verifier against `706928cc2` passed in 254.174 s, including 2,386 Rust and 218 Python checks and the two Wolfrider card tests. Full debug, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -705,6 +731,8 @@ All 60 payment and eight entry rows reproduced their combined digests. The 41 de
 ### Slice 13 — done (`1dee2f0c6`). Defer reserved sources until a coupled payment needs them. Performance review owns the remaining Wolfrider scaling and matched search attribution.
 
 ### Slice 14 — rejected shortcut, regression test retained (`c608496d6`). Review the indirect hand-size dependency before another cast-performance pass.
+
+### Slice 15 — done (`3f5dde1cf`). Share feasibility across interchangeable graveyard-shortfall mana sources. See the alias, witness and fork comparisons above.
 
 ---
 

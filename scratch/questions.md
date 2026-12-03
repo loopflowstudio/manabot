@@ -47,3 +47,5 @@
 - Slice 14 isolates the front-profile borrow before changing any Wolfrider search. A constructed layer effect reads a graveyard Maro's power to check an indirect hand-size dependency outside the curated matchup. The debug oracle's seven-versus-six result rules out the shortcut with the present dependency model.
 
 - Pass 5 takes the Wolfrider source checks first. Their equivalence can be tested on the existing payment forks while spell announcement keeps the invalidation required by the Maro witness.
+
+- Slice 15 uses the existing native rules census to group sources within a single offer computation. A source reserved by the payment keeps its own answer, including reservations outside the live board state.
