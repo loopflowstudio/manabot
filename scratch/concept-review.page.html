@@ -1,0 +1,101 @@
+<h1>MTG-580 concept review: VOW training, exploit, Zombies and counters</h1>
+
+<p><strong>Area reviewed:</strong> the rules vocabulary that card authors write and that the policy, LLM text and Academy read: <code>Effect</code>, <code>TriggerCondition</code>, <code>TargetSpec</code>, payment costs, damage replacement, layer-6 grants, effect durations, predicates and turn history. The whole branch is reviewed against <code>main</code>, not only the last slice. <strong>The use it serves:</strong> someone authoring the next set's cards from Oracle text, and self-play and Academy games that use those cards. That person should find exactly one rules type for each Oracle phrase. The branch adds eleven shared mechanisms (M1–M11), so this pass is not skipped.</p>
+
+<p>The plan has no <code>## Review targets</code> section, so there are no earlier targets to check.</p>
+
+<h2>Do the domain concepts and the code concepts line up?</h2>
+
+<table>
+<thead><tr><th>Oracle phrase / player concept</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr><td>Exploit; "when this creature exploits a creature"</td><td><code>Ability::exploit()</code> → <code>Effect::Sacrifice { exploit: true }</code> → <code>EventBinding::Exploit</code> → <code>PermanentSacrificed.exploiter</code>; <code>TriggerCondition::Exploits { subject, sacrificed }</code></td><td>yes</td><td>One sacrifice carries its exploit provenance, and a watcher such as Skull Skaab reads the same event. The Slice 1 correction (an exploiter that has left exploits nothing) follows the Sidisi's Faithful ruling.</td></tr>
+<tr><td>Training; "whenever this creature trains"</td><td><code>Ability::training()</code> (<code>AttackSize::WithGreaterPower</code>), <code>Effect::Train</code>, <code>CountersPut.trained</code>, <code>TriggerCondition::Trains</code></td><td>yes</td><td>Uses the same provenance-on-event pattern as exploit. Training is a trigger, not a keyword bit, so separate instances trigger separately (CR 702.149b).</td></tr>
+<tr><td><strong>Counter target spell / ability</strong></td><td><code>Effect::CounterSpell { what, exile }</code> <em>and</em> <code>Effect::CounterStackObject { what }</code></td><td><strong>no</strong></td><td>Two verbs counter spells. The countering action has no single owner (see the biggest mismatch).</td></tr>
+<tr><td>"target creature from the battlefield or creature card from a graveyard"</td><td><code>TargetSpec::PermanentOrGraveyardCard</code></td><td>partly</td><td>The variant is correct, but it adds another zone-union variant to a family that already fuses zone and owner (<code>SpellOrPermanent</code>, <code>CreatureOrSpell</code>, <code>SpellOrAbility</code>, <code>GraveyardCardYouOwn</code>, …).</td></tr>
+<tr><td>"Remove N counters from among creatures you control"</td><td><code>PaymentCost::RemoveCounters</code> → one <code>CostComponent::RemoveCounters { from, kind, remaining }</code></td><td>yes</td><td><code>CostComponent::Remove</code> is gone, and payability now sums matching counters across the objects. The branch closes this split.</td></tr>
+<tr><td>Magma Pummeler's prevention and "removed this way" trigger</td><td><code>DamageTransform::PreventAndRemoveCounters { kind, then }</code>, <code>PendingEvent.counter_removal</code></td><td>yes</td><td>The removal commits with the batch and produces one reflexive trigger per source. See note N1.</td></tr>
+<tr><td>"has all activated abilities of all creature cards exiled with it"</td><td><code>StaticAbility::HasActivatedAbilitiesOfExiled</code> → layer 6 <code>Operation::ExiledActivated</code></td><td>yes</td><td>It reads the linked-exile set directly and adds nothing to the board state when no permanent has this ability.</td></tr>
+<tr><td>"an X/X Zombie token"</td><td><code>Effect::CreateToken.base_pt</code> → <code>Object::define_base_pt</code> (copiable face)</td><td>yes</td><td>Copies inherit X/X (CR 707.2). The field is omitted from serialization when absent, so existing token makers are unchanged.</td></tr>
+<tr><td>"doesn't untap during its controller's next untap step"</td><td><code>EffectDuration::ControllersNextUntapStep</code> (code 6)</td><td>yes</td><td>This is an ordinary duration on a continuous-effect record.</td></tr>
+<tr><td>"toughness greater than its power"</td><td><code>CardPredicate.toughness_greater_than_power</code></td><td>yes</td><td>One flag for one relational property, with a layered read on the battlefield. Generalize it only if a second relational P/T phrase appears.</td></tr>
+<tr><td><strong>"doesn't share a land type with a land you control"</strong></td><td><code>SourceRelation::SharesNoLandTypeWithYourLands</code> + <code>PredicateSource.you_control_land_type</code> closure + <code>captured_selection_predicate</code></td><td><strong>no</strong></td><td>One fact has two evaluators: a live closure for candidates and a captured conjunction for the sampling commitment.</td></tr>
+<tr><td>"if you've put a +1/+1 counter on a creature this turn"</td><td><code>TurnCount::PlusOneCountersPutOnCreatures</code>, <code>PlayerTurnHistory</code>, appended <code>turn_state</code> column 27</td><td>yes</td><td>It is recorded through one helper at both commit sites, and the policy input, LLM text and tokens are updated together.</td></tr>
+<tr><td><strong>"create a token that's a copy of [the triggering creature]"</strong></td><td><code>Effect::CreateTokenCopy</code> and <code>Effect::BecomeCopy</code> each resolve <code>Triggering</code> to the creature or its LKI</td><td><strong>no</strong></td><td>"The copied object" has two copies of the same lookup. Slice 5 added the second.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: two verbs counter a spell</h2>
+
+<p>"Counter target spell" and "counter target spell, activated ability, or triggered ability" describe one action, countering (CR 701.6), applied to whatever object was targeted. The branch retired <code>CounterAbility</code>, which no card used, but kept <code>CounterSpell</code> beside the new <code>CounterStackObject</code>. Both now send a spell to <code>counter_spells(..., Graveyard)</code>. A card author has to choose between them by how wide the target is, even though the target spec already says that. The plan kept <code>CounterSpell</code> unchanged to preserve counterspell definition digests. That reason is staging, not a product principle. A digest change from a renamed variant is covered by a <code>token_renames.rs</code> entry and an Academy fixture refresh, and neither one is a declared break.</p>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="2728-2756">
+<lf-note line="2738">This verb sends a targeted spell down the same path as <code>CounterSpell</code> above; only the ability arm is new.</lf-note>
+</lf-diff>
+
+<lf-component name="before-after">
+<div slot="before">
+<pre>// state/src/ability.rs
+CounterSpell { what, exile: bool },        // 15 card uses
+CounterStackObject { what },               // 1 card use (Overcharged Amalgam)
+
+// resolution.rs: two arms, both reach counter_spells()</pre>
+</div>
+<div slot="after">
+<pre>// state/src/ability.rs
+/// "Counter [what]" (CR 701.6): a spell goes to its owner's graveyard
+/// (exile when `exile`); an ability leaves the stack. What can be
+/// countered is the clause's TargetSpec, never the verb.
+Counter { what, exile: bool },
+
+// token_renames.rs
+(Variant, "Effect::CounterSpell", Some("Effect::Counter")),
+(Variant, "Effect::CounterStackObject", Some("Effect::Counter")),
+// CounterAbility's successor moves to Effect::Counter
+
+// resolution.rs: one arm, dispatching on the selected stack object</pre>
+</div>
+</lf-component>
+
+<p>What survives: every existing counterspell's behavior, including <code>exile</code>, uncounterable spells (Overcharged Amalgam's test), and <code>counter_spell_cannot_affect_an_ability</code>, which then means "a <code>TargetSpec::Spell</code> clause cannot target an ability". What changes on purpose: one variant name across 16 definitions, and their digests and Academy fixtures. One counterexample to check: a counter that selects without a target (for example "counter all spells") must still work through <code>select</code>. The merged arm keeps <code>select</code> for spells and adds the ability case only when the clause's target is an ability.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. One countering verb: Effect::Counter replaces CounterSpell and CounterStackObject" recommendation="Fix here">
+<p>The branch adds a second verb that counters spells and edits the owner (it retires <code>CounterAbility</code>). Merge the two into <code>Effect::Counter { what, exile }</code>, add <code>token_renames.rs</code> entries for both old names (and repoint <code>CounterAbility</code>'s successor), update <code>ability_description.rs</code>, <code>heuristic/impact.rs</code>, <code>heuristic/knowledge.rs</code>, <code>observability.rs</code> and the effect-variant count, then refresh the Academy fixtures. Directed tests: the existing <code>overcharged_amalgam_*</code> tests in <code>cards/tests/cards/vow.rs</code>, <code>counter_stack_object_counters_ability_and_respects_cant_be_countered</code> and <code>counter_spell_cannot_affect_an_ability</code> in <code>flow/resolution_tests.rs</code>, plus <code>tests/model/test_pinned_pilot.py</code> to confirm the rename stays compatible.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. One lookup for the copied object (Triggering → live creature or LKI)" recommendation="Fix here">
+<p>Slice 5's Necroduality arm in <code>Effect::CreateTokenCopy</code> repeats <code>BecomeCopy</code>'s <code>(Triggering, Some(Target::Permanent(id))) → permanent_object(id).or_else(departed LKI)</code>. Both verbs answer one question, "which object's copiable values?" Move it into one <code>copied_object(of, frame)</code> helper, or into <code>select</code>'s <code>Triggering</code> arm if every caller wants LKI there, and call it from both. Directed test: the existing Necroduality departed-trigger test in <code>vow.rs</code>, plus a <code>BecomeCopy</code> Triggering test from its own set.</p>
+</lf-component>
+<lf-file path="managym/src/flow/resolution.rs" lines="2768-2775"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="2828-2836"></lf-file>
+
+<lf-component name="decision" id="f3" title="3. Evaluate &quot;shares no land type with your lands&quot; once, at resolution" recommendation="Fix here">
+<p>Slice 4 evaluated the relation through a new <code>PredicateSource.you_control_land_type</code> closure, and Slice 5 then needed <code>captured_selection_predicate</code> to make the stored sampling selection source-free. The search now has two evaluators that must agree: the closure for live candidates and the captured <code>and_not(subtype)</code> chain for the commitment. Capture the predicate once when the search resolves and filter both the candidates and the stored <code>ZoneSelection</code> with it. That removes the closure field from <code>PredicateSource</code> (its four <code>None</code> construction sites and the <code>statics.rs</code> builder) and the <code>SourceRelation::matches</code> arm. The variant stays as the authoring form that <code>ability_description.rs</code> renders. Directed test: <code>hiveheart_shaman_*</code> (Forest plus a Mountain–Plains dual offers Island and Swamp only), plus the existing sampling/possible-worlds check on that selection.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. TargetSpec fuses zone, owner and kind into ~28 variants; this branch adds two" recommendation="File Task">
+<p><code>PermanentOrGraveyardCard</code> and <code>SpellOrAbility</code> are each correct, but they extend a hand-grown product (<code>GraveyardCardYouOwn</code>, <code>GraveyardCardOpponentOwns</code>, <code>SpellOrPermanent</code>, <code>CreatureOrSpell</code>, <code>PermanentYouControl</code>, …). The simpler form is one target clause over a set of zones (battlefield, graveyard, stack spell, stack ability), with a <code>CardPredicate</code> carrying owner and controller. <strong>Reason for File Task:</strong> reshaping <code>TargetSpec</code> into fields changes the program-token structure of every targeted ability, which needs a declared break (<code>scripts/pinned_pilot.py record</code>). A person decides whether to declare it. It would touch every set file, <code>legal_targets_for_spec</code> and <code>ability_description.rs</code>.</p>
+<button data-lf='{"kind":"task.create","title":"Reshape TargetSpec into one target clause over zones with an owner/controller predicate"}'>File the TargetSpec Task</button>
+</lf-component>
+
+<h2>Cross-consumer checks</h2>
+<ul>
+<li><strong>Outward contracts.</strong> The v11 change appends a <code>turn_state</code> column and widens the duration category to 6. It has the archive width fallback, the <code>public_api.json</code> addition and a <code>test_input_scales</code> pin, and it follows the precedent of <code>proliferated</code> / <code>UntilSourceCastFromExile</code>. <code>Effect::CounterAbility</code> retires through <code>token_renames.rs</code>. The <code>GameEvent</code> provenance fields (<code>exploiter</code>, <code>trained</code>) are <code>serde(skip)</code>, so replay digests and protocol schemas do not move. No new Decision or Command shape is added, and no choice is truncated.</li>
+<li><strong>Inward composability.</strong> Each mechanism was traced through at least two cards: exploit (Diver Skaab, Skull Skaab watcher, Necroduality copy); training (Savior, Torens tokens, Cloaked Cadet); counter-removal cost (Hopeful Initiate, Quilled Greatwurm); <code>base_pt</code> (Geralf, which a later copy inherits); next-untap duration (Chill of the Grave twice on one creature). The new work grows with the board in three places, and the plan names a stress shape for each: <code>WithGreaterPower</code> compares powers across declared attackers (S2), counter-removal candidates (S3) and exiled-ability accumulation (S4).</li>
+<li><strong>Handoff checks.</strong> These were recorded at <code>1f507bbf0</code>. Since then <code>HEAD</code> has changed only <code>scratch/plan.md</code>, so the recorded card roots, observability, public API, pinned pilot, Academy fixtures and <code>verify_plan.py</code> results still describe this code. <code>verify_plan.py</code> passed but wrote no receipt because the plan changed mid-run; that receipt should be recorded at landing. No checks were rerun in this pass.</li>
+</ul>
+
+<h2>Notes (speculative; not findings)</h2>
+<ul>
+<li><strong>N1.</strong> <code>proposed_event.rs</code> gives Magma Pummeler's reflexive trigger the controller <code>source_controller(...).unwrap_or(PlayerId(0))</code>. The prevented creature is still on the battlefield when the batch commits, so the fallback should not be reached in play. If it can be reached, the LKI controller is correct and player 0 is not.</li>
+<li><strong>N2.</strong> Because <code>exploiter</code> and <code>trained</code> are not serialized, Academy history and recorded events show a sacrifice and a counter but not the words "exploited" or "trained". The facts can be derived from the abilities, so nothing is hidden from the viewer. Surface them only if Academy copy asks for those words.</li>
+<li><strong>N3.</strong> <code>Effect::Sacrifice</code> now has two flags, <code>optional</code> and <code>exploit</code>. Moving exploit onto the ability's origin was considered. The flag is smaller and copies correctly through Necroduality and ability grants, so keep it.</li>
+</ul>
+
+<h2>Questions</h2>
+<ol>
+<li>Finding 1 renames the verb on 15 existing counterspells, so their definition digests and Academy fixtures change, but no declared break is needed. Is <code>Effect::Counter</code> the right name, or should it be <code>CounterStackObject</code> kept as the one verb?</li>
+<li>Finding 4: should the <code>TargetSpec</code> reshape be filed now, given that it needs a <code>pinned_pilot.py record</code> break?</li>
+</ol>
