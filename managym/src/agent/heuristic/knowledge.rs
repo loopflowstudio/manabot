@@ -552,7 +552,6 @@ pub(super) struct Profile {
     pub(super) entry_bonus: f32,
     pub(super) entry_interacts: bool,
     pub(super) attacks_trigger: bool,
-    pub(super) ally_attacks_trigger: bool,
     pub(super) rewards_filtering: bool,
     pub(super) attached_restrictions: Vec<Restriction>,
 }
@@ -577,7 +576,6 @@ impl Profile {
             entry_interacts: false,
             attachment: Boost::default(),
             attacks_trigger: false,
-            ally_attacks_trigger: false,
             rewards_filtering: false,
             attached_restrictions: Vec::new(),
         };
@@ -592,9 +590,13 @@ impl Profile {
                     TriggerCondition::Performs { who: Actor::You, any_of } if
                         any_of.iter().any(|action| matches!(action, KeywordAction::Scry | KeywordAction::Surveil))
                 );
-            let (self_attacks, ally_attacks) = attack_trigger_subjects(condition);
-            profile.attacks_trigger |= self_attacks;
-            profile.ally_attacks_trigger |= ally_attacks;
+            profile.attacks_trigger |= matches!(
+                condition,
+                TriggerCondition::Attacks {
+                    subject: TriggerSubject::This,
+                    ..
+                }
+            );
             let impact = 0.25
                 + trigger
                     .parts()
@@ -739,32 +741,6 @@ impl Profile {
 
     pub(super) fn trigger(&self, index: Option<usize>) -> Option<&Effects> {
         self.triggers.get(index?)
-    }
-}
-
-fn attack_trigger_subjects(condition: &TriggerCondition) -> (bool, bool) {
-    match condition {
-        TriggerCondition::Attacks { subject, .. } => attack_subjects(subject),
-        TriggerCondition::AnyOf(conditions) => conditions
-            .iter()
-            .map(attack_trigger_subjects)
-            .fold((false, false), |(a, b), (c, d)| (a || c, b || d)),
-        TriggerCondition::ActiveIf { condition, .. }
-        | TriggerCondition::OnceEachTurn { condition }
-        | TriggerCondition::Prepared { condition } => attack_trigger_subjects(condition),
-        _ => (false, false),
-    }
-}
-
-fn attack_subjects(subject: &TriggerSubject) -> (bool, bool) {
-    match subject {
-        TriggerSubject::This => (true, false),
-        TriggerSubject::ThisOr(other) => (true, attack_subjects(other).1),
-        TriggerSubject::Matching {
-            controlled_by: Actor::You | Actor::AnyPlayer,
-            ..
-        } => (false, true),
-        _ => (false, false),
     }
 }
 

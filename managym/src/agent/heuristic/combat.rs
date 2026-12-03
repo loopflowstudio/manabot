@@ -10,10 +10,8 @@ use crate::{
     agent::observation::{KeywordData, PermanentData},
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Actor, AttackSize, Condition, TriggerCondition, TriggerSubject},
         card::{CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
-        zone::ZoneType,
     },
 };
 
@@ -732,110 +730,6 @@ fn attached_restriction(board: &Board<'_>, victim: i32, kind: Restriction) -> bo
         })
 }
 
-fn available_attackers<'a>(
-    board: &'a Board<'a>,
-    own: bool,
-) -> impl Iterator<Item = &'a PermanentData> {
-    board.creatures(own).filter(|p| {
-        Fighter::new(p).attacks()
-            && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
-    })
-}
-
-pub(super) fn active_attack_trigger(board: &Board<'_>, source: &PermanentData) -> bool {
-    if source.face_down || source.abilities_lost {
-        return false;
-    }
-    if source.granted_firebending > 0
-        && available_attackers(board, false).any(|p| p.id == source.id)
-    {
-        return true;
-    }
-    let Some(p) = profile(source.registry_key, 0) else {
-        return false;
-    };
-    (p.attacks_trigger || p.ally_attacks_trigger)
-        && p.printed.abilities.iter().any(|ability| {
-            let Ability::Triggered {
-                condition,
-                intervening_if,
-                ..
-            } = ability;
-            intervening_if
-                .as_ref()
-                .is_none_or(|c| attack_condition(board, c))
-                && attack_event(board, source, condition)
-        })
-}
-
-fn attack_event(board: &Board<'_>, source: &PermanentData, condition: &TriggerCondition) -> bool {
-    match condition {
-        TriggerCondition::Attacks {
-            subject,
-            attackers: size,
-            ..
-        } => {
-            let enough = match size {
-                AttackSize::AtLeast(n) => {
-                    available_attackers(board, false)
-                        .take(usize::from(*n))
-                        .count()
-                        == usize::from(*n)
-                }
-                AttackSize::Any | AttackSize::Alone => true,
-            };
-            enough
-                && available_attackers(board, false).any(|p| matches_attacker(subject, source, p))
-        }
-        TriggerCondition::AnyOf(conditions) => {
-            conditions.iter().any(|c| attack_event(board, source, c))
-        }
-        TriggerCondition::ActiveIf {
-            active_if,
-            condition,
-        } => attack_condition(board, active_if) && attack_event(board, source, condition),
-        TriggerCondition::OnceEachTurn { condition } => {
-            source.once_each_turn_used == 0 && attack_event(board, source, condition)
-        }
-        TriggerCondition::Prepared { condition } => {
-            board.raw.opponent_cards.iter().any(|card| {
-                card.zone == ZoneType::Exile
-                    && card.cast_permissions.iter().any(|permission| {
-                        permission.prepared && permission.source_permanent_id == Some(source.id)
-                    })
-            }) && attack_event(board, source, condition)
-        }
-        _ => false,
-    }
-}
-
-fn matches_attacker(subject: &TriggerSubject, source: &PermanentData, p: &PermanentData) -> bool {
-    match subject {
-        TriggerSubject::This => p.id == source.id,
-        TriggerSubject::ThisOr(other) => p.id == source.id || matches_attacker(other, source, p),
-        TriggerSubject::Matching {
-            controlled_by: Actor::You | Actor::AnyPlayer,
-            predicate,
-            another,
-        } => (!another || p.id != source.id) && super::impact::predicate(p, predicate),
-        _ => false,
-    }
-}
-
-fn attack_condition(board: &Board<'_>, condition: &Condition) -> bool {
-    match condition {
-        // This is the public condition on Fire Nation Cadets.
-        Condition::GraveyardAtLeast { count, predicate }
-            if predicate.subtype.as_deref() == Some("Lesson") =>
-        {
-            board.raw.opponent.graveyard_lessons.max(0) as usize >= *count
-        }
-        Condition::Always | Condition::YourTurn => true,
-        // Unknown requirements give no reason to spend removal before attacks.
-        _ => false,
-    }
-}
-
 fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
     !p.keywords.defender
         && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
@@ -1219,19 +1113,14 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
 /// Estimate how much tempo removing one untapped threat buys before combat.
 pub(super) fn blocker_relief(board: &Board<'_>, target: &PermanentData) -> f32 {
     let blocker = Fighter::new(target);
-    if target.tapped
-        || !value::is_creature(target)
-        || attached_restriction(board, target.id, Restriction::CantAttackOrBlock)
-    {
+    if target.tapped || !value::is_creature(target) {
         return 0.0;
     }
     let mut best = 0.0_f32;
     for attacker in board
         .creatures(true)
         .map(Fighter::new)
-        .filter(|f| {
-            f.attacks() && !attached_restriction(board, f.body.id, Restriction::CantAttackOrBlock)
-        })
+        .filter(|f| f.attacks())
         .take(BOARD_WIDTH)
     {
         if !blocker.can_block(attacker) || attacker.power == 0 {
@@ -1241,20 +1130,12 @@ pub(super) fn blocker_relief(board: &Board<'_>, target: &PermanentData) -> f32 {
         if !held.attacker_died && held.blocker_losses > 0.0 {
             continue;
         }
-        let alternative = board
-            .creatures(false)
-            .filter(|p| {
-                p.id != target.id
-                    && !p.tapped
-                    && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
-            })
-            .map(Fighter::new)
-            .filter(|p| p.can_block(attacker))
-            .any(|p| {
-                let other = outcome(attacker, &[p], true, &mut [false]);
-                other.face_damage <= held.face_damage
-                    && (other.attacker_died || !held.attacker_died && other.blocker_losses == 0.0)
-            });
+        let alternative = board.creatures(false).any(|p| {
+            p.id != target.id
+                && !p.tapped
+                && p.toughness - p.damage >= target.toughness - target.damage
+                && Fighter::new(p).can_block(attacker)
+        });
         if !alternative {
             best =
                 best.max(0.35 * attacker.power as f32 + if held.attacker_died { 0.8 } else { 0.0 });

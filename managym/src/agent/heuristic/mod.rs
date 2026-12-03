@@ -21,39 +21,9 @@ use crate::{
 };
 use prompt::Prompt;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[doc(hidden)]
-pub enum RemovalTiming {
-    #[default]
-    Immediate,
-    Hold,
-    HoldWithExceptions,
-}
-
-impl RemovalTiming {
-    #[doc(hidden)]
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "v4" => Some(Self::Immediate),
-            "hold" => Some(Self::Hold),
-            "hold+exceptions" => Some(Self::HoldWithExceptions),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Immediate => "v4",
-            Self::Hold => "hold",
-            Self::HoldWithExceptions => "hold+exceptions",
-        }
-    }
-}
-
 struct Board<'a> {
     raw: &'a Observation,
     actions: &'a [ActionOption],
-    removal_timing: RemovalTiming,
 }
 
 impl<'a> Board<'a> {
@@ -144,39 +114,6 @@ impl<'a> Board<'a> {
                     .any(|p| !p.tapped && p.card_types.is_land))
     }
 
-    fn opponent_open_mana(&self) -> i32 {
-        mana::Mana::visible(self, false).total + self.raw.opponent.lesson_mana.iter().sum::<i32>()
-    }
-
-    fn opponent_shown_blue(&self) -> bool {
-        use crate::state::mana::Color;
-
-        let blue = Color::Blue.bit();
-        let all_colors = Color::COLORS
-            .iter()
-            .fold(0, |bits, color| bits | color.bit());
-        let shows_blue = |key| {
-            knowledge::profile(key, 0).is_some_and(|p| {
-                p.color_bits & blue != 0
-                    || p.mana_colors & blue != 0 && p.mana_colors & all_colors != all_colors
-            })
-        };
-        self.permanents(false)
-            .iter()
-            .any(|p| !p.face_down && shows_blue(p.registry_key))
-            || self.raw.opponent_cards.iter().any(|c| {
-                !c.face_down
-                    && matches!(c.zone, ZoneType::Graveyard | ZoneType::Exile)
-                    && shows_blue(c.registry_key)
-            })
-            || self.raw.stack_objects.iter().any(|s| {
-                s.controller_id == self.raw.opponent.id
-                    && s.spell
-                        .as_ref()
-                        .is_some_and(|spell| shows_blue(spell.registry_key))
-            })
-    }
-
     fn first(&self, action: Action) -> Option<usize> {
         self.actions.iter().position(|a| a.action_type == action)
     }
@@ -235,16 +172,6 @@ impl Heuristic {
         obs: &Observation,
         max_actions: Option<usize>,
     ) -> Result<usize, AgentError> {
-        self.select_with_timing(obs, max_actions, RemovalTiming::Immediate)
-    }
-
-    #[doc(hidden)]
-    pub fn select_with_timing(
-        &mut self,
-        obs: &Observation,
-        max_actions: Option<usize>,
-        removal_timing: RemovalTiming,
-    ) -> Result<usize, AgentError> {
         if max_actions == Some(0) {
             return Err(AgentError("heuristic max_actions must be positive".into()));
         }
@@ -254,11 +181,7 @@ impl Heuristic {
             return Err(AgentError("heuristic received no legal offers".into()));
         }
 
-        let board = Board {
-            raw: obs,
-            actions,
-            removal_timing,
-        };
+        let board = Board { raw: obs, actions };
         let prompt = Prompt::read(obs, actions);
         if !matches!(prompt, Prompt::Declare(_)) {
             self.declaration = None;
@@ -303,58 +226,6 @@ impl Heuristic {
                 .position(|a| a.action_type != Action::DeclineChoice)
                 .unwrap_or(actions.len() - 1)
         }))
-    }
-
-    /// Diagnostics on hand copies with a worthwhile removal target, including
-    /// those for which no cast is offered because their mana is committed.
-    #[doc(hidden)]
-    pub fn removal_opportunities(
-        obs: &Observation,
-        removal_timing: RemovalTiming,
-    ) -> Vec<(i32, bool, bool)> {
-        let board = Board {
-            raw: obs,
-            actions: &obs.action_space.actions,
-            removal_timing,
-        };
-        if !matches!(Prompt::read(obs, board.actions), Prompt::Priority)
-            || !obs.stack_objects.is_empty()
-        {
-            return Vec::new();
-        }
-        let mana = mana::Mana::visible(&board, true);
-        board
-            .hand()
-            .filter_map(|card| {
-                let profile = knowledge::profile(card.registry_key, 0)?;
-                if !profile.printed.types.is_instant() {
-                    return None;
-                }
-                let ctx = impact::EffectContext {
-                    board: &board,
-                    profile,
-                    source: None,
-                    x: 0,
-                    instant_spell: true,
-                };
-                let (ungated, open) = ctx.removal_opportunity(&profile.spell);
-                if !ungated {
-                    return None;
-                }
-                let offered = board.actions.iter().any(|offer| {
-                    offer.action_type == Action::PriorityCastSpell
-                        && offer.focus.first() == Some(&card.id)
-                });
-                let has_mana = offered
-                    || profile.printed.mana_cost.as_ref().is_none_or(|cost| {
-                        mana.fits(
-                            mana::Price::printed(cost),
-                            mana::Price::printed(&Default::default()),
-                        )
-                    });
-                Some((card.id, open, has_mana))
-            })
-            .collect()
     }
 }
 

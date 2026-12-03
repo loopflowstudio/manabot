@@ -623,13 +623,12 @@ Use `--opponent heuristic` to evaluate a compatible checkpoint.
 **What the chooser sees.** The selector reads the live viewer observation,
 including offer focus, continuation, battlefield, stack and turn state.
 Closed decklists and control effects follow the chooser's native visibility.
-Opponent hand counts, open mana, and public zones (non-face-down permanents,
-graveyard, exile, and stack) inform combat risk and removal timing without
-reading hidden decklists. Public card definitions supply profiles for the
-front, Adventure, Omen and back-face casts. Face-down permanents have no
-profile, and losing abilities suppresses printed-ability value.
+Opponent hand counts and open mana inform combat risk. Public card definitions
+supply profiles for the front, Adventure, Omen and back-face casts. Face-down
+permanents have no profile, and losing abilities suppresses printed-ability
+value.
 
-**How `native-v5` chooses.**
+**How `native-v4` chooses.**
 
 - Opening hands are kept or mulliganed by land count, early plays and mulligans
   taken. London bottoming gives up the lowest-ranked cards. Continuation state
@@ -637,22 +636,8 @@ profile, and losing abilities suppresses printed-ability value.
 - At priority, the selector estimates whether visible mana can pay for up to two
   casts, counting each flexible source once. It develops a board early, delays
   plays that can wait until after combat, and spends spare mana on abilities
-  such as cracking a Clue. Sorcery-speed removal can clear a blocker before
-  attackers are declared. Counters and protective tricks respond to threats on
-  the stack.
-- Instant creature removal—instant spells whose best play removes an opposing
-  creature—is held out of the chooser's own main phase rather than falling back
-  to weaker non-removal targets or modes, unless casting is immediately lethal.
-  It casts for a declared opposing attacker during the opponent's combat
-  (`DeclareAttackers`, `DeclareBlockers`, or `FirstStrikeCombatDamage`) or for a
-  worthy opposing target at the opponent's `End` step. Three empty-stack
-  exceptions open earlier windows: removing an opposing creature with an active
-  attack trigger at the opponent's `BeginningOfCombat`, casting at the first
-  empty-stack priority for a worthy target when the opponent has publicly shown
-  blue (excluding five-color lands) and has zero open mana, and clearing an
-  untapped blocker at the chooser's own `BeginningOfCombat` when doing so opens
-  a profitable attack. Combat tricks, flash permanents, tap or freeze effects,
-  and activated abilities keep ordinary priority timing.
+  such as cracking a Clue. Removal can clear a blocker before attackers are
+  declared. Counters and protective tricks respond to threats on the stack.
 - Attack and block plans compare bounded sets of assignments, including
   planeswalker attacks and multi-blocks. Each lane gets a legal defense when
   one is available before the search tries upgrades. Combat evaluation accounts

@@ -102,10 +102,10 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   comparison retains the `tla-v1` `LARGE` pins
   (`tla_trophies_colab_500k_v2/w160l8@40902`). Fresh controls from a `MEDIUM`
   top-up or a 2,000-update `LARGE` verification get a new comparison version.
-- `tla-v2` medium controls were scored against `native-v4` (`50.55% ± 2.93` at
-  `u400` over 160 deals). Current trials score against `native-v5`, so trial
-  reports omit those `native-v4` overlays until fresh controls are scored on
-  `native-v5`.
+- `tla-v2` medium controls were scored against `native-v4`, matching
+  `HEURISTIC_VERSION`. Trial reports include all scored seeds in their source
+  tournaments as heuristic context. The retained controls scored
+  `50.55% ± 2.93` at `u400` over 160 deals.
 - **2026-12-01** — `tla-v2` raises `max_facts` from 512 to 2,048. This covers
   all 19 fact overflows in the 439,498-game census at `9187912ab`. The peak of
   599 facts fits the 1,024-row bucket (3.36 GB of bf16 saved tensors). Batches
@@ -135,8 +135,7 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   it is not passed through `validate_training_model`, which gates newly chosen
   architectures. Aligned-head bf16 (MTG-509) is a `tla-v2` candidate.
 - The controls' stored heuristic tournaments were scored against `native-v3`;
-  current trials score against `native-v5`, so the trial report does not
-  overlay them.
+  trials score against `native-v4`, so the trial report does not overlay them.
 
 - The `tla-v1` medium controls (`c7209b4711a0`) and large control
   (`82c5d1d1b7cf`) were recorded on two commits with different checkpoint file

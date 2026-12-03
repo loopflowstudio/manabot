@@ -51,7 +51,9 @@ position. It attributes that copy to its last such window.
 
 Both timing arms scored 31.25%, 2.50 percentage points below the immediate
 arm. Both paired upper bounds are below zero, so the frozen rule keeps
-`native-v4`. The results refute all three predicted gains.
+`native-v4`. The results refute all three predicted gains. The retained
+selector uses the original `native-v4` rules. The shared attack-trigger and
+blocker valuation changes are part of the frozen comparison.
 
 | Heuristic arm | Wins | Losses | Draws | Score (95% deal interval) |
 | --- | ---: | ---: | ---: | ---: |
@@ -162,12 +164,15 @@ in this dev repeat. All three arms took over five seconds for 16 games.
 
 ## Reproduction
 
-The prediction and scoring sources were frozen at `fa10a1408`. From that
-revision, build the optimized native extension and fetch the two inputs.
+The prediction and scoring sources were frozen at `fa10a1408`. The timing
+command and its selector arms live at that revision. Check it out, build
+the optimized native extension and fetch the two inputs.
 The arena uses the corpus at its manifest path by default. For a separately
 staged corpus, set `ETUDE_INPUTS_DIR` to the directory containing `pools.json`.
 
 ```bash
+git fetch origin fa10a14087731f95c33461eb52d008405a8385ff
+git switch --detach fa10a1408
 uv sync --locked --python 3.13 --extra play --extra artifacts --extra reports \
   --extra evaluation --extra mlx --no-install-package managym
 CARGO_BUILD_JOBS=2 uv run --no-sync maturin develop --release --locked \

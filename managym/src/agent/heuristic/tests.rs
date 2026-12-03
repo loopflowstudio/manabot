@@ -90,12 +90,6 @@ pub(super) fn creature(id: i32, controller_id: i32, power: i32, toughness: i32) 
 fn choose(obs: &Observation) -> usize {
     Heuristic::default().select_action(obs, None).unwrap()
 }
-
-fn choose_with_timing(obs: &Observation, timing: RemovalTiming) -> usize {
-    Heuristic::default()
-        .select_with_timing(obs, None, timing)
-        .unwrap()
-}
 fn attack(obs: &mut Observation, id: i32) {
     obs.action_space.actions = vec![
         offer(Action::DeclareAttacker, &[id], Some(true)),
@@ -650,10 +644,6 @@ fn heuristic_combines_two_creatures_to_kill_with_allies_at_last() {
     obs.opponent_permanents.push(creature(103, 20, 4, 4));
     priority_offers(&mut obs, &[1]);
     assert_eq!(choose(&obs), 1);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-    obs.turn.active_player_id = 20;
-    obs.turn.step = StepKind::End;
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
     obs.action_space.action_space_type = Space::ChooseTarget;
     let reference = |id| crate::agent::continuation::VisibleReference {
         object: Some(id),
@@ -677,7 +667,6 @@ fn heuristic_combines_two_creatures_to_kill_with_allies_at_last() {
         offer(Action::ChooseTarget, &[102], None),
     ];
     assert_eq!(choose(&obs), 1);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
 }
 
 #[test]
@@ -717,199 +706,6 @@ fn heuristic_priority_holds_removal_for_a_threat_or_a_lane() {
     obs.opponent_permanents[0] = creature(2, 20, 4, 5);
     obs.agent_permanents.push(creature(3, 10, 3, 3));
     assert_eq!(choose(&obs), 1);
-}
-
-#[test]
-fn instant_removal_waits_for_attackers_or_a_worthy_end_step_target() {
-    let mut obs = board(Space::Priority);
-    obs.agent_cards = vec![card(1, "Sold Out", 4)];
-    priority_offers(&mut obs, &[1]);
-    obs.opponent_permanents = vec![creature(2, 20, 4, 5)];
-    assert_eq!(choose(&obs), 1);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-    obs.turn.active_player_id = 20;
-    obs.turn.step = StepKind::BeginningOfCombat;
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-    for step in [
-        StepKind::DeclareAttackers,
-        StepKind::DeclareBlockers,
-        StepKind::FirstStrikeCombatDamage,
-    ] {
-        obs.turn.step = step;
-        obs.opponent_permanents[0].attacking = false;
-        assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-        obs.opponent_permanents[0].attacking = true;
-        assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
-    }
-    obs.turn.step = StepKind::End;
-    obs.opponent_permanents[0].attacking = false;
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
-    obs.opponent_permanents[0] = creature(2, 20, 0, 1);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-}
-
-#[test]
-fn holding_instant_removal_preserves_the_cast_and_target_ranking() {
-    for (name, toughness) in [
-        ("Lightning Strike", 3),
-        ("Lost Days", 4),
-        ("Sandbenders' Storm", 5),
-    ] {
-        let mut obs = board(Space::Priority);
-        obs.opponent.life = 10;
-        obs.agent_cards = vec![card(1, name, 4)];
-        obs.opponent_permanents = vec![creature(2, 20, toughness, toughness)];
-        priority_offers(&mut obs, &[1]);
-        assert_eq!(choose(&obs), 1, "{name}");
-        assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0, "{name}");
-        obs.turn.active_player_id = 20;
-        obs.turn.step = StepKind::End;
-        assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1, "{name}");
-    }
-    let mut obs = board(Space::Priority);
-    obs.agent_cards = vec![card(1, "Lightning Strike", 2)];
-    obs.opponent.life = 3;
-    obs.opponent_permanents = vec![creature(2, 20, 3, 3)];
-    priority_offers(&mut obs, &[1]);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
-
-    let mut obs = spell_prompt(Space::ChooseTarget, "Lost Days");
-    obs.turn.active_player_id = 20;
-    obs.turn.step = StepKind::DeclareAttackers;
-    obs.opponent_permanents = vec![creature(2, 20, 4, 4), creature(3, 20, 8, 8)];
-    obs.opponent_permanents[0].attacking = true;
-    obs.action_space.actions = [3, 2]
-        .map(|id| offer(Action::ChooseTarget, &[id], None))
-        .to_vec();
-    assert_eq!(choose(&obs), 0);
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 1);
-}
-
-#[test]
-fn instant_removal_respects_self_and_ally_attack_triggers() {
-    let mut obs = board(Space::Priority);
-    obs.turn.active_player_id = 20;
-    obs.turn.step = StepKind::BeginningOfCombat;
-    obs.agent_cards = vec![card(1, "Sold Out", 4)];
-    priority_offers(&mut obs, &[1]);
-    let mut target = creature(2, 20, 3, 3);
-    target.registry_key = definition("Fire Nation Cadets");
-    obs.opponent_permanents = vec![target];
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent.graveyard_lessons = 1;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        1
-    );
-    obs.opponent_permanents[0].tapped = true;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent_permanents[0].registry_key = definition("Fire Navy Trebuchet");
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent_permanents.push(creature(3, 20, 2, 2));
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        1
-    );
-    obs.opponent_permanents[0].abilities_lost = true;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-}
-
-#[test]
-fn instant_removal_checks_public_blue_sources_and_open_mana() {
-    let mut obs = board(Space::Priority);
-    obs.decklists_closed = true;
-    obs.turn.active_player_id = 20;
-    obs.turn.step = StepKind::Upkeep;
-    obs.agent_cards = vec![card(1, "Sold Out", 4)];
-    priority_offers(&mut obs, &[1]);
-    obs.opponent_permanents = vec![creature(2, 20, 4, 4)];
-    let mut blue = card(3, "Island", 0);
-    blue.owner_id = 20;
-    obs.opponent_cards = vec![blue];
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent_cards[0].zone = ZoneType::Graveyard;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        1
-    );
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-    obs.opponent.mana[0] = 1;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent.mana[0] = 0;
-    obs.opponent_cards[0].registry_key = definition("Jasmine Dragon Tea Shop");
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-    obs.opponent_permanents.push(PermanentData {
-        registry_key: definition("Island"),
-        tapped: true,
-        ..Default::default()
-    });
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        1
-    );
-    obs.opponent_permanents[1].tapped = false;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
-}
-
-#[test]
-fn clearing_one_blocker_only_opens_attacks_it_can_profitably_unblock() {
-    let mut obs = board(Space::Priority);
-    obs.turn.step = StepKind::BeginningOfCombat;
-    obs.agent_cards = vec![card(1, "Sold Out", 4)];
-    obs.agent_permanents = vec![creature(10, 10, 2, 3)];
-    obs.opponent_permanents = vec![creature(2, 20, 1, 4), creature(3, 20, 3, 2)];
-    priority_offers(&mut obs, &[1]);
-    let relief = |obs: &Observation| {
-        let board = Board {
-            raw: obs,
-            actions: &obs.action_space.actions,
-            removal_timing: RemovalTiming::HoldWithExceptions,
-        };
-        combat::blocker_relief(&board, &obs.opponent_permanents[0])
-    };
-    assert_eq!(relief(&obs), 0.0);
-    obs.opponent_permanents = vec![creature(2, 20, 4, 2), creature(3, 20, 1, 3)];
-    assert!(relief(&obs) > 0.0);
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        1
-    );
-    assert_eq!(choose_with_timing(&obs, RemovalTiming::Hold), 0);
-    obs.agent_permanents.push(PermanentData {
-        registry_key: definition("Path to Redemption"),
-        attached_to: Some(2),
-        ..Default::default()
-    });
-    assert_eq!(relief(&obs), 0.0);
-    obs.opponent_permanents[1].tapped = true;
-    assert_eq!(
-        choose_with_timing(&obs, RemovalTiming::HoldWithExceptions),
-        0
-    );
 }
 
 #[test]

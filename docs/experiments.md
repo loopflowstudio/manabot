@@ -461,13 +461,10 @@ tournament. The chart title lists each omitted experiment and tournament.
 Register each archived tournament once with its evaluated job, heuristic
 version, and inference precision. The report includes that job to place the
 tournament's scores. Control runs reference the entry by experiment and tournament.
-Standing trials score in `float32` against the current heuristic (`native-v5`).
-When an archived control was scored against the current heuristic in a different
-precision, the chart title names both precisions. The retained `tla-v2` `MEDIUM`
-controls were scored against `native-v4` in `bf16`, and the shared `LARGE`
-control and `tla-v1` `MEDIUM` controls were scored against `native-v3` in
-`float32`, so `native-v5` trial reports list them as omitted rather than
-overlaying incompatible heuristic curves.
+Standing trials score in `float32`. The `tla-v2` `MEDIUM` controls were scored
+against `native-v4` in `bf16`, so the chart title names both precisions. The
+shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
+`native-v3` in `float32`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, branch from the revision that
