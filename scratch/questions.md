@@ -43,3 +43,6 @@
 - Slice 9 treats the same effective controller, card type and count as the
   reusable question within an ability-layer batch. The first source uses the
   ordinary threshold evaluator, including its early stop.
+- Slice 10 tests a single remembered threshold per batch. Interleaved
+  controller, type or count changes evict the answer and use the ordinary
+  evaluator. The four Comber boards measure how much reuse this retains.

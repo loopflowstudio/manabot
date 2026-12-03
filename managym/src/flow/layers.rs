@@ -1258,7 +1258,31 @@ struct Instruction {
 #[derive(Default)]
 struct AbilityBatch {
     creature_grants: [Option<Range<usize>>; 2],
-    type_thresholds: BTreeMap<(PlayerId, CardType, usize), bool>,
+    // Repeated sources commonly ask the same question. A different key
+    // simply replaces this answer after reading the board.
+    last_threshold: Option<((PlayerId, CardType, usize), bool)>,
+}
+
+impl AbilityBatch {
+    fn condition<I: LayerInput>(
+        &mut self,
+        eval: &Eval<'_, '_, I>,
+        condition: &Condition,
+        source: NodeSource,
+    ) -> bool {
+        let Some((kind, count)) = type_threshold(condition) else {
+            return eval.condition(condition, source);
+        };
+        let key = (eval.controller_of(source), kind, count);
+        if let Some((previous, holds)) = self.last_threshold {
+            if key == previous {
+                return holds;
+            }
+        }
+        let holds = eval.condition(condition, source);
+        self.last_threshold = Some((key, holds));
+        holds
+    }
 }
 
 fn type_threshold(condition: &Condition) -> Option<(CardType, usize)> {
@@ -1603,14 +1627,17 @@ pub(super) fn evaluate_board<T>(
                     pass.ranges.clear();
                     // Only this pending batch sees the same immutable board. The
                     // independent oracle and prospective entry views enumerate afresh.
-                    let mut batch = (retain_sources && entry.is_none() && layer == Layer::Ability)
-                        .then(AbilityBatch::default);
+                    let share = pass.pending.len() > 1
+                        && retain_sources
+                        && entry.is_none()
+                        && layer == Layer::Ability;
+                    let mut batch = AbilityBatch::default();
                     for &i in &pass.pending {
                         let range = eval.instruction_range(
                             &nodes[i],
                             layer,
                             &mut pass.instructions,
-                            batch.as_mut(),
+                            share.then_some(&mut batch),
                         );
                         pass.ranges.push(range);
                     }
@@ -2366,17 +2393,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             return start..out.len();
         }
         if let Some(condition) = &plan.condition {
-            let check = || self.condition(condition, source);
-            let holds = match batch.as_deref_mut().and_then(|batch| {
-                let (kind, count) = type_threshold(condition)?;
-                Some(
-                    batch
-                        .type_thresholds
-                        .entry((self.controller_of(source), kind, count)),
-                )
-            }) {
-                Some(entry) => *entry.or_insert_with(check),
-                None => check(),
+            let holds = match batch.as_deref_mut() {
+                Some(batch) => batch.condition(self, condition, source),
+                None => self.condition(condition, source),
             };
             if !holds {
                 return start..out.len();

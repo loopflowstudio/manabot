@@ -5238,7 +5238,6 @@ fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Garruk's Uprising");
-    s.force_permanent_on_battlefield(1, "Hallowed Haunting");
     for _ in 0..3 {
         s.force_permanent_on_battlefield(0, "Fervor");
         s.force_permanent_on_battlefield(0, "Hallowed Haunting");
@@ -5249,6 +5248,9 @@ fn hallowed_haunting_grants_flying_and_vigilance_at_seven_enchantments() {
 
     // Only the seventh enchantment grants its keywords after the loss.
     until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
+    // Between our Hauntings, the other controller asks the same question
+    // with too few enchantments. Each grant must use its own seat's answer.
+    s.force_permanent_on_battlefield(1, "Hallowed Haunting");
     let seventh = s.force_permanent_on_battlefield(0, "Hallowed Haunting");
     let held = keywords(&s, ogre);
     assert!(held.has(Keyword::Flying) && held.has(Keyword::Vigilance));
