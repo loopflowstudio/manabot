@@ -1,28 +1,28 @@
-at: 077d58afb16ec75ad6500c83b79ed77c0835ce82
+at: 79dc5925b0df91ad3467d78bbd4699a7029769c1
 first:
   - path: docs/pro-games.md
-    why: Corpus workflow and observation contract
+    why: Broadcast review, admission and compilation workflow
   - path: content/pro_games/catalog.json
-    why: Broadcast ranges, discussion, decklists and selection rationale
+    why: Broadcast ranges, decklists, discussion and selections
   - path: content/pro_games/readable/pt-phyrexia-2023/qf/duke-steuer/g5.md
-    why: Reviewed game, registered decks, and links to evidence
+    why: Reviewed game with timed evidence and registered decks
   - path: scratch/extraction-benchmark.md
-    why: What shorter broadcast windows recovered and missed
+    why: What the automatic draft missed
   - path: manabot/pro_games/schema.py
-    why: Catalog, observed zones, narrated plays, and gaps
+    why: Seat order, observations and plays
   - path: manabot/pro_games/validate.py
-    why: Corpus joins and observation checks
-  - path: manabot/pro_games/identity.py
-    why: Copy continuity when evidence distinguishes physical cards
-  - path: manabot/pro_games/compile.py
-    why: GRE positions and readable play-by-play
+    why: Card, count and life changes derived from observed states
+  - path: manabot/pro_games/admit.py
+    why: Reviewed tracks become transcripts, play-by-play and index
+  - path: manabot/pro_games/sources.py
+    why: Bounded caption and frame caching for review
   - path: managym/arena_log.py
-    why: Shared state writer and raw-envelope framing
+    why: Shared state writer assigns GRE zone IDs
+  - path: manabot/pro_games/compile.py
+    why: Observed states become Arena zones and objects
   - path: managym/export_arena.py
-    why: Native viewer-specific capture uses the shared writer
-  - path: manabot/pro_games/transcribe.py
-    why: Paid drafts and reviewed evidence intake
+    why: Engine captures use the same writer
   - path: tests/pro_games/test_transcript.py
-    why: Pilot position assertions and pinned-parser conformance
+    why: Review workflow, seat binding and parser conformance
   - path: content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json
-    why: Machine-readable pilot observations with card joins
+    why: Admitted observations and card references for the pilot

@@ -16,7 +16,7 @@ Siblings: **MTG-665** (17Lands games from known Limited/Cube players → Arena l
 
 ## Outcome
 
-1. `content/pro_games/catalog.json`: events → matches → games for all 10 players' premiere on-camera appearances, each game with its watch `sources` (video, start_s, end_s), decklist links, and an event searched but without a VOD recorded as such.
+1. `content/pro_games/catalog.json`: events → matches → games for all 10 players' premiere on-camera appearances, each game with its watch `sources` (video, start_s, end_s) and decklist links.
 2. Chatter items on matches (permalink, short quote, what it is about, engagement figures; no commenter usernames) and a `selected` list of games with a one-line reason each. No computed interest score.
 3. Transcripts for ~5 selected games per player (`content/pro_games/transcripts/<game_id>.json`) plus committed readable play-by-play (`readable/<game_id>.md`) and `INDEX.md`.
 4. Each transcript compiles to an MTG Arena GRE log that Academy (MTG-666) can watch, independent of managym card support.
@@ -48,7 +48,7 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ## Module shape (`manabot/pro_games/`, Torch-free, unpublished, no `__all__`)
 
-`schema.py` (roster, catalog, card table, `GameTranscript` with states/plays), `sources.py` (cached paced HTTP, `yt-dlp`, `ffmpeg`; cache under gitignored `.runs/pro-games/cache/`), `cards.py`, `catalog.py`, `chatter.py`, `transcribe.py` (captions + keyframes → states, then plays; one bounded refinement on flagged gaps), `identity.py` (object matching across states), `compile.py` (states → managym Arena-log states; readable Markdown; INDEX), `validate.py`, `__main__.py` (`catalog`, `transcribe`, `compile`, `validate`, `report`). Add `manabot.pro_games.__main__` to the Torch-free set in `tests/test_package_boundaries.py`. Subprocesses use argument lists; prompts treat captions/frames/comments as data.
+`schema.py` holds the catalog, card table, and `GameTrack` / `GameTranscript` records. `sources.py` caches HTTP, captions and keyframes for `look`. `admit.py` resolves named cards and writes the validated transcript and the Markdown from `readable.py`. `identity.py` matches copies between states, `validate.py` checks the corpus and its narrated changes, and `compile.py` projects states through `managym.arena_log`. `__main__.py` exposes `look`, `admit`, `compile`, `validate`, and `report`.
 
 ## Passes
 
@@ -58,17 +58,9 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ### Pass 3 — Extraction benchmark complete `7c2166cd1`: bounded and one-shot model drafts both fail the gate ([evidence](extraction-benchmark.md)); no candidate rows entered the corpus.
 
-### Pass 4 — Corpus concepts as built (from the fresh `scratch/concept-review.html` at `095a34009`; next)
-One batch, all recommended "fix here":
-1. **Split `transcribe` into `look` and `admit`.** `look <game> [--from s --to s --every n]` caches frames + captions for a range and prints paths (no model, no corpus write). `admit <game> track.json` is `transcript_from_track` on a reviewed `GameTrack`. Delete `extract`, its prompt, `--selected` and the budget flag (~65 lines). `content/pro_games/transcripts/` holds reviewed games only; no `reviewed` field. Today `transcribe --selected` would overwrite the pilot (`__main__.py:40-57`, `transcribe.py:153-165`). Move `bounded_probe.py`/`refine_probe.py` ideas nowhere: a model draft is the reviewer's own cache file. Rewrite `docs/pro-games.md`, which still presents the model draft as the way to transcribe.
-2. **Validator reads the game, not the play's own bookkeeping.** Delete `Play.zones`, `Play.life`, `ZoneChange`. Compute each interval's difference from the two states; every card that entered or left a visible zone must be some play's `card` or a `targets` entry in that interval; a count or life change for a seat needs a play by or against that seat; tap-only changes need none. Unseen draws are covered by a draw play for the seat. Tokens (pilot's Shark, Treasures): name the token as a target, or relax to "a play in the interval names its source" — let the pilot decide; re-admit the pilot track under the new schema.
-3. **Seat order on the transcript.** `GameTranscript.players: [slug, slug]` in seat order, checked against the match; `compile.py:45-47` reads it instead of catalog order.
-4. **Arena format owns zone ids and GRE vocabulary.** `ArenaZone` holds its objects and `managym.arena_log.write_log` assigns zone ids (drop `seat*10+n` in `compile.py` and `(seat−1)*10+n` in `export_arena.py`); move the `Phase_*`/`Step_*` literals from `manabot.pro_games.schema` into `managym.arena_log`. Tell MTG-665 (about to be the third caller).
-5. **Card path duplicates.** Drop `Card.arena_id` (the table key is the id) and its sync loop in `load_corpus`; parse Scryfall `type_line` once into `Card`; remove `Play.kind == "observe"` (notes live on `Observation.note`).
-6. **Unused `CatalogEvent.searched_without_vod`:** delete it and its `report` line; search coverage stays the docs paragraph (exhaustive index deferred below).
-7. **Readable Markdown stays current.** `admit` writes `readable/<game>.md` and `INDEX.md` with the transcript; a test compares committed Markdown with what each transcript renders. `compile` writes logs only (drop `--logs-only`).
+### Pass 4 — Complete in `79dc5925b`: reviewed `look` / `admit`, state-derived validation, explicit seats and shared GRE zone IDs.
 
-Checks: corpus tests, existing `export_arena` cases, pinned-parser pass on the recompiled pilot (byte size vs. 105,636), Torch-free import, `scripts/public_api.py check`. Teaches: whether the stricter validator still admits the pilot and how tokens are best named.
+The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals needed structured references to the cards already named in the narration, including explicit Shark and Treasure targets. The 105,636-byte log is byte-identical to Pass 1 and passed the pinned parser. Twenty focused tests passed, including native exports and the Torch-free check. The public API matched its snapshot. The MTG-666 checkout read all 26 states and resolved their card objects with the migrated sidecar. MTG-665 received the writer and raw-envelope guidance.
 
 ### Pass 5 — Measure review on three broadcast styles, then decide the rest
 Concept question 1 answered headless with **(a)**: review three more selected games, one each of Arena client, tabletop with overlays, classic tabletop (hidden hands, side-camera cuts), with `look` + reviewer session + `admit`. Record per game the reviewer's model spend and wall time, states/plays, gaps. Check the VOD opening and finish first (some chapters join in progress; 22 matches still unsegmented). *Passed over:* (b) commit to all 39 now — cost unmeasured; (c) stop at the pilot — Jack asked for ~5 per player. Then write the measured per-game cost and a proposal for the remaining games in the plan and `scratch/questions.md`; scaling to ~50 is a decision for Jack if it exceeds the USD 25 no-ask bound.

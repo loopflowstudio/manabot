@@ -18,7 +18,7 @@ The sync applied the planned prototype cleanup because its remaining callers
 depended on the conflicted tactics APIs. The QA pages and reading order from
 MTG-535 replaced the prototype's copies.
 
-The pilot uses reviewed `--observations` input. Keep the paid whole-chapter
+The initial pilot used reviewed `--observations` input. Keep the paid whole-chapter
 draft in the cache as evidence of its coverage gap. Both decklists are
 registered lists. Academy's card table and visible zones suffice for Watch, so
 the GRE ConnectResp carries the primary list only. Event date plus VOD seconds
@@ -39,3 +39,9 @@ Concept review 2 (`095a34009`), answered headless with the recommended option:
 7. Minimum for a game to count: every visible change narrated, cuts as gaps, hidden hands counted.
 8. One-shot model draft: deleted; `look` + reviewed `admit` replace `transcribe`.
 9. Token appearances: name the token as a play target unless the pilot shows the source-naming rule is needed.
+
+Pass 4 kept explicit token targets. Reviewed tracks declare both player slugs
+in seat order and use `target_seat` when the action affects the other player.
+`look` uses the first source and includes both requested endpoints. The
+migrated named pilot track is cached at
+`.runs/pro-games/cache/review/duke-steuer-g5.track.json`.
