@@ -1,4 +1,4 @@
-at: 97557f79909a0b6d46a51e41fc4e5e3d56bd366a
+at: 7adde23ac6cf89ea76c6a2b6598ab98700b2f398
 first:
   - path: docs/learning.md
     why: Clock semantics and how to configure the traces
@@ -14,6 +14,14 @@ first:
     why: Clock readings stay aligned with retained decision rows
   - path: manabot/policy/credit_clock.py
     why: Turning native readings and actions into trace counters
+  - path: scripts/credit_assignment_probe.py
+    why: Checkpoint admission, local commands and JSON summaries
+  - path: manabot/eval/credit_assignment_probe.py
+    why: Paired credit estimates and filter replay
+  - path: manabot/eval/policy_games.py
+    why: Batched self-play and isolated snapshot continuations
+  - path: manabot/eval/timing_drift.py
+    why: Etude callback scores forks on fixed timing rows
   - path: manabot/training/updates/targets.py
     why: Independent traces and their shared leave-one-out root targets
   - path: manabot/training/updates/selection.py
@@ -26,6 +34,8 @@ first:
     why: Resume validates the saved learning model
   - path: tests/training/test_credit_assignment.py
     why: Replay agreement and hand-calculated training outcomes
+  - path: tests/eval/test_credit_assignment_probe.py
+    why: CPU commands, estimator checks and timing callback
 hide:
   - path: tests/public_api.json
     why: Generated contract records the rollout field rename

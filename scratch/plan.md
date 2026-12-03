@@ -201,7 +201,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 
 1. **Done in `b6110e6ab`.** Native clock readings, learner controls, and legacy-save resume. Probe code imports the clock table from `manabot/policy/credit_clock.py`.
 2. **Done in `97557f799`.** Shared cast timing, per-update pass diagnostics and the Main-1 Etude panel. Filter replay can reuse `cast_timing_rows` on sampled pass indices. Native priority puts spell casts before pass, preserving all casts on these rows under first-legal truncation.
-3. **Probe + drift.** `credit_assignment_probe.py` (`branch-probe`, `filter-replay`), `timing_drift.py`, CLI demo on a test checkpoint on CPU. Target 6.
+3. **Done in `7adde23ac`.** Paired snapshot and filter probes, plus the fixed parent timing callback `manabot.eval.timing_drift.play`. Target 6.
 4. **Fork experiment + acceptance.** `experiments/credit_assignment_forks.py` with `fork-segment-070` and scale constants, registration in `tests/eval/test_experiment_files.py`, then the full acceptance check. Target 7.
 
 ### Pass 1 verification
@@ -214,6 +214,18 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 
 - `uv run --no-sync python scripts/verify_plan.py run --base 2bee42d21` passed in 55.452 seconds, with a dev extension build, 296 passing Python tests and three skips.
 - Replay counts, the matched rollout fixture, the real Etude update metrics, the ML panel and package boundaries passed in the directed run (57 passing tests and one skip in 15.82 seconds). The public API snapshot and scoped Ruff check passed.
+
+### Pass 3 verification
+
+- `uv run --no-sync python scripts/verify_plan.py run --base d7849b2a6` passed in 26.557 seconds with 276 passing tests and one skip. The public API snapshot and scoped Ruff check passed.
+- On CPU, the Elemental filter demo collected 64 rows and measured all 11 traces in 1.43 seconds. TLA+FDN filter replay on the same fixture collected 64 rows in 1.96 seconds using both verified held-out corpora from the local cache. The Elemental branch demo finished in 24.06 seconds with four roots per timing bucket and 48 complete pairs. The Etude callback test held row counts fixed across forks and returned zero KL for parent against itself.
+- MLX and bf16 execution on mini-r2 remain unverified. These demos used a small test checkpoint. Its measured ratios do not set the fork scales.
+
+### Pass 4 handoff
+
+- The current stack lacks `UniformDecks.group_sizes`. It is on `origin/main` in `664509d7c` (#707). After sync, use that support for the 50/50 per-seat fork source. Use the same group sizes on mixed held-out filter replay before taking ratios for the launching commit. Pass 3's mixed filter smoke sampled uniformly over the combined roster, which has 873 playable TLA pools and 1,655 playable FDN pools.
+- The champion declaration is available at `git show e4afa1f65:experiments/tla_fdn_champion.py`. It is outside this Task's stack. Use it as the reference for the schedule and source settings.
+- Seat the fork first and the parent second in `manabot.eval.timing_drift.play`. The callback takes a `TimingDeal` with the digest, input name and two positions in the playable held-out split. Each match scores four parent self-play legs and emits one `timing_kl` row with sums and row counts. Declare one indexed Etude match per deal and pool by the row counts.
 
 ## Deferred findings
 

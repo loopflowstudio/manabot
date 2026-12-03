@@ -18,3 +18,6 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 6. Branch probe pairs the pass slot against the policy's modal cast slot with paired library-shuffle seeds.
 7. Selection trace is set whole (clock and lambda together) rather than inheriting per field from the policy trace.
 8. The clock table lives in `manabot/policy/credit_clock.py`. It reads the native action enum for non-pass credit. The package-boundary test requires generic returns to import without the engine.
+9. Filter replay stratifies by position bins pooled across rounds. The first decision represents a singleton round. It uses the training quantile and floor for every variant.
+10. Branch discovery reserves one uniformly sampled position per timing bucket per game and fills balanced quotas. A failed continuation drops its whole cast/pass pair. The two branches share both the library-shuffle seed and the policy-sampling seed.
+11. Filter replay uses complete games for checkpoints with policy event history because the collector cannot bootstrap both players' event history at exact quota. Other checkpoints use exact quota.
