@@ -1,11 +1,11 @@
-at: db9ffe940725d6600624796731d24f764a0f8a49
+at: 4fbf964c830118027b8be7083eaccf86a1bb474c
 first:
   - path: docs/pro-games.md
-    why: Broadcast review, admission and compilation workflow
+    why: Review, compile and watch a broadcast game
   - path: content/pro_games/INDEX.md
     why: Four timed play-by-plays across three broadcast styles
   - path: scratch/broadcast-review.md
-    why: Review times, evidence gaps and remaining queue
+    why: Browser results, transcription effort and remaining games
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
   - path: scratch/extraction-benchmark.md
