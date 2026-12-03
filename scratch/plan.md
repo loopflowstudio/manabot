@@ -599,6 +599,37 @@ The four-decision prefix retained 768 simulations, zero cap hits and score diges
 
 At `1dee2f0c6`, 41 directed payment and layer checks passed in 60.23 s including compilation. The new test pays a generic activation fee from a Forest and preserves floating red for the enclosing payment. Both Wolfrider tests passed in 46.20 s, including the redirected-sacrifice negative, five colors and snapshot replay through the paid receipt. Four debug `bench_states` self-tests passed in 66.18 s. The pass verifier against `fd64b4f93` passed in 192.777 s (2,386 Rust and 218 Python tests). Full debug, CI Engine Budget and Academy end-to-end checks remain with CI.
 
+#### Performance review after Slice 13 — iterate
+
+Deferring reserved-source preparation delivered the local saving forecast in pass 3. At 32 Clones the preceding pass reduced opening Wolfrider from 23.94M to 14.37M instructions and the first Swamp tap from 23.62M to 14.38M. This review reproduced both candidate counts, all 68 payment and entry rows' combined digests, and the nine Wolfrider checkpoint records' SHA-256 (`ba687ce4…`). The preceding pass also compared both published actions and all seven immediate replies at each size. The full-game and search costs were essentially flat against the pass base.
+
+**Curated release comparison.** Stack parent `fe619c490` and reviewed checkout `fd9a237fd` (engine `1dee2f0c6`) used separate target directories on one M4 Max, rustc 1.98.1, locked release builds and default features. The CI example and curated setup sources match. Instructions come from uninstrumented processes. Wall time varied with other work on the host.
+
+| Workload | Parent / candidate, billion retired instructions | Change | Wall seconds, parent / candidate |
+|---|---:|---:|---:|
+| 499 matched games | 35.224 / 35.357 | +0.38% | 7.58 / 8.21 |
+| Four matched search decisions | 29.926 / 30.871 | +3.16% | 6.09 / 3.79 |
+| All 512 games | 36.168 / 36.167 | <0.01% | 5.00 / 6.06 |
+| All 120 search decisions | 631.185 / 683.497 | +8.29% | 39.45 / 40.40 |
+
+Both full runs reproduced their respective four recorded digests. The rules correction changes some trajectories in both full workloads. The matched games retained 114,052 steps and digest `13008220047611024992`. Running the four-decision search in reverse order gave +3.15% instructions. Both orders and the separate CPU profiles retained 768 simulations, zero cap hits and the full `1444c945…` score digest.
+
+**Inside the search rollouts.** A temporary driver hashed each serialized native action space, including its focus and player, and each sampled index in `Game::random_playout`. It paired playouts by their order within decision, world, root action and rollout. All 768 winners matched. Exactly 761 pairs also matched on their complete post-root offer/choice trace and step count (180,587 native decisions). The other seven pairs are excluded from the following attribution. The counter reads bracketed each native step, excluding trace serialization, the initial root action and world construction. Both diagnostic builds reproduced the uninstrumented outer scores.
+
+On these 761 pairs, summed step instructions rose from 30.621B to 31.489B. The 19,140 cast steps rose from 3.222B to 3.854B (+19.6%), accounting for 633M of the 868M net increase. Payment-confirmation steps fell by 64M. These diagnostic totals include counter-read overhead and serve only to attribute the independently measured release excess.
+
+For reproduction, BLAKE3 consumed `serde_json::to_vec(space)` and the little-endian 64-bit sampled index before each playout step. The seven differing traces were at zero-based rollout indices 77, 183, 211, 220, 247, 296 and 418. SHA-256 over the 768 hex trace digests, each followed by a newline, was `55d56d5855180889dfacf5ee04d41793f1a2ead899bca476b7a3323509c80285` on the parent and `8b5df520c5ab8d926877a476c8795d7014ef8ded5a7763ea6a052e1cd2a27fe4` on the candidate. A second diagnostic counted layer-board builds inside the same matched cast steps. The parent built 37,749 boards and the candidate built 55,849, an additional 0.95 builds per cast. Across all matched step kinds the increase was 17,610. The earlier review had whole-search samples and equal outer scores. It lacked the internal traces and per-action attribution.
+
+Counting the first reader on each cache miss located the full net difference. Trigger-index construction requested 30,132 boards on the candidate (19,847 on the parent), day/night synchronization requested 20,741 (11,765), and the hand-reveal query requested zero (1,161). The other callers' counts matched. The reader identifies where the rebuild was paid. The state write that caused each miss still needs an intervention to establish causality.
+
+**Wolfrider scaling.** Opening at 8, 16 and 32 Clones cost 2.41M, 5.17M and 14.37M instructions. The last doubling still cost 2.78×. At 64 the fixture passes priority to the other seat, as documented above. Sampling only the opening step at 32 found `payable_after` in 237/248 stacks, `fund_upfront` in 174 and source construction in 79. These counts overlap. The profile retained the stock opening witness digest `3770223806587116205` and 34 board rebuilds. The published activation had 7, 15 and 31 physical aliases at the three sizes. Each aliased Clone compared interchangeable with the first alias at the payment stop. The two Swamps also shared one published tap.
+
+**Behavior checks.** All 41 payment and layer-cache debug checks, 12 Wolfrider and night-entry checks, three Feed checks and four benchmark self-tests passed in this review. Full debug, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+**Next pass.** Start with ordinary spell announcement in `managym/src/flow/zones.rs`. After `mint_appearance` records the zone change, `commit_zone_move` takes a mutable object through `TrackedState` for `show_profile`. That borrow advances every revision in `flow/game.rs`, even for the front profile for which `Object::show_inset` writes nothing. Test skipping this no-op borrow on front-face stack entry. Preserve the CR 601.2a move, zone-dependent invalidation, actual face changes, events and pending choices. Recheck the debug cache oracle, the per-cast build counts, all 768 candidate playout traces, and the uninstrumented matched prefix. This tests a branch-local cause without changing trigger or day/night semantics.
+
+For the remaining Wolfrider growth, test one Boolean activation proof per interchangeable source class in `mana_ability_actions_with` (`managym/src/flow/mana.rs`). Use the native permanent-equivalence check in `flow/interchangeable.rs`, accounting for ability, reservations and obligations. Emit each physical source in its original order and compare each shared answer with its own native search in debug. Use `managym/examples/bench_states.rs` at 8/16/32 to verify the opening, first Swamp tap, aliases, all color replies, ordered witnesses and replay. General layer evaluation and priority enumeration remain `engine-performance` follow-ups.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)

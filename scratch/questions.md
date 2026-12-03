@@ -41,3 +41,5 @@
 - Slice 12 compares with its starting engine at `bdc85bd32`. The reserved model answers only when it produces a complete fixed-tap witness for the colored remainder. A failed proof goes through the native search, which also serves as the debug oracle for the exact successful path.
 
 - Slice 13 uses `fd64b4f93` as its paired control. The earlier stack-parent run remains the reference for the branch-wide search excess. The Wolfrider fork comparison takes each published action and each immediate reply at 8, 16 and 32 Clones.
+
+- Pass 4 attributes per-step search cost only to playout pairs with identical complete native offers, sampled indices, lengths and winners after the root action. The uninstrumented prefix remains the measure of end-to-end cost. Using the full serialized action space makes object identity and focus part of this diagnostic comparison.
