@@ -114,8 +114,8 @@ def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
-    large = tla_compile.v3()
-    small = tla_compile.v2()
+    large = tla_compile.settings("v3")
+    small = tla_compile.settings("v2")
     assert small.model == large.model.model_copy(
         update={
             "hidden_dim": 160,

@@ -1,7 +1,7 @@
 """Compare cold eager and Inductor self-play processes on one dedicated L4.
 
-The outer Etude job holds the host. Every cell uses the maintained update
-benchmark in a fresh process and Etude home, with a private compiler cache.
+The outer Etude job holds the host. Every cell runs ordinary self-play in a
+fresh process and Etude home, with a private compiler cache.
 """
 
 from contextlib import nullcontext
@@ -22,6 +22,7 @@ from unittest.mock import patch
 
 from etude.jobs import TrainingJob
 from etude.spec import Variable
+from etude.train.read import read
 from etude.train.state import read_state
 from etude.train.tracking import track
 import psutil
@@ -32,11 +33,10 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.experiment.setup import machine_setup
 from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
-from manabot.training.loops.self_play import SelfPlay
+from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, corpus_path
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.state.continuation import LEARNER_FILE
 import managym._managym as engine
-from scripts.bench_training_update import BenchmarkConfig, train as train_update
 
 Arm = Literal["eager", "compiled"]
 Size = Literal["v3", "v2"]
@@ -47,6 +47,16 @@ CORPUS_SHA256 = "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ec
 
 class Config(BaseModel):
     smoke: bool = False
+
+
+class Cell(BaseModel):
+    size: Size
+    arm: Arm
+    smoke: bool
+
+    @property
+    def updates(self) -> int:
+        return 1 if self.smoke else 8
 
 
 def settings(size: Size, *, smoke: bool = False) -> SelfPlay:
@@ -81,51 +91,36 @@ def settings(size: Size, *, smoke: bool = False) -> SelfPlay:
     )
 
 
-def v3() -> SelfPlay:
-    return settings("v3")
-
-
-def v2() -> SelfPlay:
-    return settings("v2")
-
-
-def smoke_settings() -> SelfPlay:
-    return settings("v3", smoke=True)
-
-
-def train_cell(config: BenchmarkConfig) -> None:
-    arm = os.environ["BENCH_ARM"]
-    if arm == "compiled":
-        assert config.settings.device == "cuda" and config.settings.precision == "bf16"
+def train_cell(config: Cell) -> None:
+    workload = settings(config.size, smoke=config.smoke)
+    if config.arm == "compiled":
+        assert workload.device == "cuda" and workload.precision == "bf16"
         compiled = torch.compile(
             ActorCritic._forward_distribution_body, backend="inductor", dynamic=True
         )
         scope = patch.object(ActorCritic, "_forward_distribution_body", compiled)
     else:
-        assert arm == "eager"
         scope = nullcontext()
-    with scope:
-        train_update(config)
+    with scope, track(clocks=CLOCKS, config=config) as run:
+        (run.out / "benchmark_settings.json").write_text(workload.model_dump_json())
+        self_play(workload, run, updates=config.updates)
 
 
-def driver_file(directory: Path) -> Path:
-    source = (ROOT / "scripts/bench_training_update.py").read_text()
-    for old, new in (
-        ("timeout=240,", "timeout=7200,"),
-        (
-            'TemporaryDirectory(prefix="manabot-update-")',
-            'nullcontext(os.environ["BENCH_HOME"])',
-        ),
-        (
-            "from scripts.bench_training_update import BenchmarkConfig, train",
-            "from experiments.tla_compile import BenchmarkConfig, train_cell as train",
-        ),
-    ):
-        if source.count(old) != 1:
-            raise RuntimeError(f"update benchmark changed: {old}")
-        source = source.replace(old, new)
-    path = directory / "bench.py"
-    path.write_text(source)
+def cell_declaration(directory: Path, cell: Cell, seed: int) -> Path:
+    # The pinned corpus expands to over 6 MiB of settings. Bind it as a verified
+    # input and keep the Etude run's config within its 1 MiB limit.
+    corpus = corpus_input().model_copy(update={"uri": corpus_path().as_uri()})
+    path = directory / "measurement.py"
+    path.write_text(
+        "from etude.jobs import TrainingJob\n"
+        "from etude.spec import Input\n"
+        "from experiments.tla_compile import Cell, train_cell\n\n"
+        "def training_jobs() -> list[TrainingJob[Cell]]:\n"
+        "    return [TrainingJob(name='measurement', train=train_cell, "
+        f"config=Cell.model_validate_json({cell.model_dump_json()!r}), "
+        f"inputs=(Input.model_validate_json({corpus.model_dump_json()!r}),), "
+        f"seeds=({seed},))]\n"
+    )
     return path
 
 
@@ -138,7 +133,19 @@ def digest(path: Path) -> str:
         return file_digest(stream, "sha256").hexdigest()
 
 
-def retain_tensor_digests(out: Path, seed: int) -> None:
+def retain_measurement(out: Path, seed: int, updates: int) -> None:
+    recorded = read(out / "track", "measurement", f"measurement@{seed}")
+    rows: list[dict[str, float]] = [
+        {"updates": float(i)} for i in range(1, updates + 1)
+    ]
+    for metric in recorded.metrics():
+        points = recorded.points(metric, "updates")
+        for update, value in zip(points.x, points.y, strict=True):
+            if update > 0:
+                rows[int(update) - 1][metric] = float(value)
+    if any("coordinates/training_seconds" not in row for row in rows):
+        raise RuntimeError("benchmark completed without all timed updates")
+    (out / "rows.json").write_text(json.dumps(rows, indent=2))
     saved = read_state(
         out / "track" / "measurement" / f"measurement@{seed}" / "out" / "state"
     )
@@ -183,6 +190,7 @@ def host_readings() -> dict[str, object]:
         "python": sys.version,
         "torch": torch.__version__,
         "etude": version("etude-sdk"),
+        "revision": os.getenv("ETUDE_COMMIT"),
         "engine_sha256": digest(Path(engine.__file__)),
         "lock_sha256": digest(ROOT / "uv.lock"),
         "corpus_sha256": corpus_input().sha256,
@@ -236,42 +244,29 @@ def sample_memory(pid: int, path: Path, stopped: Event) -> None:
             stopped.wait(2)
 
 
-def execute_cell(
-    driver: Path, out: Path, size: Size, seed: int, arm: Arm, *, smoke: bool = False
-) -> None:
+def execute_cell(out: Path, cell: Cell, seed: int) -> None:
     out.mkdir(parents=True)
+    declaration = cell_declaration(out, cell, seed)
     env = {
-        **os.environ,
+        **{
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith("ETUDE_")
+            or name in {"ETUDE_COMMIT", "ETUDE_SOURCE_DIR"}
+        },
         "PYTHONPATH": str(ROOT),
-        "BENCH_ARM": arm,
-        "BENCH_HOME": str(out),
+        "ETUDE_HOME": str(out),
         "TORCHINDUCTOR_CACHE_DIR": str(out / "inductor"),
         "TRITON_CACHE_DIR": str(out / "triton"),
         "TORCHINDUCTOR_COMPILE_THREADS": "2",
         "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
         "TORCH_LOGS": "recompiles",
     }
-    recipe = "smoke_settings" if smoke else size
-    print(f"start {out.name} {size} {seed} {arm}", flush=True)
+    print(f"start {out.name} {cell.size} {seed} {cell.arm}", flush=True)
     started = time.time_ns()
     with (out / "run.log").open("w") as log:
         with subprocess.Popen(
-            [
-                sys.executable,
-                str(driver),
-                "--recipe",
-                f"experiments.tla_compile:{recipe}",
-                "--device",
-                "cpu" if smoke else "cuda",
-                "--seed",
-                str(seed),
-                "--streams",
-                "2" if smoke else "256",
-                "--updates",
-                "1" if smoke else "8",
-                "--json",
-                str(out / "rows.json"),
-            ],
+            [sys.executable, "-m", "etude", "train", str(declaration)],
             env=env,
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -280,13 +275,13 @@ def execute_cell(
             sampler = Thread(
                 target=sample_memory, args=(process.pid, out / "memory.jsonl", stopped)
             )
-            if not smoke:
+            if not cell.smoke:
                 sampler.start()
             try:
                 code = process.wait()
             finally:
                 stopped.set()
-                if not smoke:
+                if not cell.smoke:
                     sampler.join()
     (out / "elapsed.json").write_text(
         json.dumps({"started_ns": started, "finished_ns": time.time_ns(), "exit": code})
@@ -296,7 +291,7 @@ def execute_cell(
     if code:
         tail = (out / "run.log").read_text().splitlines()[-35:]
         raise RuntimeError(f"{out.name} exited {code}\n" + "\n".join(tail))
-    retain_tensor_digests(out, seed)
+    retain_measurement(out, seed, cell.updates)
     print(f"finished {out.name}", flush=True)
 
 
@@ -304,9 +299,10 @@ def train(config: Config) -> None:
     with track(config=config) as run:
         if corpus_input().sha256 != CORPUS_SHA256:
             raise ValueError("the prescribed TLA pool digest changed")
-        driver = driver_file(run.out)
         if config.smoke:
-            execute_cell(driver, run.out / "smoke", "v3", SEEDS[0], "eager", smoke=True)
+            execute_cell(
+                run.out / "smoke", Cell(size="v3", arm="eager", smoke=True), SEEDS[0]
+            )
             return
         if (
             command_output("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
@@ -321,7 +317,7 @@ def train(config: Config) -> None:
                 for seed in SEEDS:
                     cell = staging / f"{size}-solo-{ordinal}-{arm}-{seed}"
                     try:
-                        execute_cell(driver, cell, size, seed, arm)
+                        execute_cell(cell, Cell(size=size, arm=arm, smoke=False), seed)
                     finally:
                         if cell.exists():
                             cell.rename(run.out / cell.name)
