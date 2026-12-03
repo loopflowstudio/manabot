@@ -276,9 +276,9 @@ the current inherited target and earlier picks. A pending copy links back
 to its original while that exact occurrence is on the stack. The copy's
 retained face supplies its text when the original has left.
 
-The next coverage pass should carry divided shares on target edges. The
-rules keep shares by slot through copying and retargeting. Two slots of
-one clause can have different shares even when they use the same instruction.
+The rules keep divided shares by slot through copying and retargeting. Two
+slots of one clause can have different shares even when they use the same
+instruction.
 
 ## Divided targets
 
