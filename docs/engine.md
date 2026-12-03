@@ -1442,6 +1442,13 @@ the mana cost, discard cost and search instructions. Paying puts the Crawler
 in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
 
+When Katara, Water Tribe's Hope asks for X, Scene links the prompt to the
+announced ability and its source. Spells and abilities use the same X
+prompt, with one offer for each legal amount. Katara requires a positive X.
+The ability keeps the selected amount through waterbend payment and on the
+stack. On resolution, creatures the activating player controls have base
+power and toughness X/X until end of turn.
+
 When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
 to tap and links each creature that has already paid to the announced ability.

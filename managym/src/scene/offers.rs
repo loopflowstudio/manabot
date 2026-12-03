@@ -758,6 +758,16 @@ impl<'game> Projection<'game> {
         })
     }
 
+    fn announce_x(&mut self, actions: &[Action]) -> Result<(), AgentError> {
+        self.scene.prompt_kind = PromptKind::AnnounceX.word();
+        self.offers(actions, |_, action| match action {
+            Action::ChooseMode { mode, .. } => {
+                Ok((vec![OfferRole::X.text(program(mode)?)], vec![]))
+            }
+            _ => Err(unsupported(action)),
+        })
+    }
+
     fn choose_target(
         &mut self,
         actions: &[Action],
@@ -1544,14 +1554,25 @@ impl<'game> Projection<'game> {
                 }),
                 _,
             ) => {
-                self.scene.prompt_kind = PromptKind::AnnounceX.word();
                 self.announce(*object, *player, *cast, &[])?;
-                self.offers(actions, |_, action| match action {
-                    Action::ChooseMode { mode, .. } => {
-                        Ok((vec![OfferRole::X.text(program(mode)?)], vec![]))
-                    }
-                    _ => Err(unsupported(action)),
-                })
+                self.announce_x(actions)
+            }
+            (
+                Some(PendingChoice::ActivationX {
+                    player,
+                    permanent,
+                    ability,
+                    ..
+                }),
+                _,
+            ) => {
+                self.announce_activation(
+                    *player,
+                    ActivationSource::Permanent(*permanent),
+                    activation_program(ability, None)?,
+                    0,
+                );
+                self.announce_x(actions)
             }
             (
                 Some(PendingChoice::KickerChoice {

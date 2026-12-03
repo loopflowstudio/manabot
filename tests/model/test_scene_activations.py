@@ -55,6 +55,71 @@ def cost_taps(names: dict[int, str], scene: _Scene) -> set[str]:
     }
 
 
+@torch.no_grad()
+def test_katara_announces_each_payable_x_and_resolves_at_that_size(
+    activation_policy: ScenePolicy,
+) -> None:
+    katara = "Katara, Water Tribe's Hope"
+    payers = ("Gray Ogre", "Hill Giant", katara)
+    env = priority_root((), payers, opponent=("Craw Wurm",))
+    caster = env.decision_observation().agent.player_index
+    names = definition_names(env)
+    priority = observe(env)
+    activated = choose(env, f"({katara})")
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "AnnounceX")
+    subject = about(scene)
+    assert scene.nodes[subject].kind == word("NodeKind", "Ability")
+    assert columns(scene, subject)["stack_depth"] == 0
+    (source,) = [
+        edge.target
+        for edge in scene.edges
+        if edge.source == subject and edge.role == word("EdgeRole", "Source")
+    ]
+    assert scene.nodes[source].kind == word("NodeKind", "Permanent")
+    assert printing(names, scene, source) == katara
+    (terms,) = scene.nodes[subject].programs
+    assert terms == priority.offers[activated].operands[0].program
+
+    native = env.decision_observation().action_space.actions
+    assert [action.mode_index for action in native] == [1, 2, 3]
+    prepared = activation_policy.prepare(scene)
+    logits, value = activation_policy(prepared)
+    assert logits.shape == (3,)
+    assert logits.isfinite().all() and logits.unique().numel() == 3
+    assert value.isfinite()
+    for offer, x in zip(scene.offers, [1, 2, 3], strict=True):
+        (amount,) = offer.operands
+        assert amount.role == word("OfferRole", "X")
+        assert amount.program == [(TOKEN_KINDS["integer"], x)]
+        branch = env.clone_env()
+        branch.step(prepared.actions[offer.action])
+        payment = observe(branch)
+        assert columns(payment, about(payment))["x"] == x
+        for payer in payers[:x]:
+            choose(branch, f"({payer})")
+        stacked = observe(branch)
+        assert columns(stacked, about(stacked))["x"] == x
+        resolve(branch)
+        board = branch.observation_for_player(caster)
+        assert {
+            (
+                p.characteristics.name,
+                p.characteristics.power,
+                p.characteristics.toughness,
+            )
+            for p in board.agent_permanents
+        } == {(name, x, x) for name in payers}
+        assert {
+            p.characteristics.name for p in board.agent_permanents if p.tapped
+        } == set(payers[:x])
+        (opponent,) = board.opponent_permanents
+        assert (opponent.characteristics.power, opponent.characteristics.toughness) == (
+            6,
+            4,
+        )
+
+
 def test_rioter_taps_an_ally_and_exiles_the_announced_target(
     activation_policy: ScenePolicy,
 ) -> None:
