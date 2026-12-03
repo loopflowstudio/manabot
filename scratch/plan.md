@@ -21,6 +21,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R3** `79cacb6f9` offered and committed messages in every trunk block; critic reads chooser and turn.
 - **R4** `4c0b4c141` stacks preserve logits/value/gradients; disclosed pools count reveals once.
 - **R5** `29e18e0e8`, `f38173568` mixed Scene/v11 vector, scalar, evaluation-child and Academy play; both families finished 10 BF16 updates on one Colab L4 (Scene ≈USD 0.04, v11 ≈USD 0.03). Scene update 1.55× v11 (host preparation 5.25 s vs 1.62 s is the widest gap). Eight crossed TLA legs replayed for both CPU and CUDA checkpoints. [Report](../experiments/reports/tla-scene-v11-small.md). Done-when 7, 8 and 9 are met at SMALL size.
+- **R6** `dbf6a938c` puts the decision view in Scene, admits shared settings before collection and play, separates typed edge labels from literal text, and retains the decision when projection aborts collection. The deletion inventory is below.
 
 Spend so far: ≈USD 0.07 of the USD 50 cap.
 
@@ -31,20 +32,11 @@ Spend so far: ≈USD 0.07 of the USD 50 cap.
 - Learning probe status (`experiments/reports/scene_mode_binding.md`, `e8cabc41a`): targets 40/40 on every seed; priority clears all cells only on 609/611; 612/613 miss held-out printings; 614 stays at chance on Azula priority. No encoder variant earned a default. The learning comparison now belongs to the self-play experiment (Pass R7).
 - `CreateTokenCopy` over a departed target reads last known form (CR 608.2h).
 
-## Concept review 2026-12-03 (`77801e825`, `scratch/concept-review.page.html`): dispositions
+## Concept review 2026-12-03
 
-Board, offers, stacking and offer truncation line up with what a player sees. The fork boundary does not, and the vocabulary claim is stronger than the code. Taken headlessly as recommended (flagged for ship-review):
-
-1. **Decision view ownership — Q1a, R6.** `managym/src/flow/decision_view/` (4,445 lines) has no reader outside `managym/src/scene/` (617 lines; only `flow/mod.rs` declares it). Move it under `managym/src/scene/` and fold `DecisionView` into Scene so deleting Scene is deleting one native directory; stacking sits beside the pool counts it duplicates. *Passed over:* keep it in `flow/` as a shared authority (true only once Academy's `decision_surface` reads it; that is the deferred migration, and moving back is a rename).
-2. **Match settings and family dispatch — Q3a, R6.** Scene's space wraps v11's `ObservationConfig` for the offer cap, and an all-Scene game's `game_space` still returns a v11 `ObservationSpace`. Introduce a record owned by neither family (offer cap, overflow, mana payment mode, mana floats) that each family's space holds, plus a small family protocol (`rows`, `record`, settings) so callers stop testing types: `manabot/training/rollout/collection.py` has 12 `isinstance(… SceneRows | SceneSpace)` tests and nine more files one or two each. `ObservationConfig` keeps serializing the same keys. *Passed over:* waiting until the comparison picks a family (the outcome is a deletion and should be mechanical on either side). Naming follows the repo rule (no `Offer*` collision with existing terms; check before choosing).
-3. **`certainty` always 1.0 — Q2a, R6.** Drop the column from native nodes, packing, projection and Scene checkpoint columns. The belief Task adds it with the first value that is not one. Scene checkpoints written before this are private and may be refused by name.
-4. **Vocabulary is enumerated, not closed — R6.** Code has six message kernels, 32 answer labels and 39 ask words as 73 string literals plus a hand-kept 93-entry `LEXICON`. Make `AnswerLabel` and `AskTerm` enums beside `EdgeKind` (each with `ALL` and `word()`) and derive `words()`, so an unadmitted word cannot reach a game. Give `Edge` a `label` field so `literal` holds only an amount or offer text. Fix the duplicate label in the two tap arms of `cost_objects`. Correct `scratch/redesign.md` and this plan: an ask is a verb word on the holder (Arena's prompt), not a span blank, except target choices. *Passed over:* pointing every ask at a printed span.
-5. **Failure path unchecked — R6 check.** 44 `AgentError` sites cover unexpected `(decision, action)` pairs; exhaustiveness holds over `Decision` arms only. Trace what the Scene collector does with that error mid-update and test it (counted and the game abandoned like v11's capacity path, or the update fails loudly — whichever v11 does for `AgentError`).
-6. **No history in Scene — Q4a, deferred** (below).
-7. **Uniform answer storage — already deferred**, still right.
-8. Host preparation cost is context, not a finding; it is where R7 looks first.
-
-Q5 (pairing table) needs a person; nothing to act on headlessly.
+The ownership, vocabulary and failure-path findings from `77801e825` are
+addressed by R6. Academy's decision-surface migration, Scene history and
+uniform answer storage remain deferred. Q5 (the pairing table) needs a person.
 
 ## Outcome
 
@@ -253,9 +245,8 @@ item without private operands.
 ### Games with two families
 
 - One native game; the family is chosen at decision time for the acting seat.
-  Single-family vectors keep the fused step-and-encode path. A mixed game steps
-  once, learns the next acting seat, groups live slots by required layout and
-  encodes each slot **once**.
+  V11-only vectors use fused step-and-encode. Vectors with Scene step once,
+  group live slots by the acting policy, and encode each decision once.
 - Game settings that `shared_space` checks today (action limit, overflow
   handling, include-own memory) are matched across arms and chosen at setup;
   native offer order and truncation evidence are kept per seat; viewer memory
@@ -326,8 +317,14 @@ item without private operands.
 
 ## Next passes
 
-- **R6 — fork follows the concepts (one pass, ~45 min).** Findings 1–5 above: move the decision view under `managym/src/scene/`; game settings record and family protocol replacing the `isinstance` dispatch across `manabot/training/rollout/collection.py`, `manabot/eval/vector.py`, `manabot/sim/*`, Academy provider; drop `certainty`; `AnswerLabel`/`AskTerm` enums, `Edge.label`, derived lexicon; `AgentError` path test; correct `scratch/redesign.md`. Rebuild the debug extension; run the Scene suite, mixed-family evaluation fixture, pinned v11 pilot, `tests/test_package_boundaries.py`, `scripts/public_api.py check`, and `cargo check -p managym --features python`. Write each family's deletion list into this plan from the moved tree. *Teaches* whether deleting either family is now one directory per layer.
 - **R7 — comparison at MEDIUM and host preparation.** Profile Scene host preparation (5.25 s vs 1.62 s) and fix what is cheap; then the paired Scene vs v11 run on `experiments/tla_frontier.py` at `MEDIUM` (400 updates, ≈USD 3 per arm, Vast/Lium/Colab when RunPod refuses), seat-reversed paired evaluation, report with cost. Commit the report's question and method before scoring. Done-when 2's learning comparison is read here. *Teaches* whether Scene learns reliably on the hero recipe.
+  The current `training_jobs(..., compare_inputs=True)` branch and comparison
+  reader name only the SMALL jobs and 10-update milestone. Use the
+  `MEDIUM` cohort preset in `manabot/recipes/tla_trophy_cohort.py` for the
+  update budget and name the actual frontier model size in the report. The
+  v11 frontier comparator has zero decision records, history version zero,
+  decision memory disabled and zero belief buckets.
+
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)

@@ -707,3 +707,10 @@ the pairing table read wrong) needs a person. See the plan's dispositions.
   The ordinary native guard retains the active frame and the committed prefix.
   The collector learns no partial batch. Capacity recovery and step-isolated
   game errors remain separate code paths.
+
+- Local verification built the debug extension and checked Rust with Python
+  bindings. The Scene suite with self-play and mixed-family evaluation passed
+  146 cases. Focused Scene-only vector, Academy Watch, v11 GRU blanking,
+  collection and quota cases passed. The pinned pilot and public API check
+  passed. The package boundary run skipped its MLX-dependent check. Seven
+  native trigger-order tests passed, including the Scene context fixtures.

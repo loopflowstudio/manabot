@@ -1,19 +1,23 @@
-at: f3817356895081690e8165ecaaf391d729d553c3
+at: dbf6a938c8761bc840a20fef9c0a616c62baa4b6
 first:
-  - path: experiments/reports/tla-scene-v11-small.md
-    why: Shows paired replays and measured L4 cost
+  - path: scratch/redesign.md
+    why: Describes the prompt, answer and multiplicity contract
+  - path: managym/src/scene/mod.rs
+    why: Owns the graph and publishes native action slots
+  - path: managym/src/scene/words.rs
+    why: Derives the explicit Scene vocabulary from enums
+  - path: manabot/env/decision_settings.py
+    why: Defines the decision settings shared by both families
   - path: manabot/policy/game_input.py
-    why: Defines the shared settings for both input families
-  - path: manabot/eval/agents.py
-    why: Admits checkpoint bytes and prepares scalar policy rows
+    why: Admits a game's settings and optional v11 encoder
+  - path: manabot/training/rollout/collection.py
+    why: Opens one row reader and recorder per collector
   - path: manabot/eval/vector.py
-    why: Routes each live slot to its acting policy
-  - path: manabot/sim/policy_provider.py
-    why: Scores every legal offer in Academy
-  - path: experiments/tla_frontier.py
-    why: Declares the two training arms and paired deals
+    why: Reads each slot in its acting policy's family
+  - path: manabot/scene/checkpoint.py
+    why: Binds Scene weights to its new edge schema
+  - path: tests/training/test_scene_self_play.py
+    why: Checks Scene updates and projection failure evidence
   - path: tests/eval/test_vector_eval.py
-    why: Checks scalar, vector and native child play
-  - path: tests/academy/test_policy_runtime.py
-    why: Checks full offer scoring through live Watch
+    why: Checks mixed replay and Scene only vector setup
 hide: []
