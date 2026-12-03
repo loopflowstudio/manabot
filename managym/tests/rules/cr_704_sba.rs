@@ -330,6 +330,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,
@@ -464,7 +465,7 @@ fn cr_704_5m_n_p_attachment_legality_reads_layered_characteristics() {
     let attached = |s: &Scenario, id: PermanentId| {
         s.game().state.permanents[id]
             .as_ref()
-            .and_then(|permanent| permanent.attached_to)
+            .and_then(|permanent| permanent.attached_object())
     };
     let (mut s, [ogre, aura, axe]) = enchanted_and_equipped_ogre();
     let ogre_object = s.game().permanent_object(ogre);

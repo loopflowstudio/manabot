@@ -50,6 +50,9 @@ export interface PermanentItem {
   attached: PermanentItem[];
   /** What it has committed to the pending cost: "tapped to crew". */
   paid: string | null;
+  /** The player this Aura enchants, by name ("you", "Opponent"); it is drawn
+   *  first in that player's support row, beside their plate (CR 303.4). */
+  enchanting: string | null;
 }
 
 /** Identical permanents fanned as one pile; each copy stays its own control. */
@@ -62,7 +65,8 @@ export interface SideView {
   player: PlayerState;
   /** Creatures: the row nearest the centre line. */
   creatures: Pile[];
-  /** Lands, then other noncreature permanents: the row nearest the player. */
+  /** Auras enchanting this player, then lands, then other noncreature
+   *  permanents: the row nearest the player. */
   support: Pile[];
   offers: PlacedOffer[];
   /** The hand cards this viewer sees, less a spell being announced (drawn on the stack). */
@@ -255,7 +259,7 @@ function isLand(permanent: PermanentState): boolean {
 /** Everything a person could tell two permanents apart by, plus their offers. */
 function pileKey(item: PermanentItem): string {
   const p = item.permanent;
-  if (item.paid || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
+  if (item.paid || item.enchanting || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
   return JSON.stringify([p.name, p.controller_id, p.power, p.toughness, p.face_down ?? false,
     p.summoning_sick, p.printed_loyalty ?? null, badgesOf(p),
     item.offers.map(placed => placed.offer.label)]);
@@ -272,10 +276,18 @@ function piles(items: PermanentItem[]): Pile[] {
   return [...byKey.values()];
 }
 
-/** Every permanent on the battlefield by id, each host holding its attachments, whoever controls them. */
-function attachedItems(players: readonly PlayerState[], offersAt: (anchor: Anchor) => PlacedOffer[], paid: ReadonlyMap<number, string>): Map<number, PermanentItem> {
+/**
+ * Every permanent on the battlefield by id, each host holding its attachments,
+ * whoever controls them. An Aura attached to a player names that player's id,
+ * which shares the object reference space (CR 303.4), and is marked with whom
+ * it enchants.
+ */
+function attachedItems(players: readonly PlayerState[], names: PlayerNames, agent: PlayerState, offersAt: (anchor: Anchor) => PlacedOffer[], paid: ReadonlyMap<number, string>): Map<number, PermanentItem> {
+  const enchanted = new Map(players.map(player => [player.id, player.player_index === agent.player_index
+    ? (names.you === 'You' ? 'you' : names.you) : names.opponent] as const));
   const items = new Map<number, PermanentItem>(players.flatMap(player => player.battlefield).map(permanent => [permanent.id,
-    { permanent, offers: offersAt({ kind: 'object', id: permanent.id }), attached: [], paid: paid.get(permanent.id) ?? null }]));
+    { permanent, offers: offersAt({ kind: 'object', id: permanent.id }), attached: [], paid: paid.get(permanent.id) ?? null,
+      enchanting: permanent.attached_to === undefined ? null : enchanted.get(permanent.attached_to) ?? null }]));
   for (const item of items.values()) {
     const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
     if (host && host !== item) host.attached.push(item);
@@ -283,18 +295,22 @@ function attachedItems(players: readonly PlayerState[], offersAt: (anchor: Ancho
   return items;
 }
 
-/** Auras and Equipment are drawn with their host, even across the table. */
+/**
+ * Auras and Equipment are drawn with their host, even across the table; an
+ * Aura enchanting a player leads that player's support row, whoever controls it.
+ */
 function side(
   player: PlayerState, hand: CardState[], onStack: ReadonlySet<number | undefined>,
   items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[],
 ): SideView {
   const hosts = player.battlefield.map(permanent => items.get(permanent.id)!).filter(item => {
     const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
-    return !host || host === item;
+    return (!host || host === item) && item.enchanting === null;
   });
+  const enchanting = [...items.values()].filter(item => item.enchanting !== null && item.permanent.attached_to === player.id);
   const creatures = hosts.filter(item => isCreature(item.permanent));
   const rest = hosts.filter(item => !isCreature(item.permanent));
-  const support = [...rest.filter(item => isLand(item.permanent)), ...rest.filter(item => !isLand(item.permanent))];
+  const support = [...enchanting, ...rest.filter(item => isLand(item.permanent)), ...rest.filter(item => !isLand(item.permanent))];
   return {
     player,
     creatures: piles(creatures),
@@ -563,7 +579,7 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   // What the pending cost has already taken, by the object as it is now.
   const paid = new Map((frame.projection.decision_context?.paid ?? [])
     .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
-  const items = attachedItems(seats, offersAt, paid);
+  const items = attachedItems(seats, players, agent, offersAt, paid);
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   const you = side(agent, yourHand, onStack, items, offersAt);
