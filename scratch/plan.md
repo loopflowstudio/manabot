@@ -145,6 +145,34 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 - **S5 (Necroduality ETB chain):** 2× `Necroduality` + `Archghoul of Thraben` + `Headless Rider` + casting nontoken Zombies (`CreateTokenCopy` batch + ETB trigger checks); token permanents and board size double per nontoken Zombie cast. *(Linked from Slice 5)*
 - **S6 (Damage prevention + doubler combat batch):** `Magma Pummeler` (X=6) + 2 damage-modifying permanents blocking 4 attacking creatures simultaneously (`OrderReplacement` per damage leg + aggregated deferred counter removal); replacement choices grow with damage legs × replacement count. *(Linked from M6)*
 
+
+### Card performance check, 2026-12-03
+
+**Route to `optimize` for S2 only.** On `training-attack`, choosing the final attacker took 2.56× as many retired instructions at 16 training Soldiers as at 8. The number of training triggers went from 11 to 19. Instructions per additional Soldier rose from 38,463 over sizes 4–8 to 69,156 over sizes 8–16.
+
+**Release comparison.** The Task's synced base was `fc16e59d4` (the second parent of `edcb89dcf`). The candidate engine was `0c9058810`. Both builds used the same Apple M4 Max, macOS 26.7.4, rustc 1.98.1 and locked dependencies. Measured each default release executable directly with `/usr/bin/time -l`, with the default Cargo features and no benchmark instrumentation.
+
+| Workload | Base retired instructions | Candidate retired instructions | Change | Matching behavior |
+| --- | ---: | ---: | ---: | --- |
+| `bench_steps` | 35,848,320,754 | 36,049,866,831 | +0.56% | 512 games, 117,146 steps, 0 capped, digest `14376018159429316568` |
+| `bench_search` | 638,503,563,711 | 649,075,428,442 | +1.66% | 40 decisions per seed, 8,640 / 7,360 / 6,784 simulations, 0 cap hits |
+
+Search action counts and full score digests matched at every seed. The BLAKE3 digests in seed order (1, 2, 3) were `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a`, `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` and `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64`.
+
+**Constructed boards.** Ran the six named `bench_states` recipes in release with the `benchmark` feature, `--sizes 4,8,16 --layers actions,step,characteristics`. The combined behavior digest was `b5f2b4d4e42fd29b571ee868a7703e19b79dc453286ed700632160866e1b829a`. Payment-search calls and states were zero at the operations below. To measure the work they omit, a temporary copy of the harness read macOS `proc_pid_rusage(getpid(), RUSAGE_INFO_V4, …).ri_instructions` immediately before and after each layer operation. These are median retired instructions over the harness's three samples, excluding setup, forks and digesting. The probe reproduced the combined digest. The six recipes also completed all default layers at all three sizes with digest `2172e97fff55f8b3b3d6fa96ef0f6a7ad83ca2e57ae7db1bf1cf7e6e1ead5b65`.
+
+| Board and operation | N=4 | N=8 | N=16 | Decision or result checked |
+| --- | ---: | ---: | ---: | --- |
+| S1 `exploit-watchers`, sacrifice a Phalanx | 207,264 | 221,387 | 261,589 | N distinct Phalanx offers, four payoff triggers, original and copied Gargantua each offer exploit |
+| S2 `training-attack`, declare the final attacker | 200,609 | 354,459 | 907,709 | 7 / 11 / 19 simultaneous training triggers to order |
+| S3 `initiate-payment`, select the first payer | 92,641 | 124,244 | 195,626 | First choice has N offers, second has N−1 |
+| S4 `crawler-exile`, rebuild cold characteristics | 33,119 | 34,216 | 58,407 | N distinct linked creature cards grant abilities |
+| S4 `crawler-exile`, enumerate priority actions | 30,338 | 44,669 | 78,023 | 7 / 10 / 15 legal actions across different donor abilities |
+| S5 `necroduality-copies`, resolve the final copy trigger | 189,596 | 298,090 | 459,504 | Two copies per cast, 12 / 24 / 48 Throngs including originals |
+| S6 `pummeler-blockers`, commit the final prevention | 318,538 | 410,303 | 618,693 | N simultaneous incoming damage legs, then a reflexive target choice |
+
+**Scope for `engine-measure`.** Profile `training-attack --sizes 4,8,16 --layers step:attack` at `last-attacker`. Preserve all N+3 triggers and their ordering choices. Both curated benchmarks stayed below the 2% regression threshold. Independent, pre-existing global costs belong to `engine-performance` Tasks.
+
 ---
 
 ## Implementation slices (build order, riskiest primitive first)
