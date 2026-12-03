@@ -119,6 +119,17 @@ class SemanticCardEncoder(nn.Module):
             self.tokens.numel(),
         )
 
+    def allocate_program_tables(
+        self, token_rows: int, program_shape: tuple[int, ...]
+    ) -> None:
+        """Make room for admitted tables before their weights and buffers load."""
+        if self.token_embedding.num_embeddings != token_rows:
+            self.token_embedding = nn.Embedding(
+                token_rows, self.token_embedding.embedding_dim
+            )
+        if self.tokens.shape != program_shape:
+            self.tokens = self.tokens.new_empty(program_shape)
+
     def definitions(self, programs: CatalogPrograms[torch.Tensor]) -> torch.Tensor:
         """Encode catalog programs into a [definitions + 1, hidden] table; row 0
         is the zero padding row and every consumer indexes by catalog row + 1.

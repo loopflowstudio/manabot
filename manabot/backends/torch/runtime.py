@@ -13,7 +13,7 @@ import torch
 
 from manabot.backends.torch.learner import Learner, apply_matmul_precision
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
 from manabot.training.learning import Precision
@@ -58,6 +58,11 @@ def create_policy(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
+        fact_kinds=(
+            pretrained.facts.kind.num_embeddings - 1
+            if pretrained is not None
+            else FACT_KINDS
+        ),
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
     )
@@ -65,6 +70,13 @@ def create_policy(
         weights = pretrained.state_dict()
         if any(not torch.isfinite(v).all() for v in weights.values()):
             raise ValueError("pretrained policy contains nonfinite tensors")
+        # Stored card programs may still use tokens that the runtime catalog
+        # retired. The admitted policy already binds those rows to its weights.
+        cards, source_cards = model.semantic_cards, pretrained.semantic_cards
+        if cards is not None and source_cards is not None:
+            cards.allocate_program_tables(
+                source_cards.token_embedding.num_embeddings, source_cards.tokens.shape
+            )
         load_pretrained(model, weights, pretrained.config)
     return model
 

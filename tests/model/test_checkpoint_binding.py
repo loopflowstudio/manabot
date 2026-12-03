@@ -267,6 +267,17 @@ def test_writer_programs_names_and_player_columns_survive_catalog_growth(
     assert np.isfinite(loaded.evaluate(prepared)[0]).all()
 
     if not legacy_file:
+        fork = BACKEND.runtime.create_policy(space, loaded.config, pretrained=loaded)
+        assert fork is not loaded
+        fork_path = tmp_path / "fork.safetensors"
+        save_checkpoint(fork, space, fork_path, player_configs=None)
+        restored_fork, _ = load_checkpoint(str(fork_path))
+        for policy in (fork, restored_fork):
+            np.testing.assert_array_equal(
+                policy.evaluate_probabilities(policy.prepare(batch))[0],
+                loaded.evaluate_probabilities(prepared)[0],
+            )
+
         carried = tmp_path / "carried.safetensors"
         write_container(carried, read_container(path))
         restored, _ = load_checkpoint(str(carried))
