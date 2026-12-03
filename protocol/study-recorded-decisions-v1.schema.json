@@ -1490,6 +1490,9 @@
             "minimum": 0
           }
         },
+        "dealt_combat_damage": {
+          "type": "boolean"
+        },
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
@@ -1847,6 +1850,11 @@
         "no_maximum_hand_size": {
           "type": "boolean"
         },
+        "noncombat_damage_taken_last_turn": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "player_index": {
           "type": "integer",
           "format": "uint8",
@@ -2176,8 +2184,19 @@
           "maximum": 255,
           "minimum": 0
         },
+        "cards_discarded": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "cards_drawn": {
           "description": "Cards this player drew (\"your Nth card each turn\").",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cards_from_library_to_graveyard": {
+          "description": "Committed library-to-graveyard moves, including moves other than mill.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2220,6 +2239,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "noncombat_damage_taken": {
+          "description": "Applied noncombat damage, including damage when life totals cannot change.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "nonland_permanents_left": {
           "type": "integer",
           "format": "uint32",
@@ -2235,6 +2260,15 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "scried": {
+          "type": "boolean"
+        },
+        "searched_library": {
+          "type": "boolean"
+        },
+        "surveilled": {
+          "type": "boolean"
         },
         "warped_this_turn": {
           "type": "boolean"

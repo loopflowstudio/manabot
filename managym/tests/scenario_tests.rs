@@ -66,6 +66,7 @@ fn observation_preserves_committed_card_move_zones() {
             controller: PlayerId(1),
             face_down: false,
             discarded: false,
+            visible: true,
         }],
     );
 

@@ -15456,5 +15456,1393 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Zombie Warlock"
+  },
+  "Gallia, the Merrymaker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Gallia, the Merrymaker",
+    "oracle_text": "Haste\nEach other creature you control with a +1/+1 counter on it has haste.\n{1}{R}, {T}: Put a +1/+1 counter on target creature that entered this turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Satyr"
+  },
+  "Mabel, Valley Hero": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{W}",
+    "name": "Mabel, Valley Hero",
+    "oracle_text": "Whenever Mabel or another creature you control enters, put a +1/+1 counter on target creature that entered this turn.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Mouse Soldier"
+  },
+  "Solitary Cell": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{W}",
+    "name": "Solitary Cell",
+    "oracle_text": "When this artifact enters, exile target nonland permanent an opponent controls with mana value 3 or less until this artifact leaves the battlefield.\n{1}, {T}, Discard a legendary card: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Apex Witchstalker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Menace",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Apex Witchstalker",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters or dies, you gain 2 life.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "6",
+    "toughness": "4",
+    "type_line": "Creature — Wolf"
+  },
+  "Bloombrute": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{W}",
+    "name": "Bloombrute",
+    "oracle_text": "Whenever you gain life, draw a card. This ability triggers only once each turn.\n{4}{G}{W}: Target creature gains trample and lifelink until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Plant Elemental"
+  },
+  "Denzilore Fatehold": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{1}{W}{U}{U}",
+    "name": "Denzilore Fatehold",
+    "oracle_text": "Flash\nFlying\nWhenever you scry or surveil, put a +1/+1 counter on each creature you control.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Edgar, Moonlit Sovereign": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Edgar, Moonlit Sovereign",
+    "oracle_text": "Flash\nAt the beginning of your end step, if you didn't cast a spell this turn, put two +1/+1 counters on Edgar.\n{4}{G}: Put a +1/+1 counter on each creature you control with a +1/+1 counter on it.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Werewolf Noble"
+  },
+  "Gardenize": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Gardenize",
+    "oracle_text": "Whenever a creature you control dies, put a charge counter on this enchantment.\nAt the beginning of your first main phase, add {G} for each charge counter on this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Germinate Recruits": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Germinate Recruits",
+    "oracle_text": "Create X 2/2 colorless Wizard Soldier creature tokens named Cadet, where X is the amount of life you gained this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Greenhouse Propagator": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Greenhouse Propagator",
+    "oracle_text": "Whenever another creature you control enters, you gain 1 life.\n{T}: Add {G}.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Cat Druid"
+  },
+  "Koth of the Homestead": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Koth of the Homestead",
+    "oracle_text": "Landfall — Whenever a land you control enters, you gain 1 life.\nWhenever a Plains you control enters, put a +1/+1 counter on target creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Citizen"
+  },
+  "Koth, the Geomancer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Landfall"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Koth, the Geomancer",
+    "oracle_text": "Reach\nLandfall — Whenever a land you control enters, Koth deals 1 damage to each opponent. If that land is a Mountain, add {R}.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Kwia Vigorbloom": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Lifelink",
+      "Vigilance",
+      "Ward"
+    ],
+    "mana_cost": "{3}{G}{W}{W}",
+    "name": "Kwia Vigorbloom",
+    "oracle_text": "Flying, vigilance, lifelink, ward {2}\nWhenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Lyra, Archangel of Dawn": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Lyra, Archangel of Dawn",
+    "oracle_text": "Flying\nWhenever you gain life, put a +1/+1 counter on each Angel you control.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Angel Knight"
+  },
+  "Lyra, Tolarian Archangel": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Lyra, Tolarian Archangel",
+    "oracle_text": "Flying\nAt the beginning of each end step, if you've drawn three or more cards this turn, create a 3/3 blue Angel creature token with flying.\n{3}{U}{U}: Until end of turn, whenever Lyra deals combat damage to a player, draw two cards.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Angel Wizard"
+  },
+  "Master of Barbs": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Master of Barbs",
+    "oracle_text": "Menace\nWhenever one or more opponents are dealt noncombat damage, creatures you control get +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Lizard Bard"
+  },
+  "Proft, Consulting Detective": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Proft, Consulting Detective",
+    "oracle_text": "Whenever you scry or surveil, you may pay {2}. If you do, put a +1/+1 counter on Proft and draw a card. (Draw after you scry or surveil.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Detective"
+  },
+  "Saheeli, Consul of Oversight": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Saheeli, Consul of Oversight",
+    "oracle_text": "Flying\nWhenever you scry or surveil, create a 1/1 colorless Thopter artifact creature token with flying. This ability triggers only once each turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Solarium Sentry": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}{W}",
+    "name": "Solarium Sentry",
+    "oracle_text": "Whenever an opponent casts a spell with mana value 2 or less, you gain 2 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Cat Soldier"
+  },
+  "Unflinching Hortimancer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Unflinching Hortimancer",
+    "oracle_text": "Ward {1} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nWhenever you gain life, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Command the Stage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Command the Stage",
+    "oracle_text": "Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Cruel Calculations": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Cruel Calculations",
+    "oracle_text": "Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Danitha, Spear of Agony": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Danitha, Spear of Agony",
+    "oracle_text": "First strike\nWhenever you cast a spell that targets an opponent or a creature an opponent controls, put a +1/+1 counter on Danitha.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Knight"
+  },
+  "Danitha, Sword of Hope": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Danitha, Sword of Hope",
+    "oracle_text": "First strike\nWhenever you cast an Equipment spell or a spell that targets a creature you control, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Knight"
+  },
+  "Darklight Phoenix": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Darklight Phoenix",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Phoenix"
+  },
+  "Desperate Futurescribe": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}{U}",
+    "name": "Desperate Futurescribe",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, another target creature you control gets +1/+1 until end of turn. If you've scried or surveilled this turn, put a +1/+1 counter on that creature instead.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Kor Scout"
+  },
+  "Grim Repriser": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{B}{R}",
+    "name": "Grim Repriser",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{B}{R}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if an opponent has been dealt noncombat damage this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Bard"
+  },
+  "Ingris Stingerquill": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{B}{R}{R}",
+    "name": "Ingris Stingerquill",
+    "oracle_text": "Flying\nWhenever a creature you control attacks, that creature deals 1 damage to each opponent.\n{4}: Create a 2/2 colorless Wizard Soldier creature token named Cadet. Then creatures you control gain haste until end of turn.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Jiang Yanggu, Alone": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Jiang Yanggu, Alone",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever a creature you control attacks a player alone, discard a card, then draw a card. Then put a +1/+1 counter on that creature for each card you've discarded this turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Berserker"
+  },
+  "Proctor of Potential": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{W}{U}",
+    "name": "Proctor of Potential",
+    "oracle_text": "Whenever this creature or another creature you control enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Roiling Canopy": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Roiling Canopy",
+    "oracle_text": "This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Ruric Thar, Magecrusher": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Ruric Thar, Magecrusher",
+    "oracle_text": "This spell can't be countered.\nReach, vigilance, trample\nRuric Thar has hexproof as long as they haven't dealt combat damage yet. (They can't be the target of spells or abilities your opponents control.)",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Legendary Creature — Ogre Warrior"
+  },
+  "Surveillance Phantasm": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Surveil",
+      "Vigilance",
+      "Defender"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Surveillance Phantasm",
+    "oracle_text": "Defender, flying, vigilance\nAs long as you've scried or surveilled this turn, this creature can attack as though it didn't have defender.\n{3}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Bird Illusion"
+  },
+  "Tetsuko Umezawa, Pursuer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess",
+      "Double strike"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Tetsuko Umezawa, Pursuer",
+    "oracle_text": "Double strike\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever a creature an opponent controls with power or toughness 1 or less blocks, Tetsuko Umezawa deals 1 damage to that creature's controller.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Mercenary"
+  },
+  "Tinybones, Pocket Nuisance": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Tinybones, Pocket Nuisance",
+    "oracle_text": "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Skeleton Rogue"
+  },
+  "Titanbones, Towering Heart": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Titanbones, Towering Heart",
+    "oracle_text": "Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Skeleton Druid"
+  },
+  "Artifist Acumen": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Artifist Acumen",
+    "oracle_text": "Creatures you control gain first strike until end of turn.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Blazing Crescendo": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Blazing Crescendo",
+    "oracle_text": "Target creature gets +3/+1 until end of turn.\nExile the top card of your library. Until the end of your next turn, you may play that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Cast Away Doubt": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Cast Away Doubt",
+    "oracle_text": "Draw two cards. Cast Away Doubt deals 2 damage to each player.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Chandra's Emberling": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Chandra's Emberling",
+    "oracle_text": "Haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Gremlin Elemental"
+  },
+  "Cryotheory Adept": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Cryotheory Adept",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{3}{U}, Exile this card from your graveyard: Tap target creature and put a stun counter on it. Activate only as a sorcery. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Divining Duelist": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Divining Duelist",
+    "oracle_text": "Flash\nWhen this creature enters, choose one —\n• Tap target creature.\n• Untap target creature.\n• Draw a card, then discard a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Merfolk Wizard"
+  },
+  "Fateshaper Aspirant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Fateshaper Aspirant",
+    "oracle_text": "When this creature enters, choose one —\n• Return target legendary card from your graveyard to your hand.\n• Put a +1/+1 counter on target creature. It gains vigilance and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Rhino Cleric"
+  },
+  "Flickering Hound": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Flickering Hound",
+    "oracle_text": "Whenever you cast a creature spell, exile up to one other target creature you control, then return that card to the battlefield under its owner's control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dog"
+  },
+  "Generous Revival": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Generous Revival",
+    "oracle_text": "Return target creature card with mana value 3 or less from your graveyard to the battlefield with an additional +1/+1 counter on it.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Graft Surgeon": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Graft Surgeon",
+    "oracle_text": "This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on up to one target creature you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Icy Reception": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Icy Reception",
+    "oracle_text": "Choose one —\n• Counter target creature or legendary spell unless its controller pays {3}.\n• Target creature gets -5/-0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Last Gasp": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Last Gasp",
+    "oracle_text": "Target creature gets -3/-3 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Memory Trap": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Memory Trap",
+    "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Multiply by Zero": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Multiply by Zero",
+    "oracle_text": "Target creature has base power and toughness 0/0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Perfected Theory": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Perfected Theory",
+    "oracle_text": "Choose one —\n• Target creature has base power and toughness 1/1 until end of turn.\n• Target creature has base power and toughness 4/5 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Precise Redaction": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Precise Redaction",
+    "oracle_text": "Counter target white or black spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Predictive Preparations": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Predictive Preparations",
+    "oracle_text": "Put a +1/+1 counter on each of one or two target creatures.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Rampart Hunter": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Rampart Hunter",
+    "oracle_text": "Deathtouch\nWhen this creature enters, target creature gets +2/+2 and gains deathtouch until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Horror"
+  },
+  "Rank Rat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Rank Rat",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Rat"
+  },
+  "Screeching Soulbreaker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Screeching Soulbreaker",
+    "oracle_text": "Flying\nWhenever this creature attacks, it deals 1 damage to each opponent and you gain 1 life.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Siren Bard"
+  },
+  "Shatterwing Pegasus": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Shatterwing Pegasus",
+    "oracle_text": "Flying\n{4}{W}: Creatures you control get +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Pegasus"
+  },
+  "Sphinx of False Conclusions": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Sphinx of False Conclusions",
+    "oracle_text": "Flash\nFlying\nWhenever this creature attacks, draw a card, then discard a card.\nWhen this creature dies, if it isn't a token, create a token that's a copy of it.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Sphinx Illusion"
+  },
+  "Surgical Precision": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Surgical Precision",
+    "oracle_text": "Choose one —\n• Destroy target creature with toughness 4 or greater. You gain 1 life.\n• You draw a card and gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Undulating Witness": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{U}",
+    "name": "Undulating Witness",
+    "oracle_text": "Flying\n{2}: This creature gets +1/-1 until end of turn.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Serpent"
+  },
+  "Aerid Konstrari": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{R}{G}{G}",
+    "name": "Aerid Konstrari",
+    "oracle_text": "Flying\nWhen Aerid Konstrari enters or dies, create a Heartwood token. (It's a red and green artifact with \"{T}: Add {R} or {G}.\")\n{6}: Create a Heartwood token. Then Aerid Konstrari gets +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Bestial Incursion": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Bestial Incursion",
+    "oracle_text": "Create a 4/4 green Beast creature token with trample.\nFlashback {5}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Blessed Ghoul": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{W/B}",
+    "name": "Blessed Ghoul",
+    "oracle_text": "Lifelink\n{2}{W/B}: Return this card from your graveyard to your hand.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Cleric"
+  },
+  "Charge the Sanctum": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R/W}",
+    "name": "Charge the Sanctum",
+    "oracle_text": "Choose one —\n• Creatures you control get +2/+0 until end of turn.\n• Target creature gets +2/+0 and gains first strike until end of turn. Put a +1/+1 counter on it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Craterclaw Colossus": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}{R}{R}",
+    "name": "Craterclaw Colossus",
+    "oracle_text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Beast Construct"
+  },
+  "Eardrum Rattler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Eardrum Rattler",
+    "oracle_text": "{1}, {T}: Another target creature you control with power 2 or less can't be blocked this turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Bard"
+  },
+  "Ferocity of the Hunt": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Enchant",
+      "Flash"
+    ],
+    "mana_cost": "{1}{B/G}",
+    "name": "Ferocity of the Hunt",
+    "oracle_text": "Flash\nEnchant creature\nEnchanted creature gets +1/+0 and has deathtouch.\nWhen enchanted creature dies, return that card to the battlefield tapped under its owner's control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Flourishing Grapple": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Flourishing Grapple",
+    "oracle_text": "Target creature or planeswalker an opponent controls that's red or white loses all abilities until end of turn. Target creature you control deals damage equal to its power to that permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Frostbite Pyromental": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "{U}{R}{R}",
+    "name": "Frostbite Pyromental",
+    "oracle_text": "Trample, haste\nWhenever this creature deals combat damage to a player, draw two cards.\nAt the beginning of the end step, sacrifice this creature.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Elemental"
+  },
+  "Heartstring Puller": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Heartstring Puller",
+    "oracle_text": "Trample\nWhen this creature enters, create a 2/2 colorless Wizard Soldier creature token named Cadet.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Elf Sorcerer"
+  },
+  "Konstrari Charm": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{G}",
+    "name": "Konstrari Charm",
+    "oracle_text": "Choose one —\n• Konstrari Charm deals 6 damage to target creature with flying.\n• Put two +1/+1 counters on target creature. It gains trample until end of turn.\n• Add {C}{C}{C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Restore with Empathy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Restore with Empathy",
+    "oracle_text": "Return target permanent card from your graveyard to your hand. You gain 4 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Simulacrum Shaper": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Simulacrum Shaper",
+    "oracle_text": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, draw a card.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Druid"
+  },
+  "Skilled Battlecarver": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Skilled Battlecarver",
+    "oracle_text": "During your turn, this creature has first strike.\n{1}{R}: This creature gets +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Warrior"
+  },
+  "Stingerquill Charm": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Stingerquill Charm",
+    "oracle_text": "Choose one —\n• Stingerquill Charm deals 3 damage to any target.\n• Target creature gains first strike and deathtouch until end of turn.\n• Create a 2/2 colorless Wizard Soldier creature token named Cadet. It gains haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Stinging Vitriol": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Stinging Vitriol",
+    "oracle_text": "Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sureshot Sower": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Sureshot Sower",
+    "oracle_text": "Reach\n{3}{G}, Discard this card: Destroy target creature with flying.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Human Archer"
+  },
+  "Tethermage's Advantage": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Tethermage's Advantage",
+    "oracle_text": "Target creature gets +2/+2 and gains reach until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Theorix Charm": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{U}{B}",
+    "name": "Theorix Charm",
+    "oracle_text": "Choose one —\n• Counter target noncreature spell unless its controller pays {2}.\n• Target creature gets -2/-2 until end of turn.\n• Mill three cards, then draw a card. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Twisted Fates": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}{B}",
+    "name": "Twisted Fates",
+    "oracle_text": "Destroy target nonland permanent. Put a +1/+1 counter on each creature target player controls.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Vinelasher Adept": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Vinelasher Adept",
+    "oracle_text": "Reach\nWhen this creature enters, put three +1/+1 counters on target creature.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Rhino Soldier"
+  },
+  "Wrecking Gecko": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Wrecking Gecko",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{6}{G}{G}: This creature gets +4/+4 and gains trample until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Lizard Construct"
+  },
+  "Afterthought Sentry": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Afterthought Sentry",
+    "oracle_text": "{2}: This creature gains flying until end of turn.\nWhenever this creature attacks, exile up to one target card from a graveyard.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Gargoyle"
+  },
+  "Archive Arbiter": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{6}",
+    "name": "Archive Arbiter",
+    "oracle_text": "Flying\nWhen this creature enters, choose one —\n• Destroy target noncreature, nonland permanent.\n• You gain 4 life.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Artifact Creature — Sphinx"
+  },
+  "Arni, Humble Scribe": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Arni, Humble Scribe",
+    "oracle_text": "Whenever another nontoken creature you control enters, untap Arni.\n{T}: Draw a card, then discard a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Arni, Renowned Champion": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Arni, Renowned Champion",
+    "oracle_text": "Trample\nWhenever another creature you control enters, Arni gets +X/+0 until end of turn, where X is that creature's power.",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Berserker"
+  },
+  "Hapatra, the Desert Frost": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Hapatra, the Desert Frost",
+    "oracle_text": "When Hapatra enters, for each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n{2}{U}: Untap target creature.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Jiang Yanggu, Never Alone": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Jiang Yanggu, Never Alone",
+    "oracle_text": "When Jiang Yanggu enters, create Mowu, a legendary 3/3 green Dog creature token.\nAt the beginning of your end step, untap all tokens you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Druid"
+  },
+  "Kiora of Fire and Ashes": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Kiora of Fire and Ashes",
+    "oracle_text": "When Kiora enters, create a 5/5 red Dragon creature token with flying.\n{8}: Create a 5/5 red Dragon creature token with flying.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Merfolk Noble"
+  },
+  "Marwyn, the Preserver": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Marwyn, the Preserver",
+    "oracle_text": "Lands you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)\n{2}: Return target land card from your graveyard to your hand.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Elf Druid"
+  },
+  "Murmuring Volume": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Murmuring Volume",
+    "oracle_text": "{T}: Add one mana of any color.\n{2}, {T}, Discard a card: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Book"
+  },
+  "Pia, Determined Rebuilder": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Pia, Determined Rebuilder",
+    "oracle_text": "When Pia enters, create a 1/1 colorless Thopter artifact creature token with flying.\n{5}{R}: Target creature gets +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Artificer"
+  },
+  "Rescue Girl, First Responder": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Rescue Girl, First Responder",
+    "oracle_text": "Flying\n{T}: Return another target permanent you control to its owner's hand. Activate only during your turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Cleric"
+  },
+  "Ruric Thar, Biomagus": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Prowess"
+    ],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Ruric Thar, Biomagus",
+    "oracle_text": "Flying\nProwess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)\nWhenever Ruric Thar becomes the target of a spell or ability an opponent controls, draw a card.",
+    "power": "4",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Ogre Crab Wizard"
+  },
+  "Saheeli, Jewel of Avishkar": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{R}",
+    "name": "Saheeli, Jewel of Avishkar",
+    "oracle_text": "Thopters you control have haste.\nWhenever you cast a noncreature spell, create a 1/1 colorless Thopter artifact creature token with flying.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Artificer"
+  },
+  "Samut, Hazoret's Champion": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Samut, Hazoret's Champion",
+    "oracle_text": "Creatures you control have haste.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Warrior Cleric"
+  },
+  "Traxos, Scourge Eternal": {
+    "colors": [],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{4}",
+    "name": "Traxos, Scourge Eternal",
+    "oracle_text": "Trample\nTraxos doesn't untap during your untap step.\nWhenever you cast an artifact or creature spell, untap Traxos.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Legendary Artifact Creature — Dragon Construct"
+  },
+  "Vigorbloom Charm": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{G}{W}",
+    "name": "Vigorbloom Charm",
+    "oracle_text": "Choose one —\n• Target permanent you control gains hexproof and indestructible until end of turn.\n• You draw a card and gain 3 life.\n• Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls. (Each deals damage equal to its power to the other.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Vraska, Soul of Stone": {
+    "colors": [
+      "R",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{U}{R}{W}",
+    "name": "Vraska, Soul of Stone",
+    "oracle_text": "Artifact creatures you control have vigilance.\nWhenever you cast a noncreature spell, create a 1/1 colorless Sculpture Treasure artifact creature token with \"{T}, Sacrifice this token: Add one mana of any color.\"",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Gorgon Wizard"
+  },
+  "Vraska, the Cutting Glare": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Treasure",
+      "Deathtouch"
+    ],
+    "mana_cost": "{B}{B}{G}",
+    "name": "Vraska, the Cutting Glare",
+    "oracle_text": "Deathtouch\nWhen Vraska enters, if you control six or more lands, destroy target permanent an opponent controls. They create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Gorgon Assassin"
+  },
+  "Yargle, Glutton of Urborg": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Yargle, Glutton of Urborg",
+    "oracle_text": "",
+    "power": "9",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Frog Spirit"
+  },
+  "Yargle, Goliath of Otaria": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}",
+    "name": "Yargle, Goliath of Otaria",
+    "oracle_text": "",
+    "power": "3",
+    "toughness": "9",
+    "type_line": "Legendary Creature — Frog Spirit"
+  },
+  "Yoshimaru, Scrappy Stray": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Yoshimaru, Scrappy Stray",
+    "oracle_text": "When Yoshimaru enters, another target creature you control fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\n{6}: Put a +1/+1 counter on target nonlegendary creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Dog"
   }
 }
