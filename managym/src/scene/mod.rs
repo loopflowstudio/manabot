@@ -334,13 +334,6 @@ fn vocabulary_words() -> Vec<Word> {
     words.extend(AnswerLabel::ALL.iter().copied().map(AnswerLabel::word));
     words.extend(AskTerm::ALL.iter().copied().map(AskTerm::word));
     words.extend(TextTerm::ALL.iter().copied().map(TextTerm::word));
-    let names = default_content_pack().name_candidates();
-    words.extend(
-        names
-            .iter()
-            .filter(|name| name.definition.is_none())
-            .map(|name| replacements::name_text(&name.name)),
-    );
     words
 }
 

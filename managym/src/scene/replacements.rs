@@ -35,19 +35,13 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, SceneReadError> {
     })
 }
 
-pub(super) fn name_text(name: &str) -> Word {
-    (TokenKind::Text as u16, name_value(name))
-}
-
-/// A name shares the card embedding when it has a definition. Installed
-/// inset names can stand on their own. Test-only names have no learned row.
+/// A name is public text, even when its rules match another printing's.
+/// Test-only names are outside the installed vocabulary.
 pub(super) fn name_word(name: &str, installed: &NameVocabulary) -> Word {
-    match installed.find(name) {
-        Some(candidate) => candidate.definition.map_or_else(
-            || name_text(name),
-            |definition| (TokenKind::DefinitionRef as u16, definition.0 as i32),
-        ),
-        None => (TokenKind::Null as u16, 0),
+    if installed.contains(name) {
+        (TokenKind::Text as u16, name_value(name))
+    } else {
+        (TokenKind::Null as u16, 0)
     }
 }
 

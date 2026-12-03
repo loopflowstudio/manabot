@@ -26,9 +26,7 @@ from tests.fixtures.scene_nodes import (
 
 
 def name_token(candidate: managym.NameCandidate) -> tuple[int, int]:
-    if candidate.definition is None:
-        return TOKEN_KINDS["text"], managym.catalog_token_value(candidate.name)
-    return TOKEN_KINDS["definition_ref"], candidate.definition
+    return TOKEN_KINDS["text"], managym.catalog_token_value(candidate.name)
 
 
 @torch.no_grad()
@@ -244,3 +242,33 @@ def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
         card.characteristics.name == "Sol Ring" and card.zone == managym.ZoneEnum.EXILE
         for card in after.opponent_cards
     )
+
+
+def test_equal_rule_printings_keep_distinct_public_names() -> None:
+    names = ("Bear Cub", "Runeclaw Bear")
+    env = priority_root(("Sorcerous Spyglass",), ("Plains", "Plains"))
+    choose(env, "Sorcerous Spyglass")
+    resolve(env)
+    catalog = managym.naming_catalog()
+    policy = ScenePolicy(32, 4, depth=1).eval()
+    candidates = [next(card for card in catalog if card.name == name) for name in names]
+    definitions = [card.definition for card in candidates]
+    bear, runeclaw = definitions
+    assert bear is not None and runeclaw is not None
+    assert policy.vocabulary.card_bank[bear] == policy.vocabulary.card_bank[runeclaw]
+
+    settled = []
+    for candidate in candidates:
+        game = env.clone_env()
+        name_card(game, policy, catalog, candidate.name)
+        scene = observe(game)
+        (spyglass,) = [
+            node
+            for node in scene.nodes
+            if object_in(node, "permanent")
+            and definition_names(game).get(node.definition) == "Sorcerous Spyglass"
+        ]
+        assert any(name_token(candidate) in text for text in spyglass.programs)
+        settled.append(scene)
+    left, right = policy.prepare_many(settled)
+    assert not torch.equal(left.node_text, right.node_text)
