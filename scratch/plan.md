@@ -79,9 +79,9 @@ Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
 
 ## Next passes
 
-### Pass 8 — Review the five games covering the six roster players at zero
+### Pass 8 — In progress: five games covering the six roster players at zero
 
-Karlov QF Depraz–Manfield G4, Karlov final Manfield–Nielsen G4, Final Fantasy final Robb–Yukuhiro G1, Worlds 2026 SF Drake–Schütz G4, Neon Dynasty upper QF Davis–Kassis G1. Confirm source ranges first; write named transcripts directly; compile, pinned parser, open each in Academy History. Teaches: whether the 5–13 min/game rate holds; leaves every player with ≥ 1 game and the measured cost for ship-review to schedule the remaining ~30 selections (≈ 3–8 h).
+Admitted: Final Fantasy final Robb–Yukuhiro G1 (`674fb700b`, 7 states, 29 plays; broadcast joins on Yukuhiro's turn 2, concession at 443s). Remaining: Worlds 2026 SF Drake–Schütz G4, Karlov QF Depraz–Manfield G4, Karlov final Manfield–Nielsen G4, Neon Dynasty upper QF Davis–Kassis G1. Write named transcripts directly; compile, pinned parser, open each in Academy History. [Findings so far](broadcast-review.md#pass-8)
 
 ## Done when
 

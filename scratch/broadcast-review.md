@@ -111,3 +111,30 @@ rejection before publishing, explicit printings and the Torch-free module
 check. The public API snapshot matched. Fifty-two validations cycling
 through the four real games over the current card table took 0.63 seconds.
 The five games in the remaining queue are the next review pass.
+
+## Pass 8
+
+Final Fantasy final G1 took about 35 minutes. Most of that went to
+tooling: the native rebuild from a plain `uv run`, and turn boundaries in
+the generated Markdown. Run `admit` and `compile` with `uv run --no-sync`.
+The pinned-parser test needs `--with python-dateutil`. The FF overlay lists
+both hands continuously. Local Vision OCR of the left panel
+(`.runs/pro-games/pass8/labels`) reads them every 3 s. Hand lists lag board
+moves by a few seconds. Order plays by the board and life overlays. The
+game ends at 443s. The cataloged 179–616s range also holds the shuffle and
+G2 mulligans.
+
+Place each state at the start of the next player's turn and set its
+`turn`/`active_seat` to that player. `readable.py` lists the plays leading
+to a state under the previous state's heading.
+
+Worlds 2026 SF G4 runs 2358s to about 3165s, a 13-minute game. Its
+overlay spotlights the last cast card instead of listing hands. Only
+opening hand sizes are shown: Drake 6 on the play, Schütz 7. Hands must be
+counted, as in the classic game, and card identities need full-resolution
+crops. The 720p clip is `.runs/pro-games/pass8/dudq-g4.mp4`. One-second
+frames are in `cache/dense/dudq18qZa0E`, and spotlight OCR is in
+`pass8/sf-labels.tsv`. The reconstruction through Drake's Harmonizer turn
+(about 2545s) is in the Pass 8 builder notes. The remaining three games
+are 19–23-minute Pro Tour games and an unchaptered 20-minute Arena game.
+At this rate, the four games need about 2–3 hours of review.
