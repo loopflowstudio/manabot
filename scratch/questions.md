@@ -1,10 +1,19 @@
-# MTG-679: Reversible design choices made in kickoff
+# MTG-679: open choices
 
-Recorded during headless kickoff for review; each is easy to reverse before or during `ship-review`.
+## Needs a person before PR #708 (MTG-572) merges — irreversible once shipped
 
-1. **Private `_phase_segments` field on `RolloutBatch` (`init=False`, `repr=False`)**: `RolloutBatch` is on the published `manabot` API (`tests/public_api.json`). Keeping phase segments private and off `__init__` guarantees `scripts/public_api.py check` passes without touching `tests/public_api.json`, while preserving propagation through `as_trajectories()`, `concatenate()`, and `validate_rollout_metadata()`.
-2. **Fixed scalar `advantage_scale` rather than per-batch target-std normalization**: Applying a positive scalar `advantage_scale` to `surrogate` in `damped_policy_loss` preserves `DampedPolicyLearning`'s "no per-batch advantage normalization" contract (natural critic-accuracy damping stays identical to control) while isolating gradient share against fixed regularizers and `max_grad_norm`. Default Wave 2/3 scales come from the §3 noise model (`0.35` for `own-turn 0.50`, `0.45` for `own-turn 0.00/0.10`, `0.55` for `phase-segment 0.70`) and are CLI-overridable once Phase 0d measures exact ratios on `655@u400`.
-3. **Parent-matched constant `(lr, tau)` on warm-start forks**: Starting a fresh `IterationSchedule(steps=2000)` at update 1 would spike `tau` 10× from `655@u400`'s `0.0102` back up to `0.10`. Computing `(parent_lr, parent_tau)` from the champion schedule at `parent_update` (default `400`, also supports `1000` for Phase 2) and holding them flat (`power=0.0`) avoids the magnet shock and requires no schema change to `IterationSchedule`.
-4. **Phase-segment boundaries grouped into 4 segments per normal round**: Own `Beginning + PrecombatMain` -> Own `Combat` (each additional combat ticks +1) -> Own `PostcombatMain + Ending` -> `Opponent Turn` (each opponent extra turn ticks +1). This gives strictly monotonic counters and exactly 4 ticks per normal round (`0.70^4 = 0.2401`), matching `fable-credit-assignment-plan.md` §4.2.
-5. **Modal cast action + paired library-shuffle seeds in Phase 0c `branch-probe`**: Comparing the unique `pass_priority` slot against the policy's highest-probability `cast_spell` slot with identical `RestoreOptions.shuffle_libraries` seeds across both branches lowers variance on `Q(cast) - Q(pass)` and measures one concrete cast choice per root.
-6. **Low own-turn lambda arms (`fork-round-000`, `fork-round-010`) placed in Wave 2 as de-confounded forks**: Per Jack Heart's steer, both `own-turn 0.00` and `own-turn 0.10` are first-class arms in `experiments/credit_assignment_forks.py` (using decision-clock `0.50` selection + matched `advantage_scale=0.45`) and first-class clocks in the Phase 0c/0d probes.
+**Where does `RolloutBatch.own_turn_rounds` → `clock_readings` land?** (concept review Q1)
+- (a) in #708 before it merges (recommended by the review);
+- (b) in MTG-679, holding #708 to merge with it;
+- (c) #708 merges as is; MTG-679 adds a deprecated `own_turn_rounds` property.
+This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
+
+## Reversible choices taken headless (see `scratch/plan.md` Decisions)
+
+1. Wave 3 is the named arm `fork-segment-070`; advantage scales are module constants, replaced by measured `filter-replay` ratios in the launching commit (review Q2 (a)). Passed over: launch arguments.
+2. All five clocks train (review Q3 (a)). Passed over: training keeps three.
+3. Fixed scalar `advantage_scale` on the surrogate rather than per-batch target-std normalization, preserving the "no per-batch advantage normalization" contract.
+4. Parent-matched constant `(lr, tau)` on forks (`power=0.0`), avoiding a 10× tau spike from a fresh schedule.
+5. Phase segments: own Beginning+Main 1 → Combat (each extra combat +1) → Main 2+Ending → opponent turn; 4 boundaries per normal round.
+6. Branch probe pairs the pass slot against the policy's modal cast slot with paired library-shuffle seeds.
+7. Selection trace is set whole (clock and lambda together) rather than inheriting per field from the policy trace.

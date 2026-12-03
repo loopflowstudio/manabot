@@ -8,10 +8,10 @@ Stacked on `MTG-572` (PR #708, branch `jack/mtg-572-test-turn-based-lambda-decay
 
 ## User-visible outcome ("Done when")
 
-1. **De-confounded training knobs work end-to-end off the published API**: `DampedPolicyLearning` supports separate actor-selection clock/lambda overrides, scalar `advantage_scale` on the policy surrogate, action-type stratified actor filtering, and a decision-count-invariant `phase-segment` clock (`Main 1 -> Combat -> Main 2 -> Opponent Turn`) collected natively alongside `_acting_player_rounds`, while `uv run python scripts/public_api.py check` passes with `tests/public_api.json` untouched and pre-MTG-679 saves resume cleanly.
-2. **Habit-inertia telemetry is visible in training metrics and Etude ML reports**: each damped update logs `main1_pass_with_cast` (rows, retained, retention rate, mean signed advantage, mean retained advantage for sampled Main-1 `pass_priority` decisions where a castable spell was legal), surfaced in an overview ML panel ahead of per-module norm charts.
+1. **De-confounded training knobs work end-to-end off the published API**: `DampedPolicyLearning` supports separate actor-selection clock/lambda overrides, scalar `advantage_scale` on the policy surrogate, action-type stratified actor filtering, and every clock in one table (`decision`, `own-turn`, `phase-segment`, `game-turn`, `non-pass`), with the engine reporting per-decision clock readings through one native read; `uv run python scripts/public_api.py check` passes (the `RolloutBatch.clock_readings` rename recorded as described under Decisions) and pre-MTG-679 saves resume cleanly.
+2. **Habit-inertia telemetry is visible in training metrics and Etude ML reports**: each damped update logs cast-timing slices (`main1`, `main2`, `opponent_turn`; rows, retained, retention rate, mean signed advantage, mean retained advantage for sampled passes where a spell was castable), classified by the same `cast_timing` rule the eval reducer uses; the Main-1 pass slice is surfaced in an overview ML panel ahead of per-module norm charts.
 3. **Phase 0 offline probe runs locally / on `mini-r2` at zero GPU spend**: `scripts/credit_assignment_probe.py` runs (a) `branch-probe` over cast-vs-pass roots across Main 1, Main 2, and Opponent Turn outputting paired true `Q(cast) - Q(pass)` by phase and unbiased per-clock bias/variance/MSE across `decision 0.50/0.85`, `own-turn 0.00/0.10/0.30/0.50`, `phase-segment 0.50/0.70`, `game-turn 0.50/0.70`, and `non-pass 0.50`; and (b) `filter-replay` over a collected batch reporting retention by action type, terminal distance, and position in round, empirical round size `n`, `bootstrapped_tail_fraction`, and `advantage_std` ratios across clocks and filter variants.
-4. **Phase 1 warm-start fork experiment validates offline via `etude check`**: `experiments/credit_assignment_forks.py` declares Waves 1–3 (including first-class `fork-round-000` and `fork-round-010`) warm-starting from `tla_fdn_champion/w384l8@65501` u400 on 50/50 per-seat TLA+FDN with zero kickstarting, fresh Adam, parent-matched `(lr, tau)`, checkpoints at `+25/+50/+100` (extendable via `etude continue`), and `bf16` `mini-r2` evaluations over 128 deals (512 games) per set (TLA & FDN) against `fork-control-a` and `native-v4`, cast timing curves, and a parent-vs-fork KL readout on fixed Main 1, Main 2, and Opponent-Turn timing rows.
+4. **Phase 1 warm-start fork experiment validates offline via `etude check`**: `experiments/credit_assignment_forks.py` declares Waves 1–3 (including first-class `fork-round-000` and `fork-round-010`, and Wave 3 as the named arm `fork-segment-070`) warm-starting from `tla_fdn_champion/w384l8@65501` u400 on 50/50 per-seat TLA+FDN with zero kickstarting, fresh Adam, parent-matched `(lr, tau)`, checkpoints at `+25/+50/+100` (extendable via `etude continue`), and `bf16` `mini-r2` evaluations over 128 deals (512 games) per set (TLA & FDN) against `fork-control-a` and `native-v4`, cast timing curves, and a parent-vs-fork KL readout on fixed Main 1, Main 2, and Opponent-Turn timing rows (from its own `manabot/eval/timing_drift.py`, not the probe).
 
 ---
 
@@ -29,6 +29,7 @@ cargo test --manifest-path managym/Cargo.toml phase_segment
 # 3. Targeted Python unit + contract tests (returns, selection, targets, collection, config, resume, probe, boundaries, experiments)
 uv run pytest \
   tests/training/test_returns.py \
+  tests/eval/test_play_counts.py \
   tests/training/test_credit_assignment.py \
   tests/training/test_two_seat_learning.py \
   tests/training/test_training_run_record.py \
@@ -50,7 +51,7 @@ uv run python scripts/credit_assignment_probe.py filter-replay \
   --checkpoint <path/to/checkpoint.safetensors> \
   --backend torch --device cpu --streams 4 --transitions 16 --out-dir /tmp/probe-demo
 
-# Branched-rollout bias/variance probe
+# Branched-rollout bias/variance probe (the CLI has two verbs; timing-KL lives with the experiment)
 uv run python scripts/credit_assignment_probe.py branch-probe \
   --checkpoint <path/to/checkpoint.safetensors> \
   --backend torch --device cpu --roots 12 --rollouts 4 --out-dir /tmp/probe-demo
@@ -58,67 +59,55 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
 
 ---
 
-## Source of truth & de-risked technical design
+## Decisions (made headless from the concept review; reverse at ship-review)
 
-### 1. Phase-segment clock in Rust (`managym/src/flow/turn.rs`) and private transport on `RolloutBatch`
+Source: `scratch/concept-review.html` (commit 409c53b33). Its verdict: the experiment design holds; the code plan gave the clock a new representation at every layer and the cast-timing decision five definitions. Fixing both shrinks Pass 1.
 
-- **Finding (`managym/src/flow/turn.rs:671-701`, `setup.rs:196`, `opening.rs:239`)**:
-  - `TurnState` has `PhaseKind::{Beginning=0, PrecombatMain=1, Combat=2, PostcombatMain=3, Ending=4}`.
-  - Opening/mulligans set `turn_number = 0`; Turn 1 sets `turn_number = 1`.
-  - Additional combat phases (CR 500.8) keep `current_phase == Combat` while popping `additional_combats`, and `start_cleanup()` can jump straight to `Ending`. A naive formula `4 * round + phase` would **decrease** across additional combats and fail `round_decay`'s monotonicity check.
-- **Design**:
-  - Add `#[serde(skip)] pub phase_segments_completed: [u32; 2]` to `TurnState` (initialized `[0; 2]`), with `pub fn phase_segment(&self, seat: usize) -> u32`: returns `0` while `turn_number == 0`, else `1 + self.phase_segments_completed[seat]`.
-  - Increment `phase_segments_completed[active_player]` on:
-    1. `PrecombatMain -> Combat` (leaving Main 1 into Combat),
-    2. popping an `additional_combats` entry (entering another Combat phase),
-    3. `Combat -> PostcombatMain` (leaving Combat into Main 2),
-    4. `start_cleanup()` when `current_phase < PhaseKind::PostcombatMain as usize` (end-the-turn skip).
-  - Increment **both** `phase_segments_completed[0]` and `phase_segments_completed[1]` when a turn ends (`turn_number += 1`): the new active player enters Own Pre-Combat and the non-active player enters Opponent Turn (so opponent extra turns also tick `+1`).
-  - Result: strictly nondecreasing per seat under every rule (play, draw, mulligans, extra turns, additional combats, end-the-turn); exactly **4 segment boundaries per normal round** (`Beginning+Main 1` -> `Combat` -> `Main 2+Ending` -> `Opponent Turn`, matching `0.70^4 = 0.2401` in `fable-credit-assignment-plan.md` §4.2).
-  - Update exhaustive `TurnState` destructuring in `managym/src/flow/interchangeable.rs:443` and `managym/cards/tests/cards/observability.rs:659`.
-  - Expose `Env::acting_player_phase_segment`, `VectorEnv::acting_player_phase_segments`, `PyVectorEnv::_acting_player_phase_segments` (not in `managym/__init__.pyi`), and add `"_acting_player_phase_segments"` to `_VECTOR_READS` in `managym/recording.py:1351`.
-- **Public API constraint (`scripts/public_api.py:44, 191-199`, `tests/public_api.json:856`)**:
-  - **Finding**: `manabot.training.rollout.collection` IS in `PUBLIC_MODULES`, and `RolloutBatch` IS in `__all__`. Adding any public field or `__init__` parameter to `RolloutBatch` breaks `scripts/public_api.py check`.
-  - **Design**: Store `_phase_segments: np.ndarray | None = field(default=None, init=False, repr=False)` on `RolloutBatch` (leading underscore + `init=False` keeps `RolloutBatch.__init__` and `tests/public_api.json` 100% unchanged). Propagate `_phase_segments` explicitly in `_build_batch`, `RolloutBatch.as_trajectories`, `RolloutBatch.concatenate`, and validate shape/dtype (`np.int64`, matching `actions.shape`) in `validate_rollout_metadata`. Provide an internal helper `attach_phase_segments(batch, segments)` (not in `__all__`) for tests and collection.
-  - Update mock envs implementing `_acting_player_rounds` (`manabot/env/target_practice.py`, `tests/training/test_credit_assignment.py`, `tests/training/test_two_seat_learning.py`, `tests/training/test_game_errors.py`) to also implement `_acting_player_phase_segments`.
+1. **Rename `RolloutBatch.own_turn_rounds` → `clock_readings` (review Q1) — irreversible once shipped; needs a person.** PR #708 (MTG-572, open, unmerged as of 2026-12-03) publishes `own_turn_rounds`. Recommended: (a) rename in #708 before it merges. This headless run cannot change another Task's PR, so MTG-679 builds the rename on this branch (the code is the same under (a) and (b)) and records it with plain `public_api.py record` (the field is new on `main`, so the rename is non-breaking against `main`). **Before #708 merges, a person chooses:** (a) move the rename commit into #708, (b) hold #708 to merge together with this PR, or (c) let #708 merge as is and add a `DeprecationWarning` property `own_turn_rounds` on `RolloutBatch` tagged `# compatibility: remove in 0.4.0 (own-turn rounds field)`. If #708 has merged by the time Pass 1 lands, do (c). Passed over: (d) per-clock fields (the plan's private `_phase_segments`), which grows the surface once per clock and needs hand-copied paths.
+2. **Wave 3 and advantage scales are fixed in the file at the launching commit (review Q2, took (a)).** Wave 3 is `fork-segment-070` (phase-segment 0.70, decision-0.50 selection). Scales are module constants from the noise model now (0.35 / 0.45 / 0.55) and get replaced by the `filter-replay` std ratios in the commit that launches Waves 2–3. No `winner_*`/scale launch arguments. Alternative passed over: launch arguments as in `tla_turn_lambda`, because then run name, config and report disagree without the launch command.
+3. **All five clocks train (review Q3, took (a)).** One `Clock` literal and `clock_counter` serve training and the probe, so whichever clock Phase 0 favours can be an arm without another engine pass.
 
-### 2. Internal de-confounder knobs (`manabot/training/learning.py`, `targets.py`, `selection.py`, `objective.py`, `damped_policy.py`)
+## Review targets
 
-- **Finding (`scripts/public_api.py:31-47`)**: `manabot.training.learning`, `manabot.training.updates.*`, and `manabot.training.loops.self_play` are all **off** the public API (`PUBLIC_MODULES`).
-- **Explicit config fields on `DampedPolicyLearning`** (no `exclude_if`, per `AGENTS.md`):
-  - `LambdaClock = Literal["decision", "own-turn", "phase-segment"]`
-  - `selection_lambda: float | None = Field(default=None, ge=0, le=1)`
-  - `selection_lambda_clock: LambdaClock | None = None`
-  - `advantage_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)`
-  - `filter_stratify: Literal["none", "action_type"] = "none"`
-- **Legacy save resume compatibility (`manabot/training/loops/self_play.py:662, 1169, 1200`)**:
-  - **Finding**: `resume_learning(saved, current)` currently compares raw dicts (`saved != current`). Pre-MTG-679 saves omit the four new fields, so raw dict comparison would reject resuming existing `MTG-655`/`MTG-572` runs even with identical defaults.
-  - **Design**: Validate `saved` through `TypeAdapter(Learning | DampedPolicyLearning).validate_python(saved).model_dump(mode="json")` inside `resume_learning` (tagged `# compatibility: remove in 0.4.0 (implicit training saves)`). Pre-MTG-679 saves fill the four new defaults (`None`, `None`, `1.0`, `"none"`) and resume cleanly when current settings also keep defaults; any changed setting (old or new) or invalid/missing `counts.learning` is still rejected with `"resumed learning settings differ"`.
-- **Target & selection flow (`manabot/training/updates/targets.py`, `selection.py`)**:
-  - Helper `_clock_counter(batch, clock)` maps `"decision" -> None`, `"own-turn" -> batch.own_turn_rounds` (raising `ValueError` if missing), `"phase-segment" -> batch._phase_segments` (raising `ValueError` if missing). Pass through existing `rl.transition_gae` / `rl.categorical_lambda_returns` -> `returns.round_decay`.
-  - When `selection_lambda is not None or selection_lambda_clock is not None`, compute a second `selection_advantages` tensor via `rl.transition_gae` using `sel_lam = selection_lambda ?? policy_lambda` and `sel_clock = selection_lambda_clock ?? policy_lambda_clock` (mirroring any `grouped_roots` RLOO root replacements onto `selection_advantages` too). When both are `None`, reuse `advantages` directly (zero extra work on the default path).
-  - Pass `selection_advantages` and optional `action_types` (when `filter_stratify == "action_type"`, computed once via `batch.selected_action_types(ACTION_TYPE_DIM)`) into `select_sources(...)`.
-  - In `select_sources`: when `action_types is not None`, stratify eligible rows within each `(source, action_type)` subgroup, run `backend.rl.selected_magnitudes` per subgroup, merge kept indexes in stable pre-shuffle order (descending `|A|` for `top_count`), and set `threshold=None, floor_binds=None` on `SourceSelection`. Update `SourceSelection.diagnostics()` to emit `retention_rate = retained / eligible` whenever `eligible > 0` even when `threshold is None`.
-- **Policy surrogate scaling (`manabot/training/updates/objective.py`, `damped_policy.py`)**:
-  - **Choice made for review** (logged in `scratch/questions.md`): Fixed positive scalar `advantage_scale` rather than per-batch target-std normalization, preserving `DampedPolicyLearning`'s "no per-batch advantage normalization" contract (if critic accuracy improves and `|A|` shrinks naturally, the surrogate still damps naturally like control; Phase 0d measures the exact `std(dec 0.50) / std(clock)` ratio to configure Wave 2/3 arms).
-  - Apply `advantage_scale` inside `damped_policy_loss(..., advantage_scale: float = 1.0)` by scaling `surrogate` (`surrogate = advantage_scale * surrogate` when `advantage_scale != 1.0`, mathematically identical to scaling `advantages` since `advantage_scale > 0` preserves sign and `min`, and bit-for-bit identical when `1.0`). Keep `targets.advantages`, `value_scale.advantage_std`, and `selection_groups` unscaled so telemetry reflects true GAE scale; log `advantage_scale` in `UpdateDiagnostics`.
+The next concept review passes when:
 
-### 3. Main-1 pass-with-castable-spell telemetry (`selection.py`, `damped_policy.py`, `panels.py`)
+1. **One clock representation per layer.** `grep -rn "own_turn_rounds\|_phase_segments\|_acting_player_rounds\|PROBE_CLOCKS\|_clock_counter" manabot managym tests scripts experiments` finds nothing outside a compatibility wrapper (if (c) above). The engine exposes one read `_acting_player_clocks(slots) -> [N, 3]` (own-turn, phase-segment, game-turn); each fake env implements that one method; `RolloutBatch.clock_readings` rides `OPTIONAL_DECISION_FIELDS` with no bespoke copy code; `Clock` and `clock_counter(clock, readings, action_types)` live in `manabot/policy/returns.py` and `transition_gae`/`categorical_lambda_returns` take `counter=` in `returns.py`, both backends and the RL protocol.
+2. **Phase segments are exact.** Rust tests show the per-seat phase-segment and own-turn counters never decrease and advance as planned under extra turns, additional combats and end-the-turn; tests assert differences, not absolute offsets.
+3. **One cast-timing rule.** `cast_timing(is_active, phase, offers_cast, offers_pass) -> "main1" | "main2" | "opponent_turn" | None` lives in one Torch-free module; the eval reducer, training telemetry, branch-probe root sampler, filter-replay mask and timing-drift row generator all call it, and a test feeds the same position to the reducer path and the tensor path and gets the same bucket.
+4. **Selection trace is set whole.** `DampedPolicyLearning` rejects `selection_lambda` without `selection_lambda_clock` and vice versa; no per-field fallback to the policy trace.
+5. **Resume compares by content, untagged.** `resume_learning` validates the saved settings through the model before comparing, with no removal tag; a pre-MTG-679 save resumes and a changed setting is refused.
+6. **Probe and drift readout are separate.** `scripts/credit_assignment_probe.py` has exactly `branch-probe` and `filter-replay`; timing-KL lives in `manabot/eval/timing_drift.py` with an importable top-level callback used by the experiment.
+7. **Arms say what trains.** `experiments/credit_assignment_forks.py` declares `fork-segment-070` and fixed scale constants; no configurable placeholder arm.
 
-- Add `Main1PassWithCast(TypedDict)` (`rows`, `retained`, `NotRequired[retention_rate]`, `NotRequired[advantage_mean]`, `NotRequired[retained_advantage_mean]`) and compute `main1_pass_with_cast_diagnostics(batch, advantages, selected, selected_action_types)` in `manabot/training/updates/selection.py`:
-  1. Filter flat rows to `selected_action_types == ActionEnum.PRIORITY_PASS_PRIORITY`.
-  2. Project `agent_player` only on those pass rows (`is_active > 0.5` and `phase_precombat_main > 0.5`) to isolate own Main-1 passes.
-  3. Among Main-1 pass rows, inspect `batch.action_data` legal offers (`batch.action_columns(positions, [int(ActionEnum.PRIORITY_CAST_SPELL)]) > 0.5`, reduced per row) to keep only rows where at least one `PRIORITY_CAST_SPELL` offer was legal.
-  4. Report total `rows`, `retained`, `retention_rate = retained / rows`, `advantage_mean` (mean signed learning advantage over all matching rows), and `retained_advantage_mean` (over retained matching rows).
-- Attach `"main1_pass_with_cast"` in `update_damped_iteration` (`UpdateDiagnostics`), automatically flattened by `metric_row` into `main1_pass_with_cast/*`.
-- Add an overview `Series` panel `"Main-1 pass with castable spell"` (`main1_pass_with_cast/advantage_mean`, `main1_pass_with_cast/retention_rate`) to `manabot/training/panels.py`'s `ML` tuple after `"Retained rows"` and before `*MODULE_NORMS` (so the problem-flagging signal sits in the overview and per-module norms remain grouped afterward).
+## Source of truth & technical design
 
-### 4. Phase 0 offline probe (`manabot/eval/credit_assignment_probe.py` + `scripts/credit_assignment_probe.py`)
+### 1. Clock readings: engine counters, one native read, one batch field, one table
+
+- **Engine (`managym/src/flow/turn.rs`)**: `TurnState` keeps `turns_completed: [u32; 2]` (from #708) and adds `#[serde(skip)] phase_segments_completed: [u32; 2]`. Additional combats (CR 500.8) keep `current_phase == Combat` and `start_cleanup()` can jump to `Ending`, so a `4 * round + phase` formula would decrease; counters are required. Increment `phase_segments_completed[active]` on `PrecombatMain -> Combat`, on popping an `additional_combats` entry, on `Combat -> PostcombatMain`, and in `start_cleanup()` when `current_phase < PostcombatMain`; increment both seats when a turn ends. That gives 4 boundaries per normal round (`0.70^4 = 0.2401`). Game-turn is the existing `turn_number`. Update the exhaustive destructurings in `managym/src/flow/interchangeable.rs:443` and `managym/cards/tests/cards/observability.rs:659`. `GameSnapshot` clones `TrackedState`, so the counters survive restores in the branch probe.
+- **Native read**: replace `_acting_player_rounds` with `_acting_player_clocks(slots) -> int64 [N, 3]` (columns own-turn, phase-segment, game-turn) on `Env`/`VectorEnv`/`PyVectorEnv` (private, registered with `setattr`, not in `managym/__init__.pyi`), and in `_VECTOR_READS` (`managym/recording.py:1351`). Fakes implementing it: `manabot/env/target_practice.py`, `tests/training/test_credit_assignment.py`, `tests/training/test_two_seat_learning.py`, `tests/training/test_game_errors.py`.
+- **Batch**: `RolloutBatch.clock_readings: np.ndarray | None = None` (`[T, E, 3]` int64) replaces `own_turn_rounds` in `OPTIONAL_DECISION_FIELDS` (`collection.py:253`) and the dtype table (`:624`); `_Pending` holds one array. Record with `uv run python scripts/public_api.py record` (see Decision 1).
+- **Table (`manabot/policy/returns.py`, framework-free)**: `Clock = Literal["decision", "own-turn", "phase-segment", "game-turn", "non-pass"]`; `clock_counter(clock, readings, action_types) -> np.ndarray | None` returns `None` for `decision` (default path bit-identical), a column for the three engine clocks, and for `non-pass` a cumulative count of non-`PRIORITY_PASS_PRIORITY` decisions. Raises `ValueError` naming the clock when readings are missing. Rename the `own_turn_rounds` parameter to `counter` and the "own-turn rounds" error messages through `returns.py`, both backends and the RL protocol. `LambdaClock` in `learning.py` becomes this `Clock`; MTG-572 saved values (`"decision"`, `"own-turn"`) keep their spelling.
+
+### 2. De-confounder knobs (`learning.py`, `targets.py`, `selection.py`, `objective.py`, `damped_policy.py`)
+
+- Off the published API (`manabot.training.learning`, `updates.*`, `loops.self_play` are not in `PUBLIC_MODULES`). Explicit fields on `DampedPolicyLearning`, no `exclude_if`: `selection_lambda: float | None = Field(None, ge=0, le=1)`, `selection_lambda_clock: Clock | None = None` (validator: both or neither), `advantage_scale: float = Field(1.0, gt=0, allow_inf_nan=False)`, `filter_stratify: Literal["none", "action_type"] = "none"`.
+- **Resume**: `resume_learning` (`loops/self_play.py:662, 1169, 1200`) validates the saved dict through `TypeAdapter(Learning | DampedPolicyLearning)` and compares `model_dump(mode="json")`. Permanent rule, no compatibility tag. Missing/invalid `counts.learning` still refused with `"resumed learning settings differ"`.
+- **Targets**: `targets.py` calls `clock_counter` for policy, value and (when set) selection traces. With a selection trace, compute `selection_advantages` via `rl.transition_gae` (mirroring `grouped_roots` RLOO replacements); otherwise reuse `advantages`. With `filter_stratify == "action_type"`, pass `batch.selected_action_types(ACTION_TYPE_DIM)` to `select_sources`.
+- **Stratified selection**: per `(source, action_type)` subgroup run `backend.rl.selected_magnitudes`, merge kept indexes in stable order, set `threshold=None, floor_binds=None`; `SourceSelection.diagnostics()` emits `retention_rate` whenever `eligible > 0`.
+- **Advantage scale**: `damped_policy_loss(..., advantage_scale=1.0)` scales the surrogate (identical to scaling advantages since scale > 0; skipped at 1.0). Targets and `value_scale.advantage_std` stay unscaled; `advantage_scale` logged in `UpdateDiagnostics`. Chosen over per-batch std normalization to keep the "no per-batch advantage normalization" contract.
+
+### 3. Cast timing: one rule, used everywhere
+
+- Extract `cast_timing(is_active, phase, offers_cast, offers_pass) -> Literal["main1", "main2", "opponent_turn"] | None` from the inline rule in `manabot/eval/behaviour.py` (`CastTiming`, line 19) into a Torch-free module both eval and training import (e.g. `manabot/policy/cast_timing.py`). The reducer calls it from the `Observation`.
+- **Training telemetry**: `cast_timing_diagnostics(batch, advantages, selected, action_types)` in `updates/selection.py` projects `is_active`, phase and legal cast/pass offers on sampled pass rows, buckets them with `cast_timing`, and reports per bucket `rows`, `retained`, `NotRequired` `retention_rate`, `advantage_mean`, `retained_advantage_mean` (empty bucket omits the means). Attached in `update_damped_iteration`; flattened by `metric_row` to `cast_timing/<bucket>/*`.
+- **Panel**: overview `Series` "Main-1 pass with castable spell" (`cast_timing/main1/advantage_mean`, `cast_timing/main1/retention_rate`) in `manabot/training/panels.py` `ML` after "Retained rows", before `*MODULE_NORMS`.
+
+### 4. Phase 0 offline probe (`manabot/eval/credit_assignment_probe.py` + `scripts/credit_assignment_probe.py`) and timing drift (`manabot/eval/timing_drift.py`)
 
 - **Package boundary finding (`tests/test_package_boundaries.py:244-283`)**: `manabot.eval.*` modules imported by experiments must stay Torch-free, MLX-free, and `manabot.training`-free.
 - **Architecture**:
-  - `manabot/eval/credit_assignment_probe.py` (internal, no `__all__`, framework-free NumPy + `managym` + `manabot.policy.returns` + `manabot.eval.agents`):
-    - **Clock bank (`PROBE_CLOCKS`)**:
+  - `manabot/eval/credit_assignment_probe.py` (internal, no `__all__`, framework-free NumPy + `managym` + `manabot.policy.returns` + `manabot.eval.agents`). It owns only the list of `(Clock, lambda)` pairs to compare; clock definitions come from `clock_counter`:
+    - **Compared traces**:
       - `decision-0.50`, `decision-0.85`
       - `own-turn-0.00`, `own-turn-0.10`, `own-turn-0.30`, `own-turn-0.50` (low own-turn lambdas `0.00` and `0.10` included as first-class candidates per steer!)
       - `phase-segment-0.50`, `phase-segment-0.70`
@@ -127,8 +116,8 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
     - **`branch-probe` engine**:
       - Plays self-play games on held-out TLA/FDN deals using `managym.VectorEnv` + `managym.GameSnapshot`, sampling cast-and-pass roots stratified across `main1`, `main2`, and `opponent_turn`.
       - At each root, pairs the unique `PRIORITY_PASS_PRIORITY` slot against the policy's modal (highest-probability) `PRIORITY_CAST_SPELL` slot (**choice made for review**).
-      - Runs `K` continuations per branch (default `K=16`) using **paired** `RestoreOptions.shuffle_libraries(seed=...)` seeds across cast and pass for common-random-numbers variance reduction, recording every acting-seat decision's `V(s_t)`, chosen action type, `own_turn_round`, `phase_segment`, and `game_turn`.
-      - Runs `transition_gae(..., gamma=1.0, lam=lam, own_turn_rounds=counter)` on each rollout to get root advantage $A^{(c)}_{r,a,k}$.
+      - Runs `K` continuations per branch (default `K=16`) using **paired** `RestoreOptions.shuffle_libraries(seed=...)` seeds across cast and pass for common-random-numbers variance reduction, recording every acting-seat decision's `V(s_t)`, chosen action type and clock readings. Roots are classified with `cast_timing`.
+      - Runs `transition_gae(..., gamma=1.0, lam=lam, counter=clock_counter(...))` on each rollout to get root advantage $A^{(c)}_{r,a,k}$.
       - Computes:
         1. True `Q(cast) - Q(pass)` by phase (signed outcome and win-prob pp, paired SE across roots).
         2. Per-clock **unbiased** squared bias, variance, and MSE using $d_k = A^{(c)}_{r,a,k} - (z_{r,a,k} - V(s_r))$:
@@ -138,13 +127,13 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
            - $\widehat{\text{MSE}}_{r,a} = \widehat{\text{Bias}^2}_{r,a} + \widehat{\text{Var}}_{r,a}$
            reported overall, by phase, and split by cast vs pass, plus sign agreement on `Q(cast) - Q(pass)`.
     - **`filter-replay` engine**:
-      - Operates on one collected batch's host arrays (`rewards`, `values`, `dones`, `bootstrap_values`, `own_turn_rounds`, `phase_segments`, `game_turns`, `action_types`, `main1_pass_with_cast_mask`).
-      - Evaluates every clock in `PROBE_CLOCKS` under four filter variants: (1) global top-25% `|A|` on the clock's own `|A|`, (2) decoupled `decision 0.50` selection + clock's `A`, (3) action-type stratified top-25% `|A|`, and (4) within-round stratified top-25% `|A|`.
-      - Reports `advantage_std` + ratio vs `decision-0.50` (empirical `advantage_scale`), empirical round size `n` (plain and row-weighted), `bootstrapped_tail_fraction`, retention by action type, terminal distance (`terminal`, `1-4`, `5+`, `censored`), within-round position (`first`, `early`, `mid`, `late`, `last`), and the Main-1 pass-with-castable-spell slice.
-    - **`timing-kl` engine** (shared by CLI and `experiments/credit_assignment_forks.py`):
-      - Deterministic fixed timing row generator: plays `deals` held-out deals (default 16 deals = 64 games per set) under the frozen `parent` checkpoint with fixed seeds, retaining all observations where both `PRIORITY_CAST_SPELL` and `PRIORITY_PASS_PRIORITY` are legal, tagged `main1`, `main2`, or `opponent_turn`.
+      - Operates on one collected batch's host arrays (`rewards`, `values`, `dones`, `bootstrap_values`, `clock_readings`, `action_types`, cast-timing buckets).
+      - Evaluates every compared trace under four filter variants: (1) global top-25% `|A|` on the clock's own `|A|`, (2) decoupled `decision 0.50` selection + clock's `A`, (3) action-type stratified top-25% `|A|`, and (4) within-round stratified top-25% `|A|`.
+      - Reports `advantage_std` + ratio vs `decision-0.50` (empirical `advantage_scale`), empirical round size `n` (plain and row-weighted), `bootstrapped_tail_fraction`, retention by action type, terminal distance (`terminal`, `1-4`, `5+`, `censored`), within-round position (`first`, `early`, `mid`, `late`, `last`), and the cast-timing slices. The `advantage_std` ratios are the values written into the experiment's scale constants.
+  - `manabot/eval/timing_drift.py` (separate module; the fork experiment's drift readout, importable top-level callback):
+      - Deterministic fixed timing row generator: plays `deals` held-out deals (default 16 deals = 64 games per set) under the frozen `parent` checkpoint with fixed seeds, retaining observations that `cast_timing` places in a bucket.
       - Evaluates `parent` and `fork` logits on those exact rows (in `bf16` or configured precision via `PolicyCache`) and returns pooled `KL(pi_fork || pi_parent)`, `KL(pi_parent || pi_fork)`, and `p_fork(cast) - p_parent(cast)` sums and row counts per timing bucket.
-  - `scripts/credit_assignment_probe.py` (CLI composition root resolving `"mlx"` or `"torch"` backend): subcommands `branch-probe`, `filter-replay`, and `timing-kl`, writing JSON + Markdown tables.
+  - `scripts/credit_assignment_probe.py` (CLI composition root resolving `"mlx"` or `"torch"` backend): subcommands `branch-probe` and `filter-replay`, writing JSON + Markdown tables.
 
 ### 5. Phase 1 warm-start fork experiment (`experiments/credit_assignment_forks.py`)
 
@@ -155,19 +144,19 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
   - **Design**: Derive `(parent_lr, parent_tau)` from the champion schedule at `config.parent_update` (default `400`: `lr=1e-4`, `tau=0.01023`; at `1000`: `lr=4.3e-5`, `tau=0.00778`) and hold them constant via `learning_rate_scale=parent_lr, learning_rate_power=0.0, tau_scale=parent_tau, tau_power=0.0` (no schema change to `IterationSchedule`, smooth continuation past `+100` via `etude continue`, and matches §6/§8).
 - **Training recipe**:
   - 50/50 per-seat TLA+FDN `UniformDecks(group_sizes=...)` (same helper pattern as `tla_fdn_champion.py`), stabilized `w384l8` (`attention_qk_norm=True, focus_film=True, stream_norm=True`), `ObservationConfig(max_facts=2048, ...)`, zero kickstarting (`kickstart=None, teacher=None`), fresh Adam via `SelfPlay.pretrained`, `filter_scope="actor"`, `logit_z_loss=1e-4`, `epochs=1`, `minibatch_rows=256`, `bf16` on CUDA (`float32` on CPU smoke), `updates=100`, `checkpoint_every=25` (publishing `+25/+50/+75/+100`), `max_hours=10`, `max_usd=Decimal("1.80")`, `max_attempts=3`.
-- **Declared Waves & Arms (9 first-class arms, selectable via `--wave all|wave1|wave2|wave3`)**:
+- **Declared Waves & Arms (9 arms; waves selectable via `--wave all|wave1|wave2|wave3`)**:
   - **Wave 1**:
     - `fork-control-a` (seed `67901`): decision `0.50` / `0.80` (reference control)
     - `fork-control-b` (seed `67902`): decision `0.50` / `0.80` (A/A noise floor)
     - `fork-round-raw` (seed `67901`): policy `own-turn 0.50`, unscaled, global filter (plasticity & teacher-free survival check)
   - **Wave 2**:
-    - `fork-round-fixed` (seed `67901`): policy `own-turn 0.50`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.35` (configurable via CLI)
+    - `fork-round-fixed` (seed `67901`): policy `own-turn 0.50`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.35` (module constant)
     - `fork-round-000` (seed `67901`): policy `own-turn 0.00`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.45` (first-class low-λ candidate per steer)
     - `fork-round-010` (seed `67901`): policy `own-turn 0.10`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.45` (first-class low-λ candidate per steer)
     - `fork-strat` (seed `67901`): control `decision 0.50` / `0.80`, `filter_stratify="action_type"`
     - `fork-v095` (seed `67901`): decision `value_lambda=0.95` (`MTG-566` late-stage retest)
   - **Wave 3**:
-    - `fork-clock-best` (seed `67901`): configurable clock/lambda/selection/scale, defaulting to `phase-segment 0.70`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.55`
+    - `fork-segment-070` (seed `67901`): `phase-segment 0.70`, `selection_lambda_clock="decision"`, `selection_lambda=0.50`, `advantage_scale=0.55` (module constant; Decision 2)
 - **Evaluations (`eval_jobs`) on `mini-r2` (`precision="bf16"`)**:
   - Milestones: `+25`, `+50`, `+100` (plus `+200` if continued, or `run.final` if positive).
   - For both `tla` and `fdn` populations on `range(128)` (128 deals = 512 games per set):
@@ -181,47 +170,34 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
 
 ## Absent and error states
 
-- **Missing clock counter**: `compute_batch_targets` raises `ValueError` if `phase-segment` is requested (for policy, value, or selection) when `batch._phase_segments is None`, mirroring `own-turn`'s `ValueError` when `batch.own_turn_rounds is None`.
-- **Non-monotonic counters**: `round_decay` already raises `ValueError` if any counter decreases within a trajectory; Rust `TurnState::phase_segments_completed` is strictly additive so valid games never trigger it.
-- **Invalid config values**: `advantage_scale <= 0` or non-finite rejected by Pydantic `Field(gt=0, allow_inf_nan=False)`; `selection_lambda` outside `[0, 1]` rejected; invalid `LambdaClock` or `filter_stratify` rejected.
-- **Empty Main-1 pass-with-cast slice**: returns `{"rows": 0, "retained": 0}` (omitting `retention_rate`, `advantage_mean`, `retained_advantage_mean` rather than logging `NaN` or `0.0`).
-- **Empty/truncated branch rollouts**: rollouts hitting `ObservationCapacity` or `MAX_GAME_STEPS` are recorded as `NaN` and excluded; roots with `< 2` valid replicates on either branch are excluded from unbiased variance/MSE calculations (with skipped counts reported).
-- **Smoke / local training without pretrained**: `smoke_config` sets `use_pretrained=False` so local CPU smoke runs without fetching the 106 MB R2 checkpoint; real training jobs always bind `checkpoint_inputs_for(PARENT, "pretrained")`.
-
----
+- **Missing clock readings**: `clock_counter` raises `ValueError` naming the clock when a non-decision clock is requested and `batch.clock_readings is None`.
+- **Non-monotonic counters**: `round_decay` raises `ValueError` if a counter decreases within a trajectory; engine counters are additive.
+- **Invalid config**: `advantage_scale <= 0` or non-finite, `selection_lambda` outside `[0, 1]`, unknown clock or `filter_stratify`, or a selection trace set by halves are rejected at construction.
+- **Empty cast-timing bucket**: `{"rows": 0, "retained": 0}` with means omitted.
+- **Empty/truncated branch rollouts**: `ObservationCapacity` or `MAX_GAME_STEPS` rollouts excluded; roots with `< 2` valid replicates per branch excluded from variance/MSE, skipped counts reported.
+- **Smoke without pretrained**: `smoke_config` sets `use_pretrained=False`; real jobs bind `checkpoint_inputs_for(PARENT, "pretrained")`.
 
 ## Operational boundary
 
-- **Collection overhead**: `_acting_player_phase_segments` is one `Vec<u32>` read per active batch alongside `_acting_player_rounds` (< 5 µs/step).
-- **Learning overhead**: when `selection_lambda is None and selection_lambda_clock is None and filter_stratify == "none" and advantage_scale == 1.0`, `compute_batch_targets` and `damped_policy_loss` execute zero extra GAE passes or tensor ops (bit-for-bit identical to baseline).
-- **Telemetry overhead**: `main1_pass_with_cast_diagnostics` projects `agent_player` only on `pass_priority` rows and inspects `actions` only on own Main-1 pass rows (< 2 ms per 50k-row batch).
-- **Offline probe memory/runtime**: vectorized `managym.VectorEnv` with configurable `--streams` and `--precision bf16` on `mini-r2` MLX (~16k half-games overnight for 500 roots × 16 rollouts × 2 branches; small `--roots 12 --rollouts 4` completes in seconds on CPU for tests/demos).
+- Collection: one native clock read per active batch, replacing the own-turn read.
+- Learning: default settings run no extra GAE pass or tensor op (bit-identical to baseline).
+- Probe: `--roots 12 --rollouts 4` runs in seconds on CPU; full 500 roots × 16 rollouts × 2 branches on `mini-r2` MLX overnight.
 
----
+## Exclusions
 
-## Exclusions & What goes
-
-- **Exclusions**: No cloud Etude job launches (`etude launch` / `etude queue` / `etude eval`), no changes to `tests/public_api.json` or `managym/__init__.pyi`, no WDL value head changes (`MTG-669`), no changes to `experiments/tla_turn_lambda.py` or `MTG-572`'s active queue.
-- **What goes**: Stale MTG-572 scratch notes in `scratch/plan.md` and `scratch/questions.md` (already replaced by this MTG-679 plan).
-
----
+No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` change, no WDL value head (MTG-669), no change to `experiments/tla_turn_lambda.py` or MTG-572's queue beyond the clock rename it needs to keep running.
 
 ## Passes
 
-### Pass 1: Engine phase-segment clock + internal de-confounder knobs + resume compatibility
-- Implement `TurnState::phase_segments_completed` / `phase_segment` + Rust unit tests (`extra_turns`, `additional_combats`, `start_cleanup`, opening/mulligans) and `PyVectorEnv::_acting_player_phase_segments` + `managym/recording.py` + mock envs.
-- Add private `_phase_segments` transport on `RolloutBatch` (keeping `tests/public_api.json` untouched).
-- Add `LambdaClock` `"phase-segment"`, `selection_lambda`, `selection_lambda_clock`, `advantage_scale`, and `filter_stratify` to `DampedPolicyLearning`; wire through `targets.py`, `selection.py`, `objective.py`, `damped_policy.py`, and `resume_learning` legacy compatibility.
-- **Proves**: `scripts/public_api.py check` passes untouched, hand-calculated unit tests verify decoupled selection, `advantage_scale` gradient scaling, action-type stratified filtering, phase-segment GAE, and pre-MTG-679 save resume compatibility.
+Nothing is implemented yet (HEAD 409c53b33 is plan + review only).
 
-### Pass 2: Main-1 pass-with-castable-spell telemetry & ML panel
-- Implement `main1_pass_with_cast_diagnostics` in `manabot/training/updates/selection.py`, attach in `damped_policy.py`, and add the overview `Series` panel in `manabot/training/panels.py` ahead of `MODULE_NORMS`.
-- **Proves**: synthetic and real-game batch tests verify exact row counts, retention rate, and mean signed advantage (including empty-slice omission) and `test_report_helpers.py` / `test_experiment_files.py` pass.
+1. **Clock table + knobs + resume.** Engine phase-segment counter and Rust tests; `_acting_player_clocks` replacing `_acting_player_rounds` (native, recording, fakes); `RolloutBatch.clock_readings` + `public_api.py record`; `Clock`/`clock_counter`/`counter=` through `returns.py`, backends, RL protocol; `DampedPolicyLearning` fields with the both-or-neither validator; targets/selection/stratify/advantage-scale; content-compared resume. Update `experiments/tla_turn_lambda.py` callers only as the rename requires. *Teaches:* whether five clocks fit one read cleanly. Targets 1, 2, 4, 5.
+2. **Cast timing everywhere it is defined now.** Extract `cast_timing`, call it from `behaviour.py`, add training telemetry + panel, with the reducer-vs-tensor agreement test. Target 3.
+3. **Probe + drift.** `credit_assignment_probe.py` (`branch-probe`, `filter-replay`), `timing_drift.py`, CLI demo on a test checkpoint on CPU. Target 6.
+4. **Fork experiment + acceptance.** `experiments/credit_assignment_forks.py` with `fork-segment-070` and scale constants, registration in `tests/eval/test_experiment_files.py`, then the full acceptance check. Target 7.
 
-### Pass 3: Phase 0 offline probe (`credit_assignment_probe.py` + CLI)
-- Implement `manabot/eval/credit_assignment_probe.py` (all clocks including `own-turn 0.00` and `0.10`, `branch-probe` with paired library shuffles and unbiased finite-$K$ bias²/variance/MSE, `filter-replay`, and fixed-row `timing-kl`) and `scripts/credit_assignment_probe.py` CLI.
-- **Proves**: unit tests verify exact unbiased bias/variance/MSE recovery on synthetic rollouts, non-pass and phase-segment clock counters, filter-replay invariants, timing-KL zero-for-identical / positive-for-perturbed policy, `test_package_boundaries.py` stays clean, and CLI demo runs end-to-end on CPU.
+## Deferred findings
 
-### Pass 4: Phase 1 warm-start fork experiment (`experiments/credit_assignment_forks.py`) & full verification
-- Implement `experiments/credit_assignment_forks.py` with verified `655@u400` `CheckpointRecord`, 50/50 per-seat TLA+FDN, parent-matched `(lr, tau)`, Waves 1–3 (including `fork-round-000` and `fork-round-010`), `bf16` 128-deal TLA+FDN `native-v4` & H2H evals, fixed timing-row parent-vs-fork KL `EvalJob`, and full `report()`.
-- Register in `tests/eval/test_experiment_files.py` and run the complete acceptance check suite (`public_api.py check`, `cargo test`, `pytest`, `etude check`).
+- **Group engine counters in one struct** (review note) — Drop until a third counter is wanted.
+- **Per-stratum selection record** (`threshold=None` under stratification) — Drop until a stratified arm wins.
+- **`fable-credit-assignment-plan.md` absent from this checkout** — the 4-segments-per-round and scale figures come from this plan as written; no action.
