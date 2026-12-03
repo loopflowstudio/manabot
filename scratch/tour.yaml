@@ -1,4 +1,4 @@
-at: 6b84334d9b06598b155bfc4dc0c3f9aae4670057
+at: cf016fe95fa941ffec0e90ddeddf5538829a5c37
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
@@ -25,7 +25,7 @@ first:
   - path: managym/state/src/card.rs
     why: One entry copy replacement with two scopes
   - path: managym/cards/shared/src/lib.rs
-    why: Both upkeep wordings share one cast record
+    why: Read front and back Werewolf upkeep triggers together
   - path: managym/state/src/stack_object.rs
     why: Keep written copy text and announced target clauses
   - path: managym/src/flow/play.rs
@@ -33,7 +33,7 @@ first:
   - path: managym/src/flow/retarget.rs
     why: Check assignments and publish a copy with final targets
   - path: managym/src/flow/resolution.rs
-    why: Resolve targeting clauses, copy spells, and apply effects
+    why: Resolve shared copy exceptions for spells, permanents, and tokens
   - path: managym/src/flow/triggers.rs
     why: Match cast targets and the resulting transformed permanent
   - path: managym/src/flow/proposed_event.rs
@@ -68,14 +68,16 @@ first:
     why: Place offers using the hands the board draws
   - path: academy/ui/src/lib/board/Rail.svelte
     why: Inspect the selected stack entry
+  - path: managym/src/python/layout_bindings.rs
+    why: Compute packed row widths for live and archived layouts
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Read older v11 prefixes using their saved layout
   - path: managym/src/agent/observation_encoder.rs
     why: Encode turn counts, preceding seat, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
     why: Preserve established learning tokens
   - path: managym/src/cards/tokens.rs
     why: Verify the two-field turn-history program token sequence
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Upcast the layout before the rules example fields
   - path: managym/src/flow/target_authority_tests.rs
     why: Verify only the completed copy joins the stack
   - path: managym/cards/tests/cards/dka.rs
@@ -93,7 +95,7 @@ first:
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their eligible names
   - path: tests/env/test_observation_batch_archive.py
-    why: Pin the retained layout and current round trip
+    why: Load the original fingerprint and verify zero-filled columns
   - path: conformance/README.md
     why: Reproduce semantic and match parity receipts
 hide:

@@ -316,3 +316,5 @@ retained ability from the source's unfinalized layer view.
 cast count and defaulted fields, record new active semantic and Academy proofs
 under `cr-effects-cast-counts` and refresh the checked openings. Keep the earlier
 v39 receipts at their original paths.
+
+The compress pass returns Innistrad’s two upkeep triggers in front/back order. All four card definitions use both. The archive witness uses the recorded layout fingerprint directly and builds its later-turn row as soon as every decision memory table has data.

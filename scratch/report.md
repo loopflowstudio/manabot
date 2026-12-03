@@ -948,3 +948,11 @@ The table above also covers the inherited MTG-588 proposals.
 - **Mana and artifact counters** (`snow`, `modular`, `sunburst`).
 - **Aura attachment and exchange** (`aura-swap`, `bestow`, `enchant-player`).
 - **Restart and outside-game cards** (`restart-game`, `outside-game-wish`).
+
+### Compression checks
+
+At `cf016fe95`, five copy tests passed for the 'Dane, Fork, Rhys and
+Unstable Shapeshifter. Huntmaster and Village Ironsmith passed with the
+paired upkeep triggers. The rebuilt CPython 3.13 debug extension matched
+the active v39 content digest, and all 16 archive tests passed, including
+the retained v11 fingerprint, the current round trip and corrupt inputs.
