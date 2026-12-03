@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         evolving_wilds(),
         prophetic_prism(),
         training_grounds(),
+        wall_of_omens(),
     ]
 }
 
@@ -214,6 +215,27 @@ fn wildheart_invoker() -> CardDefinition {
                 ),
                 ..Default::default()
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wall_of_omens() -> CardDefinition {
+    let text_box = "Defender\nWhen this creature enters, draw a card.";
+    CardDefinition {
+        key: "roe.wall_of_omens",
+        scryfall_id: "6e3510f5-e450-400b-98ea-341dbf212054",
+        printed: PrintedCharacteristics {
+            name: "Wall of Omens".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wall".into()],
+            power: Some(0),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Defender]),
+            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -253,3 +253,29 @@ fn felidar_retreat_landfall_creates_cat_beast_or_counters_and_vigilance() {
     move_and_settle(&mut s, their_land, ZoneType::Battlefield);
     assert_eq!(counters(&s, token), 1);
 }
+
+#[test]
+fn cr_707_9d_glasspool_mimic_keeps_changeling() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::subtype::CreatureTypes;
+
+    let mut s = five_color_setup(&["Chameleon Colossus", "Glasspool Mimic"]);
+    let colossus = s.force_permanent_on_battlefield(0, "Chameleon Colossus");
+    let opposing = s.force_permanent_on_battlefield(1, "Chameleon Colossus");
+    let mimic = cast(&mut s, "Glasspool Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(offered_targets(&s).contains(&Target::Permanent(colossus)));
+    assert!(!offered_targets(&s).contains(&Target::Permanent(opposing)));
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).unwrap();
+    let view = s.game().characteristics(copy);
+    assert!(view.keywords.has(Keyword::Changeling));
+    assert!(view.subtypes.iter().any(|name| name == "Rogue"));
+    assert_eq!(view.creature_types, CreatureTypes::All);
+}

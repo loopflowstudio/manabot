@@ -23,7 +23,12 @@ pub fn managym_card_sets() -> CardSets {
         cards: catalog,
         tokens: token_catalog,
         emblems: emblem_catalog,
-        meld_results: || vec![managym_cards_fin::ragnarok()],
+        meld_results: || {
+            vec![
+                managym_cards_d_g::chittering_host(),
+                managym_cards_fin::ragnarok(),
+            ]
+        },
         cards_printed_in,
         cards_in_booster,
     }

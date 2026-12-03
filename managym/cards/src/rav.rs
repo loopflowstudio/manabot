@@ -1,17 +1,24 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
 use managym_state::{
-    ability::{Effect, ObjectSelector, TargetSpec},
+    ability::{Actor, Effect, ObjectSelector, TargetSpec},
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticScope,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Color, Colors, Mana, ManaCost},
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![doubling_season(), guardian_of_vitu_ghazi(), last_gasp()]
+    vec![
+        doubling_season(),
+        guardian_of_vitu_ghazi(),
+        svogthos_the_restless_tomb(),
+        siege_wurm(),
+        last_gasp(),
+    ]
 }
 
 fn doubling_season() -> CardDefinition {
@@ -53,6 +60,75 @@ fn guardian_of_vitu_ghazi() -> CardDefinition {
             power: Some(4),
             toughness: Some(7),
             keywords: Keywords::of(&[Keyword::Vigilance]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn svogthos_the_restless_tomb() -> CardDefinition {
+    let text_box = "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.";
+    let count = LayerValue::count(LayerCount::Graveyard {
+        who: Actor::You,
+        predicate: CardPredicate::creature(),
+    });
+    CardDefinition {
+        key: "rav.svogthos_the_restless_tomb",
+        scryfall_id: "5cf3ba87-93a0-44db-83d9-92e23a677a62",
+        printed: PrintedCharacteristics {
+            name: "Svogthos, the Restless Tomb".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::single(Color::Colorless),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{B}{G}"),
+                effects: vec![
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::BecomeCreature),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddSubtypes(vec!["Plant".into(), "Zombie".into()]),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::SetColors(Colors::from_iter([Color::Black, Color::Green])),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                            StaticScope::This,
+                            None,
+                            vec![Modification::SetBasePt {
+                                power: Some(count.clone()),
+                                toughness: Some(count),
+                            }],
+                        ))),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn siege_wurm() -> CardDefinition {
+    let text_box = "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nTrample";
+    CardDefinition {
+        key: "rav.siege_wurm",
+        scryfall_id: "ae199825-563e-4837-a6d2-7b009b93cd4d",
+        printed: PrintedCharacteristics {
+            name: "Siege Wurm".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wurm".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Trample]),
             additional_costs: vec![AdditionalCost::Convoke],
             text_box: text_box.into(),
             ..Default::default()

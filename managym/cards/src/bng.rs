@@ -15,6 +15,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         temple_of_enlightenment(),
         temple_of_malice(),
         temple_of_plenty(),
+        arbiter_of_the_ideal(),
     ]
 }
 
@@ -76,4 +77,68 @@ fn temple_of_plenty() -> CardDefinition {
         "Temple of Plenty",
         ["G", "W"],
     )
+}
+
+fn arbiter_of_the_ideal() -> CardDefinition {
+    use managym_state::{
+        ability::{Ability, Condition, TriggerCondition, TriggerSubject},
+        card::{Keyword, Keywords},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let text_box = "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.";
+    CardDefinition {
+        key: "bng.arbiter_of_the_ideal",
+        scryfall_id: "32e58ba3-4202-4f91-b27f-7528d27c1d5c",
+        printed: PrintedCharacteristics {
+            name: "Arbiter of the Ideal".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Sphinx".into()],
+            keywords: Keywords::of(&[Keyword::Flying]),
+            power: Some(4),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesUntapped {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::RevealLibraryTop,
+                    Effect::If {
+                        condition: Condition::CardsThisWayMatch(CardPredicate {
+                            card_types_any: vec![
+                                CardType::Artifact,
+                                CardType::Creature,
+                                CardType::Land,
+                            ],
+                            ..Default::default()
+                        }),
+                        then: vec![Effect::choose_one(vec![
+                            vec![Effect::Move {
+                                what: ObjectSelector::LibraryTop(Box::new(1.into())),
+                                to: ZoneType::Battlefield,
+                                with_counter: Some(CounterKind::Manifestation.into()),
+                                add_type: Some(CardType::Enchantment),
+                                unrevealed: false,
+                                face_down: false,
+                                library_end: None,
+                                tapped: false,
+                                transformed: false,
+                                under: None,
+                                linked: None,
+                            }],
+                            vec![],
+                        ])],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

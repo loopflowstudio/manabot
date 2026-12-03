@@ -1,6 +1,6 @@
 //! Champions of Kamigawa.
 use managym_state::{
-    ability::{Actor, Condition, Effect, PlayerSelector},
+    ability::{Actor, Condition, Effect, ObjectSelector, PlayerSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword,
         Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant,
@@ -13,7 +13,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![myojin_of_nights_reach(), heartbeat_of_spring(), time_stop()]
+    vec![
+        myojin_of_nights_reach(),
+        heartbeat_of_spring(),
+        time_stop(),
+        otherworldly_journey(),
+    ]
 }
 
 fn heartbeat_of_spring() -> CardDefinition {
@@ -94,6 +99,34 @@ fn myojin_of_nights_reach() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn otherworldly_journey() -> CardDefinition {
+    let text_box = "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it.";
+    CardDefinition {
+        key: "chk.otherworldly_journey",
+        scryfall_id: "a293db52-49f2-4a9c-8ee0-054d994b7299",
+        printed: PrintedCharacteristics {
+            name: "Otherworldly Journey".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            subtypes: vec!["Arcane".into()],
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::at_next_end_step(
+                    ObjectSelector::Moved,
+                    vec![Effect::return_to_owner(
+                        ObjectSelector::Remembered,
+                        false,
+                        Some(CounterKind::PlusOnePlusOne.into()),
+                    )],
+                ),
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

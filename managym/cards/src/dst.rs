@@ -26,7 +26,10 @@ fn darksteel_colossus() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample, Keyword::Indestructible]),
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This,
-                to: Redirect::OwnerLibraryShuffled { reveal: true },
+                to: Redirect::OwnerLibrary {
+                    end: None,
+                    reveal: true,
+                },
             }],
             text_box: text_box.into(),
             ..Default::default()

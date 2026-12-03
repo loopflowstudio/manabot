@@ -12,7 +12,7 @@ use crate::{
     flow::{
         cast_permission::{PlayGrant, PlayRoute},
         combat::AttackTarget,
-        decision::{Decision, ResolutionCastOffer, SpendCompletion},
+        decision::{pile_members, Decision, ResolutionCastOffer, SpendCompletion},
         game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{CostComponent, Operation, Payment, PaymentProgress},
@@ -150,7 +150,11 @@ impl Projection<'_> {
         Ok((operands, focus))
     }
 
-    fn payment_subject(&mut self, player: PlayerId, payment: &Payment) -> Result<(), AgentError> {
+    fn payment_subject(
+        &mut self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Result<usize, AgentError> {
         let row = match &payment.operation {
             Operation::Spell(s) => {
                 let face = s.cast.spell(&self.game.state[s.object]);
@@ -182,7 +186,7 @@ impl Projection<'_> {
             }
         };
         self.tapped_for_power(row, &payment.receipt);
-        Ok(())
+        Ok(row)
     }
 
     fn resolution_payment(
@@ -523,44 +527,48 @@ impl Projection<'_> {
                     looked,
                     face_up,
                     next,
+                    public,
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::Partition.word();
                     self.scene.about = Some(self.card(looked[*next])?);
+                    let roles = if *public {
+                        [OfferRole::FirstPile, OfferRole::SecondPile]
+                    } else {
+                        [OfferRole::FaceUp, OfferRole::FaceDown]
+                    };
                     return self.offers(actions, |view, a| {
                         let Action::ChooseMode { mode, .. } = a else {
                             return Err(unsupported(a));
                         };
-                        let up = *mode == 0;
-                        let side = if up {
-                            OfferRole::FaceUp
-                        } else {
-                            OfferRole::FaceDown
-                        };
-                        let focus = looked[..*next]
-                            .iter()
-                            .filter(|id| face_up.contains(id) == up)
-                            .map(|id| view.card(*id))
+                        let focus = pile_members(&looked[..*next], face_up, *mode)
+                            .map(|id| view.card(id))
                             .collect::<Result<_, _>>()?;
-                        Ok((vec![side.bare()], focus))
+                        Ok((vec![roles[*mode].bare()], focus))
                     });
                 }
                 Decision::ChoosePile {
                     looked,
                     face_up,
                     owner,
+                    public,
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::ChoosePile.word();
-                    let entitled = game.shares_information(self.viewer, *owner);
+                    let entitled = *public || game.shares_information(self.viewer, *owner);
+                    let roles = if *public {
+                        [OfferRole::FirstPile, OfferRole::SecondPile]
+                    } else {
+                        [OfferRole::FaceUp, OfferRole::FaceDown]
+                    };
                     return self.offers(actions, |view, a| {
                         let Action::ChooseMode { mode, .. } = a else {
                             return Err(unsupported(a));
                         };
-                        let (side, count) = if *mode == 0 {
-                            (OfferRole::FaceUp, face_up.len())
+                        let count = if *mode == 0 {
+                            face_up.len()
                         } else {
-                            (OfferRole::FaceDown, looked.len() - face_up.len())
+                            looked.len() - face_up.len()
                         };
                         let focus = if *mode == 0 {
                             face_up
@@ -568,15 +576,13 @@ impl Projection<'_> {
                                 .map(|id| view.card(*id))
                                 .collect::<Result<_, _>>()?
                         } else if entitled {
-                            looked
-                                .iter()
-                                .filter(|id| !face_up.contains(id))
-                                .map(|id| view.card(*id))
+                            pile_members(looked, face_up, *mode)
+                                .map(|id| view.card(id))
                                 .collect::<Result<_, _>>()?
                         } else {
                             vec![]
                         };
-                        Ok((vec![side.text(program(&count)?)], focus))
+                        Ok((vec![roles[*mode].text(program(&count)?)], focus))
                     });
                 }
                 _ => return Err(AgentError("unsupported suspended Scene decision".into())),
@@ -640,7 +646,12 @@ impl Projection<'_> {
                 })
             }
             (Some(PendingChoice::Pay { player, payment }), _) => {
-                let Some(CostComponent::TapPower { power, toward }) = payment.owed.first() else {
+                let Some(CostComponent::TapPower {
+                    power,
+                    toward,
+                    selected,
+                }) = payment.owed.first()
+                else {
                     return Err(AgentError("unsupported announced Scene cost".into()));
                 };
                 self.scene.prompt_kind = match toward {
@@ -650,8 +661,17 @@ impl Projection<'_> {
                 }
                 .word();
                 self.prompt_program = program(power)?;
-                self.payment_subject(*player, payment)?;
-                self.select_cards(actions, OfferRole::Tap.bare(), None)
+                let ability = self.payment_subject(*player, payment)?;
+                for &object in selected {
+                    self.object_arrow(ability, object, ArrowRole::Selected);
+                }
+                self.offers(actions, |view, action| match action {
+                    Action::SelectCard { object, .. } => {
+                        Ok((vec![OfferRole::Tap.bare()], vec![view.card(*object)?]))
+                    }
+                    Action::PayCost { .. } => Ok((vec![OfferRole::Finish.bare()], vec![])),
+                    _ => Err(unsupported(action)),
+                })
             }
             (
                 Some(PendingChoice::SpellMode {

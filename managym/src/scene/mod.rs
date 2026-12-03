@@ -293,7 +293,8 @@ impl Projection<'_> {
             [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
         });
         let mut preparations = Vec::new();
-        visit_visible_cards(game, self.viewer, |object, zone| {
+        let opponent_hand = game.exposed_opponent_hand(self.viewer);
+        visit_visible_cards(game, self.viewer, &opponent_hand, |object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
             }

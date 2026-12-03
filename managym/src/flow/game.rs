@@ -418,6 +418,8 @@ pub struct ActivatedTargeting<A = Box<ActivatedAbilityDefinition>> {
         bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
     )]
     pub ability: A,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     pub chosen: Vec<Target>,
     /// The clause of each chosen target; empty while every target is clause
     /// 0. Clauses are chosen in order, but an optional clause can be left
@@ -623,6 +625,8 @@ pub enum PendingChoice {
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
         ability: Box<ActivatedAbilityDefinition>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
     SpellMode {
         player: PlayerId,
@@ -1112,9 +1116,9 @@ impl TrackedState {
     /// Name the stack appearance of the cast `player` recorded last. The
     /// cast was recorded (through `DerefMut`) before its spell moved, so
     /// derivations already saw it; only the entry's generation changes here,
-    /// and no cached derivation reads `spells_cast`.
+    /// and no cached derivation reads the cast appearance.
     pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
-        let cast = self.state.turn.spells_cast[player.0]
+        let cast = self.state.turn.casts_mut().this_turn[player.0]
             .last_mut()
             .expect("a recorded cast");
         debug_assert_eq!(cast.object.slot(), spell.slot(), "the cast's own spell");

@@ -794,6 +794,7 @@ impl ser::SerializeStructVariant for Compound<'_, '_> {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
 
     #[cfg(debug_assertions)]
     #[test]
@@ -850,6 +851,39 @@ mod tests {
                 pack.token_id(key).unwrap().0 as i32
             )));
         }
+    }
+
+    #[test]
+    fn default_turn_history_keeps_two_field_program_tokens() {
+        #[derive(serde::Serialize)]
+        #[serde(rename = "EffectValue")]
+        enum TwoFieldEffectValue {
+            TurnHistory {
+                who: PlayerSelector,
+                count: TurnCount,
+            },
+        }
+
+        let short = TwoFieldEffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::SpellsCast,
+        };
+        let current = EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::SpellsCast,
+            turn: HistoryTurn::ThisTurn,
+            aggregate: Aggregate::Sum,
+        };
+        let pack = default_content_pack();
+        assert_eq!(
+            rules_tokens(&current, pack).unwrap(),
+            rules_tokens(&short, pack).unwrap(),
+        );
+        let saved = serde_json::to_value(short).unwrap();
+        assert_eq!(
+            serde_json::from_value::<EffectValue>(saved).unwrap(),
+            current
+        );
     }
 
     #[test]

@@ -166,6 +166,37 @@ def test_ward_decline_names_the_spell_it_counters(policy: ScenePolicy) -> None:
         assert len(board.stack_objects) == int(paid)
 
 
+def test_crew_shows_selected_creatures_until_the_finish_offer_commits() -> None:
+    env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
+    choose(env, "Activate ability of")
+    choose(env, "Tap Hill Giant to crew")
+    names = definition_names(env)
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "Crew")
+    (selected,) = [
+        arrow.target
+        for arrow in scene.arrows
+        if arrow.source == scene.about and arrow.role == word("ArrowRole", "Selected")
+    ]
+    assert printing(names, scene, selected) == "Hill Giant"
+    assert columns(scene, selected)["tapped"] == 0
+    tap, finish = scene.offers
+    assert tap.operands[0].role == word("OfferRole", "Tap")
+    assert printing(names, scene, tap.focus[0]) == "Gray Ogre"
+    assert finish.operands[0].role == word("OfferRole", "Finish")
+
+    env.step(finish.action)
+    scene = observe(env)
+    (paid,) = [
+        arrow.target
+        for arrow in scene.arrows
+        if arrow.source == scene.about
+        and arrow.role == word("ArrowRole", "TappedForPower")
+    ]
+    assert printing(names, scene, paid) == "Hill Giant"
+    assert columns(scene, paid)["tapped"] == 1
+
+
 def test_waterbend_taps_pay_down_the_remaining_cost(policy: ScenePolicy) -> None:
     env = priority_root(
         ("Waterbending Lesson",), ("Island",) * 4 + ("Gray Ogre", "Prophetic Prism")

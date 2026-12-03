@@ -147,7 +147,7 @@ describe('where decisions land', () => {
     expect(closed.tray.length).toBe(view.tray.length + 6);
   });
 
-  it('inspects tray cards as themselves: stash counters, a condition, a controlled opponent\'s hand', () => {
+  it('shows inspected hand cards on the hand ribbon and keeps exile offers in the tray', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const { agent, opponent } = frame.projection;
     const base = { registry_key: 0, power: 0, toughness: 0, mana_value: 1, types: agent.hand[0]?.types ?? ({} as never) };
@@ -158,17 +158,21 @@ describe('where decisions land', () => {
     const controlled = { ...base, id: 9003, name: 'Island', zone: 'HAND', owner_id: opponent.id };
     opponent.exile = [...opponent.exile, stashed];
     agent.exile = [...agent.exile, flameshaped];
-    opponent.inspected = [controlled];
+    agent.inspected = [controlled];
+    opponent.hand = [];
+    opponent.zone_counts.HAND = 3;
     const offer = frame.offers.find(candidate => !['pass_priority', 'pay'].includes(candidate.verb))!;
     frame.offers = [9001, 9002, 9003].map((id, index) => ({ ...offer, id: index + 1, subjects: [], focus: [id], label: `Play ${id}` }));
     const view = boardView(frame, PLAYERS);
     expect(view.tray.map(item => [item.name, item.card?.id])).toEqual([
-      ['Lightning Bolt', 9001], ['Mountain', 9002], ['Island', 9003]]);
+      ['Lightning Bolt', 9001], ['Mountain', 9002]]);
     const player = (id: number) => id === agent.id ? 'You' : 'Heuristic';
     expect(counterTerms(view.tray[0].card?.counters)).toEqual(['1 stash counter']);
     expect(permissionTerms(view.tray[0].card, () => 'source', player)[0]).toContain('spending mana of any type');
     expect(permissionTerms(view.tray[1].card, () => 'source', player)[0]).toContain('only if you control a Wizard');
-    expect(view.tray[2].card?.owner_id).toBe(opponent.id);
+    expect(view.opponent.hiddenHand).toBe(2);
+    expect(view.opponent.hand.map(item => [item.card.id, item.offers.length])).toEqual([[9003, 1]]);
+    expect(boardView({ ...frame, offers: [] }, PLAYERS).opponent.hand[0].card.id).toBe(9003);
   });
 
   it('asks about one blocker: blocks on attackers, not blocking as a button', () => {

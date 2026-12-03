@@ -188,3 +188,14 @@ At the seed-609 stops, native projection / host preparation / forward took
 and 692 / 2,545 / 95,056 µs for Azula (37 rows, two offers, 1,586 words).
 Medians of 30 calls after five warmups on one CPU thread, default width-160
 eight-block ScenePolicy, development engine on the shared machine.
+
+## Sync with main's rules examples
+
+The five Academy fixtures had identical setups and Command sequences on both
+sides. Use main's fixture definitions and regenerate derived values from the
+merged engine. Keep main's hand and public-pile exposure in the shared card
+walk. Scene names public pile offers first and second and retains the
+face-up and face-down roles for private splits.
+Crew and saddle display reserved creatures as selections until their taps
+commit. Scene maps the new native payment action to Finish and keeps the
+tapped-for-power arrows on the pending ability after payment.

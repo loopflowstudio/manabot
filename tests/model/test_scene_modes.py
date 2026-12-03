@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import fields, replace
 from random import Random
 
@@ -254,6 +255,42 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         text[text_slot] = 0
         controls.append(policy(replace(p, row_text=text)))
     torch.testing.assert_close(*controls)
+
+
+def test_fact_or_fiction_shows_both_piles_to_the_splitter_and_chooser() -> None:
+    env = priority_root(("Fact or Fiction", "Gray Ogre"), ("Island",) * 4)
+    caster = env.current_agent_index()
+    assert caster is not None
+    choose(env, "(Fact or Fiction)")
+    pay(env)
+    for _ in range(2):
+        choose(env, "Pass priority")
+    assert env.current_agent_index() == 1 - caster
+
+    roles = [word("OfferRole", side) for side in ("FirstPile", "SecondPile")]
+    piles: list[list[int]] = [[], []]
+    for side in (0, 1, 0, 1, 1):
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "Partition")
+        assert [offer.operands[0].role for offer in scene.offers] == roles
+        assert scene.about is not None
+        definition = scene.rows[scene.about].definition
+        assert definition is not None
+        piles[side].append(definition)
+        env.step(scene.offers[side].action)
+
+    assert env.current_agent_index() == caster
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "ChoosePile")
+    assert [offer.operands[0].role for offer in scene.offers] == roles
+    for offer, pile in zip(scene.offers, piles, strict=True):
+        assert Counter(scene.rows[row].definition for row in offer.focus) == Counter(
+            pile
+        )
+    hand = managym.ZoneEnum.HAND
+    before = env.observation_for_player(caster).agent.zone_counts[hand]
+    env.step(scene.offers[1].action)
+    assert env.observation_for_player(caster).agent.zone_counts[hand] == before + 3
 
 
 def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> None:

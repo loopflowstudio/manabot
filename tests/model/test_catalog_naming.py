@@ -53,20 +53,22 @@ def _players() -> managym.GameSetup:
     )
 
 
-@pytest.fixture(scope="module")
-def naming_trace() -> NamingTrace:
+def _reach_naming(
+    setup: managym.GameSetup, spell: str, group_label: str
+) -> NamingTrace:
     env = managym.Env(seed=165)
-    observation, _ = env.reset(_players())
+    observation, _ = env.reset(setup)
     assert observation.decklists_closed is True
     actions: list[int] = []
     cast = False
+    cast_label = f"Cast {spell}"
     for ordinal in range(200):
         frame = json.loads(env.semantic_decision_frame_json())
-        if any(offer["label"].startswith("Names ") for offer in frame["offers"]):
+        if any(offer["label"].startswith(group_label) for offer in frame["offers"]):
             return NamingTrace(env, tuple(actions))
         labels = ["Target Villain", "Play Swamp", "Play Plains"]
         if not cast:
-            labels.append("Cast The Rise of Sozin")
+            labels.append(cast_label)
         labels.extend(["Pass priority", "Decline"])
         offer = next(
             (
@@ -77,7 +79,7 @@ def naming_trace() -> NamingTrace:
             ),
             frame["offers"][0],
         )
-        cast |= offer["label"] == "Cast The Rise of Sozin"
+        cast |= offer["label"] == cast_label
         actions.append(frame["offers"].index(offer))
         env.execute_semantic_command_json(
             json.dumps(
@@ -90,6 +92,11 @@ def naming_trace() -> NamingTrace:
             )
         )
     pytest.fail("naming decision was not reached")
+
+
+@pytest.fixture(scope="module")
+def naming_trace() -> NamingTrace:
+    return _reach_naming(_players(), "The Rise of Sozin", "Names ")
 
 
 @pytest.fixture(scope="module")
@@ -166,7 +173,13 @@ def test_catalog_naming_groups_then_names_with_private_text(
     sizes = [last - first + 1 for first, last in groups]
     assert max(sizes) - min(sizes) <= 1
     for row, (first, last) in enumerate(groups):
-        assert reference["name_candidates"][row].tolist() == [0, 0, first + 1, last + 1]
+        assert reference["name_candidates"][row].tolist() == [
+            0,
+            0,
+            first + 1,
+            last + 1,
+            0,
+        ]
         assert raw.action_space.actions[row].description == (
             f"Names {catalog[first].name} through {catalog[last].name}"
         )
@@ -193,6 +206,7 @@ def test_catalog_naming_groups_then_names_with_private_text(
             definition + 1 if definition is not None else 0,
             0,
             0,
+            0,
         ]
     text = capture_text_decision(leaf).text
     assert "Fire Lord Sozin" in text
@@ -215,6 +229,47 @@ def _supervised_step(
     after, _ = model(device_input(model, tensors))
     assert torch.nn.functional.cross_entropy(after, torch.tensor([target])) < before
     return after
+
+
+def test_artifact_name_groups_score_only_the_names_they_offer() -> None:
+    setup = managym.GameSetup(
+        [
+            managym.PlayerConfig("Hero", {"Swamp": 24, "Dispossess": 12}),
+            managym.PlayerConfig("Villain", {"Plains": 20, "Gray Ogre": 20}),
+        ],
+        decklists="closed",
+    )
+    root = _reach_naming(setup, "Dispossess", "Artifact names ").root
+    space = ObservationSpace()
+    model = ActorCritic(space, ModelConfig(hidden_dim=16, attention_on=False))
+    batch = managym.encode_observation_batch([root], space.layout)
+    restored = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    assert restored.tables() == batch.tables()
+    prepared = device_input(model, restored)
+    encoder = model.name_candidates
+    assert encoder is not None
+    encoded = encoder(prepared)
+    for index, offer in enumerate(_acting(root).action_space.actions):
+        assert offer.name_group_artifact_only
+        leaf = root.clone_env()
+        leaf.step(index)
+        members = [
+            choice.name_index + 1
+            for choice in _acting(leaf).action_space.actions
+            if choice.name_index is not None
+        ]
+        assert offer.name_group is not None
+        first, last = offer.name_group
+        assert members[0] == first + 1 and members[-1] == last + 1
+        assert len(members) < last - first + 1
+        torch.testing.assert_close(
+            encoded[index], encoder.embedding.weight[members].mean(0)
+        )
+        encoder.zero_grad()
+        encoded[index].sum().backward(retain_graph=True)
+        grad = encoder.embedding.weight.grad
+        assert grad is not None
+        assert grad.abs().sum(1).nonzero().flatten().tolist() == members
 
 
 def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
