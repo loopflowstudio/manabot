@@ -275,3 +275,31 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - The report-only verifier preview routes to the integration suite and
   a native build. Deferred that duplicate build to CI. `git diff --check`
   passed and the API snapshot has no branch diff.
+
+### Expanded control
+
+- QK's retry was already fitting when the full planted control was requested.
+  Reuse its delivered scores without another QK launch. The existing
+  `history_prefix` merges the viewer's earlier and current keyframes with
+  strictly earlier opponent observations and choices for the ceiling.
+- The frozen split has enough human builds with four or more main-deck
+  instants and at least one 4+ mana instant for both seats without repeats.
+  There are 3,141 eligible training builds and 402 eligible held-out builds,
+  including 1,898 and 231 with Lost Days. Use the expensive-instant subset
+  directly, preserving the original validation holdout and deal sampler.
+
+### Instant timing
+
+- Pass base `e9beb029c1d72bb1879a1d792c1f936e9280763c`. The initial timing
+  command encountered action and outcome divergence on the current engine.
+  A temporary dev build from `f1a3023a3` verified every frozen journal game
+  in the four timing samples. The first QK journal and the w160l8 journal
+  share this engine. The later QK retry supplies the hand model scores.
+- The directed timing test passed in 5.22 s. The first routed verifier
+  passed its 219 tests in 29.15 s after a 2m 47s dev build. The experiment
+  README changed while it ran, so the verifier withheld the receipt. The
+  rerun against the same pass base verified all 219 tests in 64.621 s end
+  to end and wrote the receipt.
+- Public API check passed and package-boundary tests ran in 32.32 s with
+  51 passes and one skip before the local environment was recreated.
+  The API snapshot has no branch diff.

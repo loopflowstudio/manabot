@@ -203,3 +203,34 @@ QK passed slightly more often at these logged opportunities. Its recorded
 open-mana passes were less sensitive to redrawing the hand. The rate among
 admitted redraws includes proposals that kept the same hand multiset. The
 QK scoring artifact will give the rate conditional on an actual change.
+
+### When the producers cast instants
+
+None of the four recorded producers cast an instant in an end step. All
+37 It'll Quench Ya! casts came in response to a stack object in an opposing
+main phase. All 100 Lost Days casts came on the caster's own turn, with 61
+in main phases and 39 in upkeep or draw steps. On the opponent's turn
+after attackers were declared, w160l8 made 37 of its 455 instant casts and
+QK made 25 of its 411.
+
+Each cell counts casts on an empty stack and with a stack object, in that
+order. `Other` covers beginning and cleanup steps. The hold count includes
+completed opponent turns where an instant from the opening hand was legally
+offered and the same copy was still in hand at the next recorded turn.
+
+| Producer | Turn | Main | Combat | End | Other | Holds / eligible turns |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Plain heuristic | Own | 21 / 0 | 6 / 0 | 0 / 0 | 0 / 0 | — |
+| Plain heuristic | Opponent | 0 / 1 | 2 / 0 | 0 / 0 | 0 / 0 | 3 / 6 |
+| Quench reserve | Own | 21 / 0 | 6 / 0 | 0 / 0 | 0 / 0 | — |
+| Quench reserve | Opponent | 0 / 2 | 2 / 0 | 0 / 0 | 0 / 0 | 3 / 7 |
+| w160l8 | Own | 262 / 9 | 9 / 0 | 0 / 0 | 81 / 1 | — |
+| w160l8 | Opponent | 9 / 44 | 31 / 7 | 0 / 0 | 1 / 1 | 75 / 150 |
+| w384l8-QK | Own | 233 / 2 | 4 / 1 | 0 / 0 | 106 / 0 | — |
+| w384l8-QK | Opponent | 2 / 35 | 19 / 6 | 0 / 0 | 0 / 3 | 77 / 131 |
+
+The timing readout verified all eight games per heuristic and 128 per
+learned producer on the engine frozen in `f1a3023a3`. The QK timing row
+uses the first attempt's delivered journals. Its hand scoring uses the
+retry's separate journals. The heuristic rows use the original Quench-only
+smoke, before the expanded removal-timing control.

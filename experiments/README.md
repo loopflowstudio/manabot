@@ -187,6 +187,18 @@ QK-RMSNorm checkpoint and scores all three viewer-safe arms and the ceiling.
 Quote either job in the same `offline_hand_belief` experiment to check it
 against the shared spending limit.
 
+Replay one or more held-out journal directories to measure when the producers
+cast instants and how often they kept a castable instant through the opponent's
+turn.
+
+```sh
+uv run python -m experiments.instant_timing /tmp/mtg659-smoke/held_out
+```
+
+The command reports the native step and whether the stack was occupied.
+Use the journal's engine revision for full coverage. The command counts games
+that diverge and excludes their timing observations.
+
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's

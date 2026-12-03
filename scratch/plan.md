@@ -213,8 +213,28 @@ The next concept review passes when:
    the w160l8 results in `experiments/reports/offline_hand_belief.md`. Add
    boards only if the diagnostics support a game-specific public-history
    gain, then record the PR 3 recommendation.
-   Keep the 96/32 heuristic controls deferred. The authorized local controls
-   ran at fixture size and the QK retry is the only planned rental.
+8. **Instant timing.** Read verified held-out journals for the plain and
+   Quench-reserve controls, w160l8 and QK. Count instant casts by whose turn,
+   native step and stack state. Count completed opponent turns with a legal
+   instant offer from the opening hand and a copy still in hand at the
+   next turn boundary. Report replay divergence and journal coverage.
+9. **Full planted control.** Reserve for the most expensive payable instant
+   and make risky attacks conditional on a payable trick or removal. Gate
+   creature-removal offers on the five requested timing cases and cover each
+   with a directed test. Use only the experimental producer. Sample eligible
+   human builds within the frozen splits, prioritizing builds with a 4+ mana
+   instant among decks with four or more instants. Check the timing and the
+   planted choices on fixture-sized paired plain and planted journals.
+10. **Control readout and recommendation.** Report predicted probability and
+    truth for any instant, Lost Days and instants of mana value at most two.
+    Use the opponent's public pass and its untapped mana for the readout
+    buckets. Run the planted producer at 600/128 games and 2,000 updates per
+    arm on Etude within the existing USD 10 total cap. QK was already running
+    when the control was requested. Read its result from the existing run.
+    Include the expanded producer in the instant timing table and use the
+    frozen QK and full planted contrasts to decide whether to compare commit
+    boards. The existing privileged arm already combines the viewer's own
+    keyframes and strictly earlier opposing observations and actions.
 
 ## Deferred findings
 
