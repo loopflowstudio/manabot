@@ -956,3 +956,10 @@ the experiment ledger. I used Etude's RunPod client to end v11 seed 40903's
 exact rental after its terminal store record, u400 checkpoint and training
 diagnostics arrived, and confirmed the pod was absent. The evidence is in
 `.runs/mtg-609-r11/provider-20261203T1818Z.txt`.
+
+## R12 realign (2026-12-03, headless)
+
+- Took review Q1a (readiness, land plays, effective types/keywords, token, spent exhaust; printed-frame columns later) and Q2a (GRU, matched depth/LR, then paired run).
+- Took M5 (delete the nine constant Turn rulebook words); alternative: keep them.
+- R12c reuses the R11 v11 u400 arm rather than retraining it (~USD 9 saved); alternative: retrain v11 beside Scene for same-window timing.
+- Could not confirm deletion of Scene 40903 rental `mtg344-l4-0e2ac84c8169` (no network from this run); R12c checks it first.

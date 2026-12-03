@@ -38,42 +38,72 @@ Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the U
 - Learning probe status (`experiments/reports/scene_mode_binding.md`, `e8cabc41a`): targets 40/40 on every seed; priority clears all cells only on 609/611; 612/613 miss held-out printings; 614 stays at chance on Azula priority. No encoder variant earned a default. The learning comparison now belongs to the self-play experiment (Pass R7).
 - `CreateTokenCopy` over a departed target reads last known form (CR 608.2h).
 
-## Concept review 2026-12-03 (second, at `6953c71a5`; page `scratch/concept-review.html`)
+## Concept review 2026-12-03 (second, at `6953c71a5`): settled
 
-The node, edge, ask, offer and committed-answer concepts match the code. R6
-closed the ownership and vocabulary findings. R8 closed F1, F2 and F4. R9 closed F3.
+F1 (unreadable decision settles one game, `GameOutcome="unreadable"`), F2
+(`HybridAnnouncement` registered here; **for review:** split to its own PR if
+this branch does not land soon), F3 (Scene anchors) and F4 (decision-only
+`replay_config`) closed in R8/R9. Detail in git history of this file.
 
-- **F1 An unreadable decision ends the run.** Engine step failures settle one
-  game (`GameAttempt(outcome="engine_error")`, bound 0.25); capacity overflow
-  recovers; a policy read failure (unadmitted word, any of the 34 `AgentError`
-  sites in `managym/src/scene/`) retains evidence (R6) and aborts the update.
-  Both v11 MEDIUM controls died this way (u37, u53). Taken (headless, Q1a/Q2a):
-  settle it as one game under a new `GameOutcome` value `"unreadable"` with its
-  own `GameErrorPolicy` bound — zero in SMALL, ~1% of the window otherwise —
-  and count receipts by word or projection site. Passed over: an unknown-word
-  embedding row (silent, changes old checkpoints, no help for projection errors).
-  **For review:** `GameOutcome`/`GameErrorPolicy` are published; the new literal
-  and bound are additive but the outcome name is permanent once receipts carry it.
-  v11's preparation boundary gets the same treatment in a separate change.
-- **F2 `HybridAnnouncement` missing from `register_runtime_tokens` (bug on main,
-  `ac7e2ee22`; still at origin/main `88a57c219`).** Any v11 TLA run stops when a
-  hybrid side is announced. Taken (Q4b, headless): fix here with the rerun —
-  register the word and its closing token, make the registration test build
-  `CastChoices` with every optional field set, and add one seeded TLA game
-  through the v11 encoder to the debug suite. **For review:** alternative 4a,
-  a separate bug Task so main is fixed before MTG-609 lands; if this branch does
-  not land soon, split the fix out as its own PR.
-- **F3 Scene has no curve of its own.** Its only measure needs the v11 arm alive;
-  the one matched point (3/64 at u50, seed 40902) cannot separate slow learning,
-  no learning, or a play/train path mismatch. Seed 40902 made 307 learner rows
-  per game vs 146 for 40901 (pointer, not a finding). Taken (Q3a): score existing
-  Scene checkpoints on local CPU against the heuristic, v11 u50@40902, and Scene
-  u50 vs u400 on the same deals before renting; declare those anchors in the rerun.
-- **F4 Small.** `replay_config` writes a default v11 `ObservationConfig` for an
-  all-Scene game. Write only the decision settings (reader accepts both shapes)
-  before the rerun writes more receipts.
-- Unchanged and still deferred: Academy decision-surface sharing, Scene history,
-  the `SceneSpace`/`ObservationSpace` half-protocol. Q5 (pairing table) needs a person.
+## ML-parity review 2026-12-03 (Astra, at `251b6de12`; page `scratch/concept-review.html`)
+
+Headline: **a saved Scene policy does not reproduce its own collection
+distribution.** Seed-40904 u400 raw checkpoint (sha256 `755c60e9…`), CPU fp32,
+`priority_root(("Opt","Unsummon","Island"),("Island","Island","Hill Giant"))`,
+seed 609: train-mode max |Δ legal log-prob| 0.0083, |Δ value| 0.035; eval-mode
+control 2.4e-7 / 1.5e-8. Cause: `identity_dropout` redraws a whole-lookup mask
+on every forward while the collector runs in `.train()` under `no_grad` and its
+RNG snapshot covers only the action sampler. The R11 17/64 result therefore
+measures this implementation, not the Scene representation.
+
+Findings, each scheduled in R12 below:
+
+- **M1 Card identity.** `input.py:54–86,205–219,395–399` splits printed text by
+  definition reference; `scene_policy.py:299–315,348–422` embeds a learned id at
+  the node and inside words; `scene/checkpoint.py:23–71` and
+  `backends/torch/checkpoint.py:365–384` bind/reorder those rows. Delete the
+  split, `node_cards`, dropout config and card-weight rebinding. A printing is
+  its public program via `card_bank`; a `DefinitionRef` inside an instruction
+  expands to the same content on the host (live reference closure, back-edge
+  to the generic reference marker on a cycle; 295/1,616 catalog definitions
+  hold references, Hare Apparent self-references). Keep catalog coordinates
+  for host lookup, word binding and printed-content digest. Naming keeps a
+  public name literal on name/group endpoints and committed choices (Bear Cub
+  and Runeclaw Bear have byte-identical programs).
+- **M2 Critic.** `scene_policy.py:214–217,513–525` vs `policy.py:238–251,991–1015`:
+  use `sum(count·relu(W h + b))/sum(count)` over live nodes (fp32 accumulate),
+  concat viewer and Turn rows, hidden ReLU layer, scalar out. Pooling physical
+  rows or pooling before the nonlinearity is wrong (three Islands → one row).
+- **M3 Actor.** Keep source/target/binding/multiplicative inputs; hidden linear
+  via `layer_init`, final gain 0.01, zero bias, ReLU.
+- **M4 Projection.** `scene_policy.py:423–436`: one two-layer `ProjectionLayer`
+  per kind; printed-card stream, summed live text and node columns each get
+  their own LayerNorm; absent streams are exact zero. Multiplicity stays in
+  the count path.
+- **M5 Turn rule names.** Delete the nine constant rulebook words copied onto
+  every Turn (`scene/mod.rs:971,1103–1113`). **Taken (headless), for review:**
+  revisits the redesign's fixed rulebook; alternative was keeping it as a
+  harmless constant. Passed over because it is a constant offset the Turn kind
+  embedding already supplies, and it costs preparation every frame.
+- **M6 Board facts (Q1a taken).** Readiness from the shared predicate at
+  `agent/observation.rs:1875` (haste, layered creature status);
+  `lands_played_this_turn` on the active Player (zero otherwise; effect-put
+  lands do not count; not v11's `LAND_ENTERED`); effective type and evergreen
+  keyword changes from the viewer-safe characteristics (earthbent land →
+  creature with haste); token status (Epiphany copy); spent exhaust (Bitter
+  Work in 3 frontier mains, Mai in 8). Redundant printed mana/frame columns are
+  a later one-factor test, not in the first comparison (Q1b passed over).
+- **M7 Encoder (Q2a taken).** Contextual packed GRU, depth 2, LR cap 1e-4,
+  preserving native instruction spans. No depth/LR change in the first
+  comparison. Q2b (one-factor development screen before the paired run) passed
+  over: a one-seed screen cannot settle strength, and changing several things
+  at once would blur the result.
+- Kept as intentional differences: shared board attention, six relation kinds,
+  offered/committed split with per-direction/per-status degree sums, log-count
+  key bias, pre-norm graph trunk, zero-init message outputs (gradients verified
+  nonzero after one step).
+- Offered edges carry private legality; a belief encoder (MTG-659) must derive a
+  viewer-only input before message passing. Deferred below.
 
 ## Outcome
 
@@ -221,9 +251,8 @@ and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
     for multi-card offers (`ChoosePile` / `PartitionPiles`). Columns:
     `viewer_controls`, `stack_depth`, `x`.
   - **`Turn`** (always 1): game clock (`turn`, `phase`, `step`,
-    `step_after_passes`, `remaining`) + fixed Comprehensive Rules rulebook
-    (`priority`, `attackers`, `blockers`, `combat_damage`, `triggers`,
-    `replacements`, `legend_rule`, `mulligan`, `cleanup_discard`).
+    `step_after_passes`, `remaining`). The fixed nine-word rulebook is
+    removed in R12b (M5).
 - **Six edge kinds.** `answers` binds the holder to the target or choice.
   Committed edges name their relationship with `AnswerLabel`. Offer edges
   retain the original action slot and the offer text or amount. The other
@@ -352,56 +381,75 @@ item without private operands.
 10. `scripts/public_api.py check`, package boundaries, release and report
     helper tests pass; the deletion list for each family is written down.
 
+## Review targets (R12 must make these true)
+
+1. **Rollout parity.** Mixed packed Scene rows sampled by `CollectionSession` in
+   training mode, rescored by the learner on the same device and precision,
+   agree on every legal log-probability and the value to float tolerance;
+   repeated after one optimizer step (no stale cached definitions). Replaces
+   the dropout-expectation test.
+2. **No learned card identity.** No `cards.weight`, `node_cards`,
+   `identity_dropout` or card-row rebinding remains in Scene code, config or
+   checkpoints. Tests: a reference reachable only through a runtime
+   instruction, a new/reordered definition, Hare Apparent's self-reference, the
+   prepared/face fixtures, and two equal-rule printings that differ only when
+   named (Spyglass path in `test_scene_naming.py`).
+3. **Heads and projection.** Critic per M2: three equal Islands stacked versus
+   expanded give the same value; owner/control swaps with identical text reach
+   the scorer; one versus many attached programs changes only the text stream.
+   Initial entropy and legal-logit spread on fresh weights are recorded beside
+   fresh v11 on the same boards. Gradients reach the new critic, projections
+   and referenced printings in the expanded-stack test.
+4. **Board facts.** Each M6 fact differs between paired positions before the
+   dependent offer appears: two priorities across an ordinary land play, a
+   land put by an effect, a newly controlled versus ready creature, an
+   earthbent land, a returned Epiphany copy, a spent versus unspent exhaust.
+   The concealed-face viewer pair stays identical after the new columns.
+5. **Family boundary.** A fresh CPU self-play update writes a checkpoint that
+   reopens in scalar, mixed vector and evaluation-child play; an R11 Scene
+   checkpoint is refused with a message naming its writing revision; word
+   rebinding and printed-content digest are checked on resume; the pinned v11
+   pilot, public API check and package boundaries pass;
+   `GameAttempt.scene_settings` keeps its spelling.
+6. **Paired result.** Recipe, prediction and cap committed before launch; L4
+   smoke shows rollout agreement on CUDA BF16 and per-row prep/forward/backward
+   cost; each Scene seed reported against v11 u400, the fixed anchors and its
+   own u50, both seats and decks, whole-deal intervals.
+
 ## Next passes
 
-- **R11 (stopped after seed 40904 u400 refutation, `2151e94cf`).**
-  On `mtg-609-scene-v11-medium-rerun`, both v11 controls and Scene seed 40904
-  completed 400 updates and deleted their RunPod rentals. Scene seed 40904 won
-  31/32 vs. its own u50 and finished in 1.20× v11's active time, but scored
-  17/64 (26.6%) against v11 at u400 (refuting the 55% prediction). Audit of
-  `scene_policy.py` against v11 (`policy.py`) found major unprincipled
-  confounds (`identity_dropout=0.5` active in `.train()` across both
-  collection and learning, linear 2-node critic stub, `Tanh` + `gain≈1.0`
-  policy head, single-linear node projections with unnormalized sums, missing
-  `summoning_sick` and `lands_played_this_turn`, and `transformer` vs. v11's
-  `gru`). Verify cleanup/termination of the last R11 RunPod rental
-  (`mtg344-l4-0e2ac84c8169`, Scene seed 40903) and record final settled R11
-  spend once launcher/RunPod status is checked.
-- **R12 (next — starts at `ml-review` on the `ml-research` graph): ML-parity
-  architecture review and best-v1 Scene update.**
-  1. **`ml-review` (Astra):** Complete a line-by-line baseline parity audit of
-     `manabot/backends/torch/scene_policy.py`, `manabot/scene/`, and
-     `managym/src/scene/` against v11 (`policy.py`, `semantic_cards.py`,
-     `observation_layout.rs`), confirming or refining:
-     - **Drop `self.cards` and `identity_dropout` completely** (matching v11;
-       resolve `TokenKind::DefinitionRef` via `card_bank[def_id]`, remove
-       card-ID checkpoint rebinding, and add an on-policy collector↔learner
-       log-prob equality test in `.train()`).
-     - **Critic parity:** replace `nn.Linear(2 * width, 1)` on `(viewer, Turn)`
-       with a 2-layer ReLU MLP over count-weighted mean of all nodes (+
-       `(viewer, Turn)`), preserving exact stacking invariance.
-     - **Policy head & column projections:** replace `Tanh` + default
-       `gain≈1.0` policy head with `ReLU` + `layer_init(..., gain=0.01)`;
-       replace single bias-free `self.values` linears with 2-layer
-       `ProjectionLayer` + per-stream normalization in `encode_nodes` (and
-       check ownership/perspective signal strength).
-     - **Observable board facts:** add `summoning_sick` (`ObjectNode`) and
-       `lands_played_this_turn` (`Player`); decide whether explicit Arena
-       card-frame columns (layered types, mana cost, evergreen keywords) belong
-       in best-v1 Scene or as a separate ablation.
-     - **Program encoder & optimizer/depth:** choose whether best-v1 Scene
-       switches to contextual `encoder="gru"` (matching v11) or runs a cheap
-       1-seed screen across `encoder` (`gru` vs `transformer`), `depth` (2 vs
-       4/6), and `lr_max` before committing to the full paired rerun.
-  2. **`realign` (Neon):** Lock the exact line-level `ml-implement` passes and
-     compute budget (staying within the USD 50 Task cap) in `scratch/plan.md`.
-  3. **`ml-implement` (Sol):** Implement the approved best-v1 Scene
-     architecture, verify all focused Scene/stacking/on-policy/checkpoint
-     tests + CPU smoke locally, confirm `mtg344-l4-0e2ac84c8169` cleanup, and
-     run the fresh paired CUDA comparison against v11.
-- Remaining done-when checks folded in where cheap: done-when 3 over five
-  seeds, 4–6 on the current view. Full Rust debug suite and Engine Budget run
-  in CI.
+- **R11 (stopped, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400, 31/32 vs
+  own u50, 14/32 vs v11 u50 anchor, 0/32 vs heuristic; 1.20× v11 active time.
+  Readout: 5.75 vs 4.26 ms per learner row, 1.58 vs 0.68 s collection prep per
+  update; 146 Scene cutoffs / 4,606 dropped offers over 1.1M decisions (v11 0)
+  (`.runs/mtg-609-r11/seed-40904-readout.json`). **Open:** Scene seed 40903
+  rental `mtg344-l4-0e2ac84c8169` was still running at 19:14 UTC (latest ckpt
+  u300); this realign could not reach RunPod (no DNS from the sandbox). R12c
+  must confirm its deletion and record R11's settled spend once before any
+  new launch.
+- **R12a — model parity (Python, one pass).** M1 host-side reference closure and
+  identity deletion, M2 critic, M3 actor, M4 projection/stream norms, M7 GRU
+  default; new private architecture receipt that detects R11 receipts first;
+  rollout-parity test. Delivers targets 1–3. Teaches whether parity costs
+  speed (per-row timing on the existing CPU fixtures).
+- **R12b — board facts and smoke (Rust + Python, one pass).** M5 deletion, M6
+  facts through the shared characteristics/readiness authorities with their
+  paired fixtures and observability guard rows; rebuild the extension; CPU
+  self-play update and reopen in scalar/mixed/eval-child. Delivers targets 4–5.
+- **R12c — paid comparison.** Reconcile the R11 lease and spend. Freeze recipe,
+  prediction and cap in `experiments/reports/` (w64, 4 heads, 2 blocks, same
+  LR schedule, first-64, 16-row chunks, BF16, raw checkpoints). One L4 smoke,
+  then two fresh Scene seeds to u400 scored against the retained R11 v11 u400
+  checkpoints and anchors. **For review:** reusing the R11 v11 arm instead of
+  retraining it; v11 code is unchanged since `256cd61df`, which saves about
+  USD 9; alternative is retraining v11 beside Scene for same-window timing.
+  Budget: R11 cap was USD 20 (settled unknown), so assume ≤USD 27 remains;
+  cap R12c at USD 12 (USD 10 training, USD 2 smoke/eval).
+- **R13 — report and ship.** If Scene still trails, name the next one-factor
+  screen (encoder, depth, LR, printed-frame columns) on a development seed
+  confirmed on fresh seeds, as a follow-up rather than more passes here.
+  Remaining done-when 3 (five seeds) and 4–6 on the current view folded in
+  where cheap; full Rust debug suite and Engine Budget in CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -458,3 +506,11 @@ library migration and accounting for these v11 consumers.
 - MLX Scene model and Torch–MLX parity: separate Task after the comparison.
 - Publishing the family selector on `ObservationConfig`: decided at the release
   that retires one family.
+- **Printed-frame columns** (mana value, cost, printed type columns): File
+  Task — one-factor learnability test after R12c (review Q1b).
+- **Sideboard projection** (Pop Quiz / Learn needs the viewer's disclosed
+  inventory; preserve the controlled-player Learn fixture): File Task — no
+  Pop Quiz in frozen TLA mains, so it does not affect this comparison.
+- **Viewer-only belief input** (strip offered edges, offer-created nodes and
+  spans before message passing; compare states with different private legal
+  sets): belongs to MTG-659.
