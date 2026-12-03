@@ -334,7 +334,7 @@ impl Game {
             if let Affected::Object(object) = set[index] {
                 for (slot, permanent) in self.state.permanents.iter().enumerate() {
                     let Some(permanent) = permanent else { continue };
-                    if permanent.attached_to != Some(object) {
+                    if permanent.attached_object() != Some(object) {
                         continue;
                     }
                     let Some(attached) = self.affected_permanent(PermanentId(slot)) else {
@@ -367,7 +367,7 @@ impl Game {
                 Affected::Object(object) => {
                     let id = self.lookup_current_permanent(object).ok()?;
                     let permanent = self.state.permanents[id].as_ref()?;
-                    Some((object, permanent.controller, permanent.attached_to))
+                    Some((object, permanent.controller, permanent.attached_object()))
                 }
                 Affected::Player(_) | Affected::NextSpell(_) => None,
             })
