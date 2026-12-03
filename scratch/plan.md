@@ -116,6 +116,16 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 Concept review 4 (at `2ae72c761`) found both pass-5 targets met (4 tests passed in 3.46 s) and the pass-4 targets still holding. Keep `sampling: "physical_deal"` as recorded (questions 20, 24). Review the matched depth-40 workload, retained softmax and paired beta evidence in [the report](../experiments/reports/search_sweep.md). MTG-681 covers optional wider checkpoint admission.
 
+### Performance review at `7df7cb2cc`
+
+**Next pass.** Fix `tests/eval/test_vector_eval.py::test_quick_search_matches_academy_on_cpu`. It takes `FINALISTS[:1]` from `experiments/search_sweep.py`, now beta 0.02, while Academy Quick uses beta 1. Two runs reached the target comparison with identical worlds, branch seeds and searched offers, then differed by 0.207664 on the first offer. Selecting the registered beta-1 arm in memory passed every original assertion at the existing `1e-7` tolerance. Select Quick by its settings, run this test with the sweep and rollout checks, and preserve the frozen beta comparison. Eight other focused cases passed.
+
+All six sweep artifacts matched the data manifest. At depth 40 both machines made 40 frontier calls per decision, with 1,000 or 1,002 rows per call. All nine pairs matched root viewer hash, simulated Command count and sampled offer. Targets differed by at most `1.21e-6`. Different builds, backends and hosts limit the 22.13 s M4 Max and 16.79 s L4 means to deployment latency. The depth-40 files contain no per-branch Command digests.
+
+In `.runs/search-profile/performance.json`, evaluation occupied 81.4%, 79.2% and 79.9% of depth-12 rollout time at 16, 128 and 512 worlds. Forward and readback are inside that clock. The same-process softmax comparison in `softmax-matched.json` used the same native binary and checkpoint, matched all nine traces and won five of nine timing pairs at each budget. Median paired savings were 9.5%, 0.5% and 11.5%, with regressions at each size. The 128-world result missed the 3% threshold. The data manifest currently exposes the depth-40 timings but omits these two review receipts.
+
+Etude's per-game rows gave 34/48 and 30/48 wins against the raw update-1000 policy on the same 12 held-out deals, each crossed over seats and decks. The paired deal bootstrap gave +8.3 percentage points for beta 0.02, with a 95% interval of −6.25 to +25.0. These results cover one checkpoint and Quick's search budget. The sweep has no direct beta-versus-beta or heuristic matches, larger-budget strength scores, independent training seeds or equal-wall-time comparison. Wider bf16 measurements await MTG-681.
+
 ## Deferred findings
 
 - **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.
