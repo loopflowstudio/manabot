@@ -20,6 +20,10 @@ pub enum SourceRelation {
     ExiledWithSourceName,
     /// Shares no land type with a land the asking ability's controller
     /// controls (CR 205.3i). A land with no land type shares none.
+    /// Valid only in a resolving selection: `Game::captured_selection_predicate`
+    /// replaces it with the controller's land types before any candidate is
+    /// read. Any other reader (static, trigger subject, `Each`, count, target)
+    /// fails a debug assertion.
     SharesNoLandTypeWithYourLands,
 }
 
@@ -49,10 +53,14 @@ impl SourceRelation {
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
             }
-            // Resolution replaces this relation with the land types the
-            // resolving player controls before any candidate is read
-            // (`Game::captured_selection_predicate`); it never reaches a match.
-            Self::SharesNoLandTypeWithYourLands => false,
+            Self::SharesNoLandTypeWithYourLands => {
+                debug_assert!(
+                    false,
+                    "SharesNoLandTypeWithYourLands is read only through \
+                     Game::captured_selection_predicate during a resolving selection"
+                );
+                false
+            }
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
             }
@@ -570,6 +578,26 @@ mod tests {
             ObjectKind::Card,
             false,
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "read only through Game::captured_selection_predicate")]
+    fn land_type_relation_is_read_only_by_a_resolving_selection() {
+        let land = PrintedCharacteristics {
+            name: "Test land".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: vec!["Forest".into()],
+            ..Default::default()
+        };
+        let source = PredicateSource {
+            name: "Asker",
+            chosen: None,
+            has_exiled_name: None,
+        };
+        CardPredicate::default()
+            .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
+            .matches_printed_spell(&land, ObjectKind::Card, Some(source));
     }
 
     #[test]
