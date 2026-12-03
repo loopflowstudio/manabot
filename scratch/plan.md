@@ -180,10 +180,7 @@ For `card-perf` to benchmark scaling costs on the new mechanisms:
 
 ## Review targets
 
-The next concept-review passes when:
-
-- Matching `SharesNoLandTypeWithYourLands` outside a resolving selection fails a debug build (assertion naming the selection-only reader); Hiveheart Shaman's debug tests still pass (Forest + Mountain–Plains dual offers Island and Swamp only), proving capture runs before any `matches` call.
-- The prior five targets stay met (one `Effect::Counter`, shared `select_one_or_lki`, no `you_control_land_type`, no `PlayerId(0)` reflexive controller) and a `verify_plan.py` receipt is recorded at the final code commit.
+Met at `63b0ae67b` (realign pass 3). The concept review after Slice 6 raised one Fix-here finding: the silent `false` arm for `SharesNoLandTypeWithYourLands`. Slice 7 (`65fae756e`) replaced it with a `debug_assert!` that names `Game::captured_selection_predicate`, and added a should-panic test. The Hiveheart Shaman debug tests still pass. The five earlier targets are unchanged: one `Effect::Counter`, a shared `select_one_or_lki`, no `you_control_land_type`, and no `PlayerId(0)` reflexive controller. A `verify_plan.py` receipt exists at `227e7a25f`, and HEAD differs from it only in `scratch/plan.md`. All 48 cards are defined and tested, so no slice remains. The ship-review items are the assertion-over-(a)/(b) choice and the `Effect::Counter` name, both recorded above, plus the deferred findings below.
 
 ## Deferred findings
 
