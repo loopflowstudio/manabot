@@ -133,16 +133,17 @@ uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pil
 
 ## Review targets
 
-Pass 1 (`776022e7d`) met all six earlier targets. The post-build concept review (`scratch/concept-review.html`, at `a24df9bfd`) repeated the four-checkpoint acceptance check and passed 21 tests with the original pinned pilot. Pass 2 addresses its one `Fix here` finding (f1). Review targets:
+All met as of the post-pass-2 concept review (`scratch/concept-review.html`, at `b006d3159`):
 
-1. `test_champion_checkpoint_token_vocabulary_binds` runs the fixture's `record_token_keys` through `rebind_program_tokens` against the running catalog with synthetic rows `1..n`, zero weights and no saved programs. The binder handles definition references. The test asserts 109 retired keys and 9 renamed keys and catches both a missing ledger entry and a fold collision.
-2. `record_name_keys` stay on the live-or-classified set check (name rows alias token rows, so synthetic name rows collide by construction); no fixture change.
-3. Break-it check recorded: with the one-line fold rule reverted locally, the new guard fails; restored, `tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py` pass. Python only; no extension rebuild.
+1. `test_champion_checkpoint_token_vocabulary_binds` binds the champion's `record_token_keys` against the running catalog through `rebind_program_tokens`; the bind itself is the assertion (unexplained key or fold collision raises). No ledger-size counts: they changed with every correct retirement of a champion-learned name and two such PRs would leave `main` red. Retired/renamed counts stay asserted only on the constructed-writer tests, where they are properties of the test input.
+2. `record_name_keys` stay on the live-or-classified set check.
+3. Break-it check: fold rule reverted → row 633 → 577 collision; ledger key omitted → unexplained-key error.
 
 ## Passes
 
 1. `776022e7d` — binder fold rule, ledger dispositions and Rust uniqueness/legacy checks, champion key fixture (3,464 token / 1,841 name keys, writer `0625cde56f`), docs. Verified: `token_renames` Rust tests (5), 21 binding + pinned-pilot tests, public API check, acceptance on all four checkpoints, ruff/rustfmt. Full card matrix left to CI.
 2. `3d3960dad` (started at `550ae874c`) — bound the champion's token keys against the running catalog. Removing the fold rule reproduced the row 633 → 577 collision (6.85s). Omitting ledger key `5219941014` reproduced the unexplained-key error (9.59s). With the rule and ledger restored, the binding and pinned-pilot tests passed (21 in 37.75s), along with Ruff and `git diff --check`. The verifier preview selected the binding test and a dev extension build. The pass used the installed extension and deferred the verifier receipt and full card matrix to CI.
+3. Realign after review 2 — removed the champion guard's exact counts (review f1, Fix here); `-k "champion or rename_preserves or retired_discard"` 10 passed, Ruff clean. Python only.
 
 ## Deferred findings
 

@@ -546,7 +546,9 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         key: catalog.buffers[key]
         for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
     }
-    _, binding = rebind_program_tokens(
+    # The bind is the assertion: it raises on a key the ledger does not
+    # classify and on two learned rows reaching one runtime row.
+    rebind_program_tokens(
         np.zeros((len(token_keys) + 1, 1), dtype=np.float32),
         saved,
         running,
@@ -554,8 +556,6 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         [],
         lambda value: value,
     )
-    assert binding.retired_keys == 109
-    assert binding.renamed_keys == 9
 
     # Record names can share token rows. The fixture only records their keys.
     missing = set(writer["record_name_keys"]).difference(
