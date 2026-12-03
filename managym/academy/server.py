@@ -32,7 +32,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, TypeAdapter, ValidationError
 from starlette.websockets import WebSocketState
 
 import managym
@@ -5047,6 +5047,43 @@ def import_game_watch(payload: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(400, f"Game file rejected: {exc}") from exc
     except (KeyError, TypeError) as exc:
         raise HTTPException(400, "Game file rejected: invalid game fields.") from exc
+
+
+class ArenaLogImport(BaseModel):
+    log: str
+    cards: str | None = None
+    game: NonNegativeInt | None = None
+
+
+class ArenaLogGames(TypedDict):
+    games: list[tuple[str, str]]
+
+
+class ImportedArenaLog(TypedDict):
+    id: str
+
+
+@app.post("/api/watch/import/arena")
+def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
+    from managym.arena_log_reader import state_messages
+
+    from .arena_watch import game_digest, persist_game, read_card_table
+
+    try:
+        games = state_messages(payload.log)
+        if payload.game is None and len(games) > 1:
+            return {"games": [game.players for game in games]}
+        index = 0 if payload.game is None else payload.game
+        if index >= len(games):
+            raise ValueError("Select a game listed in the log.")
+        game = games[index]
+        cards = read_card_table(payload.cards) if payload.cards is not None else None
+        store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
+        return {"id": persist_game(store, game, game_digest(game), cards=cards)}
+    except ValueError as exc:
+        raise HTTPException(400, f"MTG Arena log rejected: {exc}") from exc
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise HTTPException(400, "MTG Arena log rejected: invalid GRE fields.") from exc
 
 
 @app.post("/api/decklists/validate")

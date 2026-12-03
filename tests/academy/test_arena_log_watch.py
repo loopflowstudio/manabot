@@ -149,6 +149,39 @@ def test_log_uses_recorded_watch_without_starting_a_game(
         assert client.get(f"{path}/numbers").json() == {"numbers": None}
 
 
+def test_watch_upload_selects_one_game_from_a_client_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_env(*args: object, **kwargs: object) -> None:
+        pytest.fail("Arena log upload must not start an engine game")
+
+    monkeypatch.setattr(managym, "Env", no_env)
+    monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path)
+    log = CLIENT_LOG.read_text()
+    first, second = read_games(CLIENT_LOG)
+    route = "/api/watch/import/arena"
+    with TestClient(server.app) as client:
+        response = client.post(route, json={"log": log})
+        assert response.status_code == 200
+        assert response.json() == {"games": [list(first.players), list(second.players)]}
+        assert client.get("/api/traces").json() == []
+
+        response = client.post(route, json={"log": log, "game": 2})
+        assert response.status_code == 400
+        assert "Select a game listed in the log" in response.json()["detail"]
+
+        response = client.post(route, json={"log": log, "game": 1})
+        assert response.status_code == 200
+        assert response.json() == {"id": f"arena-log-{second.digest}"}
+        index = client.get(f"/api/traces/{response.json()['id']}/recording").json()
+        assert index["source_kind"] == "mtg_arena_log"
+        assert index["winner"] == index["starting_human_seat"] == 1
+
+        response = client.post(route, json={"log": "No events."})
+        assert response.status_code == 400
+        assert "no MTG Arena game states found" in response.json()["detail"]
+
+
 def test_interrupted_gzip_and_empty_are_distinct(tmp_path: Path) -> None:
     lines = CLIENT_LOG.read_text().splitlines(keepends=True)
     path = tmp_path / "interrupted.log.gz"
@@ -297,7 +330,13 @@ def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> N
     assert [len(opening[side]["hand"]) for side in ("agent", "opponent")] == [7, 5]
     final = trace["final_observation"]
     assert final["game_over"] and final["turn"]["turn_number"] == 12
-    assert "Shark" in {card["name"] for card in final["agent"]["battlefield"]}
+    assert (final["agent"]["life"], final["opponent"]["life"]) == (20, 19)
+    near = {card["name"]: card for card in final["agent"]["battlefield"]}
+    assert near["Shark"]["is_token"]
+    wurm = near["Worldspine Wurm"]
+    assert (wurm["power"], wurm["toughness"]) == (30, 30)
+    far = [card["name"] for card in final["opponent"]["battlefield"]]
+    assert far.count("Lotus Field") == 2
 
 
 def test_exporter_round_trips_visible_zone_counts(tmp_path: Path) -> None:

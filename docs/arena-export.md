@@ -67,8 +67,10 @@ ACADEMY_PLAY_READY {"open": "http://127.0.0.1:8000/replay?trace=<id>", "traces_d
 ```
 
 In the browser, open **History** (`/games`), expand **Open a recorded game
-file**, and select a `.log` or `.log.gz` file. When a log needs a card table,
-select its `cards.json` alongside the log in the same picker.
+file**, and select a `.log` or `.log.gz` file. Select its `cards.json` with
+the log, or use **Arena card table (optional)** to choose it separately.
+Click **Open Arena log**. If the log contains several games, choose one under
+**Recorded game** and click **Open selected game**.
 
 ### What Academy reads
 
@@ -93,7 +95,8 @@ Arena format, and logs written by `managym.export_arena.export_log`.
   broadcast did not record stay face-down when the hand count is known.
 - **Board detail.** Academy shows the details recorded by each source. A
   transcript with sampled board positions may omit characteristics such as
-  token status or current power and toughness.
+  token status or current power and toughness. A zone omitted by the
+  transcript currently displays a count of zero.
 - **Incomplete or empty logs.** A log cut off mid-game imports as interrupted
   with no winner. A file with no game states is refused (`no MTG Arena game
   states found`).
@@ -104,11 +107,11 @@ Logs identify cards by positive Arena id (`grpId`) or by a corpus-local
 negative id for known cards without an Arena printing; an absent object is the
 only representation of an unknown card.
 
-Academy looks for `cards.json` beside the log or in a parent directory (for
-example, a corpus `cards.json` above an `arena_logs/` directory), or uses the
-file passed to `--cards` (or co-selected in the History picker). Each entry
-maps a stringified id to its card name, printed face fields, optional rules
-text, and optional Scryfall printing UUID. Only `name` is required.
+On the command line, Academy looks for `cards.json` beside the log or in a
+parent directory, or uses the file passed to `--cards`. In History, select
+`cards.json` alongside the log. Each entry maps a stringified id to its
+card name, printed face fields, optional rules text, and optional Scryfall
+printing UUID. Only `name` is required.
 
 ```json
 {

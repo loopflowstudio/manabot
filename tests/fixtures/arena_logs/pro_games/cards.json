@@ -21,7 +21,9 @@
     "scryfall_uri": "https://scryfall.com/card/war/149/arboreal-grazer?utm_source=api",
     "arena_id": 69600,
     "type_line": "Creature — Sloth Beast",
-    "cost": "{G}"
+    "cost": "{G}",
+    "power": 0,
+    "toughness": 3
   },
   "73386": {
     "name": "Bala Ged Recovery // Bala Ged Sanctuary",
@@ -105,7 +107,9 @@
     "scryfall_uri": "https://scryfall.com/card/pio/217/dragonlord-dromoka?utm_source=api",
     "arena_id": 94456,
     "type_line": "Legendary Creature — Elder Dragon",
-    "cost": "{4}{G}{W}"
+    "cost": "{4}{G}{W}",
+    "power": 5,
+    "toughness": 7
   },
   "71961": {
     "name": "Elder Gargaroth",
@@ -113,7 +117,9 @@
     "scryfall_uri": "https://scryfall.com/card/m21/179/elder-gargaroth?utm_source=api",
     "arena_id": 71961,
     "type_line": "Creature — Beast",
-    "cost": "{3}{G}{G}"
+    "cost": "{3}{G}{G}",
+    "power": 6,
+    "toughness": 6
   },
   "71252": {
     "name": "Emergent Ultimatum",
@@ -175,7 +181,9 @@
     "scryfall_uri": "https://scryfall.com/card/akr/195/hope-tender?utm_source=api",
     "arena_id": 73975,
     "type_line": "Creature — Human Druid",
-    "cost": "{1}{G}"
+    "cost": "{1}{G}",
+    "power": 2,
+    "toughness": 2
   },
   "78850": {
     "name": "Hullbreaker Horror",
@@ -183,7 +191,9 @@
     "scryfall_uri": "https://scryfall.com/card/vow/63/hullbreaker-horror?utm_source=api",
     "arena_id": 78850,
     "type_line": "Creature — Kraken Horror",
-    "cost": "{5}{U}{U}"
+    "cost": "{5}{U}{U}",
+    "power": 7,
+    "toughness": 8
   },
   "82107": {
     "name": "Impulse",
@@ -221,7 +231,9 @@
     "scryfall_uri": "https://scryfall.com/card/mid/59/lier-disciple-of-the-drowned?utm_source=api",
     "arena_id": 78392,
     "type_line": "Legendary Creature — Human Wizard",
-    "cost": "{3}{U}{U}"
+    "cost": "{3}{U}{U}",
+    "power": 3,
+    "toughness": 4
   },
   "70034": {
     "name": "Lotus Field",
@@ -358,7 +370,9 @@
     "name": "Shark",
     "scryfall_id": "f9424ef2-d271-4929-83e0-12775420bac3",
     "scryfall_uri": "https://scryfall.com/card/tblc/16/shark?utm_source=api",
-    "type_line": "Token Creature — Shark"
+    "type_line": "Token Creature — Shark",
+    "power": 3,
+    "toughness": 3
   },
   "71134": {
     "name": "Shark Typhoon",
@@ -404,7 +418,9 @@
     "scryfall_uri": "https://scryfall.com/card/fdn/597/sphinx-of-the-final-word?utm_source=api",
     "arena_id": 94025,
     "type_line": "Creature — Sphinx",
-    "cost": "{5}{U}{U}"
+    "cost": "{5}{U}{U}",
+    "power": 5,
+    "toughness": 5
   },
   "73370": {
     "name": "Spikefield Hazard // Spikefield Cave",
@@ -475,7 +491,9 @@
     "scryfall_uri": "https://scryfall.com/card/akr/89/vizier-of-tumbling-sands?utm_source=api",
     "arena_id": 73865,
     "type_line": "Creature — Human Cleric",
-    "cost": "{2}{U}"
+    "cost": "{2}{U}",
+    "power": 1,
+    "toughness": 3
   },
   "94438": {
     "name": "Voyaging Satyr",
@@ -483,7 +501,9 @@
     "scryfall_uri": "https://scryfall.com/card/pio/199/voyaging-satyr?utm_source=api",
     "arena_id": 94438,
     "type_line": "Creature — Satyr Druid",
-    "cost": "{1}{G}"
+    "cost": "{1}{G}",
+    "power": 1,
+    "toughness": 2
   },
   "51569": {
     "name": "Worldspine Wurm",
@@ -491,7 +511,9 @@
     "scryfall_uri": "https://scryfall.com/card/rtr/140/worldspine-wurm?utm_source=api",
     "arena_id": 51569,
     "type_line": "Creature — Wurm",
-    "cost": "{8}{G}{G}{G}"
+    "cost": "{8}{G}{G}{G}",
+    "power": 15,
+    "toughness": 15
   },
   "94557": {
     "name": "Xenagos, God of Revels",
@@ -499,7 +521,9 @@
     "scryfall_uri": "https://scryfall.com/card/pio/318/xenagos-god-of-revels?utm_source=api",
     "arena_id": 94557,
     "type_line": "Legendary Enchantment Creature — God",
-    "cost": "{3}{R}{G}"
+    "cost": "{3}{R}{G}",
+    "power": 6,
+    "toughness": 5
   },
   "66975": {
     "name": "Zacama, Primal Calamity",
@@ -507,6 +531,8 @@
     "scryfall_uri": "https://scryfall.com/card/rix/174/zacama-primal-calamity?utm_source=api",
     "arena_id": 66975,
     "type_line": "Legendary Creature — Elder Dinosaur",
-    "cost": "{6}{R}{G}{W}"
+    "cost": "{6}{R}{G}{W}",
+    "power": 9,
+    "toughness": 9
   }
 }

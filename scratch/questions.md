@@ -3,7 +3,8 @@
 Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each is reversible before ship.
 
 1. How does a person supply `cards.json` for a log with corpus-local negative ids?
-   Taken: found beside/above the log, plus `--cards`; History picker takes both files.
+   Taken: found beside/above the log, plus `--cards`; History accepts both files
+   in one selection or through an optional second field for a different folder.
    Alternatives: import the table once into Academy; log carries its own cards (reverses the MTG-539 steer).
 2. Real fixture source (repo is public; a real log carries screen names and account ids).
    Taken: two games cut from this machine's Player.log. The cut retains only GRE board and result fields, with match IDs replaced.
@@ -14,3 +15,6 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
 6. Reopening a log with a different card table gets a separate recording id.
    A repeated import with the same table reuses the id. The local face table
    uses the latest import for non-engine names.
+7. History keeps a multi-game log in the browser until a game is chosen.
+   Opening the selection sends the log again, so listing games creates no
+   recording and the server has no pending upload to clean up.

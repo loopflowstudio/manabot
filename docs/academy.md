@@ -1523,11 +1523,12 @@ itself contains no card images, and deleting the cache directory is safe.
 A recording opens on the same board as live play, read-only. Open **History**
 (`/games`), choose a game, and press **Replay** (`/replay?trace=<id>`). Human
 games (finished or unfinished), watched bot games, imported training or
-evaluation games, and MTG Arena logs all use these controls (expand **Open a
+evaluation games, and MTG Arena logs all use these controls. Expand **Open a
 recorded game file** in **History** to open a `.json`, `.jsonl`, `.log`, or
-`.gz` file, selecting `cards.json` alongside a log when needed). At the end of
-a game you played, **Review this game** on the result card opens it from the
-first position. Bare `/replay` redirects to `/games`.
+`.gz` file. For an Arena log, select `cards.json` when needed and click
+**Open Arena log**. At the end of a game you played, **Review this game** on the
+result card opens it from the first position. Bare `/replay` redirects to
+`/games`.
 
 Every game you start is recorded as you play. **History** (`/games`) lists
 every game in `traces_dir`, newest first, with search, **Open a recorded game
