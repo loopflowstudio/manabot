@@ -6,3 +6,5 @@
 4. **`docs/engine.md` hunk ahead of the code (review 2 Q2)?** Taken: 2a, keep and correct in Pass 1; revert if the Task stops before the code exists.
 5. **Where does `settle_event_boundary` live?** Keep it in `triggers.rs` beside the private capture function. Day and night still use the shared sync method.
 6. **How do the tests reach transient type and ability loss?** Use constructed spell programs for those sequences and Airbender Ascension for the printed blink. Compare native snapshot digests at the suspended choice and after resuming it.
+7. **Where do the regenerated receipts go?** Add `state-triggers` receipts alongside the prior recordings and point the current checks at them.
+8. **Which printing rows belong in this pass?** Keep the generated Emperor Crocodile rows. The same Scryfall snapshot also proposes updates for already installed FRA and other cards, which are outside this pass.
