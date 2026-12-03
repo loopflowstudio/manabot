@@ -134,6 +134,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOfExiled(_)
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
@@ -202,6 +203,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
+        | TriggerCondition::Exploits { .. }
+        | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)

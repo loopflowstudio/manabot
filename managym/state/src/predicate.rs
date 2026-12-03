@@ -18,6 +18,13 @@ pub enum SourceRelation {
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
+    /// Shares no land type with a land the asking ability's controller
+    /// controls (CR 205.3i). A land with no land type shares none.
+    /// Valid only in a resolving selection: `Game::captured_selection_predicate`
+    /// replaces it with the controller's land types before any candidate is
+    /// read. Any other reader (static, trigger subject, `Each`, count, target)
+    /// fails a debug assertion.
+    SharesNoLandTypeWithYourLands,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +52,14 @@ impl SourceRelation {
             }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.has_exiled_name.is_some_and(|matches| matches(name))
+            }
+            Self::SharesNoLandTypeWithYourLands => {
+                debug_assert!(
+                    false,
+                    "SharesNoLandTypeWithYourLands is read only through \
+                     Game::captured_selection_predicate during a resolving selection"
+                );
+                false
             }
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
@@ -145,6 +160,10 @@ pub struct CardPredicate {
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_toughness: Option<i32>,
+    /// "with toughness greater than its power" (CR 208.1), compared on
+    /// effective power and toughness on the battlefield.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub toughness_greater_than_power: bool,
     /// Card must have this card type.
     pub card_type: Option<CardType>,
     /// Card must have at least one of these card types ("artifact,
@@ -299,6 +318,7 @@ impl CardPredicate {
     pub fn reads_power(&self) -> bool {
         self.min_power.is_some()
             || self.max_power.is_some()
+            || self.toughness_greater_than_power
             || self.children().any(Self::reads_power)
     }
 
@@ -410,6 +430,7 @@ impl CardPredicate {
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
                 && p.max_toughness
                     .is_none_or(|max| object.toughness.unwrap_or(0) <= max)
+                && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && (p.subtypes_any.is_empty()
@@ -557,6 +578,26 @@ mod tests {
             ObjectKind::Card,
             false,
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "read only through Game::captured_selection_predicate")]
+    fn land_type_relation_is_read_only_by_a_resolving_selection() {
+        let land = PrintedCharacteristics {
+            name: "Test land".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: vec!["Forest".into()],
+            ..Default::default()
+        };
+        let source = PredicateSource {
+            name: "Asker",
+            chosen: None,
+            has_exiled_name: None,
+        };
+        CardPredicate::default()
+            .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
+            .matches_printed_spell(&land, ObjectKind::Card, Some(source));
     }
 
     #[test]

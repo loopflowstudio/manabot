@@ -666,7 +666,9 @@ impl ReadSet {
                 | SourceRelation::ChosenName
                 | SourceRelation::ExiledWithSourceName,
             ) => NAME,
-            Some(SourceRelation::ChosenSubtype) => SUBTYPES,
+            Some(SourceRelation::ChosenSubtype | SourceRelation::SharesNoLandTypeWithYourLands) => {
+                SUBTYPES
+            }
             Some(SourceRelation::ChosenColor) => COLORS,
             None => 0,
         };
@@ -695,6 +697,7 @@ impl ReadSet {
             || p.max_power.is_some()
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
+            || p.toughness_greater_than_power
         {
             self.fields |= POWER;
         }
@@ -1169,6 +1172,8 @@ enum Operation<N = EffectValue> {
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     ExemptStateBasedAction(StateBasedAction),
+    /// The activated abilities of matching cards exiled with the source.
+    ExiledActivated(CardPredicate),
 }
 // Intermediate fields that instructions can read or change. State-only reads
 // (zones, counters, mana, printed mana value) cannot change during
@@ -1188,7 +1193,10 @@ impl<N> Operation<N> {
         match self {
             Self::Control(_) => CONTROL,
             Self::LandType(_) => SUBTYPES | ABILITIES | KEYWORDS,
-            Self::Inherit | Self::CatalogTrigger(_) | Self::ExemptStateBasedAction(_) => 0,
+            Self::Inherit
+            | Self::CatalogTrigger(_)
+            | Self::ExemptStateBasedAction(_)
+            | Self::ExiledActivated(_) => 0,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
@@ -3081,6 +3089,53 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
             }
+            Operation::ExiledActivated(predicate) => {
+                // The projected appearance has no links from its prior zone (CR 400.7).
+                if ctx
+                    .source
+                    .permanent
+                    .is_some_and(|id| self.input.entry(id).is_some())
+                {
+                    return;
+                }
+                let game = self.input.game();
+                let host = ctx.source.object;
+                let linked = crate::state::ability::LinkedAbilitySource {
+                    creator: host,
+                    set: game.printed_ability_set(host),
+                };
+                // Fixed mana abilities are activated abilities too (CR 605.1a).
+                let (mut activated, mut mana) = (Vec::new(), Vec::new());
+                {
+                    let matches = game.off_battlefield_matcher(
+                        predicate,
+                        self.predicate_source(predicate, Some(ctx.source)),
+                        |object| self.card_power(object),
+                    );
+                    for card in game.state.exiled_with(linked).filter(|&card| {
+                        matches(card)
+                            && !game
+                                .state
+                                .card_of(card)
+                                .is_some_and(|id| self.input.departed_zone(ZoneType::Exile, id))
+                    }) {
+                        let face = &game.state[card];
+                        activated.extend(face.activated_abilities.iter().cloned().map(
+                            |mut ability| {
+                                ability.acquired = acquired;
+                                ability
+                            },
+                        ));
+                        mana.extend(face.mana_abilities.iter().cloned());
+                    }
+                }
+                if !activated.is_empty() || !mana.is_empty() {
+                    let details = self.view_mut(id).details_mut();
+                    details.activated_abilities.extend(activated);
+                    details.mana_abilities.extend(mana);
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                }
+            }
             Operation::CatalogTrigger(ability) => {
                 self.view_mut(id)
                     .details_mut()
@@ -3540,6 +3595,13 @@ fn build_source_plan(
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
         }
+        StaticAbility::HasActivatedAbilitiesOfExiled(predicate) => {
+            plan.scope = StaticScope::This;
+            plan.parts.push((
+                Layer::Ability,
+                Operation::ExiledActivated(predicate.clone()),
+            ));
+        }
         StaticAbility::StateBasedActionDoesntApply { action, scope } => {
             plan.scope = scope.clone();
             plan.parts
@@ -3878,6 +3940,7 @@ impl CharacteristicView<'_> {
                     .is_none_or(|min| self.toughness >= i32::from(min))
                 && p.max_power.is_none_or(|max| self.power <= max)
                 && p.max_toughness.is_none_or(|max| self.toughness <= max)
+                && (!p.toughness_greater_than_power || self.toughness > self.power)
                 && (!p.even_mana_value && p.min_mana_value.is_none() && p.max_mana_value.is_none()
                     || {
                         let mana_value = self.derived.mana_value();

@@ -867,8 +867,9 @@ fn counter_ability(
 
     let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
     s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::Ability)];
-    s.game_mut().state[instant].spell_effects = vec![Effect::CounterAbility {
+    s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::Target(TargetSpec::Ability),
+        exile: false,
     }];
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();

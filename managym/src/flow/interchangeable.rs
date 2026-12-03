@@ -839,7 +839,11 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentSacrificed {
                 object_id,
                 controller: _,
-            } => self.mark_object(*object_id),
+                exploiter,
+            } => {
+                self.mark_object(*object_id);
+                self.mark_opt_object(*exploiter);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::CardDrawn { .. }
@@ -1174,7 +1178,6 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. }
             | CostComponent::Behold(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
@@ -1192,6 +1195,8 @@ impl<'a> ReferenceCensus<'a> {
             }
             CostComponent::TapPays { tapped, options: _ } => self.mark_object(*tapped),
             CostComponent::RemoveCounters {
+                from: _,
+                kind: _,
                 remaining: _,
                 choosing_from,
             } => self.mark_opt_object(*choosing_from),
@@ -1450,6 +1455,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
+            EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
                 linked,
                 shuffle: _,

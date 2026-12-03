@@ -984,13 +984,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
+
 <p><code>SourceQuality::token_name()</code> in the state crate returned the leaf string; the observation encoder separately matched <code>Subtype(_)</code> to pick <code>TokenKind::Text</code>.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
+
 <p><code>SourceQuality::token_leaf()</code> returns <code>QualityLeaf::{Variant(String), Text(&amp;'static str)}</code>; the encoder and <code>record_vocabulary</code> read the same leaf, and <code>From&lt;&amp;QualityLeaf&gt; for TokenKind</code> is the one mapping. Token values are byte-identical.</p>
 
   </div>

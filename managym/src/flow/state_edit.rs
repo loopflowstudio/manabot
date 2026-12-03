@@ -346,7 +346,7 @@ impl Game {
                 let controller = edit_player(controller, seats)?;
                 validate_edit_token(key)?;
                 let token = self
-                    .prepare_token(key, controller)
+                    .prepare_token(key, controller, None)
                     .expect("validated token key");
                 self.quiet_enter(token, controller, ready, tapped, None);
             }

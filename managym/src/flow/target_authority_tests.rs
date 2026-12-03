@@ -283,7 +283,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     let (mut game, bolt, ogre, _, _) = fixture();
     game.state.pending_triggers.push(trigger(
         bolt,
-        vec![Effect::CounterSpell {
+        vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
             exile: false,
         }],
@@ -313,7 +313,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
     game.state.pending_triggers.push(trigger(
         bolt,
         vec![
-            Effect::CounterSpell {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
                 exile: false,
             },
@@ -343,7 +343,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
     game.state.pending_triggers.push(trigger(
         source,
         vec![
-            Effect::CounterSpell {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 2 }),
                 exile: false,
             },

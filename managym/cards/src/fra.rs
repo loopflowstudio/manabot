@@ -2826,6 +2826,7 @@ fn break_under_pressure() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Selected,
                             optional: false,
+                            exploit: false,
                         }],
                         if_declined: Vec::new(),
                     }],
@@ -3511,7 +3512,7 @@ fn countersculpt() -> CardDefinition {
                 behold_jace(),
                 PaymentCost::Mana(ManaCost::parse("{1}")),
             ]))],
-            spell_effects: [Effect::CounterSpell {
+            spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Spell),
                 exile: false,
             }]
@@ -5210,6 +5211,7 @@ fn tenured_tethermage() -> CardDefinition {
                     count: 2.into(),
                     tapped: true,
                     tapped_and_attacking: false,
+                    base_pt: None,
                 }]),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7616,7 +7618,7 @@ fn precise_redaction() -> CardDefinition {
             name: "Precise Redaction".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::SpellMatching {
                     predicate: CardPredicate {
                         colors_any: vec![Color::White, Color::Black],

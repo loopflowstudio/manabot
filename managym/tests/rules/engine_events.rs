@@ -130,6 +130,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
                 count: EffectValue::Fixed(1),
                 tapped_and_attacking: true,
                 tapped: false,
+                base_pt: None,
             }],
         },
     );

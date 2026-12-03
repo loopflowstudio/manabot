@@ -343,7 +343,7 @@ impl Effects {
                     self.mark(second, Polarity::Harmful);
                     self.fight = true;
                 }
-                Effect::CounterSpell { what, .. } | Effect::CounterAbility { what } => {
+                Effect::Counter { what, .. } => {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }

@@ -274,6 +274,7 @@ fn revenge_of_the_rats() -> CardDefinition {
                 },
                 tapped_and_attacking: false,
                 tapped: true,
+                base_pt: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2940,7 +2941,7 @@ fn refute() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::Spell),
                     exile: false,
                 },

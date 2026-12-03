@@ -2831,6 +2831,7 @@ fn destined_confrontation() -> CardDefinition {
                     who: PlayerSelector::EachPlayer,
                     what: ObjectSelector::Unselected,
                     optional: false,
+                    exploit: false,
                 }],
             }],
             text_box: text_box.into(),
@@ -3973,6 +3974,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: true,
                         tapped: false,
+                        base_pt: None,
                     },
                     Effect::CreateDelayedTrigger {
                         remember: Some(ObjectSelector::CreatedThisWay),
@@ -3983,6 +3985,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -4415,6 +4418,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -5676,6 +5680,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                             ..Default::default()
                         }),
                         optional: false,
+                        exploit: false,
                     },
                 ],
                 ..Default::default()
@@ -8560,7 +8565,7 @@ fn sokka_s_haiku() -> CardDefinition {
             spell_effects: vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::Spell),
-                    effects: vec![Effect::CounterSpell {
+                    effects: vec![Effect::Counter {
                         what: ObjectSelector::Target(TargetSpec::Spell),
                         exile: false,
                     }],
@@ -8875,6 +8880,7 @@ fn suki_kyoshi_warrior() -> CardDefinition {
                     count: EffectValue::Fixed(1),
                     tapped_and_attacking: true,
                     tapped: false,
+                    base_pt: None,
                 }],
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {

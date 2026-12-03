@@ -254,6 +254,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "ZoneSelection",
         "CounterProvenance",
         "CastChoices",
+        "HybridAnnouncement",
         "CopyEffect",
         "EffectiveTrigger",
         "ManaSpent",
@@ -313,7 +314,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Life",
                 "AnyOf",
                 "Sacrifice",
-                "Remove",
+                "RemoveCounters",
                 "Exile",
                 "Behold",
                 "DiscardMatching",
@@ -365,7 +366,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "SelectTargetRequirement",
                 "HaveAbilitiesOf",
                 "ExileNamed",
-                "CounterAbility",
                 "GrantPlay",
             ][..],
         ),
@@ -418,6 +418,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "face_down",
         "play_lands",
         "condition",
+        "choosing_from",
+        "training",
     ] {
         add(TokenKind::Field, field);
     }
@@ -521,12 +523,17 @@ mod tests {
             cards::tokens::rules_tokens,
             flow::{
                 event::GameEvent,
-                game::CastChoices,
+                game::{CastChoices, HybridAnnouncement},
                 payment::CostComponent,
                 proposed_event::{CounterProvenance, EventBinding, EventCause},
                 turn::Bending,
             },
-            state::{ability::LibraryEnd, game_object::PlayerId},
+            state::{
+                ability::{LibraryEnd, ObjectSelector},
+                game_object::PlayerId,
+                permanent::CounterKind,
+                predicate::CardPredicate,
+            },
         };
         fn check(value: &impl serde::Serialize) {
             let tokens = rules_tokens(value, default_content_pack()).unwrap();
@@ -591,7 +598,7 @@ mod tests {
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
-            hybrid: None,
+            hybrid: Some(HybridAnnouncement::default()),
             free: true,
             resolving: true,
         });
@@ -604,14 +611,22 @@ mod tests {
         for cause in [EventCause::Effect, EventCause::Cost, EventCause::TurnAction] {
             check(&CounterProvenance::new(cause));
         }
+        check(&CounterProvenance {
+            training: true,
+            ..CounterProvenance::new(EventCause::Effect)
+        });
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
-        check(&CostComponent::DiscardMatching(Box::new(
-            crate::state::predicate::CardPredicate {
-                supertype: Some("legendary".into()),
-                ..Default::default()
-            },
-        )));
+        check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
+            supertype: Some("legendary".into()),
+            ..Default::default()
+        })));
+        check(&CostComponent::RemoveCounters {
+            from: ObjectSelector::chosen(CardPredicate::creature()),
+            kind: Some(CounterKind::PlusOnePlusOne),
+            remaining: 2,
+            choosing_from: None,
+        });
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

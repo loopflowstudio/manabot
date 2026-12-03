@@ -8,6 +8,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // One countering verb reaches spells and abilities alike. It inherits
+    // the counterspells' learned vector; a stored row has one successor, so
+    // the never-authored ability verb retires without one.
+    (Variant, "Effect::CounterAbility", None),
+    (Structure, "/Effect::CounterAbility", None),
+    (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
+    (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Counter removal costs use the existing RemoveCounters token.
+    (Variant, "CostComponent::Remove", None),
+    (Structure, "/CostComponent::Remove", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),

@@ -187,6 +187,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Sacrificed { subject } => {
             format!("Whenever {} is sacrificed", subject_description(subject, attached))
         }
+        TriggerCondition::Trains { subject } => {
+            format!("Whenever {} trains", subject_description(subject, attached))
+        }
+        TriggerCondition::Exploits { subject, sacrificed } => format!(
+            "Whenever {} exploits a {}",
+            subject_description(subject, attached),
+            predicate_description(sacrificed, "creature")
+        ),
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
@@ -263,6 +271,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
+                }
+                AttackSize::WithGreaterPower => {
+                    format!("{prefix} {attack} with another creature with greater power")
                 }
                 AttackSize::Exact(n) => {
                     format!("{prefix} {attack} with exactly {n} attackers")
@@ -721,6 +732,13 @@ fn this_turn_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::PlusOneCountersPutOnCreatures => format!(
+            "{subject} put {}",
+            amount(
+                "one or more +1/+1 counters on a creature",
+                "+1/+1 counters on creatures"
+            )
+        ),
         TurnCount::CreaturesDied => {
             let creatures = amount("a creature", "creatures");
             match who {
@@ -1020,6 +1038,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtype,
         max_power,
         max_toughness,
+        toughness_greater_than_power,
         attacked_this_turn,
         min_mana_value,
         max_mana_value,
@@ -1091,6 +1110,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ExiledWithSourceName => {
                     "with the same name as a card exiled with this"
                 }
+                SourceRelation::SharesNoLandTypeWithYourLands => {
+                    "that doesn't share a land type with a land you control"
+                }
             }
             .into(),
         );
@@ -1115,6 +1137,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = max_toughness {
         terms.push(format!("with toughness {n} or less"));
+    }
+    if *toughness_greater_than_power {
+        terms.push("with toughness greater than its power".into());
     }
     if *no_abilities {
         terms.push("with no abilities".into());
@@ -1248,6 +1273,11 @@ fn target_description(t: &TargetSpec) -> String {
             "{} from a graveyard",
             predicate_description(predicate, "card")
         ),
+        TargetSpec::PermanentOrGraveyardCard { predicate } => format!(
+            "{} from the battlefield or {} from a graveyard",
+            predicate_description(predicate, "permanent"),
+            predicate_description(predicate, "card")
+        ),
         TargetSpec::GraveyardCardOpponentOwns { predicate } => format!(
             "{} from that player's graveyard",
             predicate_description(predicate, "card")
@@ -1266,6 +1296,7 @@ fn target_description(t: &TargetSpec) -> String {
             "spell or ability with a single target".into()
         }
         TargetSpec::Ability => "activated or triggered ability".into(),
+        TargetSpec::SpellOrAbility => "spell, activated ability, or triggered ability".into(),
         TargetSpec::SpellOrPermanent { min_mana_value } => {
             format!("spell or permanent with mana value at least {min_mana_value}")
         }
@@ -1794,6 +1825,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 TurnCount::PermanentsSacrificed => {
                     format!("the number of permanents sacrificed {turn} by {who}")
                 }
+                TurnCount::PlusOneCountersPutOnCreatures => {
+                    format!("the number of +1/+1 counters put on creatures {turn} by {who}")
+                }
             }
         }
         EffectValue::TargetDivision => "the divided amount".into(),
@@ -2174,9 +2208,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
+        Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        Sacrifice { who, what, optional } => match who {
-            PlayerSelector::You => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+        Sacrifice { who, what, optional, exploit } => match who {
+            PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
         Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
@@ -2427,8 +2462,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DealDamage { amount: EffectValue::TargetDivision, what, by: None } => format!("Deal divided damage to {}",selector_description(triggering, what)),
         DealDamage { amount: EffectValue::Fixed(amount), what, by: None } => format!("Deal {amount} damage to {}",selector_description(triggering, what)),
         DealDamage { amount, what, by: None } => format!("Deal X damage to {}, where X is {}",selector_description(triggering, what),value_description(triggering, amount)),
-        CounterSpell { what, exile } => format!("Counter {}{}", selector_description(triggering, what), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
-        CounterAbility { what } => format!("Counter {}",selector_description(triggering, what)),
+        Counter { what, exile } => format!("Counter {}{}", selector_description(triggering, what), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering, count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(who), value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),
@@ -2437,8 +2471,21 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
             format!("Get an emblem with “{}”", emblem.printed.text_box)
         },
-        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
-        CreateToken { token, count, tapped_and_attacking, tapped } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering, count)),
+        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size) } => {
+            let (power, toughness) = &**size;
+            let read = |value: &EffectValue, name: &str| match value {
+                EffectValue::Fixed(n) => (n.to_string(), None),
+                value => (name.to_string(), Some(format!("{name} is {}", value_description(triggering, value)))),
+            };
+            let (p, p_where) = read(power, "X");
+            let (t, t_where) = if toughness == power { (p.clone(), None) } else { read(toughness, "Y") };
+            let clauses: Vec<_> = p_where.into_iter().chain(t_where).collect();
+            let created = token_creation_description(&format!("a {p}/{t}"), false, token, *tapped, *tapped_and_attacking);
+            if clauses.is_empty() { created } else { format!("{created}, where {}", clauses.join(" and ")) }
+        }
+        CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
+        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
+        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering, count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
@@ -2583,8 +2630,6 @@ pub(super) fn continuous_description(
     )
 }
 
-const UNTIL_NEXT_UNTAP: &str = " through its controller's next untap step";
-
 fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
@@ -2592,7 +2637,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
-        EffectDuration::UntilControllersNextUntap => UNTIL_NEXT_UNTAP,
+        EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
     }
 }
 
@@ -2715,7 +2760,7 @@ fn continuous_description_in(
         Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
-        Modification::DoesntUntap if until == UNTIL_NEXT_UNTAP => {
+        Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
             format!("{subject} doesn't untap during its controller's next untap step")
         }
         Modification::DoesntUntap => {
@@ -2867,6 +2912,7 @@ mod tests {
                 count,
                 tapped_and_attacking,
                 tapped,
+                base_pt: None,
             }])
         };
         let counted = || EffectValue::GraveyardMatching {
@@ -2954,6 +3000,13 @@ mod tests {
                 TurnCount::PermanentsSacrificed,
                 3,
                 "you sacrificed 3 or more permanents this turn",
+            ),
+            // Sigardian Paladin.
+            (
+                PlayerSelector::You,
+                TurnCount::PlusOneCountersPutOnCreatures,
+                1,
+                "you put one or more +1/+1 counters on a creature this turn",
             ),
             // Darklight Phoenix.
             (

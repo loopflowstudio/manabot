@@ -26,6 +26,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        zombie_x_u(),
         wolf(),
         cat(),
         cat_2_2_w(),
@@ -40,6 +41,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         goblin(),
         human(),
         human_soldier(),
+        human_soldier_training(),
+        boar_3_1_g(),
         komas_coil(),
         marit_lage(),
         monk(),
@@ -550,6 +553,34 @@ fn human_soldier() -> TokenDefinition {
     )
 }
 
+/// Torens, Fist of the Angels's token (first token printing, VOW).
+fn human_soldier_training() -> TokenDefinition {
+    let text_box = "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)";
+    let base = face([CardType::Creature], &["Human", "Soldier"], text_box);
+    token(
+        "token.human_soldier_training",
+        "5f3c4810-7359-42b7-905f-4845f6d1daf6",
+        PrintedCharacteristics {
+            abilities: vec![Ability::training()],
+            ..creature(base, 1, 1, [Color::Green, Color::White])
+        },
+    )
+}
+
+/// Rural Recruit's token (first token printing, VOW).
+fn boar_3_1_g() -> TokenDefinition {
+    token(
+        "token.boar_3_1_g",
+        "975c4329-418a-4ada-82fa-9286fb61d61a",
+        creature(
+            face([CardType::Creature], &["Boar"], ""),
+            3,
+            1,
+            [Color::Green],
+        ),
+    )
+}
+
 fn komas_coil() -> TokenDefinition {
     let base = named_face("Koma's Coil", [CardType::Creature], &["Serpent"], "");
     token(
@@ -1032,6 +1063,17 @@ fn zombie() -> TokenDefinition {
         "token.zombie",
         "e29a360b-11fd-42ba-82ba-de8f7e136c20",
         creature(base, 2, 2, [Color::Black]),
+    )
+}
+
+/// "an X/X blue Zombie": its creator defines its size (Geralf, Visionary
+/// Stitcher), so the definition's 0/0 is only the unset base.
+fn zombie_x_u() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Zombie"], "");
+    token(
+        "token.zombie_x_u",
+        "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9",
+        creature(base, 0, 0, [Color::Blue]),
     )
 }
 

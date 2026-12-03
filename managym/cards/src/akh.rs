@@ -1,7 +1,7 @@
 //! Amonkhet.
 use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
-    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject,
+    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -18,6 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vizier_of_the_menagerie(),
         anointed_procession(),
         dispossess(),
+        doomed_dissenter(),
     ]
 }
 
@@ -138,6 +139,31 @@ fn dispossess() -> CardDefinition {
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn doomed_dissenter() -> CardDefinition {
+    CardDefinition {
+        key: "akh.doomed_dissenter",
+        scryfall_id: "a1c0b645-de43-46d0-84c1-03f295def217",
+        printed: PrintedCharacteristics {
+            name: "Doomed Dissenter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.zombie", 1)],
+            }],
+            text_box: "When this creature dies, create a 2/2 black Zombie creature token.".into(),
             ..Default::default()
         },
         ..Default::default()

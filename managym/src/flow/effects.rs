@@ -414,25 +414,32 @@ impl Game {
         }
     }
 
-    /// `active`'s untap step has finished untapping: "during its
-    /// controller's next untap step" records on permanents `active` now
-    /// controls end, whether or not the permanent was tapped (CR 611.2a).
-    pub(crate) fn end_next_untap_effects(&mut self, active: PlayerId) {
-        if !self
+    /// `active`'s untap step has passed: records lasting through the next
+    /// untap step of the controller of a permanent they affect end, whether
+    /// or not that permanent would have untapped (CR 502.3).
+    pub(crate) fn end_controllers_next_untap_step(&mut self, active: PlayerId) {
+        let controlled_by_active = |object: ObjectId| {
+            self.state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.controller == active)
+        };
+        let ended: Vec<ObjectId> = self
             .state
             .effects
             .iter()
-            .any(|effect| effect.duration == EffectDuration::UntilControllersNextUntap)
-        {
+            .filter(|effect| effect.duration == EffectDuration::ControllersNextUntapStep)
+            .filter_map(|effect| match effect.affected {
+                Affected::Object(object) if controlled_by_active(object) => Some(object),
+                _ => None,
+            })
+            .collect();
+        if ended.is_empty() {
             return;
         }
-        let controlled: Vec<ObjectId> = self
-            .iter_battlefield_permanents(active)
-            .filter_map(|id| self.permanent_object(id))
-            .collect();
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::UntilControllersNextUntap
-                && matches!(effect.affected, Affected::Object(object) if controlled.contains(&object))
+            effect.duration == EffectDuration::ControllersNextUntapStep
+                && matches!(effect.affected, Affected::Object(object) if ended.contains(&object))
         });
     }
 

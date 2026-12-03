@@ -803,3 +803,19 @@ name.
 - Academy's focused Playwright case passed at 1280×800. It checks the
   narrow Curse arrow is visible and fits the card, the enchanted player
   is accessible, and Militia Rallier shows its restriction.
+
+### Publication sync with the training and exploit batch
+
+Synced with GitHub main `7b6a7834c`. The merged card catalog shares one
+next-untap duration for Chill of the Grave and Dreamshackle Geist. All 341
+selected VOW, observability and Scryfall tests passed. Academy passed 342
+board view and badge tests, and Svelte reported zero errors or warnings.
+The rebuilt CPython 3.13 extension passed the public API snapshot check.
+
+All five Academy opening fixtures regenerated with their recorded offer
+labels. The new semantic receipt covers 14 replay cases and 2,810 Commands.
+Each case kept its command count and outcome. The authored authority kept
+all 174 Commands from main's training and exploit receipt. Academy live,
+headless and replay parity matched at 175 checkpoints with 1,050 viewer
+projection checks. All 23 choice navigation and Experience protocol tests
+passed. The curated performance figures above were measured before this sync.

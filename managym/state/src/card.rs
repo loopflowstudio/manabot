@@ -537,6 +537,16 @@ pub enum DamageTransform {
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
+    /// "Prevent that damage and remove that many `kind` counters from it",
+    /// applicable only while the damaged permanent has a `kind` counter
+    /// (CR 615.1a). The removal commits with the damage's simultaneous
+    /// event, so damage from several sources at once removes counters once.
+    /// "When one or more counters are removed from this creature this way,
+    /// [then]" triggers once for that event with X the number removed.
+    PreventAndRemoveCounters {
+        kind: CounterKind,
+        then: Vec<Effect>,
+    },
 }
 
 impl DamageTransform {
@@ -1608,6 +1618,10 @@ pub enum StaticAbility {
     /// Each matching permanent you control has "{T}: Add one mana of any
     /// color."
     GrantsAnyColorManaAbility(CardPredicate),
+    /// "This has all activated abilities of all [matching] cards exiled with
+    /// it": the cards its linked abilities exiled (CR 607.2a), read in layer
+    /// 6 at this ability's timestamp.
+    HasActivatedAbilitiesOfExiled(CardPredicate),
     /// "This creature can't be blocked as long as [condition]."
     CantBeBlockedIf(Condition),
     /// "Players can't gain life."

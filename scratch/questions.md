@@ -55,3 +55,10 @@
 - The final compress pass keeps Aura entry offers in active-player order.
   The shared spell-target enumerator uses fixed seat order, so substituting
   it would change recorded choices when the other player is active.
+- Publication sync uses main's `ControllersNextUntapStep` for both Chill of
+  the Grave and Dreamshackle Geist. The active conformance receipts use
+  `vow-training-disturb` for the combined catalog. The two batches' earlier
+  evidence remains at the revisions that recorded it.
+- The sync brought in a local main commit changing the ML Research Wave.
+  The PR uses GitHub's main as its base and leaves those files at the base
+  versions, so the design and workflow changes stay out of this card batch.

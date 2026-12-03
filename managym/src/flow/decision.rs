@@ -1933,7 +1933,10 @@ impl Game {
         let moved = results.iter().flat_map(|result| result.arrivals());
         if matches!(
             batch.binding,
-            EventBinding::Moved { .. } | EventBinding::OwnSacrifices | EventBinding::Destroyed
+            EventBinding::Moved { .. }
+                | EventBinding::OwnSacrifices
+                | EventBinding::Exploit { .. }
+                | EventBinding::Destroyed
         ) {
             frame.moved.clear();
             frame.moved_from.clear();
@@ -1961,7 +1964,8 @@ impl Game {
             EventBinding::None
             | EventBinding::Deaths
             | EventBinding::Combat
-            | EventBinding::OwnSacrifices => {}
+            | EventBinding::OwnSacrifices
+            | EventBinding::Exploit { .. } => {}
             EventBinding::Countered { by } => {
                 for (event, result) in batch.events.iter().zip(results) {
                     if let super::proposed_event::ProposedEvent::ZoneMove { object_id, .. } =
@@ -2216,7 +2220,7 @@ impl Game {
                 if let Some(
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
-                    | CostComponent::Remove { .. }
+                    | CostComponent::RemoveCounters { .. }
                     | CostComponent::Behold(_),
                 ) = payment.current()
                 {
@@ -3123,7 +3127,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
-                        | CostComponent::Remove { .. }
+                        | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
                 )
             ) =>

@@ -409,6 +409,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("surveilled")
     if history.proliferated:
         parts.append("proliferated")
+    if count := history.plus_one_counters_put_on_creatures:
+        parts.append(
+            f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
+        )
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
@@ -1335,7 +1339,7 @@ class _Renderer:
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
-            "UntilControllersNextUntap": "through its controller's next untap step: ",
+            "ControllersNextUntapStep": "through its controller's next untap step: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
