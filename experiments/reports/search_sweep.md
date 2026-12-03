@@ -11,8 +11,9 @@ rental cap is USD 5, including startup and cleanup.
 
 ## Laptop result
 
-Use **Quick (16×12)** or **Thorough (128×12)** with alpha 0.02, beta 1 and a
-0.01 prior floor for the hosted Academy checkpoint. In the locked Play
+Use **Quick** (16 worlds × searched legal offers) or **Thorough** (128 worlds
+× searched legal offers), both at depth 12, alpha 0.02, beta 1, and a 0.01
+prior floor. Four searched offers give 64 or 512 total root rollouts. In the locked Play
 environment, the probe took at most 0.264 s and the refinement at most 1.792 s on
 the four decisions that needed rollouts. The other eight positions committed
 their sole retained offer immediately. These measurements support serving
@@ -57,6 +58,39 @@ inference. World materialization is measured separately.
 | 64 | 0.409 s | 6,230 | 5,581–8,099 | 18.3 ms |
 | 128 | 0.862 s | 6,595 | 5,296–7,784 | 35.7 ms |
 | 512 | 3.086 s | 6,723 | 5,948–8,288 | 138.5 ms |
+
+## Ataraxos-budget latency
+
+The Stratego paper reports about **1.26 s per move** on one NVIDIA H100 for
+1,000 total rollouts at depth 40. It samples roughly 1,000 divided by the
+number of legal moves from a learned belief network and tries every legal
+move. Its update uses alpha 0.002 and beta 0.02. [Extended Data Fig. 2d and Supplement S3.7](https://arxiv.org/html/2511.07312v2)
+
+Manabot uses open decklists and draws uniformly over physical deals
+consistent with public information and known deck counts. Card copies
+determine the weights of distinct hidden hands. The benchmark tries every
+native legal offer in each world, rounding the world count up to the next
+integer. It uses the paper's depth and coefficients and Manabot's uniform
+action reference. The clock covers the root read, physical draws, rollouts,
+regularized update, and sampled offer. The recorder runs the whole budget
+without the interactive deadline. Checkpoint loading and position generation
+are outside the clock.
+
+At `e08d5f441`, the 40-GPU-core M4 Max ran the hosted width-64 checkpoint in
+MLX 0.32.4 float32 with eight native threads. Each of the three seed-42
+positions had one warmup and three timed repeats.
+
+| TLA turn | Native legal offers | Worlds | Total root rollouts | Simulated Commands | M4 Max median (range) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3 | 4 | 250 | 1,000 | 40,000 | 20.00 s (19.62–21.38) |
+| 6 | 2 | 500 | 1,000 | 40,000 | 28.19 s (22.33–37.00) |
+| 9 | 3 | 334 | 1,002 | 40,080 | 18.66 s (13.31–18.67) |
+
+The M4 Max averaged 22.13 s across the nine timings, about 17.6 times the
+paper's 1.26 s. The laptop was shared and heavily loaded, and the two
+systems run different games, policies, belief models, and hardware. This
+compares observed wall times at a common nominal budget. M4 Max peak process
+RSS was 2.90 GiB and each repeated decision sampled the same offer.
 
 ## Rollout phase profile
 
@@ -160,32 +194,22 @@ parentheses.
 | 0.020 | 0.02 | 11/12 (0.0438) | 12/12 (0.0587) |
 | 0.020 | 1.00 | 12/12 (0.0025) | 12/12 (0.0044) |
 
-Quick and Thorough both use alpha 0.02 and beta 1, which also keeps the
-regularization fixed for the planned 16×12 vs. 64×12 paired evaluation.
+## Paired strength
 
-## CUDA throughput and paired strength
+The beta 0.02 and 1 arms each play the same raw width-64 policy at Quick's
+16-world, depth-12 budget. Both use CUDA float32, alpha 0.02 and a 0.01 prior
+floor. Etude schedules 24 matches over 12 held-out open-deck TLA deals. Each
+match crosses the deck and seat assignments in four replay-verified games.
+A deal enters the score only after all four legs pass. The arena pools
+eight concurrent slots and uses Academy's physical sampler.
 
-Etude validated 24 matches across 12 held-out TLA deals. The 16×12 and 64×12
-finalists each play the same unsearched checkpoint in all four deck/seat
-assignments, with open decklists and replay verification. A deal enters the
-score only after all four legs pass. Etude's intervals resample whole deals.
-The arena uses eight concurrent slots. On December 3, before any scoring, its
-world sampler was aligned with Academy's native physical deal.
-
-Both planned aligned checkpoints failed local admission on the sweep's
-engine before rental:
+Earlier aligned checkpoint candidates failed local admission. MTG-681
+tracks that work.
 
 | Checkpoint | Admission failure |
 | --- | --- |
 | `tla_aligned_bf16/screen-ep2@40901`, u400, 5×32 | Unexplained record-token key `5219941014` |
 | `l4_ceiling_s2/w384l8@40902`, u800, 6×64 | Ambiguous learned-token row `1480` for runtime row `563` |
-
-The Etude launcher responded and quoted a Colab L4 under the USD 5 job cap,
-with price determined on assignment. The attempt ended before launch and cost
-USD 0. The hosted width-64 policy can use CUDA float32 once the sweep supports
-that precision. The aligned checkpoint admission failures are tracked in
-MTG-681. The next run keeps the held-out deals and cap, and compares beta 0.02
-with beta 1 in [the sweep declaration](../search_sweep.py).
 
 ## Reproduce the laptop measurements
 
@@ -196,6 +220,8 @@ repository root:
 uv run --python 3.13 --locked --no-default-groups --group play-runtime \
   python -m experiments.search_sweep demo \
   --checkpoint "$checkpoint" --seeds 42 43 44 45 --turns 3 6 9 --repeats 3
+MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep ataraxos \
+  --checkpoint "$checkpoint"
 MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep throughput \
   --checkpoint "$checkpoint" --seeds 42 --turns 3 6 9 --depth 12 --threads 8 \
   --worlds 16 128 512 512 128 16 128 16 512
@@ -204,8 +230,8 @@ MANABOT_EVAL_DEVICE=mlx uv run --extra mlx python -m experiments.search_sweep re
 uv run python -m experiments.search_sweep score /tmp/search-prefixes.npz
 ```
 
-The recorded matrix, original timings and `play-runtime-latency.jsonl` are
-available through the experiment data manifest. Fetch them with:
+Fetch the recorded matrix and timings, including `ataraxos-m4-max.jsonl`,
+through the experiment data manifest.
 
 ```bash
 doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/search_sweep
