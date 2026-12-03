@@ -708,6 +708,7 @@ tsp.cancel	10e akh ala dpa fdn ktk m10 m11 m12 m14 m15 m19 m21 p10 pc2 pca plst 
 tsp.mystical_teachings	fdn mm3 plst tsr
 tsp.paradise_plume	c21 tsr
 tsp.think_twice	c19 fdn ha4 inr isd msc otc plst tdc tsr uma who
+uds.emperor_crocodile	8ed 9ed ema
 uds.splinter	bok wc00
 ulg.treetop_village	10e ddd ddg ddr ddu f04 gvl j22 p10e plst prm tle wc99
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro dpa fdn m19 plst ps11
@@ -720,8 +721,85 @@ vis.emerald_charm	dmr wc97 wc98
 vis.man_o_war	a25 brb dd2 ddo dmr ema j21 jvc mh1 pal02 plst por prm s99 td0 vma wc97 wc98
 vis.prosperity	6ed c13 olep por tle
 voc.crossway_troublemakers	fdn j25 lcc prm
+vow.alluring_suitor	dbl
+vow.anje_maid_of_dishonor	dbl pvow
+vow.ascendant_packleader	dbl prm pvow
+vow.avabruck_caretaker	dbl prm pvow sld
+vow.ballista_watcher	dbl
+vow.belligerent_guest	dbl j25
+vow.blood_fountain	dbl j25 plst
+vow.blood_hypnotist	dbl j25
+vow.blood_petal_celebrant	dbl inr j25
+vow.blood_servitor	dbl
+vow.bloodcrazed_socialite	dbl
+vow.bloodsworn_squire	dbl
+vow.bloodtithe_harvester	dbl inr pio plst
+vow.bloodvial_purveyor	dbl pvow
+vow.bloody_betrayal	dbl sld
+vow.ceremonial_knife	dbl
+vow.child_of_the_pack	dbl
+vow.circle_of_confinement	dbl
+vow.concealing_curtains	dbl prm pvow
+vow.desperate_farmer	dbl inr
+vow.dominating_vampire	dbl pvow
+vow.edgar_charmed_groom	dbl pvow
+vow.falkenrath_celebrants	dbl j25 plst
+vow.falkenrath_forebear	dbl pvow
+vow.fearful_villager	dbl
+vow.flourishing_hunter	dbl j22
+vow.gift_of_fangs	dbl j25
+vow.gluttonous_guest	dbl inr j25
+vow.grisly_ritual	dbl
 vow.halana_and_alena_partners	dbl fdn pvow
+vow.henrika_domnathi	dbl pvow
+vow.hookhand_mariner	dbl
+vow.howling_moon	dbl prm pvow
+vow.howlpack_piper	dbl prm pvow
+vow.hungry_ridgewolf	dbl inr
+vow.ill_tempered_loner	dbl prm pvow
+vow.infestation_expert	dbl
+vow.innocent_traveler	dbl
+vow.into_the_night	dbl
+vow.kessig_wolfrider	dbl prm pvow
+vow.lacerate_flesh	dbl
+vow.lambholt_raconteur	dbl
+vow.lightning_wolf	dbl
+vow.markov_purifier	dbl
+vow.markov_retribution	dbl j25
+vow.markov_waltzer	dbl inr
+vow.oakshade_stalker	dbl
+vow.odric_blood_cursed	dbl pvow
+vow.old_rutstein	dbl pvow
+vow.olivia_crimson_bride	dbl pvow
+vow.olivias_attendants	dbl pvow
+vow.packsong_pup	dbl j22
+vow.panicked_bystander	dbl
+vow.pointed_discussion	dbl
+vow.ragged_recluse	dbl
+vow.restless_bloodseeker	dbl inr
+vow.runebound_wolf	dbl inr
+vow.runo_stromkirk	dbl pvow
+vow.sanguine_statuette	dbl
+vow.skulking_killer	dbl
+vow.snarling_wolf	dbl mid
+vow.sporeback_wolf	dbl j22
+vow.syphon_essence	dbl
+vow.ulvenwald_oddity	dbl prm pvow
 vow.undying_malice	dbl fdn
+vow.vampire_slayer	dbl
+vow.vampires_kiss	dbl
+vow.vampires_vengeance	dbl moc plst
+vow.volatile_arsonist	dbl prm pvow
+vow.voldaren_bloodcaster	dbl inr pvow
+vow.voldaren_epicure	dbl inr j25 plst
+vow.voldaren_estate	dbl lcc prm pvow sld
+vow.voltaic_visionary	dbl
+vow.weary_prisoner	dbl
+vow.weaver_of_blossoms	dbl
+vow.wedding_invitation	dbl
+vow.welcoming_vampire	dbl lcc mkc pvow tdc
+vow.wolf_strike	dbl
+vow.wolfkin_outcast	dbl
 war.bolt_bend	fdn plst tle
 war.finale_of_revelation	fdn m3c mkc otc pwar
 war.liliana_dreadhorde_general	fdn pfdn prm pwar pwcs rvr sld

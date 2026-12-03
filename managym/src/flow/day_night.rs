@@ -21,11 +21,10 @@ use crate::{
     flow::{
         event::GameEvent,
         game::Game,
-        layers::AbilityChange,
-        proposed_event::{EntryFace, ZoneEntry},
+        proposed_event::{EntryFace, ProspectiveEntry},
         zones::TransformCause,
     },
-    state::{ability::DayNight, card::Keyword, game_object::ObjectId},
+    state::{ability::DayNight, card::Keyword},
 };
 
 impl Game {
@@ -108,50 +107,24 @@ impl Game {
         }
     }
 
-    /// [`Game::sync_day_night`] at an event boundary inside a resolution or
-    /// event batch, matching what it turned over before the next
-    /// instruction or choice can change the board (CR 603.2).
-    pub(crate) fn settle_day_night(&mut self) {
-        if self.sync_day_night() {
-            self.process_game_events();
-        }
-    }
-
     /// CR 702.145b, 712.11a: at night a transforming double-faced card that
     /// would enter front face up with daybound enters transformed. Daybound
-    /// is read from the face as it would enter, under the board-wide statics
-    /// that would change its abilities (CR 614.12). A token copy is no card,
-    /// so it enters front face up and then transforms like any other
-    /// permanent; a face-down entry shows no face to choose.
-    pub(crate) fn enters_transformed_at_night(&self, object: ObjectId, entry: &ZoneEntry) -> bool {
-        if entry.face != EntryFace::Front || self.state.turn.day_night != Some(DayNight::Night) {
+    /// is read from the entrant as it would exist on the battlefield, under
+    /// the statics and counters that would change its abilities (CR 614.12).
+    /// A token copy is no card, so it enters front face up and then
+    /// transforms like any other permanent; a face-down entry shows no face
+    /// to choose.
+    pub(super) fn enters_transformed_at_night(&self, entering: &ProspectiveEntry<'_>) -> bool {
+        if entering.entry.face != EntryFace::Front
+            || self.state.turn.day_night != Some(DayNight::Night)
+        {
             return false;
         }
-        let card = self.state.entry_object(object);
+        let card = self.state.entry_object(entering.object);
         card.is_card()
             && default_content_pack().transforming_faces(card).is_some()
-            && self.entry_has_keyword(object, entry, Keyword::Daybound)
-    }
-
-    /// Whether the face that would enter has `keyword` once the board's
-    /// ability-changing statics apply, in layer and timestamp order
-    /// (CR 613, 614.12). With none on the board this reads the printed face.
-    fn entry_has_keyword(&self, object: ObjectId, entry: &ZoneEntry, keyword: Keyword) -> bool {
-        let Some(face) = self.battlefield_entry_face(object, entry) else {
-            return false;
-        };
-        let mut has = face.keywords.has(keyword);
-        for change in &self.layer_board().entry_ability_changes {
-            let next = match &change.change {
-                AbilityChange::LoseAbilities => false,
-                AbilityChange::AddKeywords(keywords) if keywords.has(keyword) => true,
-                AbilityChange::LoseKeywords(keywords) if keywords.has(keyword) => false,
-                _ => continue,
-            };
-            if next != has && self.entry_covered_by(object, entry, change) {
-                has = next;
-            }
-        }
-        has
+            && entering
+                .replacement_view()
+                .is_some_and(|(_, view)| view.keywords.has(Keyword::Daybound))
     }
 }

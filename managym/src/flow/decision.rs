@@ -293,6 +293,11 @@ pub struct EffectFrame {
     /// is part of `GameState`'s size budget.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_revealed: bool,
+    /// The enclosing selection looked at exactly the top card of a library
+    /// (`LibraryTop` of one), so revealing what it selected discloses that
+    /// card's position. A nested selection names its own pool, never this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected_library_top: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,6 +414,7 @@ impl EffectFrame {
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
+            selected_library_top: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Vec::new(),
@@ -436,6 +442,7 @@ impl EffectFrame {
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,
+            selected_library_top: self.selected_library_top,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
             accepting: self.accepting,
@@ -494,6 +501,7 @@ impl EffectFrame {
         child.selected = selected;
         child.unselected = unselected;
         child.selected_revealed = false;
+        child.selected_library_top = false;
         child.selected_from = from;
         self.enter_child(child);
     }
@@ -1676,6 +1684,7 @@ impl Game {
                 frame = frame.next_iteration();
                 continue;
             }
+            self.settle_event_boundary();
             let Some(effect) = frame.queue.pop_front() else {
                 match frame.completion {
                     FrameCompletion::Event {
@@ -1705,7 +1714,6 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Decision(caller) => {
-                        self.settle_day_night();
                         *self.state.suspended_decision_mut() = Some(*caller);
                         return Ok(());
                     }
@@ -1908,9 +1916,6 @@ impl Game {
                 self.restart_priority_round();
                 return Ok(());
             };
-            // Day and night follow what the previous instruction changed
-            // before this one reads the board or asks a choice.
-            self.settle_day_night();
             if let Some(decision) = self.execute_frame_effect(&effect, &mut frame) {
                 *self.state.suspended_decision_mut() =
                     Some(SuspendedResolution { frame, decision });
@@ -3750,6 +3755,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
+                        attacking: false,
                     },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
@@ -3928,6 +3934,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: !*public && take_face_up,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -4491,12 +4498,14 @@ impl Game {
             from,
             effects,
             if_declined,
+            inspected,
             walk,
             ..
         } = suspended.decision
         else {
             unreachable!("card selection");
         };
+        let library_top = inspected && pool.len() == 1;
         let unselected: Vec<ObjectId> = pool
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
@@ -4516,6 +4525,7 @@ impl Game {
         };
         let mut frame = suspended.frame;
         frame.select_scope(selected, unselected, from, effects);
+        frame.selected_library_top = library_top;
         self.run_frame(frame);
     }
 
@@ -6140,6 +6150,7 @@ mod event_result_tests {
                 shuffle: false,
                 library_end: None,
                 reveal: false,
+                attacking: false,
             };
             game.bind_event_results(&mut frame, &batch, &results);
             assert_eq!(frame.this_way, [discarded]);

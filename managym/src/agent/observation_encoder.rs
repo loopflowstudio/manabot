@@ -2039,7 +2039,7 @@ mod tests {
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
-                text_box: String::new(),
+                text_box: Default::default(),
                 power,
                 toughness,
                 is_legendary: false,
@@ -2264,7 +2264,7 @@ mod tests {
                 owner_id: obs.agent.id,
                 registry_key: 7,
                 name: "Accumulate Wisdom".into(),
-                text_box: String::new(),
+                text_box: Default::default(),
             })
             .collect();
         obs.action_space.actions = obs

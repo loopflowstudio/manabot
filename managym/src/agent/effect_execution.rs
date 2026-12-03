@@ -119,6 +119,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "attach to",
     "batch",
     "bind moved",
+    "bind moved attacking",
     "bind result",
     "caller frame",
     "captured activation",
@@ -283,6 +284,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "retargeted stack object",
     "return",
     "sacrificed object",
+    "sacrifices remaining",
     "sacrificing player",
     "saved decision",
     "selected",
@@ -587,6 +589,10 @@ impl<'a> Projection<'a> {
 
     fn finish(mut self, frame: &mut ContinuationFrame) {
         if !self.started {
+            // A text-only line retains no fact for the policy.
+            if let Some(text) = self.text.filter(|text| !text.summary.is_empty()) {
+                frame.effect_execution_summary = text.summary;
+            }
             return;
         }
         // Fact programs are routed to the controller's player row. Explicitly
@@ -1335,8 +1341,12 @@ impl<'a> Projection<'a> {
                 shuffle,
                 library_end,
                 reveal,
+                attacking,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
+                if *attacking {
+                    self.field("bind moved attacking", attacking);
+                }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);
                     self.field("linked return", returns);
@@ -1507,6 +1517,10 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             out.object_ids("creatures chosen to tap", selected);
         }
         _ => {}
+    }
+    if let Some(count) = payment.sacrifices_remaining() {
+        out.field("sacrifices remaining", &count);
+        out.summary(|| format!("{count} still to sacrifice."));
     }
     // Chosen graveyard cards are reserved until the payment completes.
     let exiles = match required {

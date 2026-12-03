@@ -195,6 +195,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         } => FunctionZones::Hand,
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
+        | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
@@ -740,6 +741,29 @@ mod tests {
             game.state.players[1].life, 14,
             "emblem damage replacement must apply from the command zone"
         );
+    }
+
+    #[test]
+    fn command_zone_state_trigger_keeps_its_emblem_and_controller() {
+        let mut game = test_game();
+        let controller = PlayerId(1);
+        let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
+        game.state[emblem].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::NoCounters {
+                kind: crate::state::permanent::CounterKind::Ice,
+            },
+            intervening_if: None,
+            effects: vec![Effect::draw_cards(1.into())],
+        }];
+        game.collect_waiting_triggers();
+        game.collect_waiting_triggers();
+        let [trigger] = game.state.pending_triggers.as_slice() else {
+            panic!("one waiting occurrence")
+        };
+        assert_eq!(trigger.source_ref(), Some(emblem));
+        assert_eq!(trigger.controller, controller);
+        assert_eq!(trigger.ability_index, 0);
+        assert!(trigger.source_lki.is_none() && trigger.inline_effects.is_none());
     }
 
     #[test]

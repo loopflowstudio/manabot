@@ -3164,6 +3164,12 @@ fn loyal_tutor_reveals_shuffles_and_puts_on_top() {
         .last()
         .unwrap();
     assert_eq!(s.game().state[top].name, "Vivien Reid");
+    // Revealed from a search, then shuffled and put on top: the opponent
+    // knows only that Vivien is on top.
+    let definition = s.game().state[top].definition_id;
+    let public = &s.game().state.players[0].known_library.public;
+    assert_eq!(public.len(), 1, "{public:?}");
+    assert_eq!(public.get(&0), Some(&definition));
 }
 
 #[test]

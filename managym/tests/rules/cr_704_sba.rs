@@ -325,6 +325,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
             add_type: None,
@@ -575,7 +576,6 @@ fn maro_survives_the_discard_then_draw_of_one_resolving_spell() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     let (mut s, _) = maro_discard_then_draw();
     assert!(matches!(

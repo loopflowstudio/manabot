@@ -4717,6 +4717,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
                     power: Some(EffectValue::Fixed(4)),
                     toughness: Some(EffectValue::Fixed(5)),
                 }],
+                tapped_and_attacking: false,
             },
             Effect::gain_life(3),
         ],
@@ -6055,6 +6056,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped_and_attacking: false,
             }],
         );
         frame.bind_source(Some(object), Some(object));
@@ -6755,6 +6757,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped_and_attacking: false,
             },
             Effect::gain_life(3),
         ],

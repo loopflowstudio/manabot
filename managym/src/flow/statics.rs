@@ -5,16 +5,18 @@ use crate::{
     flow::{
         decision::EffectFrame,
         game::{Game, Revisions},
-        layers::{evaluate_board, matches_view, EntryAbilityChange, SourceSeed, StateReads},
+        layers::{
+            evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment, SourceSeed,
+            StateReads,
+        },
         mana::BoardArithmeticProfile,
-        proposed_event::{EntryFace, ZoneEntry},
         triggers::TriggerIndex,
         turn::RecordedCast,
     },
     state::{
         ability::{
-            AbilityOrigin, Aggregate, Condition, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, PaymentCost, PropertyValue, Scope,
+            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -22,7 +24,7 @@ use crate::{
             StaticScope,
         },
         effect::Modification,
-        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
         permanent::{CounterKind, EntryChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
@@ -31,7 +33,6 @@ use crate::{
     },
 };
 use std::{
-    borrow::Cow,
     collections::BTreeMap,
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -41,6 +42,8 @@ use std::{
 pub(crate) enum Asker<'a> {
     /// An ability of this exact object appearance, live or departed.
     Source(ObjectId),
+    /// The exact object and set that own a linked ability.
+    Linked(LinkedAbilitySource),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a EntryChoice),
     /// A spell copy choosing targets before it has an appearance.
@@ -66,6 +69,7 @@ impl Asker<'_> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
             Self::Frame(frame) => frame.source(),
+            Self::Linked(linked) => Some(linked.creator),
             Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
@@ -210,6 +214,32 @@ impl Characteristics {
         })
     }
 
+    /// Hexproof from any quality counts as hexproof when counting distinct
+    /// keyword abilities (CR 702.11). Layers supply the statics at this point.
+    pub(super) fn keyword_abilities<'a>(
+        &self,
+        statics: impl IntoIterator<Item = &'a StaticAbility>,
+    ) -> Keywords {
+        let mut keywords = self.keywords;
+        if statics
+            .into_iter()
+            .any(|ability| matches!(ability, StaticAbility::HexproofFrom(_)))
+        {
+            keywords.insert(Keyword::Hexproof);
+        }
+        keywords
+    }
+
+    /// Layer 6 appends grants after the surviving printed abilities.
+    pub(super) fn granted_triggers(&self, face: &PrintedCharacteristics) -> &[EffectiveTrigger] {
+        let printed = if self.abilities_lost {
+            0
+        } else {
+            face.abilities.len()
+        };
+        self.triggered_abilities.get(printed..).unwrap_or_default()
+    }
+
     pub(crate) fn final_chapter(&self) -> Option<u8> {
         if !self.has_subtype("Saga") {
             return None;
@@ -307,15 +337,20 @@ impl Characteristics {
     }
 }
 
+/// Battlefield aggregates requested by dynamic mana outputs and activation costs.
+#[derive(Clone, Default)]
+struct BattlefieldTotals {
+    colors: [Option<u8>; 2],
+    activation_discounts: BTreeMap<Box<CardPredicate>, [Option<u8>; 2]>,
+}
+
 /// Revision-scoped derived values. The raw board feeds explicit rules reads;
 /// final entries additionally price activations and materialize mana outputs.
 #[derive(Clone, Default)]
 pub(crate) struct DerivedCache {
     revisions: Revisions,
     board: Option<Arc<LayerBoard>>,
-    /// Union of effective colors among each player's phased-in permanents.
-    /// Filled on demand and valid for the same revisions as the board.
-    permanent_colors: [Option<u8>; 2],
+    totals: Option<Arc<BattlefieldTotals>>,
     /// Copiable payloads survive unrelated board revisions and are shared by forks.
     sources: Vec<Option<Arc<SourceSeed>>>,
     /// Indexed by PermanentId, as are the authoritative permanent slots.
@@ -497,8 +532,10 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
+    /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
+    pub(super) removes_abilities: bool,
+    has_layer_effects: bool,
     pub(super) static_kinds: StaticKinds,
-    pub(super) entry_ability_changes: Vec<EntryAbilityChange>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -614,6 +651,10 @@ impl DerivedCache {
         self
     }
 
+    fn totals_mut(&mut self) -> &mut BattlefieldTotals {
+        Arc::make_mut(self.totals.get_or_insert_default())
+    }
+
     fn invalidate(&mut self, revisions: Revisions) {
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
@@ -648,12 +689,62 @@ impl DerivedCache {
         }
         if board_changed {
             self.board = None;
-            self.permanent_colors = [None; 2];
+            self.totals = None;
+        } else if let Some(totals) = self
+            .totals
+            .as_ref()
+            .filter(|t| !t.activation_discounts.is_empty())
+        {
+            // Only the color unions survive. Drop this fork's reference without
+            // copying the discount table just to clear it.
+            let colors = totals.colors;
+            self.totals = colors.iter().any(Option::is_some).then(|| {
+                Arc::new(BattlefieldTotals {
+                    colors,
+                    ..Default::default()
+                })
+            });
         }
         self.revisions = revisions;
     }
 }
 impl Game {
+    pub(super) fn entering_characteristics(
+        &self,
+        entry: &EnteringPermanent,
+        moment: EntryMoment,
+    ) -> Arc<Characteristics> {
+        let evaluate = |sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>| {
+            evaluate_board(
+                EntryLayers {
+                    game: self,
+                    permanent: entry,
+                    moment,
+                },
+                sources,
+                |mut board| {
+                    board
+                        .take_slot(board.len() - 1)
+                        .expect("proposed permanent")
+                        .view
+                },
+            )
+        };
+        let unmodified = (!self.layer_board().has_layer_effects)
+            .then(|| entry.unmodified_view())
+            .flatten();
+        let view = unmodified.unwrap_or_else(|| {
+            let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
+            let view = evaluate(Some(&mut sources));
+            // Only the existing permanents have reusable source plans.
+            sources.pop();
+            self.derived.borrow_mut().sources = sources;
+            view
+        });
+        debug_assert_eq!(view, evaluate(None), "stale prospective layer view");
+        view
+    }
+
     fn compute_board(&self, sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>) -> LayerBoard {
         let use_seed_summaries = sources.is_some();
         evaluate_board(self, sources, |mut evaluated| {
@@ -847,8 +938,9 @@ impl Game {
                 arithmetic,
                 restrictions,
                 static_sources,
+                removes_abilities: evaluated.removes_abilities,
+                has_layer_effects: evaluated.has_layer_effects,
                 static_kinds,
-                entry_ability_changes: evaluated.entry_ability_changes,
                 objects,
                 play_rules,
                 day_night_bound,
@@ -1110,14 +1202,57 @@ impl Game {
             return scan();
         }
         let revisions = self.state.revisions();
-        let cached = self.derived.borrow_mut().at(revisions).permanent_colors[player.0];
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(revisions)
+            .totals
+            .as_ref()
+            .and_then(|totals| totals.colors[player.0]);
         if let Some(colors) = cached {
             debug_assert_eq!(colors, scan(), "stale permanent colors");
             return colors;
         }
         let colors = scan();
-        self.derived.borrow_mut().permanent_colors[player.0] = Some(colors);
+        self.derived.borrow_mut().totals_mut().colors[player.0] = Some(colors);
         colors
+    }
+
+    pub(super) fn activation_discount(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: ObjectId,
+    ) -> u8 {
+        let scan = || {
+            let count =
+                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
+            u8::try_from(count).unwrap_or(u8::MAX)
+        };
+        if predicate.reads_source() {
+            return scan();
+        }
+        let revisions = self.state.revisions();
+        let cached = self
+            .derived
+            .borrow_mut()
+            .at(revisions)
+            .totals
+            .as_ref()
+            .and_then(|totals| totals.activation_discounts.get(predicate))
+            .and_then(|counts| counts[controller.0]);
+        if let Some(count) = cached {
+            debug_assert_eq!(count, scan(), "stale activation discount");
+            return count;
+        }
+        let count = scan();
+        self.derived
+            .borrow_mut()
+            .totals_mut()
+            .activation_discounts
+            .entry(Box::new(predicate.clone()))
+            .or_default()[controller.0] = Some(count);
+        count
     }
 
     /// One immutable board read for a whole-board consumer. In debug this
@@ -1437,6 +1572,7 @@ impl Game {
             return Some(PredicateSource {
                 name: &face.name,
                 chosen: None,
+                has_exiled_name: None,
             });
         }
         let object = asker.object()?;
@@ -1455,7 +1591,11 @@ impl Game {
             Asker::Frame(frame) => frame.chosen_value.as_deref().or_else(entry_choice),
             _ => entry_choice(),
         };
-        Some(PredicateSource { name, chosen })
+        Some(PredicateSource {
+            name,
+            chosen,
+            has_exiled_name: None,
+        })
     }
 
     /// Keep the live source's layer view borrowed for this match. The lookup
@@ -1470,7 +1610,23 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        matches(source)
+        // CR 607.2a reads exiled cards. Tokens cease to exist once out of play.
+        let has_exiled_name = |name: &str| {
+            let linked = match asker {
+                Asker::Linked(linked) => Some(linked),
+                Asker::Frame(frame) => self.linked_ability_source(frame),
+                _ => None,
+            };
+            linked.is_some_and(|linked| {
+                self.state.exiled_with(linked).any(|object| {
+                    self.state.card_of(object).is_some() && self.state[object].name == name
+                })
+            })
+        };
+        matches(source.map(|source| PredicateSource {
+            has_exiled_name: Some(&has_exiled_name),
+            ..source
+        }))
     }
 
     fn graveyard_arrival(&self, object: ObjectId, reads_arrival: bool) -> GraveyardArrival {
@@ -1698,79 +1854,6 @@ impl Game {
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, kind, source)
-        })
-    }
-
-    /// Whether a board-wide ability change would cover the face entering
-    /// under its prospective controller (CR 614.12).
-    pub(super) fn entry_covered_by(
-        &self,
-        object: ObjectId,
-        entry: &ZoneEntry,
-        change: &EntryAbilityChange,
-    ) -> bool {
-        let controller = entry
-            .controller
-            .unwrap_or(self.state.entry_object(object).owner);
-        change.predicate_for(controller).is_some_and(|predicate| {
-            self.entry_matches_predicate(object, entry, predicate, Asker::Source(change.source))
-        })
-    }
-
-    /// Match the face entering under its prospective controller (CR 614.12).
-    /// A resolving permanent spell copy enters as a token (CR 608.3f).
-    pub(super) fn entry_matches_predicate(
-        &self,
-        object: ObjectId,
-        entry: &ZoneEntry,
-        predicate: &CardPredicate,
-        asker: Asker<'_>,
-    ) -> bool {
-        let Some(face) = self.battlefield_entry_face(object, entry) else {
-            return false;
-        };
-        let row = self.state.entry_object(object);
-        let power = if predicate.reads_power() {
-            self.printed_power(face, entry.controller.unwrap_or(row.owner))
-        } else {
-            0
-        };
-        // A manifested permanent is a face-down 2/2 with mana value 0
-        // (CR 708.2), whatever card it hides.
-        let mana_value = match entry.face {
-            EntryFace::Manifested => 0,
-            EntryFace::Melded { partner, .. } => self.meld_mana_value(
-                self.state.card_of(object).expect("melded primary card"),
-                partner,
-            ),
-            EntryFace::Transformed if !row.retained_base().1.modal_back => row
-                .retained_base()
-                .1
-                .mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value),
-            EntryFace::Front | EntryFace::ModalBack | EntryFace::Transformed => {
-                face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
-            }
-        };
-        let kind = if row.kind() == ObjectKind::SpellCopy {
-            ObjectKind::Token
-        } else {
-            row.kind()
-        };
-        let mut face = Cow::Borrowed(face);
-        if let Some(grant) = entry.type_grant {
-            face.to_mut().types.types.insert(grant.card_type);
-        }
-        self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printing_with_source(
-                &face,
-                kind,
-                mana_value,
-                power,
-                self.graveyard_arrival(object, predicate.reads_graveyard_arrival()),
-                source,
-            )
         })
     }
 

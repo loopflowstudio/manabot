@@ -50,23 +50,19 @@ impl Game {
         }
     }
 
-    /// The announced payment's mana as obligations. With delve, the card
-    /// `arriving` (a sacrifice being considered) will put into the graveyard
-    /// pays {1} (CR 601.2h, 702.66a); `cost_obligations` counts the ones
-    /// already chosen.
+    /// The announced payment's mana as obligations. With delve, the
+    /// `arrivals` cards a sacrifice being considered will put into the
+    /// graveyard pay {1} each (CR 601.2h, 702.66a); `cost_obligations`
+    /// counts the ones already chosen.
     pub(super) fn announced_obligations<A>(
         &self,
         player: PlayerId,
         payment: &Payment<A>,
         coupled: bool,
-        arriving: Option<ObjectId>,
+        arrivals: usize,
     ) -> Vec<Obligation> {
         let (cost, _) = payment.mana();
-        let arrives = payment.help().delve.is_some()
-            && arriving.is_some_and(|object| {
-                self.joins_graveyard_unreplaced(object, ZoneType::Battlefield)
-            });
-        let cost = cost.reduced_generic(u8::from(arrives));
+        let cost = cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8);
         self.cost_obligations(
             player,
             &cost,
@@ -187,7 +183,8 @@ impl Game {
         )
     }
 
-    /// If a sacrifice is required, at least one candidate must leave the rest payable.
+    /// With a sacrifice cost, `count` of its `candidates` must leave the rest
+    /// payable; with delve each sacrificed card the graveyard gains pays {1}.
     pub(in crate::flow) fn payable_with_help_and_life(
         &self,
         player: PlayerId,
@@ -195,27 +192,28 @@ impl Game {
         cost: &ManaCost,
         permissions: CostPermissionContext,
         life: u32,
-        sacrifices: Option<&[PermanentId]>,
+        sacrifice: Option<(&[PermanentId], usize)>,
     ) -> bool {
-        if sacrifices == Some(&[]) {
-            return false;
-        }
         let help = permissions.help.for_remaining_cost(cost);
         let mut model = self.payment_model_with_help(player, None, help, None);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
-        let obligations =
-            self.cost_obligations(player, cost, permissions, life, model.coupled.is_some());
-        match sacrifices {
-            None => model.payable(pool.clone(), obligations, SourcePolicy::All),
-            Some(candidates) => candidates.iter().any(|&permanent| {
-                model.reserving_sacrifice(permanent).payable(
-                    pool.clone(),
-                    obligations.clone(),
-                    SourcePolicy::All,
-                )
-            }),
+        let coupled = model.coupled.is_some();
+        let payable = |model: &PaymentModel<'_>, arrivals: usize| {
+            let cost = cost.reduced_generic(arrivals.min(usize::from(u8::MAX)) as u8);
+            let obligations = self.cost_obligations(player, &cost, permissions, life, coupled);
+            model.payable(pool.clone(), obligations, SourcePolicy::All)
+        };
+        match sacrifice {
+            None => payable(&model, 0),
+            Some((candidates, count)) => self.sacrifices_payable(
+                &model,
+                candidates,
+                count,
+                permissions.help.delve.is_some(),
+                payable,
+            ),
         }
     }
 
