@@ -1,27 +1,31 @@
-at: a9753ed144d341366c2add5cc91a82f7dbaf3223
+at: 1257d9d36ca3c6fc3ee1945c2616948622160a16
 first:
   - path: docs/engine.md
-    why: Describes surveil, payments, and the Scene graph
+    why: Describes trigger events, surveil, and the Scene graph
   - path: managym/src/scene/nodes.rs
     why: Declares learned nodes, edges, and offer operands
+  - path: managym/src/scene/mod.rs
+    why: Links stacked triggers and projects public event subjects
   - path: managym/src/scene/offers.rs
-    why: Projects native surveil choices and sacrifice prices
+    why: Projects waiting triggers, surveil choices, and sacrifice prices
   - path: managym/src/scene/execution.rs
     why: Identifies the resolving item and completion event
-  - path: tests/model/test_scene_surveil.py
-    why: Scores both destinations and orders the kept cards
-  - path: managym/src/scene/mod.rs
-    why: Projects standing board links and the prompt subject
   - path: manabot/scene/input.py
     why: Prepares nodes and edges against shared programs
   - path: manabot/backends/torch/scene_policy.py
     why: Exchanges instruction-conditioned messages in every trunk block
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Checks event identity, visibility, and trigger renumbering
+  - path: tests/model/test_scene_trigger_order.py
+    why: Scores and resolves both Ashroot Animist trigger orders
+  - path: tests/model/test_scene_surveil.py
+    why: Scores both destinations and orders the kept cards
   - path: tests/model/test_scene_optional_payments.py
-    why: Plays all three Deadly Precision offers through resolution
+    why: Links Ward and exercises alternative payments through resolution
   - path: tests/model/test_scene_board.py
     why: Checks the standing board links and their effect
   - path: tests/model/test_scene_programs.py
     why: Checks batched parity and gradients along both directions
   - path: scratch/plan.md
-    why: Records the Foundations walk and remaining coverage
+    why: Records verification and the next retargeting pass
 hide: []
