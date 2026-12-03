@@ -122,3 +122,7 @@ Concept review 7 (`1dd361722`), answered headless with the recommended option:
 Pass 13 puts the nine attack clears on the first recorded play after
 combat. This keeps the attackers visible on the damage step, including plays
 that describe the attack and damage together.
+
+## Concept review 8 (headless, Q1 (a))
+
+`CardMove.nth` is required only when the origin's copies of the printing differ in recorded state. Alternatives for ship-review: require it on every duplicate departure; document first-copy and keep the Kaldheim 314 s repaint; defer to the 30-game Task.

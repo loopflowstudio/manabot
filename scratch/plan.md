@@ -100,6 +100,23 @@ Verdict: review 6's fixes hold and the stated success is met; what remains is on
 
 ### Pass 13 — Complete in `03859f353`: name-only zone listings preserve card state, Markdown shows card changes, the report counts unconfirmed moves and life, and nine post-combat plays clear attackers. [Verification](broadcast-review.md#pass-13)
 
+### Concept review 8 (`6bd9dfb74`, `scratch/concept-review.html`) — adopted headless (Q1 (a)), marked for ship-review
+
+Verdict: review 7's fixes hold and the stated success is met. One mismatch: `CardState.nth` can name which copy, `CardMove` cannot; `apply_move` (`manabot/pro_games/positions.py:46`) pops the first copy of the printing. Wrong at Kaldheim upper final G1 314 s (the tapped 3/2 Thieves' Guild Enforcer leaves instead of the fresh blocker; a hand-written card state repaints the survivor and untaps it). Right only by zone order at Neon Dynasty 385 s and 857 s and Karlov QF 3331 s. 313 of 317 named departures are unaffected. Combat clears (finding 2) and `Play.kind`/`Play.seat` (finding 3) left as built.
+
+*Passed over:* `nth` required on every move among duplicates (numbering every Island/token); document "first copy leaves" (keeps the repaint, recurs on token boards in the 30-game queue); reviewer-chosen copy labels (a second identity, removed by review 5); land now and hand it to the 30-game Task (Q1 (c)).
+
+### Pass 14 — next: a move names which copy leaves
+
+- `CardMove.nth`: one-based ordinal among copies of the printing in `from_zone`, same wording as `CardState.nth` in docs.
+- `apply_move` rejects a named departure without `nth` when the origin's copies of that printing differ in recorded state (error carries the VOD second); identical copies still need none; `nth` beyond the copies is an error.
+- Markdown move line prints "copy N" as the card-state line does.
+- Transcripts: Kaldheim upper final G1 314 s gets `"nth": 2` and loses its repaint card state; Neon Dynasty 385 s, 857 s and Karlov QF 3331 s gain `"nth": 1`. Refresh readable Markdown.
+- One test with two differing copies (missing `nth` fails; `nth: 2` removes the right one).
+- Re-run report, compile all nine with the pinned parser, focused pro_games tests, Torch-free import, public API check. Expected: only the Kaldheim log changes around 314–319 s (survivor stays tapped until the turn entry). Academy re-check of that one game if MTG-666's checkout is at hand; otherwise defer to ship-review.
+
+Teaches: whether any other duplicate departure in the nine games now fails the differing-state check (review counted four).
+
 ## Scope (Q3 (a))
 
 Land this Task at nine games covering all ten players with the record fixed; the 30 queued selections become their own Task (direction: "prove out the pipeline … before we try to craft it into a full eval actually"). *Passed over:* transcribing the queue here.
@@ -107,7 +124,7 @@ Land this Task at nine games covering all ten players with the record fixed; the
 ## Done when
 
 - Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection. (Done, `077d58afb`.)
-- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown showing each play's moves and card states, one spelling for card state (listings name cards only), per-play positions whose card state (moves, life, taps, attacks, sizes) matches the narration at each step; `report` prints checkable erasure coverage and state-only plays apart; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
+- Nine reviewed games in the timeline record (turn | play | look) with readable Markdown showing each play's moves and card states, one spelling for card state (listings name cards only), moves that name the departing copy when copies differ, per-play positions whose card state (moves, life, taps, attacks, sizes) matches the narration at each step; `report` prints checkable erasure coverage and state-only plays apart; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings
