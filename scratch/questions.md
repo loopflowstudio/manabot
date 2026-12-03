@@ -563,3 +563,43 @@ Verification for `7288d22b7` passed 19 focused Rust tests and 190 Python tests
 across Scene, TLA rollout/update, package boundaries, and the manifest roots.
 The unavailable MLX check skipped. The public API snapshot and changed-file
 lint checks passed.
+
+## Scene R3 contextual bindings
+
+R2 supplied the holder's program coordinates and one answer per native
+action. R3 pools those token states once per span and uses the same binding
+for messages in every Torch block and the policy readout. It retains the
+existing separate-GRU ablation, whose spans are encoded independently.
+The live Azula targeting test differentiates an offered binding through a
+token before its selected span.
+
+Messages divide by the square root of the incoming sender mass for their
+direction and status. Native nodes currently have unit count. The sender
+weight and degree already accept multiplicities for R4. Offer actions gather
+edge rows by native slot and add no attention tokens. The critic selects the
+chooser by the native `is_viewer` column and also reads the turn. Private
+checkpoints from earlier passes require their writing revision. The new
+architecture receipt participates in admission for both checkpoints and
+training saves.
+
+Verification passed 194 Python tests, including the directed Scene fixtures,
+twenty Foundations games, TLA collection and Adam, checkpoint rebind, the
+pinned v11 pilot and the hidden-world comparison. One MLX check skipped.
+The final permutation fixtures and program tests passed all 21 focused
+checks. A live one-step modal probe trained through its normal entry point.
+The public API snapshot and changed-file lint checks passed. No Rust source
+changed. CUDA timings and learning comparisons remain in R5.
+
+Paired CPU timing against `f453ccad3` used one thread, width 160, eight
+blocks, ten warmup calls and 100 alternating timed calls per arm. Both
+positions have 20 nodes. Times are medians in milliseconds from the same
+native row, with warm printed text and gradients disabled.
+
+| Position | Offers | R2 prepare | R3 prepare | R2 forward | R3 forward | R2 total | R3 total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opt pending at priority | 3 | 0.299 | 0.286 | 1.655 | 1.822 | 1.951 | 2.109 |
+| Sorcerous Spyglass name leaf | 62 | 0.415 | 0.426 | 1.983 | 2.281 | 2.394 | 2.728 |
+
+R4 can reuse the current sender weights. Test stacked equivalence through
+both directions of an edge and through attention before measuring the
+longer sequences from deck pools.

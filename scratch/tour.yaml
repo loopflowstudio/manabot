@@ -1,21 +1,17 @@
-at: 7288d22b7bba56e771af06c4b81342008db740fa
+at: 79cacb6f947c66510ccf65d0f8a7f98a55e70332
 first:
   - path: docs/engine.md
-    why: Describes questions, answer edges, and the policy readout
-  - path: managym/src/flow/decision_view/mod.rs
-    why: Defines the viewer-safe decision, holder, span, and edges
-  - path: managym/src/flow/decision_view/choices.rs
-    why: Resolves published actions in the engine's decision context
-  - path: managym/src/scene/packed.rs
-    why: Packs the graph and preserves native action slots
+    why: Describes what the actor and critic read
   - path: manabot/scene/input.py
-    why: Gathers edge spans, literals, and printed card text
+    why: Binds contextual spans and native slots to one table
   - path: manabot/backends/torch/scene_policy.py
-    why: Scores each answer using its binding and endpoints
+    why: Shares bindings across bidirectional messages and scoring
+  - path: manabot/scene/checkpoint.py
+    why: Binds training and checkpoints to the offered-edge architecture
+  - path: experiments/scene_mode_binding.py
+    why: Permutes offered edge rows with their native action mapping
+  - path: tests/model/test_scene_programs.py
+    why: Checks contextual gradients, wide offers, and critic dependence
   - path: tests/model/test_scene_modes.py
-    why: Witnesses swapped targets, hidden piles, and offer permutations
-  - path: tests/model/test_scene_vector.py
-    why: Checks vector replay alignment and twenty Foundations games
-  - path: tests/semantic/test_manifest_two_roots.py
-    why: Compares the complete packed view across hidden worlds
+    why: Verifies modal swaps, priority controls, and hidden piles
 hide: []

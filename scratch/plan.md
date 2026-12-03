@@ -405,14 +405,7 @@ as the acceptance suite (fixing the 6 post-`main`-merge fixture drifts in R1).
 
 - **R1 built in `9451a6f75`.** Packed native decisions and cached static printed programs. All six baseline failures resolved, scoring and gradients agree within FP32 tolerance, and local warm preparation plus forward fell 2.2–3.9×. [R1 evidence and cache scope](questions.md#scene-r1-card-bank-and-native-batches).
 - **R2 built in `7288d22b7`.** The exhaustive native decision view supplies four node kinds, six edge kinds, and one answer edge per legal slot. All directed fixtures and 20 Foundations games passed. [Bindings and verification](questions.md#scene-r2-decision-bindings).
-- **R3. Contextual span encoding + `offered` edges in per-block messages (local, USD 0).**
-  Feed `offered` edges into every trunk block's edge-message layer with an
-  `is_offered` bit and **separate degree normalization** (`1 / sqrt(in_degree_offered)`
-  separately from committed edges). Use concat/multiplicative offer readout
-  `[h_from, h_to, e_binding, h_from * e_binding]` and value head on
-  `(viewer_player, Turn)`. Re-verify done-when 1, 2, 3, and 4 (offer
-  permutation, Azula/Epiphany swap, pending at priority, viewer pairs) with
-  blanked-span controls.
+- **R3 built in `79cacb6f9`.** The trunk and actor share contextual answer bindings. Each block normalizes committed and offered messages separately, and the critic reads the chooser and turn. Passed the offer permutation, modal swap, priority and viewer controls. [Verification, CPU cost and checkpoint admission](questions.md#scene-r3-contextual-bindings).
 - **R4. Stacking (`count: f32` + `certainty: f32`), `log(count)` attention, and `pool` nodes (local, USD 0).**
   Implement real-valued `count` + `certainty`, mask-free `+ log(count)`
   augmented-key attention bias, and count-weighted messages/pooling; prove
