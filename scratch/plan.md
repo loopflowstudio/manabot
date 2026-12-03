@@ -528,6 +528,32 @@ Reversing run order gave +0.32% on the matched games and +3.07% on the matched s
 
 The stock driver reproduced all three recorded payment, entry and five-size Feed digests. Thirteen directed debug tests passed, including the second-card convoke witness, Food ownership and redirection, Wolfrider replay and night-entry restore. Full debug, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Feed the Cycle, Slice 12
+
+At `c23e62239`, the reserved sources supply the coupled search's first witness directly when delve has no generic pip left and fixed taps cover the remaining cost. Each Food still asks its own payment question. A debug comparison checks every successful shortcut against the native witness. The new two-Forest test shows the first Forest can tap before being sacrificed, while reserving its tap moves the witness to the second Forest.
+
+The pass base was `bdc85bd32`. The five-size benchmark counted retired instructions around the native step on the same M4 Max and excluded the fork used to set up each sample. These counts include the allocation probe in both builds.
+
+| Native operation, millions of instructions | 16 Foods, base / slice | 32 Foods, base / slice | 64 Foods, base / slice |
+|---|---:|---:|---:|
+| Cast Feed and offer forage | 2.55 / 1.68 | 5.55 / 2.87 | 15.09 / 5.70 |
+| Choose a Food and offer delve | 1.74 / 0.82 | 4.34 / 1.56 | 13.04 / 3.45 |
+
+At 64, casting requested 68 witnesses (digest `13581909037678027772`) and allocated 1.52 MB, down from 6.28 MB. Selection requested 66 (digest `10075843468334607680`) and allocated 0.67 MB, down from 5.49 MB. Doubling from 32 to 64 took 1.99× the instructions to cast and 2.21× to select. The cast and selection rebuilt the layer board 11 times and once respectively, as on the base.
+
+At 4, 8, 16, 32 and 64 Foods, a temporary copy of `bench_states` replayed every offered Food and every immediate reply from a separate fork. Ordered offers, physical aliases, state digests, acting-player observations and decision captures matched on every branch. The SHA-256 of the five branch-digest lines was `f78c9a15836e54a2df6ccaaa0b2ca8ef07e7deac18c335e7793afe08dfca64e8`. The 15 checkpoint records reproduced `a9362758…`. All 20 five-size Feed rows and all 68 rows across the seven original recipes matched their base witness counts, ordered witness digests, outputs and combined digests.
+
+| Default-feature release workload | Base / slice, billion retired instructions | Change | Base / slice wall, s |
+|---|---:|---:|---:|
+| 499 matched games | 35.293 / 35.317 | +0.07% | 2.60 / 4.28 |
+| Four matched search decisions | 30.848 / 30.877 | +0.09% | 2.29 / 3.82 |
+| All 512 games | 36.139 / 36.177 | +0.11% | 2.65 / 4.85 |
+| All 120 search decisions | 683.167 / 683.775 | +0.09% | 40.43 / 87.83 |
+
+The matched search produced 768 simulations, zero cap hits and the recorded `1444c945…` score digest. All four comparisons reproduced their pass-base behavior. This slice buys the measured Food saving. The previous matched search excess against stack parent `fe619c490` remains for performance review, along with Wolfrider's `fund_upfront` cost at 32 Clones. The stack parent was last measured in the preceding review. The final candidate search overlapped a debug build on this shared host, which limits the wall-time comparison.
+
+Forty directed debug tests covering payment and layer-cache oracles passed in 64.97 s including compilation. The four debug `bench_states` self-tests passed in 49.79 s. The pass verifier against `bdc85bd32` passed in 278.588 s at engine commit `c23e62239` (2,386 Rust and 218 Python tests). Full debug, CI Engine Budget and Academy end-to-end checks remain with CI.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -558,6 +584,8 @@ The stock driver reproduced all three recorded payment, entry and five-size Feed
 ### Slice 10 — done (`06360eab9`). Borrow the priced cost when delve arrivals pay no generic mana. See the matched search and full-game measurements above. This completes the three profiled slices.
 
 ### Slice 11 — done (`4ad81c379`). Reuse a failed delve branch on fixed-source boards. Sharing Boolean Food answers broke the witness contract; the alternative and its measurements are recorded above.
+
+### Slice 12 — done (`c23e62239`). Prove the colored remainder of each delve payment on its reserved fixed sources. See five-size Food and curated results above.
 
 
 ---

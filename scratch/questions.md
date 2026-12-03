@@ -37,3 +37,5 @@
 - The performance review extended the payment recipes by doubling the board until the benchmark limit of 64. Each reported row must reach the same native choice. Wolfrider at 64 gave priority to the other seat, so its last comparable size is 32.
 
 - Slice 11 uses the pass-start engine at `a6397c01b` for both the sized and curated comparisons. On the sized board, replay every published Food choice and every following action, and expand the aliases to check which physical cards they cover. The recorded stack-parent controls remain the comparison for branch overhead.
+
+- Slice 12 compares with its starting engine at `bdc85bd32`. The reserved model answers only when it produces a complete fixed-tap witness for the colored remainder. A failed proof goes through the native search, which also serves as the debug oracle for the exact successful path.
