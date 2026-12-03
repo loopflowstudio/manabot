@@ -5,3 +5,5 @@
   for `focus_film` plus `stream_norm`, relative to the additive head.
 - Keep `test_a_stat_dependent_attack_rule_fits_sooner`. Lower loss at the
   same update budget measures the learning advantage.
+- Construct the 100 boards once in native observation rows so each model
+  reads the same inputs through its own preparation path.

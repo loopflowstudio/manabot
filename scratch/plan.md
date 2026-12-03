@@ -8,11 +8,11 @@ can draw different weights for later layers.
 
 ## Implementation
 
-Completed in `001ffc66d`. `tests/model/test_focus_scoring.py` compares mean
+`tests/model/test_focus_scoring.py` compares mean
 negative log-likelihood on 100 attack boards (“attack iff power is at least
 3”) after 60 full-batch Adam updates at `lr=3e-4`. Across three seeds, the
-summed loss must be under 0.8
-of the additive baseline with `focus_film` and under 0.65 with both
+summed loss must be under 0.8 of the additive baseline with `focus_film`
+and under 0.65 with both
 `focus_film` and `stream_norm`. The matching paragraph is in
 `docs/observation-and-model.md#scoring-an-offer-on-its-focus`.
 
@@ -43,18 +43,8 @@ The diff verifier from pass base `fdb970189` built the development extension
 and passed all five focused tests in 90.933 s total. Its receipt is in
 `.cache/verify-plan.json`.
 
-## Review targets
-
-Met by `001ffc66d`. The concept review (`scratch/concept-review.html`,
-written before implementation) asked for loss after a fixed budget instead
-of steps to a worst-board threshold, a docstring giving the effect and its
-spread rather than one draw's sums, `lr=3e-4` and three seeds kept, plus a
-60-seed confirmation and the negative control. All five hold, as the
-Evidence section shows.
-
-## Deferred findings
-
-None.
+After switching to a shared native batch, all five focus-scoring tests passed
+in 15.95 s. All nine final losses matched the recorded sweep exactly.
 
 ## Remaining delivery
 
