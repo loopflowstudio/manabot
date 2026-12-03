@@ -7,24 +7,30 @@ and conditional head score a single keyframe or the whole observed prefix.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import batched
 from typing import Protocol
 
 import numpy as np
 import torch
 from torch import Tensor, nn
 
-from manabot.backends.torch.arrays import device_of, on_device
-from manabot.backends.torch.hand_prediction import conditional_hand_logp
+from manabot.backends.torch.hand_prediction import (
+    HandKeyframeEncoder,
+    conditional_hand_logp,
+)
 from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.hand_trajectories import HistoryStep
-from manabot.policy.spans import ObservationSelection
 
 
 @dataclass(frozen=True)
 class HistoryTokens:
     values: Tensor
-    steps: Tensor  # Position of each token's step in the seat's step sequence.
+    decisions: Tensor  # Journal decision index for each token.
+
+    def ends(self, decisions: Sequence[int]) -> Tensor:
+        """Exclusive token ends, including all tokens at each scored decision."""
+        return torch.searchsorted(
+            self.decisions, self.decisions.new_tensor(decisions), right=True
+        )
 
 
 class TokenSource(Protocol):
@@ -51,7 +57,10 @@ class KeyframeSource(nn.Module):
         self, steps: Sequence[HistoryStep], keyframes: Tensor, definitions: Tensor
     ) -> HistoryTokens:
         return HistoryTokens(
-            self.project(keyframes), torch.arange(len(steps), device=keyframes.device)
+            self.project(keyframes),
+            torch.tensor(
+                [step.decision_index for step in steps], device=keyframes.device
+            ),
         )
 
 
@@ -73,11 +82,16 @@ class ChosenActionSource(nn.Module):
     def forward(
         self, steps: Sequence[HistoryStep], keyframes: Tensor, definitions: Tensor
     ) -> HistoryTokens:
-        indices = [i for i, step in enumerate(steps) if step.action is not None]
-        slots = torch.as_tensor(indices, device=keyframes.device, dtype=torch.long)
-        if not indices:
-            return HistoryTokens(keyframes.new_empty((0, definitions.shape[-1])), slots)
+        decisions = torch.tensor(
+            [step.decision_index for step in steps if step.action is not None],
+            device=keyframes.device,
+            dtype=torch.long,
+        )
         choices = [step.action for step in steps if step.action is not None]
+        if not choices:
+            return HistoryTokens(
+                keyframes.new_empty((0, definitions.shape[-1])), decisions
+            )
         rows = [choice.features for choice in choices]
         values = self.action(torch.as_tensor(np.stack(rows), device=keyframes.device))
         focus = torch.as_tensor(
@@ -85,13 +99,13 @@ class ChosenActionSource(nn.Module):
             device=keyframes.device,
             dtype=torch.long,
         )
-        owners = slots.new_tensor(
+        owners = decisions.new_tensor(
             np.repeat(
                 np.arange(len(choices)), [len(choice.definitions) for choice in choices]
             )
         )
         values = values.index_add(0, owners, definitions[focus])
-        return HistoryTokens(self.norm(values), slots)
+        return HistoryTokens(self.norm(values), decisions)
 
 
 def positions(values: Tensor, width: int) -> Tensor:
@@ -194,7 +208,8 @@ class LogSource(nn.Module):
         return HistoryTokens(
             self.norm(groups),
             torch.as_tensor(
-                np.repeat(np.arange(len(steps)), group_counts), device=device
+                np.repeat([step.decision_index for step in steps], group_counts),
+                device=device,
             ),
         )
 
@@ -231,14 +246,13 @@ class HistoryHandHead(nn.Module):
         )
 
 
-class HandHistoryPredictor(nn.Module):
+class HandHistoryPredictor(HandKeyframeEncoder):
     """Use a shared causal trunk and four readout queries for every source tuple."""
 
     def __init__(
         self, encoder: ObjectEncoder, sources: tuple[TokenSource, ...]
     ) -> None:
-        super().__init__()
-        self.encoder = encoder
+        super().__init__(encoder)
         self.sources = sources
         for index, source in enumerate(sources):
             assert isinstance(source, nn.Module)
@@ -264,33 +278,19 @@ class HandHistoryPredictor(nn.Module):
         for source in self.sources:
             extra.extend(source.required_definitions(steps))
         definition_ids = np.unique(np.concatenate(extra))
-        keyframes = []
-        definitions = None
-        for chunk in batched(steps, 16):
-            rows = ObservationSelection.concatenate(
-                [step.observation for step in chunk]
-            )
-            prepared = self.encoder.prepare(
-                rows, inference=not self.training, program_definitions=definition_ids
-            )
-            objects, valid, catalog = self.encoder.encode_objects(
-                on_device(prepared, device_of(self))
-            )
-            live = valid.unsqueeze(-1)
-            pooled = (objects * live).sum(1) / live.sum(1).clamp_min(1)
-            keyframes.append(torch.cat((pooled, objects[:, 1]), dim=-1))
-            if definitions is None:
-                definitions = catalog
-
-        assert definitions is not None and self.encoder.semantic_cards is not None
-        by_definition = definitions[self.encoder.semantic_cards.definition_rows]
-        frames = torch.cat(keyframes)
-        streams = [source(steps, frames, by_definition) for source in self.sources]
-        step_ids = torch.cat([stream.steps for stream in streams])
+        encoded = self.encode_keyframes(
+            (step.observation for step in steps), definition_ids
+        )
+        assert self.encoder.semantic_cards is not None
+        by_definition = encoded.definitions[self.encoder.semantic_cards.definition_rows]
+        streams = [
+            source(steps, encoded.context, by_definition) for source in self.sources
+        ]
+        decisions = torch.cat([stream.decisions for stream in streams])
         values = torch.cat([stream.values for stream in streams])
-        # Stable order keeps source order within each step. Keyframes come last.
-        order = step_ids.argsort(stable=True)
-        return HistoryTokens(values[order], step_ids[order]), by_definition
+        # Stable order keeps source order within each decision. Keyframes come last.
+        order = decisions.argsort(stable=True)
+        return HistoryTokens(values[order], decisions[order]), by_definition
 
     def contexts(
         self, tokens: Tensor, ends: Tensor, *, current_only: bool = False
@@ -318,13 +318,3 @@ class HandHistoryPredictor(nn.Module):
             queries, encoded, encoded, attn_mask=mask, need_weights=False
         )
         return context.reshape(len(ends), len(self.queries), width)
-
-    def score(
-        self,
-        context: Tensor,
-        catalog: Tensor,
-        ids: Tensor,
-        counts: Tensor,
-        partial: Tensor,
-    ) -> Tensor:
-        return self.hand(context, catalog[ids], counts, partial)

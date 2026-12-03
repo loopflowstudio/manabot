@@ -73,9 +73,8 @@ def instant_profiles() -> InstantProfiles:
     }
 
 
-def instant_offers(
-    obs: managym.Observation, profiles: InstantProfiles
-) -> Iterator[tuple[int, managym.Card, str]]:
+def instant_offers(obs: managym.Observation) -> Iterator[tuple[int, managym.Card, str]]:
+    profiles = instant_profiles()
     cards = {card.id: card for card in obs.agent_cards + obs.opponent_cards}
     for index, action in enumerate(obs.action_space.actions):
         if int(action.action_type) != ActionEnum.PRIORITY_CAST_SPELL:
@@ -103,9 +102,7 @@ class InstantTiming:
     divergent: int = 0
 
 
-def game_timing(
-    game: GameInputs, skip_trivial: bool, profiles: InstantProfiles
-) -> InstantTiming:
+def game_timing(game: GameInputs, skip_trivial: bool) -> InstantTiming:
     """Count casts and completed off-turns with a retained opening instant.
 
     A hold requires an instant in hand at the turn's first recorded position,
@@ -139,7 +136,7 @@ def game_timing(
             opening_hand = {card.id for card in hand if int(card.zone) == ZoneEnum.HAND}
             offered.clear()
             turn = obs.turn.turn_number
-        for index, card, name in instant_offers(obs, profiles):
+        for index, card, name in instant_offers(obs):
             if not own and card.id in opening_hand and int(card.zone) == ZoneEnum.HAND:
                 offered.add(card.id)
             if index == chosen:
@@ -156,14 +153,13 @@ def game_timing(
 
 
 def instant_timing(path: Path) -> InstantTiming:
-    profiles = instant_profiles()
     _, games = JournalCursor().read_new_games(path)
     if not games:
         raise ValueError(f"no closed game journals in {path}")
     counts = InstantTiming(Counter())
     for _, game, skip_trivial in games:
         try:
-            game_counts = game_timing(game, skip_trivial, profiles)
+            game_counts = game_timing(game, skip_trivial)
         except InvalidClosedGame:
             counts.divergent += 1
             continue

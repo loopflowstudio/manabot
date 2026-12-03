@@ -104,6 +104,11 @@ private pre-action observations and chosen actions strictly before each root.
 The same model and held-out scoring harness read that input. The opponent's
 hand can appear directly in these observations, so this bounds the harness
 with privileged history and cannot attribute improvement to actions alone.
+In the frozen ceiling runs, the chosen-action token passed zero-based card
+IDs to a one-based embedding lookup. The focused card could therefore receive
+another card's embedding or padding. This limits interpretation of the
+chosen-action signal. The viewer-safe arms use their own keyframe and public
+group inputs.
 
 The positive control modifies the heuristic to keep an Island and another
 untapped basic available while holding It'll Quench Ya! It can still play

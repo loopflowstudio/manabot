@@ -400,3 +400,17 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   32 held-out roots exactly with zero capacity overflows and wrote finite
   scores and instant readouts in 68.15 seconds. The report uses the frozen
   scored runs.
+
+### Compression and the privileged control
+
+- The compression treats the frozen arm inputs and score definitions as the
+  behavior to preserve. Before a new privileged run, convert focused card
+  and named-card registry keys to one-based policy definition IDs and test
+  the join. The first held-out game of the two-game planted smoke shows the
+  mismatch at decision 2. Playing Island records 674 for a lookup expecting
+  675. The report now qualifies the chosen-action signal.
+- The four-arm CPU smoke regenerated both planted journals byte-for-byte
+  (two train and two held-out games, seed 0). With one optimizer step per
+  arm, all 32 held-out roots, training losses, slice scores, paired
+  intervals and instant probabilities matched the saved smoke exactly.
+  The focused Python checks passed 33 tests and skipped six.

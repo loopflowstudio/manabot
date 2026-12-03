@@ -38,6 +38,48 @@ class RecordedChoice:
     definitions: tuple[int, ...]
 
 
+def recorded_choice(
+    obs: managym.Observation, action: int, batch: managym.ObservationBatch
+) -> RecordedChoice:
+    """Capture the chosen row and its focus for the privileged history arm."""
+    selected = obs.action_space.actions[action]
+    focus = selected.focus
+    objects = {
+        obj.id: obj.registry_key
+        for obj in (
+            *obs.agent_cards,
+            *obs.opponent_cards,
+            *obs.agent_permanents,
+            *obs.opponent_permanents,
+        )
+        if obj.id in focus
+    }
+    objects.update(
+        (card.candidate_id, card.registry_key)
+        for card in obs.agent_sideboard
+        if card.candidate_id in focus
+    )
+    objects.update(
+        (stack.stack_object_id, stack.source_card_registry_key or 0)
+        for stack in obs.stack_objects
+        if stack.stack_object_id in focus
+    )
+    layout = batch_layout(batch.layout)
+    actions = RowSpans.from_table(
+        batch.tables()["actions"],
+        layout.records["actions"],
+        layout.shapes["actions"],
+        1,
+    )
+    return RecordedChoice(
+        actions.features()[action].copy(),
+        (
+            *[objects.get(key, 0) for key in focus],
+            selected.name_definition or 0,
+        ),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class HistoryStep:
     """A viewer's observation and public delta at a journal decision index."""
@@ -129,50 +171,15 @@ def extract_hand_trajectory(
                     )
                 except managym.ObservationCapacity:
                     return HandTrajectory(game_key, (), capacity_overflows + 1)
-                choice = None
-                if capture_choices:
-                    selected = obs.action_space.actions[action]
-                    focus = selected.focus
-                    objects = {
-                        obj.id: obj.registry_key
-                        for obj in (
-                            *obs.agent_cards,
-                            *obs.opponent_cards,
-                            *obs.agent_permanents,
-                            *obs.opponent_permanents,
-                        )
-                        if obj.id in focus
-                    }
-                    objects.update(
-                        (card.candidate_id, card.registry_key)
-                        for card in obs.agent_sideboard
-                        if card.candidate_id in focus
-                    )
-                    objects.update(
-                        (stack.stack_object_id, stack.source_card_registry_key or 0)
-                        for stack in obs.stack_objects
-                        if stack.stack_object_id in focus
-                    )
-                    actions = RowSpans.from_table(
-                        batch.tables()["actions"],
-                        batch_layout(space.layout).records["actions"],
-                        space.shapes["actions"],
-                        1,
-                    )
-                    choice = RecordedChoice(
-                        actions.features()[action].copy(),
-                        (
-                            *[objects.get(key, 0) for key in focus],
-                            selected.name_definition or 0,
-                        ),
-                    )
                 history[viewer].append(
                     HistoryStep(
                         observation,
                         delta,
                         int(obs.turn.turn_number),
                         index,
-                        choice,
+                        recorded_choice(obs, action, batch)
+                        if capture_choices
+                        else None,
                     )
                 )
                 cursors[viewer] = delta.cursor

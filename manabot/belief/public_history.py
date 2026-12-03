@@ -95,12 +95,11 @@ def board_spans(
     boards: managym.ObservationBatch,
     key: str,
     *,
-    tables: dict[str, tuple[bool, bytes, bytes]] | None = None,
+    tables: dict[str, tuple[bool, bytes, bytes]],
 ) -> RowSpans:
     layout = batch_layout(boards.layout)
-    source = boards.tables() if tables is None else tables
     return RowSpans.from_table(
-        source[key], layout.records[key], layout.shapes[key], boards.batch_size
+        tables[key], layout.records[key], layout.shapes[key], boards.batch_size
     )
 
 

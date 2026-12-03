@@ -1,9 +1,8 @@
 """Fit and score a conditional opponent hand predictor on closed TLA games."""
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from itertools import batched
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -46,7 +45,6 @@ from manabot.belief.hand_trajectories import (
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.files import atomic_json
-from manabot.policy.spans import ObservationSelection
 from manabot.pools import PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores, hypothesized_worlds
 from manabot.verify.text_observation import keep_opening_hands
@@ -95,30 +93,19 @@ def journal_roots(
 
 @torch.no_grad()
 def encode_roots(
-    model: OpponentHandPredictor, roots: list[tuple[str, HandTrajectoryRoot]]
+    model: OpponentHandPredictor, roots: Sequence[HandTrajectoryRoot]
 ) -> HandEncoding:
     catalog = hand_catalog().by_key
     definition_ids = np.asarray(
         sorted(
             {
                 catalog[key].definition_id
-                for _, root in roots
+                for root in roots
                 for key in root.conditions.keys
             }
         )
     )
-    contexts = []
-    definitions = None
-    for chunk in batched(roots, 16):
-        rows = ObservationSelection.concatenate([root.observation for _, root in chunk])
-        encoded = model.encode_for_sampling(rows, definition_ids)
-        contexts.append(encoded.context)
-        # Every chunk covers the same scoring cards. Keep one catalog for all roots.
-        if definitions is None:
-            definitions = encoded.definitions
-    if definitions is None:
-        raise ValueError("hand scoring needs at least one root")
-    return HandEncoding(torch.cat(contexts), definitions)
+    return model.encode_keyframes((root.observation for root in roots), definition_ids)
 
 
 def shuffled_indices(
@@ -148,7 +135,7 @@ def score_held_out(
     if len(trajectories) < 2:
         raise ValueError("hand scoring needs at least two held-out games with roots")
     roots = [(game.game_key, root) for game in trajectories for root in game.roots]
-    encoded = encode_roots(model, roots)
+    encoded = encode_roots(model, [root for _, root in roots])
     shuffled = shuffled_indices(roots, rng)
     scores = []
     drawn: dict[tuple[str, int], dict[str, int]] = {}

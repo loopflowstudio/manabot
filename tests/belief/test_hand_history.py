@@ -10,7 +10,6 @@ from experiments.offline_hand_belief import (
     Config,
     history_prefix,
     make_history_model,
-    root_ends,
     seats,
     tag_roots,
 )
@@ -102,13 +101,18 @@ def test_replay_suffix_cannot_change_root_tokens() -> None:
     candidates = HandInputs.batch([root.conditions]).definition_ids
     tokens, _ = model.tokenize(steps, candidates)
     other, _ = model.tokenize(changed, candidates)
-    assert torch.equal(tokens.steps, other.steps)
+    assert torch.equal(tokens.decisions, other.decisions)
     assert tokens.values.numpy().tobytes() == other.values.numpy().tobytes()
 
     # Even when several roots share one Transformer pass, a later decision
     # cannot change the readout at an earlier root.
-    end = root_ends(tokens.steps, (root,), steps)
-    assert end.tolist() == [len(tokens.values)]
+    # Each public group and its following keyframe belong to the same decision.
+    ends = tokens.ends([step.decision_index for step in steps])
+    assert (
+        ends.tolist()
+        == np.cumsum([len(step.delta.header["kind"]) + 1 for step in steps]).tolist()
+    )
+    end = ends[-1:]
     future = torch.randn(4, tokens.values.shape[-1])
     extended = torch.cat((tokens.values, future))
     torch.testing.assert_close(

@@ -4,7 +4,6 @@ from experiments.instant_timing import (
     InstantCast,
     game_timing,
     instant_offers,
-    instant_profiles,
 )
 import managym
 from managym.enums import ActionEnum, StepEnum
@@ -18,7 +17,6 @@ def test_timing_counts_an_off_turn_hold_and_later_end_step_cast() -> None:
     ]
     env = managym.Env(seed=7, skip_trivial=True)
     obs, _ = env.reset(managym.GameSetup(players, decklists="closed"))
-    profiles = instant_profiles()
     actions: list[int] = []
     cast = False
     done = False
@@ -37,7 +35,7 @@ def test_timing_counts_an_off_turn_hold_and_later_end_step_cast() -> None:
             and obs.turn.turn_number >= 6
             and int(obs.turn.step) == StepEnum.ENDING_END
         ):
-            choice = next((i for i, _, _ in instant_offers(obs, profiles)), None)
+            choice = next((i for i, _, _ in instant_offers(obs)), None)
             if choice is not None:
                 assert obs.turn.active_player_id != obs.agent.id
                 cast = True
@@ -62,7 +60,7 @@ def test_timing_counts_an_off_turn_hold_and_later_end_step_cast() -> None:
         actions=actions,
         end=GameEnd(status="complete", winner=env.winner_index()),
     )
-    counts = game_timing(game, True, profiles)
+    counts = game_timing(game, True)
     assert counts.casts == {
         InstantCast("Lightning Strike", "opponent", StepEnum.ENDING_END, False): 1
     }

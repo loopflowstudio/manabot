@@ -137,16 +137,15 @@ def offers(obs: managym.Observation) -> list[tuple[object, ...]]:
 
 
 def decision_tags(
-    viewer_decisions: Sequence[int],
     opponent_decisions: Sequence[int],
     root_tags: dict[int, frozenset[str]],
 ) -> dict[int, set[str]]:
     """Attach a root's public-history slices to the last opposing choice it saw."""
     tagged: dict[int, set[str]] = defaultdict(set)
-    for index in viewer_decisions:
+    for index, labels in root_tags.items():
         position = bisect_left(opponent_decisions, index)
-        if position and index in root_tags:
-            tagged[opponent_decisions[position - 1]].update(root_tags[index])
+        if position:
+            tagged[opponent_decisions[position - 1]].update(labels)
     return tagged
 
 

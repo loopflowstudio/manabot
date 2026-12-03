@@ -429,9 +429,7 @@ def planted_choice(
     sources = available_mana(obs.agent, obs.agent_permanents)
     payable = payable_instants(obs, sources)
     offers = {
-        index: name
-        for index, _, name in instant_offers(obs, instant_profiles())
-        if index < len(actions)
+        index: name for index, _, name in instant_offers(obs) if index < len(actions)
     }
     if not payable and not offers:
         return choice

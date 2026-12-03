@@ -21,7 +21,6 @@ from torch import Tensor
 
 from experiments.deck_belief import (
     HeuristicSnapshotPolicy,
-    play_and_record_closed_games,
     record_closed_games,
     training_pools,
 )
@@ -238,6 +237,10 @@ def tag_roots(seat: Seat) -> list[HeldRoot]:
         }
         turns[len(opponent) - 1] = step.turn
         lands = untapped = 0
+        # Bit 1 in the native passer mask is the viewer's opponent.
+        opponent_pass_boards = set(
+            delta.header["board"][delta.header["passers"] & 2 != 0]
+        )
         pass_board = None
         for board, turn in turns.items():
             other = theirs.records[theirs.offsets[board] : theirs.offsets[board + 1]]
@@ -245,12 +248,7 @@ def tag_roots(seat: Seat) -> list[HeldRoot]:
             lands = int(land.sum())
             untapped = int((land & (other["tapped"] == 0)).sum())
             player = opponent[board]
-            passed = False
-            for group in np.flatnonzero(delta.header["board"] == board):
-                start, end = delta.pass_offsets[group : group + 2]
-                if (delta.passes["seat"][start:end] == 1).any():
-                    passed = True
-                    break
+            passed = board in opponent_pass_boards
             if passed:
                 pass_board = other
             if player["is_active"]:
@@ -379,17 +377,6 @@ def history_prefix(
     )
 
 
-def root_ends(
-    tokens: Tensor, roots: Sequence[HandTrajectoryRoot], history: Sequence[HistoryStep]
-) -> Tensor:
-    """Find each journal decision in the encoded sequence and include its tokens."""
-    steps = {step.decision_index: i for i, step in enumerate(history)}
-    root_steps = torch.as_tensor(
-        [steps[root.decision_index] for root in roots], device=tokens.device
-    )
-    return torch.searchsorted(tokens, root_steps, right=True)
-
-
 def fit_history(
     model: HandHistoryPredictor, arm: Arm, train: Sequence[Seat], steps: int, seed: int
 ) -> float:
@@ -429,7 +416,7 @@ def fit_history(
             tokens, catalog = model.tokenize(
                 steps_to_encode, batch.inputs.definition_ids
             )
-            ends = root_ends(tokens.steps, roots, steps_to_encode)
+            ends = tokens.ends([root.decision_index for root in roots])
             context = model.contexts(tokens.values, ends, current_only=current_only)
             rows = torch.as_tensor(batch.row_indices, device=device)
             ids = torch.as_tensor(batch.inputs.definition_ids, device=device)
@@ -439,7 +426,7 @@ def fit_history(
             partial = torch.as_tensor(batch.partial, device=device, dtype=torch.float32)
             unseen = torch.as_tensor(batch.unseen, device=device, dtype=torch.float32)
             sizes = torch.as_tensor(batch.hidden_sizes, device=device)
-            logp = model.score(context[rows], catalog, ids[rows], counts[rows], partial)
+            logp = model.hand(context[rows], catalog[ids[rows]], counts[rows], partial)
             loss = hand_prefix_loss(logp, unseen, sizes) * (cards / total_cards)
             loss.backward()
             losses += loss.detach()
@@ -449,22 +436,13 @@ def fit_history(
     return float(losses.item()) / steps
 
 
-def exact_nll(
-    root: HandTrajectoryRoot, score: Callable[[np.ndarray], np.ndarray]
-) -> float:
-    return hand_likelihood(
-        root.conditions.available,
-        root.target,
-        score,
-        rng=np.random.default_rng(0),
-        require_exact=True,
-    ).nll
-
-
 @dataclass(frozen=True)
-class Readout:
-    values: Tensor
+class HistoryReadout:
+    root: HandTrajectoryRoot
+    tokens: Tensor
     context: Tensor
+    definitions: Tensor
+    counts: Tensor
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,23 +454,19 @@ class RootScore:
 def root_score(
     root: HandTrajectoryRoot,
     score: Callable[[np.ndarray], np.ndarray],
-    readout: InstantReadout | None,
+    readouts: Sequence[InstantReadout],
     index: int,
 ) -> RootScore:
-    probabilities = readout.probability(score, index) if readout is not None else None
-    return RootScore(exact_nll(root, score), probabilities)
-
-
-def record_scores(
-    name: str,
-    rows: Sequence[RootScore],
-    scores: dict[str, list[float]],
-    predictions: dict[str, list[np.ndarray]],
-) -> None:
-    scores[name] = [row.nll for row in rows]
-    instant = [row.instant for row in rows if row.instant is not None]
-    if instant:
-        predictions[name] = instant
+    nll = hand_likelihood(
+        root.conditions.available,
+        root.target,
+        score,
+        rng=np.random.default_rng(0),
+        require_exact=True,
+    ).nll
+    return RootScore(
+        nll, readouts[index].probability(score, index) if readouts else None
+    )
 
 
 @torch.no_grad()
@@ -501,55 +475,56 @@ def score_history(
     arm: Arm,
     held: Sequence[Seat],
     donors: Sequence[int],
-    instant: Sequence[InstantReadout | None],
+    readouts_by_root: Sequence[InstantReadout],
 ) -> tuple[list[RootScore], list[RootScore]]:
     model.encoder.cache_programs()
     device = device_of(model)
     current_only = arm == "none"
     readouts = []
-    roots = []
     for seat in held:
-        roots.extend(seat.roots)
         steps = history_prefix(seat, seat.roots, arm)
         inputs = HandInputs.batch([root.conditions for root in seat.roots])
         tokens, catalog = model.tokenize(steps, inputs.definition_ids)
-        ends = root_ends(tokens.steps, seat.roots, steps)
+        ends = tokens.ends([root.decision_index for root in seat.roots])
         contexts = model.contexts(tokens.values, ends, current_only=current_only)
-        readouts.extend(
-            Readout(tokens.values[:end], context)
-            for end, context in zip(ends.tolist(), contexts, strict=True)
-        )
-
-    def likelihood(root: HandTrajectoryRoot, context: Tensor, index: int) -> RootScore:
-        inputs = HandInputs.batch([root.conditions])
         ids = torch.as_tensor(inputs.definition_ids, device=device)
         counts = torch.as_tensor(inputs.features, device=device, dtype=torch.float32)
+        for i, (root, end) in enumerate(zip(seat.roots, ends.tolist(), strict=True)):
+            # Both histories score the recipient's unpadded candidate deck.
+            width = len(root.conditions.keys)
+            readouts.append(
+                HistoryReadout(
+                    root,
+                    tokens.values[:end],
+                    contexts[i],
+                    catalog[ids[i, :width]],
+                    counts[i, :width],
+                )
+            )
 
+    def likelihood(readout: HistoryReadout, context: Tensor, index: int) -> RootScore:
         def score(partial: np.ndarray) -> np.ndarray:
             size = len(partial)
             prefix = torch.as_tensor(partial, device=device, dtype=torch.float32)
             return to_numpy(
-                model.score(
-                    context[None].expand(size, -1, -1),
-                    catalog,
-                    ids.expand(size, -1),
-                    counts.expand(size, -1, -1),
+                model.hand(
+                    context.expand(size, -1, -1),
+                    readout.definitions.expand(size, -1, -1),
+                    readout.counts.expand(size, -1, -1),
                     prefix,
                 )
             )
 
-        return root_score(root, score, instant[index], index)
+        return root_score(readout.root, score, readouts_by_root, index)
 
     actual = []
     shuffled = []
-    for index, (root, readout, donor) in enumerate(
-        zip(roots, readouts, donors, strict=True)
-    ):
-        actual.append(likelihood(root, readout.context, index))
+    for index, (readout, donor) in enumerate(zip(readouts, donors, strict=True)):
+        actual.append(likelihood(readout, readout.context, index))
         if not current_only:
-            swapped = torch.cat((readouts[donor].values[:-1], readout.values[-1:]))
+            swapped = torch.cat((readouts[donor].tokens[:-1], readout.tokens[-1:]))
             end = torch.tensor([len(swapped)], device=device)
-            shuffled.append(likelihood(root, model.contexts(swapped, end)[0], index))
+            shuffled.append(likelihood(readout, model.contexts(swapped, end)[0], index))
     return actual, shuffled
 
 
@@ -557,10 +532,10 @@ def score_history(
 def reference_scores(
     model: OpponentHandPredictor,
     roots: Sequence[HeldRoot],
-    instant: Sequence[InstantReadout | None],
+    readouts_by_root: Sequence[InstantReadout],
 ) -> list[RootScore]:
     model.encoder.cache_programs()
-    encoded = encode_roots(model, [(entry.game_key, entry.root) for entry in roots])
+    encoded = encode_roots(model, [entry.root for entry in roots])
     scores = []
     for index, entry in enumerate(roots):
         inputs = HandInputs.batch([entry.root.conditions])
@@ -570,13 +545,13 @@ def reference_scores(
                 encoded, np.full(len(partial), index), inputs, partial
             )
 
-        scores.append(root_score(entry.root, score, instant[index], index))
+        scores.append(root_score(entry.root, score, readouts_by_root, index))
     return scores
 
 
 def score_tables(
     roots: Sequence[HeldRoot],
-    scores: dict[str, list[float]],
+    scores: dict[str, list[RootScore]],
     rng: np.random.Generator,
 ) -> list[ScoreRow]:
     table: list[ScoreRow] = []
@@ -612,7 +587,7 @@ def score_tables(
                 continue
             blocks.setdefault(entry.game_key, np.zeros(len(names) + 1))[:] += (
                 entry.root.conditions.hidden_size,
-                *(scores[name][i] for name in names),
+                *(scores[name][i].nll for name in names),
             )
             sizes += 1
         if not blocks:
@@ -725,49 +700,10 @@ def play_journals(
         f"Playing {config.games} train + {config.held_out_games} held-out closed TLA games (policy={config.policy})",
         flush=True,
     )
-    if config.policy == "heuristic":
-        return {
-            split: play_and_record_closed_games(
-                pools,
-                out / split / "games.jsonl",
-                num_games=count,
-                policy_kind="heuristic",
-                seed=split_seed,
-            )
-            for split, pools, count, split_seed in splits
-        }
-    if config.policy == "planted":
-        heuristic = HeuristicSnapshotPolicy()
-        blue = [False, False]
 
-        def reset() -> None:
-            heuristic.reset()
-            blue[:] = [False, False]
-
-        def act_planted(observations: Sequence[managym.Observation]) -> list[int]:
-            (obs,) = observations
-            seat = obs.agent.player_index
-            blue[seat] |= shows_blue(obs)
-            return [
-                planted_choice(
-                    obs, heuristic.heuristics[seat].select_action, blue_seen=blue[seat]
-                )
-            ]
-
-        return {
-            split: record_closed_games(
-                pools,
-                out / split / "games.jsonl",
-                act_planted,
-                "planted",
-                num_games=count,
-                seed=split_seed,
-                batch_size=1,
-                reset_policy=reset,
-            )
-            for split, pools, count, split_seed in splits
-        }
-    with teacher_policy(config.policy, teacher, config.device) as act:
+    def record(
+        act: Choose, *, batch_size: int = 32, reset: Callable[[], None] | None = None
+    ) -> dict[str, dict[str, int | float]]:
         return {
             split: record_closed_games(
                 pools,
@@ -776,9 +712,37 @@ def play_journals(
                 config.policy,
                 num_games=count,
                 seed=split_seed,
+                batch_size=batch_size,
+                reset_policy=reset,
             )
             for split, pools, count, split_seed in splits
         }
+
+    if config.policy in ("w160l8", "w384l8-qk"):
+        with teacher_policy(config.policy, teacher, config.device) as act:
+            return record(act)
+
+    heuristic = HeuristicSnapshotPolicy()
+    if config.policy == "heuristic":
+        return record(heuristic, batch_size=1, reset=heuristic.reset)
+
+    blue = [False, False]
+
+    def reset() -> None:
+        heuristic.reset()
+        blue[:] = [False, False]
+
+    def act_planted(observations: Sequence[managym.Observation]) -> list[int]:
+        (obs,) = observations
+        seat = obs.agent.player_index
+        blue[seat] |= shows_blue(obs)
+        return [
+            planted_choice(
+                obs, heuristic.heuristics[seat].select_action, blue_seen=blue[seat]
+            )
+        ]
+
+    return record(act_planted, batch_size=1, reset=reset)
 
 
 def benchmark(
@@ -828,7 +792,6 @@ def benchmark(
         for seat, tagged in zip(held, tagged_seats, strict=True):
             tags[seat.game_key].update(
                 decision_tags(
-                    [entry.root.decision_index for entry in tagged],
                     [step.decision_index for step in seat.opponent_steps],
                     {entry.root.decision_index: entry.slices for entry in tagged},
                 )
@@ -847,24 +810,20 @@ def benchmark(
                 flush=True,
             )
 
-    scores = {
-        "physical": [
-            physical_hand_nll(r.root.conditions.available, r.root.target) for r in roots
-        ]
-    }
     readouts = (
         [InstantReadout.from_root(entry.root) for entry in roots]
         if config.instant_rich
         else []
     )
-    instant: Sequence[InstantReadout | None] = (
-        readouts if config.instant_rich else [None] * len(roots)
-    )
-    predictions = (
-        {"physical": [readout.physical() for readout in readouts]}
-        if config.instant_rich
-        else {}
-    )
+    scores = {
+        "physical": [
+            RootScore(
+                physical_hand_nll(entry.root.conditions.available, entry.root.target),
+                readouts[i].physical() if readouts else None,
+            )
+            for i, entry in enumerate(roots)
+        ]
+    }
     losses = {}
     timings = {}
     arm_start = perf_counter()
@@ -885,9 +844,7 @@ def benchmark(
         np.random.default_rng(seed),
         steps=config.steps,
     )
-    record_scores(
-        "reference", reference_scores(reference, roots, instant), scores, predictions
-    )
+    scores["reference"] = reference_scores(reference, roots, readouts)
     timings["reference"] = perf_counter() - arm_start
     del optimizer, reference
 
@@ -899,23 +856,25 @@ def benchmark(
         torch.manual_seed(seed)
         model = make_history_model(space, arm, config.device)
         losses[arm] = fit_history(model, arm, train, config.steps, seed)
-        actual, shuffled = score_history(model, arm, held, donors, instant)
-        record_scores(arm, actual, scores, predictions)
+        scores[arm], shuffled = score_history(model, arm, held, donors, readouts)
         if shuffled:
-            record_scores(f"{arm}_shuffled", shuffled, scores, predictions)
+            scores[f"{arm}_shuffled"] = shuffled
         timings[arm] = perf_counter() - arm_start
         del model
-    if not all(
-        np.isfinite(values).all()
-        for values in (*scores.values(), list(losses.values()))
+    if not np.isfinite(list(losses.values())).all() or not all(
+        np.isfinite([row.nll for row in rows]).all() for rows in scores.values()
     ):
         raise ValueError("benchmark produced a nonfinite score")
     table = score_tables(roots, scores, np.random.default_rng(seed + 3))
-    instant_rows = (
-        instant_table([entry.mana_at_pass for entry in roots], readouts, predictions)
-        if readouts
-        else []
-    )
+    instant_rows = []
+    if readouts:
+        predictions = {
+            name: [row.instant for row in rows if row.instant is not None]
+            for name, rows in scores.items()
+        }
+        instant_rows = instant_table(
+            [entry.mana_at_pass for entry in roots], readouts, predictions
+        )
     print(
         f"Held-out exact multiset NLL per unknown hand card ({len(roots)}/{len(roots)} roots exact)"
     )
@@ -1027,7 +986,7 @@ def training_jobs(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    (run := parser.add_subparsers(dest="command", required=True).add_parser("run"))
+    run = parser.add_subparsers(required=True).add_parser("run")
     run.add_argument(
         "--policy",
         choices=("heuristic", "planted", "w160l8", "w384l8-qk"),
