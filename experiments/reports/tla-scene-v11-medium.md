@@ -90,6 +90,15 @@ inside environment stepping. The training profiler excludes rental setup
 and follows each policy's own trajectories on its separate L4 host.
 The update-400 head-to-head prediction remains unmeasured on both seeds.
 
+## Scene completion
+
+Seed 40901 finished 400 updates in 5,186.33 active seconds, with 979,900
+learner decisions across 6,714 completed games. Its median over updates
+2–400 was 12.46 seconds per update and 5.25 ms per learner row. Etude
+confirmed its rental was deleted at 14:13 UTC. The raw update-400 checkpoint
+is `ffcba78e465716dde23501a0402f306344c282e8bd8af4c739b7c9df6703abf7`.
+Seed 40902 is still training.
+
 ## Host preparation before the rental
 
 On the M4 Max with one Torch thread, collect one complete-games rollout with
