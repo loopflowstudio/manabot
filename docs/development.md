@@ -1,8 +1,11 @@
 # Development
 
 How to develop in this repository: commands, required checks, CI, releases,
-the clean-machine play proof, and where retained evidence lives. Conventions
-are in [AGENTS.md](../AGENTS.md); test-resource rules in [TESTING.md](../TESTING.md).
+the clean-machine play proof, and where retained evidence lives. Repo-wide
+conventions and the routing table to directory-scoped guides live in
+[AGENTS.md](../AGENTS.md) (each guide has a sibling `CLAUDE.md -> AGENTS.md`
+symlink; package `README.md` files explain how a subsystem works). Test-resource
+rules are in [TESTING.md](../TESTING.md).
 
 - [Environment and commands](#environment-and-commands)
 - [Validation by change area](#validation-by-change-area)
@@ -267,7 +270,7 @@ including semantic-kernel conformance, and focused browser interactions. Also:
   (its Learn fixture pins manifest and state digests) and
   `uv run --extra dev pytest tests/model/ -q` (checkpoint loading, the
   [pinned pilots](#pinned-pilots) and refusals by column, key and input
-  version). AGENTS.md lists the arena-admission and monitoring suite for world
+  version). [manabot/AGENTS.md](../manabot/AGENTS.md) lists the arena-admission and monitoring suite for world
   or observation-shape changes.
 - Trigger-order browser cases need the test-only ASGI root in
   `academy/ui/playwright.release.config.ts`. After building the frontend, run
@@ -400,6 +403,27 @@ step as well as forward, loss and gradients.
 It uses real compilation/discovery and checks iteration, delivery and experiment
 review boundaries without launching agents, games or training. The
 [work boundaries](workflows.md) document defaults and migration limits.
+
+**Context guides and experiment ledger.** Subsystem rules belong in the deepest
+`AGENTS.md` guide covering the code they constrain (with a sibling
+`CLAUDE.md -> AGENTS.md` symlink and an entry in root `AGENTS.md`'s routing
+table). After editing any `AGENTS.md`, `CLAUDE.md`, or `experiments/ledger.tsv`,
+verify the diff (or run the suite directly):
+
+```bash
+uv run --no-sync python scripts/verify_plan.py plan
+uv run --no-default-groups --group play-runtime --extra dev pytest \
+  tests/infra/test_context_docs.py -q
+```
+
+`scripts/verify_plan.py` routes those paths to `tests/infra/test_context_docs.py`
+and CI selects only `Python unit`. The test enforces the 18,000-byte ceiling on
+root `AGENTS.md` and each scoped guide, verifies every `CLAUDE.md -> AGENTS.md`
+symlink, checks that root's routing table names every scoped guide and every
+named guide exists, guards linked heading anchors (`AGENTS.md#commands` and the
+five `manabot/RESEARCH.md` anchors), and validates `experiments/ledger.tsv`'s
+schema and report paths. Release archives exclude `AGENTS.md` and `CLAUDE.md`
+(`tests/infra/test_release.py`).
 
 **New Python test modules.** Basenames must be unique across unpackaged test
 directories. Collect new modules with the existing tests of their CI invocation
@@ -574,8 +598,9 @@ neither skipped nor succeeded.
 | `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
-| Docs, Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
+| Docs, Markdown, `manabot/RESEARCH.md`, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 
 Runtime inputs such as experiment Markdown and benchmark data are not prose-only.
 `tests/infra/test_ci_selection.py` covers these boundaries, the aggregate, and the
