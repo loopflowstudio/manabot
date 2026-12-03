@@ -21,18 +21,27 @@ cramped owner.
    when it forces a card to combine unrelated rules in one variant.
 
    Before choosing the representation, inspect the closest precedent and its
-   regression tests in [Phase](https://github.com/phase-rs/phase),
-   [Forge](https://github.com/Card-Forge/forge) or [XMage](https://github.com/magefree/mage).
-   In Phase, start with `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`
-   or `crates/engine/src/types/{mana,game_state_size}.rs`. Consult another engine
-   only for an open rules or scaling question. Look for missed interactions,
+   regression tests in each of [Phase](https://github.com/phase-rs/phase),
+   [Forge](https://github.com/Card-Forge/forge) and [XMage](https://github.com/magefree/mage):
+   they fail differently, and a bug or ruling one caught is often missing from
+   the others.
+   - Phase: `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`
+     and `crates/engine/src/types/{mana,game_state_size}.rs`.
+   - Forge: `forge-game/src/main/java/forge/game/{trigger,replacement,staticability,cost,combat}/`,
+     the card's script under `forge-gui/res/cardsfolder/`, and simulation tests
+     under `forge-gui-desktop/src/test/java/forge/`.
+   - XMage: the keyword under `Mage/src/main/java/mage/abilities/keyword/`, the
+     card under `Mage.Sets/src/mage/cards/`, and its tests under
+     `Mage.Tests/src/test/java/org/mage/test/cards/`.
+
+   When an engine has no precedent for the mechanism, say so in the note. Look for missed interactions,
    scaling costs and clearer rule ownership. Judge fit by RL and self-play throughput,
    fast exact search forks, compact inline `Game` and `ManaCost`, complete
    sequential offers with low branching under `skip_trivial`, catalog-keyed identities and
    learnable append-only v11 observations. Skip parser, IR and storage rewrites.
 
-   Under `## Shared mechanisms`, give each mechanism one note. Cite the peer
-   source or regression, explain why to adopt or diverge, identify the affected
+   Under `## Shared mechanisms`, give each mechanism one note. Cite the source
+   or regression from each engine, explain why to adopt or diverge, identify the affected
    workload and name the directed Rust test. Give its source scenario and the
    rules outcome it should assert with managym's fixtures.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly

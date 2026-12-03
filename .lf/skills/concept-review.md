@@ -47,10 +47,9 @@ and recently landed card-coverage and engine work represent the same mechanic.
 Identify what the implementations can share and which rules require a distinction.
 Check the adopt-or-diverge reasoning in `## Shared mechanisms` against its
 cited implementation and the directed Rust test against the source scenario.
-Consult another engine only for an open rules or scaling question. Recover a
-missing note from the introducing slice's commit. If the citation is still
-missing or unchecked, inspect the closest precedent in
-Phase, Forge or XMage. Supply the checked note, including its directed test,
+Recover a missing note from the introducing slice's commit. If a citation is
+still missing or unchecked, or the note skips an engine, inspect the closest
+precedent in each of Phase, Forge and XMage. Supply the checked note, including its directed test,
 in the finding for realignment.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
