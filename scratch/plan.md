@@ -264,6 +264,8 @@ The eight directed probe tests passed in 14.25 seconds. The public API snapshot 
 
 `verify_plan.py run --base 3471313be` passed 270 tests in 51.426 seconds. Offline Etude validation accepted all nine arms, and the public API and scoped Ruff checks passed. The fork declaration uses `actor_critic`, the specified calibration, and default evaluations at +50, +100 and +200. The u400 learner input is still required for warm Adam.
 
+The merged clock and turn-history paths passed seven Rust schedule tests in 435.92 seconds including compilation. The focused Python clock, legacy resume, learner-fork fixture, probe CLI and focus-scoring checks passed 16 tests with two MLX skips in 100.92 seconds.
+
 ## Deferred findings
 
 - **Drift seating reads as a fork-vs-parent match** (second review note A) — Drop: Etude attaches rows to a seat; docstring and report explain it.
