@@ -675,3 +675,11 @@ An existing Colab L4 lease accepted the Scene smoke. I reused that lease
 for the sequential v11 control. After two launcher lock refusals, Etude
 admitted the queued control. The profiler shows the largest collection gaps
 in host preparation and inference.
+
+## Concept review 2026-12-03, taken headlessly
+
+Q1a (move the decision view under `managym/src/scene/`), Q2a (drop
+`certainty`), Q3a (shared game-settings record and family protocol before the
+comparison is read) and Q4a (Scene history as a separate Task) taken as
+recommended; all are reversible renames or private-column changes. Q5 (does
+the pairing table read wrong) needs a person. See the plan's dispositions.
