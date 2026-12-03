@@ -82,10 +82,22 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
 
 
 def position_digest(position: Position) -> str:
-    """Hash the position file's content, omitting an unset hidden-card count."""
+    """Hash the position file's content, omitting default-valued additive fields."""
     record = position.model_dump(mode="json")
     if position.villain_hidden_cards is None:
         del record["villain_hidden_cards"]
+    for side in ("hero", "villain"):
+        seat = record["setup"][side]
+        for key in ("graveyard", "exile", "tokens"):
+            if not seat[key]:
+                del seat[key]
+        for perm in seat["battlefield"]:
+            if perm["ready"] is True:
+                del perm["ready"]
+            if perm["controller"] is None:
+                del perm["controller"]
+            if perm["attached_to"] is None:
+                del perm["attached_to"]
     return canonical_sha256(
         {
             "position": record,

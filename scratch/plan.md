@@ -469,32 +469,16 @@ checkpoint.
 
 Then delete `scratch/` in the pre-land commit.
 
+## Ship-review decisions (2026-12-03; full text in `scratch/ship-review-notes.md`)
+
+- **F4 (File Task):** Filed `34651b` in `/Users/jack/src/etude` (`inbox`) — single-policy benchmark-suite eval kind and heat-matrix report panels in Etude.
+- **F5 (File Task):** Filed `MTG-680` (`d32751`) in `manabot` (`self-play`) — wire tactics heat matrix into the Etude experiment template and recalibrate on all 91 TLA positions.
+- **F3 (Fix here — Pass 17):** Add journaled `GameStateEdit.clear_hand` and `GameStateEdit.move_card` (hand / graveyard / exile / library_bottom) in `managym/src/flow/state_edit.rs`, expose `graveyard`, `exile`, `tokens`, `ready`, `controller`, and `attached_to` on `Position.setup`, migrate `manabot/tactics/play.py` completely off `scenario_*` onto `edit_game_state`, and verify tactics positions export `to_replay_json()` and open in Academy (`managym.replay.walk` + `managym.academy.watch.project_recorded_game`).
+- **F1, F2, F6, F7:** Dropped (keep all 9 classic cards in PR #672; defer/drop decision-memory scoring, belief-weighted EV puzzles, and QA CLI rough edges).
+
 ## Deferred findings
 
-- **Hand moves in `GameStateEdit`.** Journaled `ClearHand`/`MoveToHand` so
-  positions keep replay provenance and open in Academy. Separate engine Task.
-- **Journaled setup for Academy replay** (review f6). `scenario_*` makes
-  `to_replay_json()` fail on every position; 50/105 need a prelude (up to 23
-  choices). Needs journaled hand/graveyard/exile edits in
-  `managym/src/flow/state_edit.rs`, exposing `CreateToken`, `ready`,
-  `attached_to`, `controller` on `Position.setup`. Merges with the hand-moves
-  item above as one engine Task.
-- **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7,
-  181e5aed3 F5). New report with a committed paragraph over 81 public-info +
-  the TLA `playing_around` positions against the current villain, plus the
-  non-land-draw probe from the single-world review. The
-  disclosure comparison in the review used a configuration different from
-  the training setting. Ask whether 38-basic shells explain the flat `w64`
-  curve (ρ 0.295). Separate experiment.
-- **Score checkpoints with decision memory or belief features** (review
-  F4). `score_checkpoint` refuses them, so the models most likely to play
-  around a card cannot be scored. Needs decision records fed along the scored
-  line, including across the pre-fork prelude. Separate Task.
-- **Belief-weighted EV playing-around puzzles (and revealed-hand puzzles).**
-  Puzzles where playing around Card X genuinely *loses* in the blank-hand world
-  (requiring a prior distribution over `H`, connecting to
-  `OpponentDeckHypothesizer`), or where a specific villain card was explicitly
-  revealed in hand (engine + policy-input reveal surface). Separate Task.
+- Filed as separate Tasks: Etude benchmark-suite eval + heat-matrix report panel (`34651b` in `etude`), and Etude template wiring + 91-position TLA recalibration (`MTG-680`).
 
 ## Unchanged from the shipped design
 

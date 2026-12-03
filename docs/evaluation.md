@@ -1198,14 +1198,18 @@ trap wins (`["Island"]`) alongside the refuting hand (`["It'll Quench Ya!"]`)
 and its refuting action line.
 
 - **Rebuilding from spec.** Each run resets with the deal seed, keeps opening
-  hands, injects hands, battlefield and life at seat 0's turn-1 main priority
-  through `scenario_*`, applies `tapped`, `damage` and `counters` in a second
-  `edit_game_state` batch, and replays `prelude` up to the tested hero
-  decision. Phase, turn, stack, mana pool, graveyard and library order cannot
-  be injected directly; positions reach later steps through `prelude`. On
-  `playing_around`, the builder reserves copies for every possible hand on the
-  bottom of villain's library. It runs `prelude` once, starting with villain's
-  hand empty, and then forks one world per hand and deals those hidden cards
+  hands, clears both hands to library bottom via `GameStateEdit.clear_hand`,
+  places hands, graveyards, exiles, battlefield permanents (`ready`, `tapped`,
+  `controller`, `attached_to`), tokens (`create_token`) and life via journaled
+  `edit_game_state` batches, applies `damage` and `counters`, and replays
+  `prelude` up to the tested hero decision. Because every setup mutation is
+  journaled through `edit_game_state`, `env.snapshot().to_replay_json()` keeps
+  replay provenance and opens directly in Academy. Phase, turn, stack, mana
+  pool and library order are still reached through `prelude`. On
+  `playing_around`, the builder parks reserve copies on the bottom of villain's
+  library via `GameStateEdit.move_card(..., to="library_bottom")`, runs
+  `prelude` once with villain's hand empty, and then forks one world per hand
+  and deals those hidden cards via `GameStateEdit.move_card(..., to="hand")`
   alongside any cards drawn during the prelude.
 - **Hidden cards and deck construction.**
   - **Single-world categories.** Keep `setup.villain.hand` empty

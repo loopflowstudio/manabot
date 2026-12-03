@@ -95,9 +95,26 @@ Line = tuple[Choice, ...]
 Hand = tuple[str, ...]
 
 
+class AttachmentTarget(StrictModel):
+    side: Side
+    card: str
+    index: NonNegativeInt = 0
+
+
 class PermanentSetup(StrictModel):
     name: str
     tapped: bool = False
+    ready: bool = True
+    controller: Side | None = None
+    attached_to: AttachmentTarget | None = None
+    counters: dict[str, PositiveInt] = Field(default_factory=dict)
+    damage: NonNegativeInt = 0
+
+
+class TokenSetup(StrictModel):
+    key: str
+    tapped: bool = False
+    ready: bool = True
     counters: dict[str, PositiveInt] = Field(default_factory=dict)
     damage: NonNegativeInt = 0
 
@@ -105,6 +122,9 @@ class PermanentSetup(StrictModel):
 class SeatSetup(StrictModel):
     hand: tuple[str, ...] = ()
     battlefield: tuple[PermanentSetup, ...] = ()
+    graveyard: tuple[str, ...] = ()
+    exile: tuple[str, ...] = ()
+    tokens: tuple[TokenSetup, ...] = ()
     life: PositiveInt = 20
 
 
@@ -123,6 +143,8 @@ def remaining_cards(deck: dict[str, int], setup: SeatSetup) -> Counter[str]:
     counts = Counter(deck)
     counts.subtract(setup.hand)
     counts.subtract(perm.name for perm in setup.battlefield)
+    counts.subtract(setup.graveyard)
+    counts.subtract(setup.exile)
     return counts
 
 

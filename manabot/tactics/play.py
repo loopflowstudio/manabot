@@ -17,7 +17,15 @@ from manabot.tactics.choices import (
     resolve_choice,
     subjects,
 )
-from manabot.tactics.position import Hand, Line, Position
+from manabot.tactics.position import (
+    AttachmentTarget,
+    Hand,
+    Line,
+    PermanentSetup,
+    Position,
+    Side,
+    TokenSetup,
+)
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 
@@ -96,6 +104,30 @@ def matchup(position: Position) -> managym.GameSetup:
     ).to_rust()
 
 
+def _seat_index(side: Side | None, default: int) -> int:
+    if side is None:
+        return default
+    return HERO if side == "hero" else VILLAIN
+
+
+def _resolve_attachment_host(
+    position: Position,
+    target: AttachmentTarget,
+    obs: managym.Observation,
+) -> int:
+    permanents = (
+        obs.agent_permanents if target.side == "hero" else obs.opponent_permanents
+    )
+    matches = [
+        perm.id for perm in permanents if perm.characteristics.name == target.card
+    ]
+    if target.index >= len(matches):
+        raise PositionError(
+            f"{position.key}: attachment target {target.side}/{target.card}[{target.index}] not found"
+        )
+    return matches[target.index]
+
+
 def build_worlds(
     position: Position, seed: int, setup: managym.GameSetup
 ) -> tuple[Play, ...]:
@@ -114,14 +146,14 @@ def build_worlds(
         raise PositionError(
             f"{position.key}: villain_hidden_cards needs at least two possible hands"
         )
+    edit = managym.GameStateEdit
     worlds: list[Play] = []
     for hand in hands:
         env = root.env.clone_env()
-        for name in hand:
-            env.scenario_force_card_in_hand(VILLAIN, name)
-        # Villain's hand never changes the hero's legal actions, so the
-        # pending decision stays valid and only the observation is reread.
-        worlds.append(Play(env, env.decision_observation(), root_hand=hand))
+        obs = env.edit_game_state(
+            [edit.move_card(VILLAIN, name, to="hand", zone="library") for name in hand]
+        )
+        worlds.append(Play(env, obs, root_hand=hand))
     return tuple(worlds)
 
 
@@ -130,7 +162,7 @@ def build_position(
     seed: int,
     setup: managym.GameSetup,
 ) -> Play:
-    """Rebuild the root, preserving ordinary native decisions after injection."""
+    """Rebuild the root using journaled GameStateEdits so replays open in Academy."""
     env = managym.Env(seed=seed)
     obs = keep_opening_hands(env, env.reset(setup)[0])
     if (
@@ -143,45 +175,123 @@ def build_position(
             f"{position.key}: deal {seed} skipped hero turn-one main priority"
         )
 
+    edit = managym.GameStateEdit
+    # Batch 1: move both opening hands to the bottom of their libraries.
+    obs = env.edit_game_state([edit.clear_hand(HERO), edit.clear_hand(VILLAIN)])
+
+    # Batch 2: reserve hidden-hand copies, move cards into zones, create tokens, set life.
+    place_edits: list[managym.GameStateEdit] = []
+    if position.villain_hidden_cards is not None:
+        for name, count in position.villain_reserve().items():
+            for _ in range(count):
+                place_edits.append(
+                    edit.move_card(VILLAIN, name, to="library_bottom", zone="library")
+                )
+
+    placed_specs: dict[int, list[PermanentSetup | TokenSetup]] = {HERO: [], VILLAIN: []}
+    attached_specs: list[tuple[int, PermanentSetup]] = []
     for seat, authored in (
         (HERO, position.setup.hero),
         (VILLAIN, position.setup.villain),
     ):
-        env.scenario_clear_hand(seat)
-        if seat == VILLAIN and position.villain_hidden_cards is not None:
-            # Park every hidden hand's cards under the library for the forks.
-            for name, count in position.villain_reserve().items():
-                for _ in range(count):
-                    env.scenario_force_card_in_hand(seat, name)
-            env.scenario_clear_hand(seat)
         for name in authored.hand:
-            env.scenario_force_card_in_hand(seat, name)
+            place_edits.append(edit.move_card(seat, name, to="hand", zone="library"))
+        for name in authored.graveyard:
+            place_edits.append(
+                edit.move_card(seat, name, to="graveyard", zone="library")
+            )
+        for name in authored.exile:
+            place_edits.append(edit.move_card(seat, name, to="exile", zone="library"))
         for perm in authored.battlefield:
-            env.scenario_force_battlefield(seat, perm.name, True)
-        env.scenario_set_life(seat, authored.life)
+            if perm.attached_to is not None:
+                attached_specs.append((seat, perm))
+                continue
+            controller = _seat_index(perm.controller, seat)
+            place_edits.append(
+                edit.move_to_battlefield(
+                    seat,
+                    perm.name,
+                    zone="library",
+                    controller=controller if perm.controller is not None else None,
+                    ready=perm.ready,
+                    tapped=perm.tapped,
+                )
+            )
+            placed_specs[controller].append(perm)
+        for token in authored.tokens:
+            place_edits.append(
+                edit.create_token(
+                    token.key, seat, ready=token.ready, tapped=token.tapped
+                )
+            )
+            placed_specs[seat].append(token)
+        place_edits.append(edit.set_life(seat, authored.life))
 
-    obs = env.scenario_refresh()
-    edit = managym.GameStateEdit
-    edits: list[managym.GameStateEdit] = []
-    for authored, permanents in (
-        (position.setup.hero, obs.agent_permanents),
-        (position.setup.villain, obs.opponent_permanents),
+    if place_edits:
+        obs = env.edit_game_state(place_edits)
+
+    # Batch 3: apply damage and counters to placed permanents, and attach Auras.
+    attr_edits: list[managym.GameStateEdit] = []
+    for seat, permanents in (
+        (HERO, obs.agent_permanents),
+        (VILLAIN, obs.opponent_permanents),
     ):
-        for spec, perm in zip(authored.battlefield, permanents, strict=True):
-            if spec.name != perm.characteristics.name:
+        for spec, perm in zip(placed_specs[seat], permanents, strict=True):
+            if (
+                isinstance(spec, PermanentSetup)
+                and spec.name != perm.characteristics.name
+            ):
                 raise PositionError(
                     f"{position.key}: injected battlefield order or name changed"
                 )
-            if spec.tapped:
-                edits.append(edit.set_tapped(perm.id, True))
             if spec.damage:
-                edits.append(edit.set_damage(perm.id, spec.damage))
+                attr_edits.append(edit.set_damage(perm.id, spec.damage))
             for kind, count in sorted(spec.counters.items()):
-                edits.append(edit.set_counters(perm.id, kind, count))
-    if edits:
-        obs = env.edit_game_state(edits)
+                attr_edits.append(edit.set_counters(perm.id, kind, count))
 
-    # Refreshing an injected root publishes priority without running the tick.
+    attached_by_controller: dict[int, list[PermanentSetup]] = {HERO: [], VILLAIN: []}
+    counts_before = {
+        HERO: len(obs.agent_permanents),
+        VILLAIN: len(obs.opponent_permanents),
+    }
+    for seat, perm in attached_specs:
+        assert perm.attached_to is not None
+        host_id = _resolve_attachment_host(position, perm.attached_to, obs)
+        controller = _seat_index(perm.controller, seat)
+        attr_edits.append(
+            edit.move_to_battlefield(
+                seat,
+                perm.name,
+                zone="library",
+                controller=controller if perm.controller is not None else None,
+                ready=perm.ready,
+                tapped=perm.tapped,
+                attached_to=host_id,
+            )
+        )
+        attached_by_controller[controller].append(perm)
+
+    if attr_edits:
+        obs = env.edit_game_state(attr_edits)
+
+    # Batch 4: apply counters or damage on newly attached Auras, if any.
+    aura_attrs: list[managym.GameStateEdit] = []
+    for seat, permanents in (
+        (HERO, obs.agent_permanents[counts_before[HERO] :]),
+        (VILLAIN, obs.opponent_permanents[counts_before[VILLAIN] :]),
+    ):
+        for spec, perm in zip(attached_by_controller[seat], permanents, strict=True):
+            if spec.name != perm.characteristics.name:
+                raise PositionError(
+                    f"{position.key}: injected Aura order or name changed"
+                )
+            if spec.damage:
+                aura_attrs.append(edit.set_damage(perm.id, spec.damage))
+            for kind, count in sorted(spec.counters.items()):
+                aura_attrs.append(edit.set_counters(perm.id, kind, count))
+    if aura_attrs:
+        obs = env.edit_game_state(aura_attrs)
+
     play = Play(env, obs)
     if len(obs.action_space.actions) == 1:
         play = replace(play, obs=env.step(0)[0])

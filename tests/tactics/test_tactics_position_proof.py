@@ -8,6 +8,7 @@ from manabot.tactics.adversary import Search, adversary
 from manabot.tactics.choices import HERO, VILLAIN, PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
+    build_worlds,
     commit,
     finished,
     matchup,
@@ -16,15 +17,24 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import (
     AbilityTarget,
+    AttachmentTarget,
     CardChoice,
+    Decks,
     Decline,
     Pass,
+    PermanentSetup,
+    Position,
+    SeatSetup,
+    Setup,
     Target,
+    TokenSetup,
     read_position,
 )
 from manabot.tactics.proof import prove
 from manabot.tactics.score import legal_argmax, passive_hero, score_deal
 import managym
+from managym.recording import read_record
+from managym.replay import walk
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
 GREEDY_BLOCK = Path(__file__).with_name("positions") / "greedy_block.json"
@@ -366,3 +376,99 @@ def test_greedy_choice_ignores_padding_and_rejects_non_finite_logits() -> None:
     for bad in (np.nan, np.inf):
         with pytest.raises(ValueError, match="non-finite"):
             legal_argmax(np.array([0.1, bad, 0.2], dtype=np.float32), 3)
+
+
+@pytest.mark.parametrize(
+    "key",
+    (
+        "lethal/burn_the_blocker",
+        "blocking/vehicle_can_block_now",
+        "playing_around/pay_for_the_counter",
+        "playing_around/keep_the_flyer_out_of_a_pumped_block",
+    ),
+)
+def test_tactics_positions_export_replay_json_and_walk(
+    key: str, tmp_path: Path
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    worlds = build_worlds(position, 0, matchup(position))
+    for index, play in enumerate(worlds):
+        raw = play.env.snapshot().to_replay_json()
+        restored = managym.GameSnapshot.from_replay_json(raw).restore()
+        assert restored.state_digest() == play.env.state_digest()
+        path = tmp_path / f"{position.name}_{index}.json"
+        path.write_text(raw)
+        replay = walk(read_record(path))
+        list(replay)
+        assert replay.stop is not None and replay.stop.status == "interrupted"
+        assert replay.env.state_digest() == play.env.state_digest()
+
+
+def test_setup_supports_graveyard_exile_tokens_ready_controller_and_auras(
+    tmp_path: Path,
+) -> None:
+    position = Position(
+        name="journaled_setup_fields",
+        category="lethal",
+        note="Verify graveyard, exile, tokens, ready, controller, and attached_to.",
+        decks=Decks(
+            hero={
+                "Mountain": 35,
+                "Gray Ogre": 2,
+                "Hill Giant": 1,
+                "Pacifism": 1,
+                "Lightning Bolt": 1,
+            },
+            villain={"Island": 39, "Savannah Lions": 1},
+        ),
+        setup=Setup(
+            hero=SeatSetup(
+                hand=("Lightning Bolt",),
+                graveyard=("Gray Ogre",),
+                exile=("Gray Ogre",),
+                battlefield=(
+                    PermanentSetup(name="Mountain"),
+                    PermanentSetup(
+                        name="Hill Giant", ready=False, controller="villain"
+                    ),
+                    PermanentSetup(
+                        name="Pacifism",
+                        attached_to=AttachmentTarget(
+                            side="villain", card="Savannah Lions"
+                        ),
+                    ),
+                ),
+                tokens=(TokenSetup(key="token.spirit", ready=False, tapped=True),),
+                life=12,
+            ),
+            villain=SeatSetup(
+                battlefield=(PermanentSetup(name="Savannah Lions"),),
+                life=3,
+            ),
+        ),
+        win=(Pass(),),
+        traps=((Pass(),),),
+        win_by=1,
+    )
+    play = build_position(position, 0, matchup(position))
+    obs = play.obs
+    assert obs.agent.life == 12
+    assert obs.opponent.life == 3
+    assert obs.agent.zone_counts[managym.ZoneEnum.GRAVEYARD] == 1
+    assert obs.agent.zone_counts[managym.ZoneEnum.EXILE] == 1
+    hero_names = {p.characteristics.name for p in obs.agent_permanents}
+    villain_names = {p.characteristics.name for p in obs.opponent_permanents}
+    assert "Pacifism" in hero_names
+    assert any(p.tapped and p.is_summoning_sick for p in obs.agent_permanents)
+    assert {"Savannah Lions", "Hill Giant"} <= villain_names
+    giant = next(
+        p for p in obs.opponent_permanents if p.characteristics.name == "Hill Giant"
+    )
+    assert giant.is_summoning_sick
+
+    raw = play.env.snapshot().to_replay_json()
+    path = tmp_path / "journaled_setup.json"
+    path.write_text(raw)
+    replay = walk(read_record(path))
+    list(replay)
+    assert replay.env.state_digest() == play.env.state_digest()
