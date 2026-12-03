@@ -70,7 +70,7 @@ All other `Some(...)` entries in `TOKENS` and `RECORDS` were verified to target 
 - All checkpoint consumers benefit automatically through `read_container` / `admit_checkpoint` with no Python API or wire change: `manabot.model.interface`, `manabot.model.catalog.inspect_checkpoint`, `manabot.backends.torch.checkpoint.load_checkpoint`, `manabot.backends.mlx.checkpoint`, `manabot.sim.policy_provider`, Academy Play/Watch, and Etude eval.
 - `tests/model/test_checkpoint_binding.py` — offline regression tests for the retired keys and coexistence/collision cases.
 - Committed in `e37ad5566`: the 3 missing keys as `None` and a partial check in `tests/model/test_checkpoint_binding.py` that reuses `tokens[old]` for all three keys (must become distinct rows).
-- `docs/observation-and-model.md#the-rename-table` (line 557) and the `token_renames.rs` module comment: state what `Some` means.
+- `docs/observation-and-model.md#the-rename-table` and `docs/development.md#pinned-pilots` — drafted in `write-docs` (read before implementing); `managym/src/cards/token_renames.rs` module comment to match in pass 1.
 - New fixture: the champion's `record_token_keys` / `record_name_keys`.
 
 ## Absent and error states
@@ -144,7 +144,7 @@ The next concept review passes when:
    - `manabot/policy/binding.py`: hoist `learned`; retire an old key whose successor the writer learned.
    - `managym/src/cards/token_renames.rs`: `SpellsCastLastTurn` variant and `/EffectValue::SpellsCastLastTurn` to `None`; keep the other five `Some`; unique-successor assertions in both ledger tests; legacy-token classification test; module comment on `Some` semantics. `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo test --manifest-path managym/Cargo.toml --locked token_renames`, rebuild the release wheel and atomically install `_managym.cpython-313-darwin.so`.
    - Fetch the champion from R2 (`r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors`; not in `/tmp`, credentials via Doppler) and commit only its two key arrays as a small JSON fixture under `tests/fixtures/`; add the classification test.
-   - Tests from review targets 1–2; docs edit from target 5.
+   - Tests from review targets 1–2; align `managym/src/cards/token_renames.rs` module comment with `docs/observation-and-model.md#the-rename-table` (target 5).
    - Run `uv run pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check`, ruff on touched files, and the acceptance check (three checkpoints in `/tmp`, champion fetched to `/tmp/mtg681-champion-u800.safetensors`).
    - Teaches: whether the f1 path leaves the pilot and all four checkpoints exactly as the all-`None` probe did.
 

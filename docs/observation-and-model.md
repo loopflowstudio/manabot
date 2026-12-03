@@ -508,7 +508,7 @@ can use an expanded card set on a later revision.
 | --- | --- |
 | Cards, tokens or names were added | Loads. Learned rows move to their keys' new positions. A row for a key the checkpoint never saw starts at the mean of its table's learned rows. |
 | A card it trained on is serialized differently (a renamed Rust type, a variant folded into another) | Loads. The model treats every serialization change as a respelling, including a change in the card’s rules. It reads the program stored in the checkpoint for every trained card. |
-| A token or record name the runtime emits was renamed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
+| A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
 | A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
@@ -557,15 +557,28 @@ seated.
 ### The rename table
 
 Learned rows are keyed by the hash of a name: a Rust variant, structure, field
-or record name. Renaming one in the engine would leave the trained row
-unreachable, so [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs)
-lists every rename since the oldest supported checkpoint, beside the
-serializer that hashes the names. An entry has this form:
+or record name. Renaming, folding or removing one in the engine would leave a
+trained row unreachable, so
+[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs)
+lists every retired name since the oldest supported checkpoint, beside the
+serializer that hashes the names. Each entry pairs an old name with an optional
+live successor:
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
+(Field, "exile_instants_and_sorceries", Some("exile_instead_of_graveyard")),
 (Structure, "ManaUse", None),
 ```
+
+- `Some(new)`: the live successor inherits the old name's learned vector unless
+  the checkpoint learned `new` under its own key. When a checkpoint learned both
+  (the old name was folded into an already-live name), the runtime row keeps
+  `new`'s learned vector and the old name retires so stored card programs still
+  read its original vector. At most one old name may name a given live
+  successor.
+- `None`: the name retires without a successor — it was removed, split across
+  several tokens, or is an additional old name folded into a successor another
+  entry already claims. Stored card programs still read its learned vector.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -583,8 +596,11 @@ in a temporary Git archive. Look up the family and packed key together:
 record_name 5779523629 execution/6/land choices remaining
 ```
 
-Add an entry in the change that renames the type. The
-[pinned pilots](development.md#pinned-pilots) fail a pull request that forgets.
+Add an entry in the change that renames, folds or removes the type. The
+[pinned pilots](development.md#pinned-pilots), the committed champion key
+tables in `tests/model/test_checkpoint_binding.py` and the `token_renames` unit
+tests fail a pull request that omits a retired name or assigns two old names to
+the same successor.
 
 ### Checkpoints written before keys were recorded
 
