@@ -480,6 +480,29 @@ def test_independent_population_retains_event_ids_and_mirrors(tmp_path: Path) ->
         )
 
 
+def test_grouped_population_reaches_recorded_roots(decks: UniformDecks) -> None:
+    source = UniformDecks(
+        decks=decks.decks, sampling="uniform-independent-v1", group_sizes=(1, 2)
+    )
+    collector = _collector(source)
+    try:
+        env = collector._env
+        grouped = env.current_player_configs()
+        seeds = env.current_game_seeds()
+        assert env.identities["deck_source"]["group_sizes"] == [1, 2]
+        env.reset_seeds_into_buffers(seeds)
+        assert [[p.name for p in pair] for pair in grouped] == [
+            [p.name for p in pair] for pair in env.current_player_configs()
+        ]
+    finally:
+        close_collector(collector)
+    for sizes in ((1, 1), (0, 3), (4,)):
+        with pytest.raises(ValueError, match="deck groups"):
+            UniformDecks(
+                decks=decks.decks, sampling="uniform-independent-v1", group_sizes=sizes
+            )
+
+
 @pytest.mark.parametrize("mode", ["closed", "mixed"])
 def test_source_disclosure_preserves_open_identity(
     mode: DecklistSampling,
