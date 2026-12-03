@@ -456,3 +456,11 @@ the engine's announced cost and hybrid choices. Elemental Teachings marks
 the opponent's picks while the lands remain revealed in the library, then
 the engine moves the complete split together. Academy fixtures are replayed
 from their existing Commands to record the combined engine's digests.
+
+## Announced tap costs
+
+The sync already projected the native tap offers. The shared `TapCost`
+prompt uses the same predicate, remaining count and purpose for mana and
+other abilities. `TappedForCost` reads the engine's receipt for printed
+and station taps, including a source that paid its own tap symbol. Crew
+and saddle keep `TappedForPower` for their power contributions.

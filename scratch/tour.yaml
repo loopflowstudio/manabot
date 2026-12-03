@@ -1,11 +1,13 @@
-at: 35340eee7459aff27a1e7c8ea71e67abe6a62dce
+at: 26a4d0cd7dbd6a1896d45392512ad112730396f4
 first:
   - path: docs/engine.md
-    why: Describes paid casts, exact exile links, and decline
+    why: Describes eligible taps and their committed payers
+  - path: managym/src/scene/nodes.rs
+    why: Names the paid tap relation
   - path: managym/src/scene/offers.rs
-    why: Projects native cast terms and the decline effect
+    why: Shares the remaining tap prompt and native offers
   - path: managym/src/scene/mod.rs
-    why: Keeps Bilbo's replacement on announced and stacked spells
-  - path: tests/model/test_scene_resolution_casts.py
-    why: Scores both branches and executes payment and resolution
+    why: Links the engine receipt to visible ability payers
+  - path: tests/model/test_scene_activations.py
+    why: Scores and executes every Rioter and Trio branch
 hide: []
