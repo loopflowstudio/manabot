@@ -1,4 +1,4 @@
-at: 03859f353adf6c4460d84936d7fcd1ec22d098f1
+at: c58c4cbbc723d1c406161b4fbd3b0be90805a418
 first:
   - path: docs/pro-games.md
     why: Review, correct, compile and watch a broadcast game
@@ -7,15 +7,17 @@ first:
   - path: scratch/broadcast-review.md
     why: Log byte comparison, erasure counts and Academy checks
   - path: manabot/pro_games/schema.py
-    why: Name-only zone listings and card state on plays
+    why: Timeline entries, printing references and copy numbers
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
   - path: manabot/pro_games/positions.py
-    why: Keep state on matched copies and reset turns
+    why: Select the departing copy and preserve recorded state
   - path: manabot/pro_games/validate.py
     why: Timeline checks and play erasure diagnostics
   - path: manabot/pro_games/readable.py
-    why: Moves and card updates within each play
+    why: Moves, copy numbers and card updates under each play
+  - path: content/pro_games/transcripts/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.json
+    why: The second Enforcer leaves at 314 seconds
   - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
     why: Turn nine shows attacks and taps
   - path: manabot/pro_games/admit.py

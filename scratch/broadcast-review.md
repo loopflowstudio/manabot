@@ -413,3 +413,31 @@ The transcript suite and the framework-free import check passed all 25
 focused tests. The public API matched its snapshot. The tactics tree matched
 the shared MTG-535 base. The compiled logs, report and screenshots are under
 `.runs/pro-games/pass13/`.
+
+## Pass 14
+
+The Kaldheim move at 314s names the second Enforcer. The first remains a
+tapped 3/2 through the 315s look and its tap state clears at the 319s turn
+entry. The two Neon Dynasty moves and the Karlov quarterfinal move name
+copy 1. All nine transcripts validate and the three affected Markdown
+files show those copy numbers.
+
+All nine Arena logs, totaling 879 GRE states, passed the pinned parser.
+Eight logs are byte-identical to Pass 13. The Kaldheim log corrects the
+Enforcer's tap flag at 314s and 315s and keeps the surviving card in its
+earlier battlefield order through the finish. Zone membership, object IDs
+and other state fields match Pass 13. The erasure report now counts
+171/525 unconfirmed moves or life changes, down from 172/525. The removed
+item is Neon Dynasty's 494s Goblin removal. It still counts 62 plays with
+only card state.
+
+Academy at `67db43774` opened Kaldheim from History with the card table.
+Chromium stepped through all 98 positions. It showed two Enforcers before
+combat damage, one tapped Enforcer at 314s and 315s, and one with no tap
+marker at 319s. It showed Huschenbeth winning and recorded zero browser
+console or page errors. The server ran with training imports and engine
+game construction disabled. The logs, report and screenshot are under
+`.runs/pro-games/pass14/`.
+
+The transcript and framework-free import checks passed all 26 tests. The
+public API matched its snapshot.
