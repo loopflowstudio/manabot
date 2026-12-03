@@ -71142,6 +71142,18 @@
    "sha256": "23fc3b706358edcd45e6711a280e34dcc1b41535ade7c4bc633e9809349883e3",
    "bytes": 17004
   },
+  "experiments/data/search_sweep/laptop-latency.jsonl": {
+   "sha256": "a42b6486d11701088ccd2f7bfdc8d0fc9235ebda207877349ac64aacd19e1dea",
+   "bytes": 37005
+  },
+  "experiments/data/search_sweep/laptop-prefixes.npz": {
+   "sha256": "440cd0fb138359e4079654620ef6d50da13ca690f284aefc9d46602e411fd8cf",
+   "bytes": 2655877
+  },
+  "experiments/data/search_sweep/laptop-throughput.jsonl": {
+   "sha256": "69f8b0c56d0ce349d93ade44964558b6a6e3dfa62aa648fd2de4874cc1ae2df8",
+   "bytes": 7765
+  },
   "experiments/data/seat-comparison-v1/curves.svg": {
    "sha256": "964876ffe00c14e7817d5763ed659c1370993c653383155ed4520e968af25b11",
    "bytes": 57340

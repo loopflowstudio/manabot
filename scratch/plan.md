@@ -104,7 +104,7 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 1. **One rollout loop.** Complete in `c979f8a22`.
 2. **Search seats in `play_pairings`.** Complete in `f7fd7d815`.
-3. **Sweep and report.** Commit the report's opening (question, prediction, refuting result, cost cap) first; `experiments/search_sweep.py` (`demo`, `throughput`, `record`, `score`, `play`); laptop latency matrix; CUDA throughput on an 8-aligned checkpoint (`tla_aligned_bf16/screen-ep2@40901` or `w384l8`); largest-budget recording + offline prefix scoring; finalists' paired deals on rented GPU; promote winning floor/probe to defaults.
+3. **Sweep and report.** Implemented in `6691508d5`, with the report prediction and USD 5 cap frozen in `b9e6081c0`. Laptop timings and offline scoring are complete. Both planned GPU checkpoints failed admission, so CUDA throughput and paired strength go to realign and ship-review.
 
 
 ### Pass 1 verification
@@ -120,6 +120,12 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 - On CPU, all eight paired legs completed with identical Command choices, state digests and outcomes at one and eight concurrent slots. Native heuristic and checkpoint opponents both replayed, and the ordinary and search seats shared one checkpoint load.
 - On M4 Max MLX float32 with the trained w64 checkpoint, eight TLA legs capped at 12 Commands each used 16 worlds, depth 12 and a 0.01 prior floor. One slot took 10.973 s with 792 forwards of up to 80 rows. Eight slots took 9.576 s with 156 forwards of up to 288 rows. Both evaluated 27,552 rows and produced replay-checked results. Total forward time fell from 7.218 s to 6.558 s. This opening-game throughput smoke leaves CUDA and playing strength for the sweep.
 - To seat a finalist, set the Etude checkpoint player's `config["local_update"]` to the chosen `LocalSearchConfig` settings and set its `config["prior_floor"]` explicitly. The arena plays the completed budget with compact compatible-prior sampling. The Academy probe deadline is a separate latency measurement.
+
+### Pass 3 findings
+
+- The hosted w64 checkpoint ran at MLX float32. The M4 Max completed 16×12 at p95 0.247 s and 128×12 at p95 1.738 s across four searched positions, three repeats each. Eight of twelve positions skipped at the 0.01 floor. Scoring 1,008 cells from a single 512×40 recording per position supported retaining the 16-world Academy probe and 0.01 floor. The tape peaked at 6.29 GiB RSS.
+- The completed GPU declaration compares 16×12 and 64×12 to their base checkpoint across the same 12 open-deck deals, pooling eight legs and rejecting a deal from the score if any leg fails. Etude accepted all 24 match declarations and quoted an L4. No rental started.
+- **Counterexample to the GPU premise.** The `screen-ep2@40901` u400 candidate failed admission on unexplained record-token key `5219941014`. The `l4_ceiling_s2/w384l8@40902` u800 alternative failed on ambiguous learned token row `1480` for runtime row `563`. A recently trained `tla_turn_lambda/value-050@40902` u100 also failed on `5219941014`. Realign first needs an admitted aligned checkpoint or a verified compatibility repair. Then run `experiments/search_sweep.py` under the USD 5 cap using the frozen question and same deals. GPU throughput, strength, and the final GPU preset remain unverified.
 
 ## Review targets
 
