@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-678 concept review: state triggers during a resolution (CR 603.8)</title>
+<title>MTG-678 concept review 2: a resolving state trigger (CR 603.8)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,18 +848,38 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-678 concept review: state triggers during a resolution (CR 603.8)</h1>
+<h1>MTG-678 concept review 2: a resolving state trigger (CR 603.8)</h1>
 
-<p><strong>Area taken:</strong> the plan in <code>scratch/plan.md</code> before any code — how the engine decides
-<em>when</em> a state trigger triggers, <em>which</em> sources have one, and <em>whether</em> an occurrence is already
-waiting. It serves real games where a condition is true only between two instructions of one resolution (a blink, a
-discard-then-draw). Nothing is built yet; <code>HEAD</code> is the plan commit. The plan has no
-<code>## Review targets</code> section.</p>
+<p><strong>Area taken:</strong> how the engine answers "has this state trigger already triggered?" across the whole
+life of an occurrence — waiting, on the stack, resolving — because Pass 1 found the planned boundary check
+double-triggers. It serves ordinary games with Mazemind Tome, Olivia or Emperor Crocodile in play. The branch still
+holds no engine code: its own diff is <code>docs/engine.md</code> and <code>scratch/</code>, stacked on MTG-578
+(PR #718, open).</p>
 
-<p><strong>Verdict:</strong> the rule the plan lands on is right — capture into <code>pending_triggers</code> at every
-committed boundary, leave SBAs and placement at priority, add no state. Three things make it bigger than it needs to
-be: it writes the boundary out by hand at seven sites, it gives "has a state trigger" a second owner, and it offers
-to re-implement a function an open PR is rewriting.</p>
+<p><strong>Verdict:</strong> the boundary design stands. The duplicate comes from one place where the engine's model
+differs from the rules: the rules keep a resolving ability on the stack until the last step of its resolution; the
+engine pops it before the first instruction. Give that popped state trigger one home in <code>GameState</code> while
+it resolves, cleared at one site, and the Pass 1 witnesses pass with nothing threaded through frames.</p>
+
+<h2>Review targets from the plan</h2>
+
+<table>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1. <code>settle_day_night</code> gone; <code>settle_event_boundary</code> with two callers</td><td><strong>no</strong></td>
+<td><code>settle_day_night</code> still at <code>day_night.rs:107</code> with three callers
+(<code>decision.rs:1704</code>, <code>decision.rs:1914</code>, <code>proposed_event.rs:1663</code>). The trial patch was
+removed. Still the right target.</td></tr>
+<tr><td>2. No <code>has_state_triggers</code> flag; guard reads <code>TriggerIndex</code> kinds</td><td><strong>no</strong></td>
+<td>No flag exists (good); no <code>kinds</code> field or guard either. Baseline counts are recorded
+(188,684 index builds in <code>bench_steps</code>); the after number is not.</td></tr>
+<tr><td>3. Synced to MTG-578; diff against #718 is "only the guard"</td><td>half</td>
+<td>Synced at <code data-no-check>60d69f4e2</code>. The "only the guard" half is wrong as written and should change:
+see finding 1, which adds one lookup arm to <code>state_trigger_waiting</code>.</td></tr>
+<tr><td>4. Done-when tests pass; before/after numbers recorded</td><td><strong>no</strong></td>
+<td>Both CR tests still carry <code>#[ignore = "MTG-611: …"]</code>; no Crocodile or Olivia blink test.</td></tr>
+</tbody>
+</table>
 
 <h2>Do the concepts line up?</h2>
 
@@ -867,173 +887,210 @@ to re-implement a function an open PR is rewriting.</p>
 <thead><tr><th>What a rules reader knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr>
-  <td>"As soon as the game state matches" (CR 603.8): after anything changes the game, before the next thing does</td>
-  <td>Plan: <code>settle_day_night(); check_state_triggers();</code> written at 5 sites, plus 2 new suspension sites and the untap step</td>
+  <td>A state trigger "doesn't trigger again until the ability has resolved, has been countered, or has otherwise left the stack" (CR 603.8)</td>
+  <td><code>Game::state_trigger_waiting</code>: unplaced triggers, then <code>stack_objects</code></td>
   <td><strong>no</strong></td>
-  <td>One idea, no name. Day/night already calls this moment "an event boundary" in its docstring; the plan pairs a second call beside it everywhere instead of naming the boundary once. Finding 1.</td>
+  <td>"Resolving" is a third place and the lookup has two. Invisible while the check ran only at priority, because nothing is resolving then. Finding 1.</td>
 </tr>
 <tr>
-  <td>"This permanent has a state trigger and it functions"</td>
-  <td><code>TriggerIndex</code> entries with <code>EventKinds::STATE_TRIGGER</code> (exists) <em>and</em> planned <code>SourceSeed::has_state_triggers</code> / <code>LayerBoard::has_state_triggers</code></td>
+  <td>An ability leaves the stack as the final part of its resolution (CR 608.2)</td>
+  <td><code>resolve_top_of_stack</code>: spells stay until completion; abilities are popped first and live in a local <code>EffectFrame</code></td>
   <td><strong>no</strong></td>
-  <td>One fact, two owners, kept equal by a debug assertion. The second owner also puts command-zone emblems on the layer board, which holds only permanents. Finding 2.</td>
+  <td>One rule, two treatments. While an ability resolves it is in no <code>GameState</code> field unless it happens to be suspended. Finding 1 patches the consequence; question 1 is the model.</td>
 </tr>
 <tr>
-  <td>"That ability" — a printed or a granted state trigger of one object</td>
-  <td>Plan: tuple <code>(source_ref, ability_index, acquired, inline_effects)</code>; MTG-578 (PR #718, open): <code>TriggerAbility::{Printed, Granted}</code> with its own comparison</td>
+  <td>"As soon as the game state matches": after anything changes, before the next thing does</td>
+  <td>Planned <code>Game::settle_event_boundary</code>, two callers</td>
+  <td>yes (planned)</td>
+  <td>Unchanged by Pass 1. The boundary was right; the "already triggered" answer at the boundary was wrong.</td>
+</tr>
+<tr>
+  <td>"That ability": a printed or granted state trigger of one exact object</td>
+  <td><code>TriggerAbility::{Printed, Granted}</code> compared against four fields of a record</td>
+  <td>yes</td>
+  <td>MTG-578's comparison is reused as is; a third record feeds the same closure.</td>
+</tr>
+<tr>
+  <td>What the engine does today</td>
+  <td><code>docs/engine.md</code> "Event boundaries", state-trigger paragraph</td>
   <td><strong>no</strong></td>
-  <td>Two descriptions of the same identity on two branches, and the plan's is the looser one. Finding 3.</td>
-</tr>
-<tr>
-  <td>A triggered ability waiting to go on the stack</td>
-  <td><code>GameState::pending_triggers</code> / <code>PendingTrigger</code></td>
-  <td>yes</td>
-  <td>Reused as is: already cloned by <code>GameSnapshot</code>, hashed, restored on payment rollback, carries LKI and the grant.</td>
-</tr>
-<tr>
-  <td>"Doesn't trigger again until it has left the stack"</td>
-  <td><code>Game::state_trigger_waiting</code> over unplaced triggers and the stack</td>
-  <td>yes</td>
-  <td>Derived from existing records; no flag to reset.</td>
-</tr>
-<tr>
-  <td>State-based actions wait for priority (CR 704.3–704.4)</td>
-  <td><code>stabilize_before_priority</code>, unchanged</td>
-  <td>yes</td>
-  <td>The plan keeps capture and SBAs separate, which is what the Maro example requires.</td>
-</tr>
-<tr>
-  <td>Emperor Crocodile, Olivia, Airbender Ascension, Clone</td>
-  <td>Card definitions in existing rules types</td>
-  <td>yes</td>
-  <td>Crocodile needs no new variant and pairs with a real blink. Good witness.</td>
+  <td>The doc states <code>Game::settle_event_boundary</code> and mid-resolution capture as present. Neither exists at <code>HEAD</code>. Finding 2.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the boundary has no name</h2>
+<h2>Biggest mismatch: a resolving ability is nowhere</h2>
 
-<p>The engine already recognises the moment. This is the whole of it today:</p>
+<p>The pop, with the comment that names the asymmetry:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/day_night.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/day_night.rs:104-111</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>    /// [`Game::sync_day_night`] at an event boundary inside a resolution or</td></tr>
-<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>    /// event batch, matching what it turned over before the next</td></tr>
-<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>    /// instruction or choice can change the board (CR 603.2).</td></tr>
-<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>    pub(crate) fn settle_day_night(&amp;mut self) {</td></tr>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>        if self.sync_day_night() {</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>            self.process_game_events();</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>    }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:659-667</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="659"><td class="lf-ln lf-ln-single">659</td><td>    pub(crate) fn resolve_top_of_stack(&amp;mut self) {</td></tr>
+<tr class="lf-code-row" data-line="660"><td class="lf-ln lf-ln-single">660</td><td>        // A resolving spell stays on the stack through suspended decisions</td></tr>
+<tr class="lf-code-row" data-line="661"><td class="lf-ln lf-ln-single">661</td><td>        // (CR 608.2m). Abilities can move straight into the resolution frame.</td></tr>
+<tr class="lf-code-row" data-line="662"><td class="lf-ln lf-ln-single">662</td><td>        let stacked = match self.state.stack_objects.last() {</td></tr>
+<tr class="lf-code-row" data-line="663"><td class="lf-ln lf-ln-single">663</td><td>            None =&gt; return,</td></tr>
+<tr class="lf-code-row" data-line="664"><td class="lf-ln lf-ln-single">664</td><td>            Some(spell @ StackObject::Spell(_)) =&gt; spell.clone(),</td></tr>
+<tr class="lf-code-row" data-line="665"><td class="lf-ln lf-ln-single">665</td><td>            Some(_) =&gt; self.pop_stack().unwrap(),</td></tr>
+<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>        let source = stacked.effect_source();</td></tr>
 </tbody></table></div></div>
 
-<p>and the frame loop calls it before each instruction reads the board:</p>
+<p>The lookup that implements "until it has left the stack":</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1904-1907</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1904"><td class="lf-ln lf-ln-single">1904</td><td>            // Day and night follow what the previous instruction changed</td></tr>
-<tr class="lf-code-row" data-line="1905"><td class="lf-ln lf-ln-single">1905</td><td>            // before this one reads the board or asks a choice.</td></tr>
-<tr class="lf-code-row" data-line="1906"><td class="lf-ln lf-ln-single">1906</td><td>            self.settle_day_night();</td></tr>
-<tr class="lf-code-row" data-line="1907"><td class="lf-ln lf-ln-single">1907</td><td>            if let Some(decision) = self.execute_frame_effect(&amp;effect, &amp;mut frame) {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2286-2329</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2286"><td class="lf-ln lf-ln-single">2286</td><td>    /// CR 603.8: a state trigger doesn&#39;t trigger again while that exact</td></tr>
+<tr class="lf-code-row" data-line="2287"><td class="lf-ln lf-ln-single">2287</td><td>    /// source&#39;s occurrence waits to be put on the stack or is on it. A</td></tr>
+<tr class="lf-code-row" data-line="2288"><td class="lf-ln lf-ln-single">2288</td><td>    /// printed occurrence is its definition index with no program of its</td></tr>
+<tr class="lf-code-row" data-line="2289"><td class="lf-ln lf-ln-single">2289</td><td>    /// own; an acquired one is its acquiring effect and slot in that grant</td></tr>
+<tr class="lf-code-row" data-line="2290"><td class="lf-ln lf-ln-single">2290</td><td>    /// (CR 607.5), compared by program only when no effect acquired it.</td></tr>
+<tr class="lf-code-row" data-line="2291"><td class="lf-ln lf-ln-single">2291</td><td>    fn state_trigger_waiting(</td></tr>
+<tr class="lf-code-row" data-line="2292"><td class="lf-ln lf-ln-single">2292</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2293"><td class="lf-ln lf-ln-single">2293</td><td>        source: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="2294"><td class="lf-ln lf-ln-single">2294</td><td>        origin: TriggerAbility,</td></tr>
+<tr class="lf-code-row" data-line="2295"><td class="lf-ln lf-ln-single">2295</td><td>        granted: &amp;[EffectiveTrigger],</td></tr>
+<tr class="lf-code-row" data-line="2296"><td class="lf-ln lf-ln-single">2296</td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="2297"><td class="lf-ln lf-ln-single">2297</td><td>        let same = |source_ref: Option&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-code-row" data-line="2298"><td class="lf-ln lf-ln-single">2298</td><td>                    ability_index: usize,</td></tr>
+<tr class="lf-code-row" data-line="2299"><td class="lf-ln lf-ln-single">2299</td><td>                    acquired: Option&lt;GrantKey&gt;,</td></tr>
+<tr class="lf-code-row" data-line="2300"><td class="lf-ln lf-ln-single">2300</td><td>                    inline: &amp;Option&lt;Vec&lt;Effect&gt;&gt;| {</td></tr>
+<tr class="lf-code-row" data-line="2301"><td class="lf-ln lf-ln-single">2301</td><td>            source_ref == Some(source)</td></tr>
+<tr class="lf-code-row" data-line="2302"><td class="lf-ln lf-ln-single">2302</td><td>                &amp;&amp; match origin {</td></tr>
+<tr class="lf-code-row" data-line="2303"><td class="lf-ln lf-ln-single">2303</td><td>                    TriggerAbility::Printed(index) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2304"><td class="lf-ln lf-ln-single">2304</td><td>                        ability_index == index &amp;&amp; acquired.is_none() &amp;&amp; inline.is_none()</td></tr>
+<tr class="lf-code-row" data-line="2305"><td class="lf-ln lf-ln-single">2305</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="2306"><td class="lf-ln lf-ln-single">2306</td><td>                    TriggerAbility::Granted(slot) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2307"><td class="lf-ln lf-ln-single">2307</td><td>                        let grant = &amp;granted[slot];</td></tr>
+<tr class="lf-code-row" data-line="2308"><td class="lf-ln lf-ln-single">2308</td><td>                        ability_index == grant.ability_index</td></tr>
+<tr class="lf-code-row" data-line="2309"><td class="lf-ln lf-ln-single">2309</td><td>                            &amp;&amp; acquired == grant.acquired</td></tr>
+<tr class="lf-code-row" data-line="2310"><td class="lf-ln lf-ln-single">2310</td><td>                            &amp;&amp; inline.as_deref().is_some_and(|effects| {</td></tr>
+<tr class="lf-code-row" data-line="2311"><td class="lf-ln lf-ln-single">2311</td><td>                                grant.acquired.is_some() || effects == grant.ability.effects()</td></tr>
+<tr class="lf-code-row" data-line="2312"><td class="lf-ln lf-ln-single">2312</td><td>                            })</td></tr>
+<tr class="lf-code-row" data-line="2313"><td class="lf-ln lf-ln-single">2313</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="2314"><td class="lf-ln lf-ln-single">2314</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="2315"><td class="lf-ln lf-ln-single">2315</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="2316"><td class="lf-ln lf-ln-single">2316</td><td>        self.unplaced_triggers().any(|trigger| {</td></tr>
+<tr class="lf-code-row" data-line="2317"><td class="lf-ln lf-ln-single">2317</td><td>            same(</td></tr>
+<tr class="lf-code-row" data-line="2318"><td class="lf-ln lf-ln-single">2318</td><td>                trigger.source_ref(),</td></tr>
+<tr class="lf-code-row" data-line="2319"><td class="lf-ln lf-ln-single">2319</td><td>                trigger.ability_index,</td></tr>
+<tr class="lf-code-row" data-line="2320"><td class="lf-ln lf-ln-single">2320</td><td>                trigger.acquired,</td></tr>
+<tr class="lf-code-row" data-line="2321"><td class="lf-ln lf-ln-single">2321</td><td>                &amp;trigger.inline_effects,</td></tr>
+<tr class="lf-code-row" data-line="2322"><td class="lf-ln lf-ln-single">2322</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="2323"><td class="lf-ln lf-ln-single">2323</td><td>        }) || self.state.stack_objects.iter().any(|item| {</td></tr>
+<tr class="lf-code-row" data-line="2324"><td class="lf-ln lf-ln-single">2324</td><td>            matches!(item, StackObject::TriggeredAbility(trigger)</td></tr>
+<tr class="lf-code-row" data-line="2325"><td class="lf-ln lf-ln-single">2325</td><td>                if same(trigger.source_ref(), trigger.ability_index, trigger.acquired, &amp;trigger.inline_effects))</td></tr>
+<tr class="lf-code-row" data-line="2326"><td class="lf-ln lf-ln-single">2326</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="2327"><td class="lf-ln lf-ln-single">2327</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="2328"><td class="lf-ln lf-ln-single">2328</td><td></td></tr>
+<tr class="lf-code-row" data-line="2329"><td class="lf-ln lf-ln-single">2329</td><td>    /// &quot;When you cast this spell&quot; abilities of the spell just cast; the spell</td></tr>
 </tbody></table></div></div>
 
-<p>Priority stabilization says the same thing in different words — <code>sync_day_night</code>, then
-<code>collect_waiting_triggers</code>, which is <code>process_game_events</code> plus
-<code>check_state_triggers</code>:</p>
+<p>Walk Mazemind Tome with the boundary check on. Four page counters; the trigger goes on the stack and resolves.
+<code>pop_stack</code> removes it. The frame loop reaches its first boundary before "exile it" has run. The Tome is
+on the battlefield with four counters, nothing is unplaced, the stack no longer holds the occurrence, so
+<code>state_trigger_waiting</code> says no and a second occurrence is captured. That is the extra stack entry Pass 1
+saw. The empty-hand example fails the same way before its draw.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:1107-1111</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1107"><td class="lf-ln lf-ln-single">1107</td><td>    /// Collect occurrences in order without placing them on the stack.</td></tr>
-<tr class="lf-code-row" data-line="1108"><td class="lf-ln lf-ln-single">1108</td><td>    pub(crate) fn collect_waiting_triggers(&amp;mut self) {</td></tr>
-<tr class="lf-code-row" data-line="1109"><td class="lf-ln lf-ln-single">1109</td><td>        self.process_game_events();</td></tr>
-<tr class="lf-code-row" data-line="1110"><td class="lf-ln lf-ln-single">1110</td><td>        self.check_state_triggers();</td></tr>
-<tr class="lf-code-row" data-line="1111"><td class="lf-ln lf-ln-single">1111</td><td>    }</td></tr>
-</tbody></table></div></div>
+<p>The frame cannot answer it either. <code>check_state_triggers</code> is reached from inside
+<code>advance_event_batch</code>, which holds the batch and not the frame, and from child frames that do not carry
+the root's identity. The frame also drops the granted slot (<code>ability</code> is <code>None</code> whenever
+<code>inline_effects</code> is set).</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
-<pre>// proposed_event.rs, advance_event_batch
-self.settle_day_night();
-self.check_state_triggers();
-
-// decision.rs, frame loop (moved up)
-self.settle_day_night();
-self.check_state_triggers();
-
-// decision.rs, FrameCompletion::Paid
-self.settle_day_night();
-self.check_state_triggers();
-
-// decision.rs, continue_resolution
-self.refresh_control();
-self.settle_day_night();
-self.check_state_triggers();
-
-// tick.rs, StepKind::Untap
-self.check_state_triggers();</pre>
-<p>The next thing that follows the board (a second designation, a monarch-style status) is a third line at each site,
-and a site that gets one call but not the other is a silent rules bug.</p>
+<p><strong>Direction in the Pass 1 note</strong></p>
+<p>"Preserve the exact resolving occurrence for matching until resolution ends, including through nested frames,
+choices and restore", realigned across <code>resolution.rs</code>, <code>decision.rs</code> and
+<code>triggers.rs</code>.</p>
+<p>Read as a frame design this means: an identity on <code>EffectFrame</code>, inherited by every child frame,
+passed into <code>advance_event_batch</code>, read back out of <code>suspended_decision</code> and
+<code>cast_caller</code>, and ended on every <code>FrameCompletion</code> arm plus the early returns (fizzle,
+intervening-if, game over). One missed arm and the ability never triggers again.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
 <p><strong>Proposed (not built)</strong></p>
-<pre>/// What follows the board at an event boundary inside a
-/// resolution or event batch, before the next instruction or
-/// choice can change it: day and night turn over (CR 603.2)
-/// and state triggers whose condition holds trigger (CR 603.8).
-/// Triggers wait in `pending_triggers`; state-based actions
-/// and placement stay at priority (CR 704.3).
-pub(crate) fn settle_event_boundary(&amp;mut self) {
-    if self.sync_day_night() {
-        self.process_game_events();
-    }
-    self.check_state_triggers();
-}</pre>
-<p>Two callers: the end of <code>advance_event_batch</code> and the frame loop before it pops the next instruction or
-takes a completion arm. <code>settle_day_night</code> goes away (its body is the first three lines).
-<code>check_state_triggers</code> stays private to <code>triggers.rs</code> behind this and
-<code>collect_waiting_triggers</code>.</p>
+<pre>// GameState
+/// The state-triggered ability now resolving. The rules keep a
+/// resolving ability on the stack until the final part of its
+/// resolution (CR 608.2); the engine pops it first, so CR 603.8's
+/// "until it has left the stack" reads this too. Cleared when
+/// pre-priority stabilization begins: nothing is resolving then.
+pub resolving_state_trigger: Option&lt;Box&lt;TriggeredAbilityOnStack&gt;&gt;,
+
+// resolution.rs, resolve_triggered_ability, state conditions only
+*self.state.resolving_state_trigger_mut() = Some(Box::new(triggered.clone()));
+
+// stabilization.rs, stabilize_before_priority, first line
+*self.state.resolving_state_trigger_mut() = None;
+
+// triggers.rs, state_trigger_waiting: third arm, same closure
+|| self.state.resolving_state_trigger.as_deref().is_some_and(|trigger| {
+    same(trigger.source_ref(), trigger.ability_index,
+         trigger.acquired, &amp;trigger.inline_effects)
+})</pre>
+<p>One writer, one clearer, one reader. Because it is a <code>GameState</code> field, mid-resolution choices, exact
+<code>GameSnapshot::restore</code>, search clones and payment rollback carry it with no extra code.</p>
 
   </div>
 </div>
 
 
-<p><strong>Tested against the plan's own cases.</strong> Blink: the departure batch and the linked return are two
-batches, each ending in the boundary, so the alone state is seen. Discard-then-draw: two instructions, loop boundary
-between. Simultaneous wipe of source and watched creature: one batch, one check after it, source already gone. Choice
-mid-resolution and exact restore: the capture is already in <code>pending_triggers</code> when the frame suspends.
-Payment cancelled: rollback restores the vector.</p>
+<p><strong>Tested on the cases.</strong></p>
+<ul>
+<li><em>Tome, empty hand (the two failing witnesses):</em> the first boundary finds the resolving occurrence; no
+duplicate.</li>
+<li><em><code>a_state_trigger_loop_draws_while_its_condition_stays_true</code>:</em> resolution completes, the tick
+reaches <code>stabilize_before_priority</code>, the field clears, <code>collect_waiting_triggers</code> runs and the
+still-true condition triggers again. This is CR 603.8's "then, if … still matches, the ability will trigger
+again".</li>
+<li><em>Different source or grant at the same boundary:</em> the closure compares exact object, index and
+<code>GrantKey</code>, so a second Crocodile or a second grant still triggers.</li>
+<li><em>Fizzle, intervening-if false, game over, turn ended mid-resolution:</em> no completion arm to remember; the
+next stabilization clears whatever was set.</li>
+<li><em>Suspended choice:</em> <code>tick_priority</code> returns the suspended decision before it reaches
+stabilization (<code>tick.rs:591-603</code>), so the field survives the choice.</li>
+</ul>
 
-<p><strong>Counterexample kept.</strong> A single instruction that mutates twice with no batch and no boundary between
-would hide a transient state from both versions equally. No listed card does this; it is a note, not a fix.</p>
+<p><strong>What must be checked when built.</strong> That nothing reaches <code>stabilize_before_priority</code>
+while a resolution is parked in <code>cast_caller</code> (a cast during resolution, CR 608.2g). I read the guard for
+<code>suspended_decision</code> and <code>pending_choice_action_space</code> only; a
+<code>debug_assert!(self.state.suspended_decision.is_none() &amp;&amp; self.state.cast_caller.is_none())</code>
+beside the clear makes the assumption fail loudly.</p>
+
+<p><strong>Digest cost.</strong> The field is serialized and hashed only when set, so games with no state trigger
+keep their digests, as the plan requires. The plan's "No new field, no hash bump" line becomes "one optional field,
+absent unless a state trigger is resolving". <code>interchangeable.rs</code> destructures <code>GameState</code>
+exhaustively and must classify it (compare like <code>suspended_decision</code>).</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Name the event boundary once; drop the suspension and untap sites that have no witness</span>
+    <span class="lf-decision-title">1. Give the resolving state trigger a home in GameState, cleared at stabilization</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>Replace the paired calls with <code>settle_event_boundary</code> as above.</p>
-<p>Then judge the three extra sites against it:</p>
+<p>Build the three lines above in Pass 1, before the boundary. Change review target 3 to "the diff against #718 in
+<code>check_state_triggers</code> / <code>state_trigger_waiting</code> is the index guard and one resolving arm; no
+parallel granted-trigger logic".</p>
+<p>Passed over:</p>
 <ul>
-<li><code>FrameCompletion::Paid</code> (cast-during-resolution) and <code>continue_resolution</code> parking: a
-suspension is not a mutation. Whatever changed before the frame parked is still true when the frame resumes and
-reaches the loop boundary, unless the resuming action itself reverses it first. The plan names "casting your last card
-during a cast window"; the hand is still empty when the loop next runs, so the loop boundary captures it. No Pass 2
-test targets either site.</li>
-<li>Untap step: needs a condition that an "until your next turn" expiry or a phase-in makes true and untapping makes
-false. The plan names no card. A condition still true after untap is captured at upkeep stabilization as today.</li>
+<li><em>Identity on <code>EffectFrame</code>, threaded to the check.</em> More sites, an end-of-life on every
+completion arm, and the check inside a batch cannot see a frame.</li>
+<li><em>Skipping the first boundary of a state trigger's resolution.</em> The plan already rejects it: the condition
+can hold past the first instruction.</li>
+<li><em>Holding every popped ability, not only state triggers.</em> Truer to the rules, but it clones a stack object
+on every ability resolution for a reader that only state triggers have. That is question 1's design, not a
+half-step toward it.</li>
 </ul>
-<p>Recommendation: build the two-caller version, run the two CR examples and the Crocodile/Olivia scenarios, and add
-one of these sites back only with the test that fails without it. Passed over: keeping all seven for safety — each is
-a place the next boundary rule must also be hand-copied, and none has a scenario. This also removes "untap turn-based
-step" from the user-visible outcome unless a witness appears.</p>
+<p>Cost: one clone of a <code>TriggeredAbilityOnStack</code> per state-trigger resolution; nothing on any other
+path.</p>
 </div>
-  <div data-choice="f1" data-label="1. Name the event boundary once; drop the suspension and untap sites that have no witness">
+  <div data-choice="f1" data-label="1. Give the resolving state trigger a home in GameState, cleared at stabilization">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1043,62 +1100,18 @@ step" from the user-visible outcome unless a witness appears.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. One owner for &#39;has a state trigger&#39;: the trigger index</span>
+    <span class="lf-decision-title">2. docs/engine.md describes behavior the engine does not have</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>TriggerIndex</code> already records, per functioning source, whether it has a state trigger, and it is
-invalidated on exactly the board changes the plan lists:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:635-639</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="635"><td class="lf-ln lf-ln-single">635</td><td>        // Event kinds come from raw layered triggers. Activation prices and</td></tr>
-<tr class="lf-code-row" data-line="636"><td class="lf-ln lf-ln-single">636</td><td>        // mana outputs cannot change that index; matching still reads live LKI.</td></tr>
-<tr class="lf-code-row" data-line="637"><td class="lf-ln lf-ln-single">637</td><td>        if board_changed || self.revisions.triggers != revisions.triggers {</td></tr>
-<tr class="lf-code-row" data-line="638"><td class="lf-ln lf-ln-single">638</td><td>            self.trigger_index = None;</td></tr>
-<tr class="lf-code-row" data-line="639"><td class="lf-ln lf-ln-single">639</td><td>        }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2444-2463</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2444"><td class="lf-ln lf-ln-single">2444</td><td>    fn build_trigger_index(&amp;self) -&gt; TriggerIndex {</td></tr>
-<tr class="lf-code-row" data-line="2445"><td class="lf-ln lf-ln-single">2445</td><td>        #[cfg(feature = &quot;benchmark&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="2446"><td class="lf-ln lf-ln-single">2446</td><td>        crate::benchmark_layers::record(|m| m.trigger_indexes += 1);</td></tr>
-<tr class="lf-code-row" data-line="2447"><td class="lf-ln lf-ln-single">2447</td><td>        let mut sources: Vec&lt;TriggerSourceEntry&gt; = self.with_layer_board(|board| {</td></tr>
-<tr class="lf-code-row" data-line="2448"><td class="lf-ln lf-ln-single">2448</td><td>            board</td></tr>
-<tr class="lf-code-row" data-line="2449"><td class="lf-ln lf-ln-single">2449</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="2450"><td class="lf-ln lf-ln-single">2450</td><td>                .filter_map(|(id, view)| {</td></tr>
-<tr class="lf-code-row" data-line="2451"><td class="lf-ln lf-ln-single">2451</td><td>                    if !self.permanent_abilities_function(id) {</td></tr>
-<tr class="lf-code-row" data-line="2452"><td class="lf-ln lf-ln-single">2452</td><td>                        return None;</td></tr>
-<tr class="lf-code-row" data-line="2453"><td class="lf-ln lf-ln-single">2453</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="2454"><td class="lf-ln lf-ln-single">2454</td><td>                    let permanent = self.state.permanents[id].as_ref().unwrap();</td></tr>
-<tr class="lf-code-row" data-line="2455"><td class="lf-ln lf-ln-single">2455</td><td>                    let object = permanent.object;</td></tr>
-<tr class="lf-code-row" data-line="2456"><td class="lf-ln lf-ln-single">2456</td><td>                    self.trigger_source_entry(</td></tr>
-<tr class="lf-code-row" data-line="2457"><td class="lf-ln lf-ln-single">2457</td><td>                        object,</td></tr>
-<tr class="lf-code-row" data-line="2458"><td class="lf-ln lf-ln-single">2458</td><td>                        None,</td></tr>
-<tr class="lf-code-row" data-line="2459"><td class="lf-ln lf-ln-single">2459</td><td>                        view.triggered_abilities.iter().map(|grant| &amp;grant.ability),</td></tr>
-<tr class="lf-code-row" data-line="2460"><td class="lf-ln lf-ln-single">2460</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="2461"><td class="lf-ln lf-ln-single">2461</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="2462"><td class="lf-ln lf-ln-single">2462</td><td>                .collect()</td></tr>
-<tr class="lf-code-row" data-line="2463"><td class="lf-ln lf-ln-single">2463</td><td>        });</td></tr>
-</tbody></table></div></div>
-<p>The plan adds the same fact to <code>SourceSeed</code> and <code>LayerBoard</code>, re-deriving "functions"
-(phased in, abilities not lost, command-zone emblems) beside
-<code>permanent_abilities_function</code> / <code>trigger_condition_functions</code>, and asserts the two agree in
-debug. Two owners and an assertion is the shape the repo's "one owner for each fact" rule exists to prevent, and
-emblems are not layer-board members.</p>
-<p>Recommendation: store the union of kinds on the index when it is built
-(<code>TriggerIndex { sources, kinds }</code>) and open <code>check_state_triggers</code> with
-<code>if !self.trigger_index().kinds.intersects(EventKinds::STATE_TRIGGER) { return; }</code>.</p>
-<p>What this costs, honestly: the index is built at most once per board revision. It is already built at every
-stabilization (<code>check_state_triggers</code> calls it unconditionally today) and whenever a batch's events are
-matched. Tapping for mana does not invalidate it unless the board reads tap state. The new builds are at instruction
-boundaries that changed characteristics and emitted nothing — one scan over views the day/night settle has already
-warmed. That is not zero. The <code>benchmark</code> feature already counts <code>trigger_indexes</code>; compare the
-count and release <code>bench_steps</code> before and after.</p>
-<p>Passed over: the plan's board flag as designed. If the measurement shows the index build breaks the Engine Budget,
-keep a board-side bit only as a conservative hint ("some permanent's effective triggers include a state condition",
-permanents only, no parity assertion, falls through to the index for the answer) — a cache of the index's question,
-not a second definition of it. I did not run the benchmark; this ordering is a recommendation, not a measured
-result.</p>
+<p>Commit <code data-no-check>1912b14e6</code> wrote the "Event boundaries" contract and the Crocodile example into
+<code>docs/engine.md</code> ahead of the code, and Pass 1 then showed the design under it was incomplete. It is fine
+on this branch while the code catches up; it must not publish alone. When Pass 1 lands, change "an ability does not
+trigger again while an occurrence of it is already waiting or on the stack" to include "or resolving", and add the
+field to the "Event boundaries" paragraph in one clause. If the Task stops before the code exists, revert the doc
+hunk.</p>
 </div>
-  <div data-choice="f2" data-label="2. One owner for &#39;has a state trigger&#39;: the trigger index">
+  <div data-choice="f2" data-label="2. docs/engine.md describes behavior the engine does not have">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1108,24 +1121,19 @@ result.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Build on MTG-578 instead of re-implementing its half of this function</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. No bespoke third witness for &#39;condition holds through a choice of its own resolution&#39;</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>PR #718 (MTG-578) is open and rewrites the code this Task edits: <code>check_state_triggers</code> (printed and
-granted via <code>TriggerAbility</code>, <code>TriggerLocation</code>, <code>trigger_index().sources(kinds)</code>),
-<code>state_trigger_waiting(source, origin, granted)</code>, and 1,778 added lines across
-<code>flow/{triggers,layers,statics,proposed_event,decision,resolution}.rs</code>. It also adds Olivia.</p>
-<p>The plan's Pass 1 says "if not landed, implement the matching … contract here so the two compose". Two branches
-writing the same function do not compose; they conflict, and the plan's tuple key already differs from what #718
-compares (it treats an acquired grant by key and an un-acquired inline program by effects).</p>
-<p>Recommendation: Pass 1 starts with <code>lf sync MTG-578</code> (or <code>main</code> once #718 merges). Delete
-the "otherwise implement" branch, the conditional in Done-when 2, and the "remove the printed-only restriction" line
-from What goes. This Task then adds only the boundary and the tests, and Olivia is an unconditional witness. Passed
-over: proceeding on <code>main</code> with printed triggers only and Crocodile — workable, but it leaves the granted
-half of the brief's title case (Olivia) unproven and guarantees a conflict in the same function later.</p>
+<p>The Pass 1 note asks for a trigger whose condition stays true through a committed event and a suspended choice of
+its own resolution. The installed state triggers are Mazemind Tome ("exile it"), Olivia's grant ("exile this
+creature") and, planned, Emperor Crocodile ("sacrifice this creature"). None has a choice while its condition holds,
+so the test would need an injected ability. With the field in <code>GameState</code>, surviving a choice and a
+restore is what the state already does for every field. The two failing witnesses plus the existing loop test cover
+the lifetime: set, read at a boundary, cleared, retriggered. Add the case when a card with such a resolution is
+authored.</p>
 </div>
-  <div data-choice="f3" data-label="3. Build on MTG-578 instead of re-implementing its half of this function">
+  <div data-choice="f3" data-label="3. No bespoke third witness for &#39;condition holds through a choice of its own resolution&#39;">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1135,16 +1143,21 @@ half of the brief's title case (Olivia) unproven and guarantees a conflict in th
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Keep Emperor Crocodile; keep the storage decision</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">4. Abilities could stay on the stack through resolution, as spells do</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>No change asked. Crocodile uses existing rules types, has a real Scryfall printing, and pairs with a real blink;
-the alternatives the plan rejected are rightly rejected. Reusing <code>pending_triggers</code> with no new field and no
-hash bump is the smallest correct storage. The catalog shift (definition ids, conformance evidence, Academy fixtures)
-is the ordinary cost of any new card.</p>
+<p>The model the rules describe is one sentence: a resolving spell or ability is on the stack until the final part of
+its resolution. The engine does that for spells and not for abilities. Following it for abilities would delete
+finding 1's field, make <code>state_trigger_waiting</code> correct as #718 wrote it, and show a player the resolving
+ability on the stack during its own mid-resolution choice, which is what the table shows.</p>
+<p>It is not this Task. It changes the stack every viewer sees at every mid-resolution ability decision, so policy
+input at those decisions and every benchmark digest move: a <code>pinned_pilot.py record</code> and an
+<code>engine_budget.py record</code>, which a person declares. It also adds a stack-object clone to every ability
+resolution, which the Engine Budget would have to accept. It needs its own measurement and its own decision. The
+field in finding 1 is written so that this later change removes it whole.</p>
 </div>
-  <div data-choice="f4" data-label="4. Keep Emperor Crocodile; keep the storage decision">
+  <div data-choice="f4" data-label="4. Abilities could stay on the stack through resolution, as spells do">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1154,29 +1167,32 @@ is the ordinary cost of any new card.</p>
 
 <h2>Notes (speculative, no action)</h2>
 <ul>
-<li>The "digests unchanged" acceptance rests on no benchmark game ever having a state trigger in play. If one does,
-capturing earlier can legitimately move a digest; that would be an <code>engine_budget.py record --reason</code>
-decision for a person, not a bug.</li>
-<li>The boundary now also runs inside cost-payment frames (they share <code>run_payment_frame</code>). That is correct
-under CR 603.8 and rollback restores the captures; worth one sentence in the function's docstring.</li>
-<li>Captured-but-unplaced triggers stay invisible to viewers mid-resolution, as waiting event triggers already are.</li>
+<li>A state trigger whose own resolution makes its condition false and a later instruction of the same resolution
+makes it true again does not retrigger until priority. That is the rule (it has not resolved yet), and the
+stabilization check picks it up if it still holds.</li>
+<li>A copy of a state-triggered ability on the stack (Strionic Resonator style) shares the original's identity
+fields. While the copy resolves, the original is still on the stack and already blocks a retrigger, so the single
+field being overwritten by the copy changes nothing.</li>
+<li>The earlier notes stand: a single instruction that mutates twice with no batch between hides a transient state;
+the untap step has no mid-step boundary.</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-choice="q1" data-label="1. MTG-578 dependency">
-<p>1. Stack this Task on MTG-578 now, or wait for #718 to merge and sync <code>main</code>?</p>
-<button data-value="a">1a. Stack now (lf sync MTG-578)</button>
-<button data-value="b">1b. Wait for merge</button>
-<button data-value="c">1c. Proceed printed-only as planned</button>
+<div data-choice="q1" data-label="1. Abilities on the stack while resolving">
+<p>1. Should a separate Task keep resolving abilities on the stack until their final step (CR 608.2), accepting moved
+digests and changed policy input at mid-resolution ability decisions?</p>
+<button data-value="a">1a. File it; measure first</button>
+<button data-value="b">1b. No; the field in finding 1 is the long-term answer</button>
+<button data-value="c">1c. Do it in MTG-678 instead of the field</button>
 </div>
-<div data-choice="q2" data-label="2. Fast path owner">
-<p>2. If the trigger-index guard measures over budget, is a conservative board hint acceptable, or should the index
-build itself be made cheaper first?</p>
-<button data-value="a">2a. Board hint is fine</button>
-<button data-value="b">2b. Make the index cheaper</button>
+<div data-choice="q2" data-label="2. Docs ahead of code">
+<p>2. Keep the <code>docs/engine.md</code> hunk on the branch while Pass 1 is rebuilt, or revert it until the code
+exists?</p>
+<button data-value="a">2a. Keep, correct with Pass 1</button>
+<button data-value="b">2b. Revert now</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-678"},"directory":"/Users/jack/src/manabot.mtg-678-fire-state-triggers","base":"d351e71a33a8f0b81f4c02647608cab2242f2b01","head":"97d8d5bd0","path":"scratch/concept-review.html","build_id":"e53041a6558c78cb","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-678"},"directory":"/Users/jack/src/manabot.mtg-678-fire-state-triggers","base":"6ee9dad54e108d41d373385195f463e59e17fa80","head":"539845033","path":"scratch/concept-review.html","build_id":"b160df1b3139ee5f","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
