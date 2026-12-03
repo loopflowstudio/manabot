@@ -1,4 +1,4 @@
-at: f0304799d2241b2a9ac915b0083b514d332190a9
+at: a91b46b2e9774035c09607668dd337733c130140
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -22,8 +22,10 @@ first:
     why: Hybrid announcement, permission, and targeting authority
   - path: managym/src/flow/decision.rs
     why: Resolution payments, entry answers, and child frames
+  - path: managym/src/flow/layers.rs
+    why: Counts matching permanents at the current layer
   - path: managym/src/flow/statics.rs
-    why: StaticKinds lets scans skip absent rare statics
+    why: Exact selector shared by both static count readers
   - path: managym/src/flow/game.rs
     why: Tracks damage history alongside other life inputs
   - path: managym/src/flow/damage.rs
@@ -32,8 +34,6 @@ first:
     why: Draw recipients, property reads, and resolution choices
   - path: managym/src/flow/proposed_event.rs
     why: Replacement order, entry choices, and simultaneous events
-  - path: managym/src/flow/layers.rs
-    why: Layered copy, type, and power calculations
   - path: managym/src/flow/triggers.rs
     why: Attack size matches each creature's declared destination
   - path: managym/src/cards/token_renames.rs
@@ -57,7 +57,7 @@ first:
   - path: managym/cards/tests/cards/ktk.rs
     why: Prowess stack order after hybrid announcement
   - path: managym/cards/tests/cards/tla.rs
-    why: Colored payment receipts after explicit hybrid announcements
+    why: Suki tracks creature control and phasing
   - path: tests/academy/test_decision_surface.py
     why: Defender override and historical bytes after reconnect
   - path: tests/academy/test_payment_preview.py

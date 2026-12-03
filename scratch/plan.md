@@ -429,19 +429,7 @@ Inclusive sample shares locate work. Unequal host load and coverage prevent
 converting their differences into predicted instruction savings. Raw profiles
 and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
 
-**Start with ordinary battlefield counts in the layer evaluator.** Search
-spent 3,279 samples (1.53%) under the base's `Eval::layer_value/count` and
-4,415 (2.31%) under the candidate's `Eval::value`. The candidate spent 1,572
-in the `selected_permanents` filter. Suki's power counts creatures you
-control. For this unqualified `Each(YouControl)` count, read the predicate
-directly and count `Eval::controlled` matches at the current layer. That
-removes the chosen-player lookup and the per-object scope, exclusion and
-mana-value checks for this shape. Reuse the exact `each_you_control` match
-from statics so qualified selectors still take their full path. Check Suki
-across zones, control changes and phasing, and Lost Order of Jarkeld's chosen
-player. Compare the curated search and the layer-rich `bench_search --layers`
-behavior receipts before and after. This slice concerns the branch's selector
-cost inside board evaluation.
+**Battlefield counts complete in `a91b46b2e`.** Against parent `01a89d5f3`, retired instructions fell from 638,762,993,109 to 636,031,629,976 in curated search (−0.43%), from 10,948,730,058 to 10,810,994,341 in layered search (−1.26%) and from 36,936,017,394 to 36,832,377,191 in steps (−0.28%). All action counts, simulation counts, caps and digests matched. The `counted-buffs` fixture retired 0.62%, 1.31% and 2.53% fewer instructions at sizes 4, 8 and 16 with identical work counters and witnesses. All 195 FRA rows matched the gate and 11 focused debug tests passed. Steps and search are still 2.94% and 3.28% above the recorded gate base. Raw receipts are in `/private/tmp/mtg543-layer-count.9yGAWRim/`.
 
 **Count matching graveyard cards directly for off-battlefield power.** In
 `bench_steps`, 35 of the 51 candidate samples in `off_battlefield_layer_value`

@@ -174,3 +174,5 @@
 ## Pass 14 engine measurement
 
 - Reused the four release binaries and their timing receipts from the card gate. The only change from its candidate `d2af7dfac` to `6110ce2ed` was in `scratch/plan.md`, and the merge base was still `c3205c05c`.
+
+- For the battlefield-count slice, the scaling witness is `counted-buffs`. Both Tempest Djinn and Blanchwood Armor count lands their controller controls. The curated search exercises Suki's creature count.
