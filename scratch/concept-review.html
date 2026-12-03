@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Which weights did the player use?</title>
+<title>What does one Scene training update buy?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,157 +848,150 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Which weights did the player use?</h1>
-<p>I reviewed the acting player’s Scene policy from a TLA frontier recipe through self-play, learning and checkpoint evaluation. The researcher using one L4 needs to know that a sampled decision can be scored again with the weights that produced it. At <code>f9d449632</code>, that contract breaks on the second collection after fused Adam. Four of the six R12 targets hold. The failed smoke supplies no new strength or speed result.</p>
+<h1>What does one Scene training update buy?</h1>
+<p>I reviewed the acting policy from the TLA recipe through native offers, rollout, optimizer, checkpoint and crossed-deal evaluation. The use is a researcher choosing what to train on one L4 and reopening the result on a CPU to see how it plays. The decision depends on both playing strength and the time it took to acquire it.</p>
 
-<h2>R12 review targets</h2>
-<table>
-<thead><tr><th>Target</th><th>Met?</th><th>Evidence at this revision</th></tr></thead>
-<tbody>
-<tr><td>1. Rollout and learner agreement</td><td><strong>No</strong></td><td>The recorded L4 gate passed before Adam. After one step all 16 values exceeded 0.002 absolute error. A local CPU fused-Adam probe below reproduces the failure across two actual collection scopes.</td></tr>
-<tr><td>2. Card identity comes from public content</td><td>Yes</td><td><code>Vocabulary.expand_word</code> expands a runtime-only definition reference, preserves its native instruction span under catalog reordering, and terminates Hare Apparent’s self-reference at a generic marker. The Spyglass fixture distinguishes Bear Cub and Runeclaw Bear when naming them. The checkpoint contains learned word rows and no learned card table.</td></tr>
-<tr><td>3. Heads and projections</td><td>Yes</td><td>The three-Island expansion fixture compares logits, value and gradients through attention, both messages, the critic, projection and word embeddings. Other fixtures vary owner/control and attached text independently. On four fresh CPU boards the Scene legal-logit range was 0.00093–0.00205 versus 0.00306–0.00595 for v11. Both had near-uniform initial entropy.</td></tr>
-<tr><td>4. Effective board facts</td><td>Yes</td><td>Shared Roots preserves the land play. Gray Ogre’s readiness is visible at priority. Earthbending adds creature and haste. Bitter Work stays spent through the priority pass. Epiphany’s token differs from its original. Scene and v11 both call <code>Characteristics::exhausted_abilities</code> and use the layered haste predicate. The native manifest fixture compares the entire opponent Scene for Forest and Youthful Knight.</td></tr>
-<tr><td>5. Family and checkpoint boundary</td><td>Yes</td><td>R12b recorded nine CPU replays across scalar, mixed vector and child play. I reopened the local R12c one-update raw checkpoint (SHA-256 prefix <samp>43bf77bc</samp>) and scored a three-offer decision. Reordered learned words reproduce scores, training binds printed content, and pre-R12 Scene receipts identify the required revision. The pinned v11 pilot, public API snapshot and package boundary checks passed locally. <code>GameAttempt.scene_settings</code> retains its spelling.</td></tr>
-<tr><td>6. Paired result</td><td><strong>No</strong></td><td>The recipe, prediction, retained controls and USD 12 ceiling were frozen at <code>83be8c72f</code>. Smoke setup stopped before the first update. There is no L4 update-10 export or per-row training timing. Neither Scene u400 job was submitted.</td></tr>
+<h2>Review targets at 786d1985cc</h2>
+<table><thead><tr><th>R12d target</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>
+<tr><td>1. Frozen inference owns encoded printings</td><td>Met</td><td><code>SceneInference.printings</code> is instantiated per collection scope, loaded evaluation forward, scalar player or Academy session. Collection clears it before learning, the evaluator closure drops it on eviction, and scalar and Academy sessions clear it on exit. Scalar players with shared weights have separate tables. Device and forward precision come from the owner. Only learned parameters enter the checkpoint.</td></tr>
+<tr><td>2. One printed-program reduction</td><td>Met</td><td><code>scene_policy.py:287–298,334–348,479–487</code> sends a miss and a differentiated printing through the same token encoder, span pooling and per-printing sum. A miss retains the final vector. An ordinary forward recomputes from current weights. Live instruction states remain differentiable.</td></tr>
+<tr><td>3. Fused Adam between real collection scopes</td><td>Met</td><td><code>test_scene_self_play.py:68–128</code> warms an Island, scores a mixed batch twice, closes the scope, compares every legal log-probability and value, then steps the learner. The next scope encodes the printing again. The prior implementation failed this test on CPU. The repaired L4 recorded maximum post-step errors of 0.0000379 and 0.001953125, within the frozen BF16 tolerance of 0.002.</td></tr>
+<tr><td>4. Shared counter-payment authority</td><td>Met</td><td><code>choices.rs:470–510</code> reads the engine's remaining amount, selected object and <code>removable_kinds</code> for both payment paths. The Scene tests in <code>test_scene_optional_payments.py:52–134</code> resolve Hopeful Initiate using +1/+1 counters across two creatures while a stun counter stays put, and cast Quilled Greatwurm by paying with both kinds. They exercise the distinction in the directed VOW and FDN rules tests.</td></tr>
+<tr><td>5. Repaired smoke, controls and paired result</td><td>Met</td><td>Both pinned controls replayed a fresh crossed deal on the synced engine. The repaired smoke passed the BF16 gate and its raw u10 replay before either u400 launch. The report preserves both smoke attempts and their revisions. I recounted 80 four-leg groups from the delivered rows, verified the checkpoint pairings and reproduced all eight scores and whole-deal intervals. All 320 games passed Command replay. The joint prediction failed on time.</td></tr>
 </tbody></table>
 
-<h2>A collection has one set of weights</h2>
-<p>A researcher selects <code>policy_input="scene"</code>. During collection, the same printing can occur on hundreds of boards, and each occurrence can reuse its encoded vector. Once learning changes the encoder, even an Island that stayed on the battlefield needs the new vector. Static catalog text and its token indices can survive the update.</p>
+<h2>One game, one policy decision</h2>
+<table><thead><tr><th>What the person does or sees</th><th>What carries it in code</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Choose Scene for the TLA comparison</td><td><code>FrontierConfig.policy_input</code> selects a private <code>SceneConfig</code> at recipe entry. The experiment pins the v11 control bytes and declares the shared mana settings, raw checkpoint cadence, first-64 rule and compute.</td><td>Yes. Existing v11 callers retain their entry point.</td></tr>
+<tr><td>Choose which creature a particular spell instruction will affect</td><td>Each native offer binds its slot to a holder, an instruction span, a target or a literal. Epiphany's bounce and copy can point to the same two legal creatures in opposite orders. The bindings preserve which instruction takes each one. Priority sees pending effects. The submitted Command still names the engine choice.</td><td>Yes. The input preserves the distinction a player uses.</td></tr>
+<tr><td>Know which cards the chooser can see</td><td><code>zone_cards</code> reads viewer visibility, remembered locations and disclosed deck counts. In the Curator of Destinies fixture, changing the face-down pile leaves the chooser's prepared position identical. The four cards become visible when they reach the public graveyard. Academy receives the complete live offer set for play.</td><td>Yes for the acting-policy cases checked. Legal offers are information available at that decision.</td></tr>
+<tr><td>Collect 16 independent decisions and learn from them together</td><td>Rust writes packed tables. Python keeps row references for rollout selection, then builds a separate <code>SceneNodes</code> and invokes the input projections and output heads for each game. Only the middle of the graph forward stays batched.</td><td><strong>No.</strong> The games need independent attention and value reductions. They can share each learned projection call.</td></tr>
+<tr><td>Play with the same weights that generated the rollout</td><td>A frozen owner reuses printing vectors, <code>collect</code> returns, and the learner recomputes them with gradients. Damped updates consume the recorded legal log-probabilities for the behavior distribution. Raw checkpoints carry architecture, word keys and columns. Resume additionally binds the printed content.</td><td>Yes. This closes the previous fused-Adam finding.</td></tr>
+<tr><td>Recover a failed decision or replay a mixed game</td><td>An unreadable slot records its decision and discarded samples under the recipe's error bound. The evaluator opens the family named by each checkpoint, scores the acting seat in the child and verifies the native Command trace. An older incompatible private layout identifies its writing revision.</td><td>Yes. The repaired runs reported zero training game errors and zero dropped offers.</td></tr>
+<tr><td>Choose which policy to train for a fixed number of hours</td><td>The frozen comparison scores the two u400 pairs and records each run's actual training seconds. The family that takes longer also receives more time before scoring.</td><td><strong>No</strong> for an equal-time strength claim. The records answer the frozen equal-update question and contain earlier checkpoints for a separate time-budget comparison.</td></tr>
+</tbody></table>
+
+<h2>Strength and training cost</h2>
+<table><thead><tr><th>Scene / v11 seed</th><th>Against v11 u400</th><th>Scene / v11 active seconds</th><th>Warm active ms per retained decision</th><th>Retained decisions</th></tr></thead><tbody>
+<tr><td>50903 / 40903</td><td>30/64 · 46.9% [34.4%, 59.4%]</td><td>7,799 / 3,938 · 1.981×</td><td>7.971 / 3.664 · 2.18×</td><td>976,989 / 1,066,864</td></tr>
+<tr><td>50904 / 40904</td><td>39/64 · 60.9% [53.1%, 70.3%]</td><td>8,196 / 5,204 · 1.575×</td><td>7.835 / 4.261 · 1.84×</td><td>1,045,657 / 1,195,457</td></tr>
+</tbody></table>
+<p>Both point estimates clear 45%. Both time ratios exceed 1.5× despite Scene processing fewer decisions. Each interval resamples 16 complete four-leg deals for one pair of checkpoints. The first interval includes scores below 45%. The deals come from the training population, and two training seeds give limited evidence about reliability on fresh seeds or decks. Scene beat its own u50 by 27/32 and 28/32, beat the fixed v11 u50 by 28/32 on both seeds, and scored 7/32 and 3/32 against native-v4. The 45,527 policy decisions in evaluation had zero first-64 drops.</p>
+<p>The per-row times are medians of individual warm updates, from the delivered R12d and R11 profiler readings. The L4s ran in different host and time windows on different trajectories. Scene native encoding took 0.124–0.125 ms per retained decision, collection preparation 0.878–0.888, collection inference and selection 2.542–2.567, learner forward and loss 1.692–1.731, and backward and clipping 1.980–2.126. These host-side phase timers include work and waits within each phase. They identify where to profile. They cannot assign a CUDA kernel's share of the gap.</p>
+
+<h2>Baseline parity</h2>
+<table><thead><tr><th>Surface</th><th>What the comparison measures</th><th>Classification</th></tr></thead><tbody>
+<tr><td>Board facts and offers</td><td>v11's observation layout splits players, cards, permanents, stack, actions, facts and turn state. Scene uses four node kinds and six relations. It carries effective types and keywords, layered P/T, marked damage, combat links, counters, token state, summoning sickness, spent exhaust and actual lands played this turn. Knowledge of unlocated cards is a counted pool. Printed frame cues come through text. v11 also has direct frame, turn-history and sideboard inputs. The fixed frontier uses neither decision memory nor belief.</td><td>Intentional family-level input hypothesis. A separate printed-frame ablation can isolate redundancy. Sideboard inventory matters to Learn outside the frozen TLA mains.</td></tr>
+<tr><td>Printings and bindings</td><td>Both encoders learn from shared program words. Scene expands <code>DefinitionRef</code> through <code>Vocabulary.card_bank</code>, with a generic marker on a cycle. Catalog indices select host content. v11's <code>SemanticCardEncoder</code> reads the final GRU state. Scene pools contextual token states so each instruction can be read in its holder. Names in naming decisions use public text.</td><td>Intentional readout difference. The learned card-ID table and identity dropout have been removed.</td></tr>
+<tr><td>Projection, actor and critic</td><td>Both have two-linear input projections, a ReLU policy head with final gain 0.01 and a scalar MLP critic. Scene separately normalizes printed text, live text and numeric features. It scores source, target and binding. Its critic applies ReLU per node before the count-weighted fp32 mean, then includes the viewer and Turn states.</td><td>Aligned initialization and capacity pattern. Endpoint binding, stream normalization and count-aware aggregation are intentional.</td></tr>
+<tr><td>Graph and optimization</td><td>Shared width 64, four heads, two blocks, GRU, LR cap 10⁻⁴, damped objective, BF16 and 16-row execution. Scene adds pre-normalized graph attention with log-count keys and two-way bound messages. Incoming degree is separate for each direction and offer status. Zero-initialized message output weights can move on the first step. Upstream projections then receive gradients. The expanded-Island oracle compares legal logits, value and gradients. Jagged SDPA bounds sequence length by the physical token count.</td><td>Intentional graph hypothesis. A transformer, depth or LR change would be a different experiment. v11 uses its live-token execution path. Scene's per-game linear calls are an accidental execution difference.</td></tr>
+</tbody></table>
+<p>I reopened both raw Scene u400 files by their recorded SHA-256 and compared a warm inference forward with a gradient-enabled train-mode forward on the same 16 rows in CPU float32. Maximum absolute legal log-probability and value differences were 5.96×10⁻⁷ and 2.98×10⁻⁸ for seed 50903, and 9.54×10⁻⁷ and 1.04×10⁻⁷ for 50904. The retained L4 smoke supplies the BF16 evidence. Public API, package-boundary, stacking, span, payment and viewer-pair checks passed locally. The branch adds optional game-failure receipt fields to the public snapshot. The Scene family selector and model remain private. Both families depend on the Torch projection and initialization helpers currently defined in <code>policy.py</code>.</p>
+
+<h2>Findings for realignment</h2>
+<p><strong>Biggest mismatch.</strong> On each reopened u400 checkpoint I hooked the modules during one forward on the 16-row Opt fixture. Each of the four kind projections ran 16 times, the actor 16 times, the critic input and output 16 times each, and the first graph block once. This is a count of module calls. The speed saving is unmeasured.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Model lifetime today</h3><p>The model keeps two dictionaries of learned tensors and watches PyTorch’s private version counter for each encoder parameter. Fused Adam changes the weights without changing the counters in this run. A previously seen printing keeps its older vector. A printing first encountered in the new rollout uses the updated encoder.</p>
-<div class="lf-codeblock" data-path="manabot/backends/torch/scene_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/scene_policy.py:370-385</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,531 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="370"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign">+</td><td>        cache = not any(p.is_inference() for p in parameters)</td></tr>
-<tr class="lf-add lf-code-row" data-line="371"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign">+</td><td>        if cache:</td></tr>
-<tr class="lf-add lf-code-row" data-line="372"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign">+</td><td>            signature = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="373"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign">+</td><td>                device,</td></tr>
-<tr class="lf-add lf-code-row" data-line="374"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign">+</td><td>                self.words.weight.dtype,</td></tr>
-<tr class="lf-add lf-code-row" data-line="375"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign">+</td><td>                self.training,</td></tr>
-<tr class="lf-add lf-code-row" data-line="376"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign">+</td><td>                torch.is_autocast_enabled(device.type),</td></tr>
-<tr class="lf-add lf-code-row" data-line="377"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">377</td><td class="lf-sign">+</td><td>                torch.get_autocast_dtype(device.type),</td></tr>
-<tr class="lf-add lf-code-row" data-line="378"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign">+</td><td>                tuple((id(p), p._version) for p in parameters),</td></tr>
-<tr class="lf-add lf-code-row" data-line="379"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">379</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="380"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">380</td><td class="lf-sign">+</td><td>            if signature != self._bank_signature:</td></tr>
-<tr class="lf-add lf-code-row" data-line="381"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">381</td><td class="lf-sign">+</td><td>                self._bank_signature = signature</td></tr>
-<tr class="lf-add lf-code-row" data-line="382"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">382</td><td class="lf-sign">+</td><td>                self._bank_tokens.clear()</td></tr>
-<tr class="lf-add lf-code-row" data-line="383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">383</td><td class="lf-sign">+</td><td>                self._bank_cards.clear()</td></tr>
-<tr class="lf-add lf-code-row" data-line="384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign">+</td><td>        tokens = self._bank_tokens if cache else {}</td></tr>
-<tr class="lf-add lf-code-row" data-line="385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign">+</td><td>        cards = self._bank_cards if cache else {}</td></tr>
+    <h3>Current Scene forward</h3><p>Starting from flat native storage, encode each game's nodes separately, concatenate for attention, split the states, run the heads per game and pad the scores again.</p><div class="lf-codeblock" data-path="manabot/backends/torch/scene_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/scene_policy.py:391-414</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,509 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="391"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign">+</td><td>    def score_batch(</td></tr>
+<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>        self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="393"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign">+</td><td>        scenes: Sequence[SceneNodes[Tensor]],</td></tr>
+<tr class="lf-add lf-code-row" data-line="394"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">394</td><td class="lf-sign">+</td><td>        table: ProgramTable[Tensor],</td></tr>
+<tr class="lf-add lf-code-row" data-line="395"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign">+</td><td>        inference: &quot;SceneInference | None&quot; = None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="396"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">396</td><td class="lf-sign">+</td><td>    ) -&gt; list[tuple[Tensor, Tensor]]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="397"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign">+</td><td>        programs = self.encode_programs(table, inference)</td></tr>
+<tr class="lf-add lf-code-row" data-line="398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign">+</td><td>        encoded = self.encode_scenes(scenes, programs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign">+</td><td>        return [</td></tr>
+<tr class="lf-add lf-code-row" data-line="400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign">+</td><td>            self.readout(scene, states)</td></tr>
+<tr class="lf-add lf-code-row" data-line="401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign">+</td><td>            for scene, states in zip(scenes, encoded, strict=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>        ]</td></tr>
+<tr class="lf-add lf-code-row" data-line="403"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign">+</td><td>    def encode_scenes(</td></tr>
+<tr class="lf-add lf-code-row" data-line="405"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">405</td><td class="lf-sign">+</td><td>        self, scenes: Sequence[SceneNodes[Tensor]], programs: Tensor</td></tr>
+<tr class="lf-add lf-code-row" data-line="406"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">406</td><td class="lf-sign">+</td><td>    ) -&gt; tuple[EncodedScene, ...]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="407"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">407</td><td class="lf-sign">+</td><td>        lengths = [len(scene.node_kind) for scene in scenes]</td></tr>
+<tr class="lf-add lf-code-row" data-line="408"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">408</td><td class="lf-sign">+</td><td>        offsets = list(accumulate(lengths, initial=0))</td></tr>
+<tr class="lf-add lf-code-row" data-line="409"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">409</td><td class="lf-sign">+</td><td>        nodes = torch.cat([self.encode_nodes(scene, programs) for scene in scenes])</td></tr>
+<tr class="lf-add lf-code-row" data-line="410"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">410</td><td class="lf-sign">+</td><td>        source = torch.cat(</td></tr>
+<tr class="lf-add lf-code-row" data-line="411"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">411</td><td class="lf-sign">+</td><td>            [s.edge_source + i for s, i in zip(scenes, offsets[:-1], strict=True)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="412"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">412</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="413"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">413</td><td class="lf-sign">+</td><td>        target = torch.cat(</td></tr>
+<tr class="lf-add lf-code-row" data-line="414"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">414</td><td class="lf-sign">+</td><td>            [s.edge_target + i for s, i in zip(scenes, offsets[:-1], strict=True)]</td></tr>
 </tbody></table></div></div>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Use the existing collection lifetime</h3><p>Proposed. Give each frozen collection its own initially empty table of encoded printings, release it on exit, and build misses with the learner’s printed-card encoder. The owner below already encloses all sampling and closes before <code>self_play.step</code> calls <code>learn</code>. A loaded evaluation policy can retain its own table for its fixed device, weights and precision.</p>
-<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:1698-1711</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>    with (</td></tr>
-<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>        collector.profiler.track(&quot;Collection&quot;),</td></tr>
-<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>        collector.numerics.scope(agent) as inference,</td></tr>
-<tr class="lf-code-row" data-line="1701"><td class="lf-ln lf-ln-single">1701</td><td>    ):</td></tr>
-<tr class="lf-code-row" data-line="1702"><td class="lf-ln lf-ln-single">1702</td><td>        batch = _collect(</td></tr>
-<tr class="lf-code-row" data-line="1703"><td class="lf-ln lf-ln-single">1703</td><td>            collector,</td></tr>
-<tr class="lf-code-row" data-line="1704"><td class="lf-ln lf-ln-single">1704</td><td>            num_steps,</td></tr>
-<tr class="lf-code-row" data-line="1705"><td class="lf-ln lf-ln-single">1705</td><td>            inference,</td></tr>
-<tr class="lf-code-row" data-line="1706"><td class="lf-ln lf-ln-single">1706</td><td>            snapshot_starts=snapshot_starts,</td></tr>
-<tr class="lf-code-row" data-line="1707"><td class="lf-ln lf-ln-single">1707</td><td>            snapshot_plan=snapshot_plan,</td></tr>
-<tr class="lf-code-row" data-line="1708"><td class="lf-ln lf-ln-single">1708</td><td>            deadline_monotonic=deadline_monotonic,</td></tr>
-<tr class="lf-code-row" data-line="1709"><td class="lf-ln lf-ln-single">1709</td><td>            check=check,</td></tr>
-<tr class="lf-code-row" data-line="1710"><td class="lf-ln lf-ln-single">1710</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1711"><td class="lf-ln lf-ln-single">1711</td><td>        assert isinstance(batch, RolloutBatch)</td></tr>
+    <h3>Proposed forward using the existing batch</h3><p>Prepare the selected games in one coordinate space with node boundaries, offer-to-game slots and viewer/Turn indices. Apply each kind projection once, score all offered edges together, reduce critic features by game, and scatter scores into native slots. v11's actor already shows the final operation.</p><div class="lf-codeblock" data-path="manabot/backends/torch/policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/policy.py:777-785</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="777"><td class="lf-ln lf-ln-single">777</td><td>        # Autocast may compute the head in float16, which cannot represent</td></tr>
+<tr class="lf-code-row" data-line="778"><td class="lf-ln lf-ln-single">778</td><td>        # the public illegal-action sentinel. Keep that output boundary in</td></tr>
+<tr class="lf-code-row" data-line="779"><td class="lf-ln lf-ln-single">779</td><td>        # float32; the cast preserves gradients into the reduced-precision head.</td></tr>
+<tr class="lf-code-row" data-line="780"><td class="lf-ln lf-ln-single">780</td><td>        scores = self.policy_head(informed_actions).squeeze(-1).float()</td></tr>
+<tr class="lf-code-row" data-line="781"><td class="lf-ln lf-ln-single">781</td><td>        # Public logits retain original coordinates, including interior padding.</td></tr>
+<tr class="lf-code-row" data-line="782"><td class="lf-ln lf-ln-single">782</td><td>        # Only the legal rows entered the action networks; objects/programs were</td></tr>
+<tr class="lf-code-row" data-line="783"><td class="lf-ln lf-ln-single">783</td><td>        # encoded once for the batch, independent of each row&#39;s support size.</td></tr>
+<tr class="lf-code-row" data-line="784"><td class="lf-ln lf-ln-single">784</td><td>        logits = scores.new_full(capacity, -1e8)</td></tr>
+<tr class="lf-code-row" data-line="785"><td class="lf-ln lf-ln-single">785</td><td>        logits = logits.index_put((batches, slots), scores.to(logits.dtype))</td></tr>
 </tbody></table></div></div>
   </div>
 </div>
 
-
-<h3>Same rows, same current weights</h3>
-<table><thead><tr><th>Device and condition</th><th>Max |Δ legal log-probability|</th><th>Max |Δ value|</th></tr></thead><tbody>
-<tr><td>L4 BF16, before fused Adam (setup log)</td><td>0</td><td>0</td></tr>
-<tr><td>L4 BF16, after one step (setup log)</td><td>0.00004065</td><td><strong>0.03125</strong></td></tr>
-<tr><td>CPU float32, before fused Adam (this review)</td><td>0</td><td>1.19 × 10<sup>−7</sup></td></tr>
-<tr><td>CPU, next collection after one guarded step</td><td>5.96 × 10<sup>−6</sup></td><td><strong>0.02718</strong></td></tr>
-<tr><td>CPU, same post-step weights, both dictionaries emptied</td><td>0</td><td>2.38 × 10<sup>−7</sup></td></tr>
-</tbody></table>
-<p>The local control used Torch 2.15.0, one CPU thread, seed 609, and the 16 packed Opt/Unsummon rows from <code>test_train_mode_collection_and_learner_agree_before_and_after_update</code>. I forced the learner’s existing fused-Adam selection on CPU, warmed one row, sampled the batch, closed the scope, and called <code>Learner.step</code> with a gradient norm limit of 1. The largest word-weight change was 0.0002496. Its version stayed at 1. Opening a new collection still reused the four old card vectors. Clearing both dictionaries in memory isolated the cause without changing weights or precision. CUDA figures come from smoke attempt <samp>cbb3313c8ff6</samp>.</p>
-<p>The value error matters even when the actor difference fits the BF16 tolerance. <code>compute_batch_targets</code> reads the collected values for returns and advantages. The damped update also compares its recomputed legal distribution with the stored one for the ratio, clipping and collection KL. Action sampling has its own generator. There is no identity-dropout redraw left in the model.</p>
-
-<h2>From a player’s choice to a scored game</h2>
-<table><thead><tr><th>What a caller does</th><th>Who owns it</th><th>Match?</th></tr></thead><tbody>
-<tr><td>Select the input and start self-play</td><td>The private frontier selector builds <code>SceneConfig</code> and uses the same action capacity, mana settings, complete-game closure and native action-type reference as v11.</td><td>Yes. No new family choice in published <code>ObservationConfig</code>.</td></tr>
-<tr><td>Choose which creature Epiphany returns and which it copies, then pass priority</td><td>The engine announces distinct printed modes. Scene’s holder, instruction span and endpoint bind each target to its effect. At the following decision the pending spell and its committed answers are on the stack.</td><td>Yes. Game rules own the choice. The player needs both bindings even when either creature is a legal target. The earlier five-seed probe learned target selection more reliably than the later priority response.</td></tr>
-<tr><td>Read what this seat can see</td><td>Player, Object, Effect and Turn rows share attention. The viewer’s known hand/library and disclosed pool account for each known card once. Offered edges use the acting seat’s admitted legal slots. Scene’s packed rows retain that seat across the native/Python boundary.</td><td>Yes for acting-policy use. Concealment and open/closed pool fixtures cover directed viewer pairs. Academy uses its live provider to score native offers. Its UI still owns a separate decision presentation.</td></tr>
-<tr><td>Resume collecting with updated weights</td><td><code>CollectionSession.scope</code> has an explicit frozen-inference lifetime for v11. Scene stores learned printing vectors on the model.</td><td><strong>No.</strong> Learning changes what the printing means to the policy while the collection cache can retain its former value.</td></tr>
-<tr><td>Recover evidence and replay an endpoint</td><td>Unreadable games keep a receipt and discard their samples under the recipe’s rate bound. A setup assertion ends the smoke before self-play. Raw checkpoints record the architecture and word keys. The evaluator selects each seat’s family and verifies Command replay.</td><td>Yes. The local CPU update and failed L4 setup are distinct runs. Only the CPU run produced a policy.</td></tr>
-</tbody></table>
-
-<h2>What the comparison would measure</h2>
-<table><thead><tr><th>Surface</th><th>Classification and baseline comparison</th></tr></thead><tbody>
-<tr><td>Public inputs</td><td><strong>Intentional representation hypothesis.</strong> V11’s <code>observation_layout.rs</code> separates board, action, fact, effect and turn buffers. Scene uses occurrences, counts, visible text and typed links. Both see layered P/T, damage, combat, counters and readiness. Scene gives the active player the actual lands played; v11’s land-entered flag measures a different event. Frame cues are encoded in printed text. V11 also has direct numeric/frame, turn-state and sideboard features. The retained comparison measures the whole family.</td></tr>
-<tr><td>Printed and live programs</td><td><strong>Aligned content, intentional readout difference.</strong> V11’s <code>SemanticCardEncoder</code> uses the final GRU state. Scene pools contextual states so a binding can read an instruction within its holder’s program. Both use expanded definition content. The two-layer transformer and separate-span GRU are probe options. The frozen recipe selects contextual GRU.</td></tr>
-<tr><td>Board and heads</td><td><strong>Intentional graph hypothesis.</strong> V11 uses object attention and action-focus joins. Scene uses pre-normalized shared attention with log-count key bias and bidirectional committed/offered messages. Both use two-linear input projections and ReLU actor heads with final gain 0.01. Scene normalizes printed, live and numeric streams separately, scores both ends of an offer and its binding, and adds viewer and Turn to the count-weighted mean of per-node critic features. Empty text streams give zero.</td></tr>
-<tr><td>RL schedule and numerics</td><td><strong>Aligned settings.</strong> Width 64, four heads, depth two, scalar value, LR cap 10<sup>−4</sup>, the same damped objective, 16-row execution and CUDA BF16. First-64 truncation is explicit. Scene’s unreadable-game allowance is a declared reliability difference. <strong>Accidental confound.</strong> A stale encoded printing changes both rollout predictions and learning targets; repair its lifetime before another paid comparison.</td></tr>
-</tbody></table>
-<p>The expanded-Island test exercises both message directions. One committed edge beside 64 offers keeps weight 1 while each offer gets 1/8 in its own degree group. Zero-initialized message outputs can learn on the first step; their upstream source, target and binding projections receive gradients after those outputs move. The jagged path pads the multiplicity coordinate to an aligned head width and bounds the maximum sequence length by the physical packed token count (<code>live_tokens.py:66–85</code>).</p>
-<p>R11 seed 40904 scored 31/32 against its own u50 but 17/64 against matched v11 u400 (whole-deal 95% interval 17.2–34.4%), and 0/32 against native-v4. Its 1.20× active time includes 5.75 versus 4.26 ms per learner row and 1.58 versus 0.68 seconds of collection preparation per update. Its training receipt records 146 cutoffs and 4,606 dropped offers over 1,098,288 decisions; the matched v11 receipt records zero. Seed 40903 reached u400 in 2.43× v11 time and its paired endpoint score is outstanding. These are measurements of the previous architecture and training path. The R11 source at <code>256cd61df</code> had both random identity dropout and the same version-based cache. Its historical error across optimizer steps was not measured. The causal contribution of the input format remains open.</p>
-
-<h2>Findings for realignment</h2>
-<div class="lf-decision" data-decision-id="cache">
+<div class="lf-decision" data-decision-id="batch">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Cache the result of one printed-card encoder for one frozen policy</span>
+    <span class="lf-decision-title">1. Carry the execution batch through the projections and heads</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>scene_policy.py:346–418</code> implements pooling twice. The learner builds a <code>CardBatch</code> and sums its pooled program rows. Collection keeps split token states, manually chooses sum or mean, then sums at the printing. On the CPU fixture it retained 164 token vectors across six programs in addition to the four final card vectors. Only pooled printings are consumed from the bank.</p>
-<p>Use <code>prepare_card_batch</code> and the same learned reduction for cache misses and differentiated rows. Cache the detached final vectors for seen definitions only within the frozen inference owner. Keep live instruction span states in their own forward, static host vocabulary shared, and unscoped forwards correct with a temporary table. Preserve lazy reuse in scalar play, the evaluator’s fixed-policy closure and Academy’s loaded session. Store per-owner tensors on their assigned device and precision, with no shared mutable cache between independently loaded policies. No cache belongs in the checkpoint or optimizer state.</p>
-<p>An optimizer post-step hook isolated the defect in R12c, but would make every weight writer responsible for inference state. Disabling fused Adam changes the timed treatment. Removing caching on every collection decision repeats printed GRU work on unchanged weights. The collection lifetime already expresses the intended reuse.</p>
+<p>Keep <code>SceneRow</code> as the immutable replay/selection reference. Flatten only each requested execution chunk in host preparation, including shuffled learner rows from different native batches. Use the same computation for one game and sixteen. The first slice can batch the actor and critic and measure the result on identical retained rows before changing the input projections. Compare scalar and mixed-size batches in forward and backward, check offer permutations, empty per-kind slices and stacked counts, and repeat the frozen-owner parity check. Keep the checkpoint and rule representation compatible. Increasing chunk size would also change memory use and leave the repeated calls in place. A new training run cannot isolate their cost.</p>
 </div>
-  <div data-choice="cache" data-label="1. Cache the result of one printed-card encoder for one frozen policy">
+  <div data-choice="batch" data-label="1. Carry the execution batch through the projections and heads">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="oracle">
+
+<div class="lf-decision" data-decision-id="attachment">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Make the parity test exercise the production update boundary</span>
+    <span class="lf-decision-title">2. At sync, project an attachment to either legal endpoint</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>tests/training/test_scene_self_play.py:77–115</code> keeps one collection open while it directly steps the optimizer. Production closes collection before <code>learn</code> at <code>self_play.py:909–941</code>. Move the step between scopes. Include fused Adam on CPU through <code>Learner.step</code>, warm one printing before the mixed batch, check every legal log-probability and every value, and prove reuse inside one scope and fresh encodings in the next. Keep the present float32 and BF16 tolerances. Preserve direct unscoped score correctness when weights change, which <code>test_scene_programs.py:185</code> exercises. Move that test’s warm-cache call-count assertion into the explicit frozen scope.</p>
-<p>At the repaired revision, repeat the BF16 gate and ten-update smoke first. Require its raw checkpoint, replay and per-row timings. Only then is the frozen two-seed, USD 12 comparison interpretable. Keep the existing prediction, paired deck/seat crossings, raw u400 controls, fixed anchors and deal-level intervals. Record the failed setup and repaired revision together. Billing settlement can be recorded independently.</p>
+<p>The branch includes main through <code>7b6a7834c</code>. Current <code>origin/main</code> at <code>6e4efc10a</code> includes <code>613950d14</code>, where <code>AttachmentTarget</code> can be a permanent or a player. Scene's <code>mod.rs:731–736</code> and <code>replacements.rs:213–215</code> still pass the host to functions requiring an <code>ObjectId</code>. Dropping the player arm at sync would lose the public fact that determines whose creatures enter tapped under Radiant Restraints.</p>
+<p>Keep the existing <code>Attached</code> edge. Resolve its endpoint once through the viewer's permanent reference or the existing Player node. Apply this to a pending entry and a standing Aura. The <code>AttachOnEntry</code> prompt already consumes native target offers. Main's <code>effect_execution.rs::attachment_reference</code> uses precisely these two cases, and <code>vow.rs::radiant_restraints_returned_without_an_attachment_chooses_a_player</code> checks both seats and the restricted choice under protection. After sync, exercise choosing the player, the resolved link and its disappearance on departure, alongside an ordinary permanent Aura. Preserve the frozen evaluation revision. Main also changed isolated vector-step recovery and added optional learner fork milestones; retain the failed-slot receipt and Scene's existing fresh-weight admission when integrating those paths.</p>
 </div>
-  <div data-choice="oracle" data-label="2. Make the parity test exercise the production update boundary">
+  <div data-choice="attachment" data-label="2. At sync, project an attachment to either legal endpoint">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="sync">
+
+<div class="lf-decision" data-decision-id="time">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Follow main’s counter-removal rule at the next sync</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Use retained checkpoints to answer the fixed-time strength question</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>The local <code>origin/main</code> at <code>7b6a7834c</code> consolidates <code>CostComponent::Remove</code> into <code>RemoveCounters { from, kind, remaining, choosing_from }</code> and uses <code>Game::removable_kinds</code>. Scene still matches the retired variant in <code>choices.rs:525,1863</code> and calls <code>removable_kind</code> at line 501. Use the merged payment authority for both resolution and announcement, exposing the remaining amount, selected object and eligible counter kind. Hopeful Initiate’s fixed +1/+1 payment can span two creatures; Quilled Greatwurm allows different kinds. Preserve that difference in the offers. Main’s directed <code>vow.rs::trainee_counters_move_on_death_and_trigger_laid_to_rest</code> and the FDN Greatwurm payment test give the two play paths for a Scene check. Keep the historical comparison revision and control bytes pinned. Replay the retained v11 controls on the synced engine before using them as opponents.</p>
+<p><strong>Separate research outcome.</strong> The declared u400 comparison is complete. If the product decision turns on strength per training hour, preselect checkpoints by elapsed time before scoring them. For a hard budget at the matched v11 u400 active seconds, the latest stored Scene checkpoints within budget are u150 at 3,234 s for 50903 (budget 3,938 s) and u200 at 4,233 s for 50904 (budget 5,204 s). The next saves are at 4,261 s and 5,226 s. Report the unused time explicitly. Cross the same 16 deals and use whole-deal intervals. This exploratory question needs local evaluation and no further training rental. Keep its result separate from the frozen prediction.</p>
 </div>
-  <div data-choice="sync" data-label="3. Follow main’s counter-removal rule at the next sync">
+  <div data-choice="time" data-label="3. Use retained checkpoints to answer the fixed-time strength question">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<p><strong>Separate outcome.</strong> A belief model would need an input built before legal offers add edges, holder spans or choice-only pile nodes. Removing only the final score mask would still expose private legality. MTG-659 owns that viewer-only projection and a same-public-position/different-private-choices comparison. The frontier trains an acting policy and disables belief and history. Redundant printed-frame columns, transformer, depth and LR remain one-factor development experiments if the repaired family still trails.</p>
-<p><strong>Deletion boundary.</strong> Scene remains private. Both families now use <code>ProjectionLayer</code> and <code>layer_init</code> defined in v11’s <code>policy.py</code>. Retiring v11 must retain those shared Torch primitives alongside the shared GRU and attention helpers. Moving the public family selector or retiring published v11 checkpoints remains a separate release decision.</p>
+<p><strong>Boundary note.</strong> MTG-659 owns belief. A belief reader needs viewer-only features before message passing, including removal of offer-created pile nodes, spans and action counts. The current acting policy intentionally consumes all admitted offers. The measured families also differ in more than one representation choice, so improvement over the earlier dropout-affected runs cannot be attributed to one repair.</p>
 
 <h2>Questions</h2>
-<div data-choice="lifetime" data-label="1. Encoded printing lifetime"><p>1. Should frozen collection and loaded checkpoint sessions own Scene’s encoded printings?</p><button data-value="scope">1a. Use those lifetimes and one encoder for misses. Recommended.</button><button data-value="hook">1b. Keep the model cache and invalidate it at weight writers.</button></div>
-<div data-choice="comparison" data-label="2. Evidence before the paired runs"><p>2. Which outcome should release the paired runs?</p><button data-value="smoke">2a. Fused CPU regression and repaired ten-update L4 smoke with BF16 parity, timing and checkpoint replay. Recommended.</button><button data-value="hold">2b. End the paid comparison at the failed smoke and retain the controls.</button></div>
+<div data-choice="next" data-label="1. First throughput measurement"><p>1. Should the first throughput change batch the actor and critic on the same retained decisions?</p><button data-value="measure">1a. Measure the batched heads with fixed weights and rows. Recommended.</button><button data-value="retain">1b. Retain the measured implementation and cost for this research branch.</button></div>
+<div data-choice="clock" data-label="2. Strength within the v11 time budget"><p>2. Is a fixed-time comparison needed before choosing a family for a longer run?</p><button data-value="score">2a. Score the last retained Scene checkpoint inside each budget. Recommended.</button><button data-value="existing">2b. Use the completed equal-update comparison for now.</button></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-609"},"directory":"/Users/jack/src/manabot.mtg-609-replace-unjoined-ordinal","base":"88a57c219","head":"f9d449632","path":"scratch/concept-review.html","build_id":"a1545ff4e06dafbd","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-609"},"directory":"/Users/jack/src/manabot.mtg-609-replace-unjoined-ordinal","base":"7b6a7834c","head":"786d1985c","path":"scratch/concept-review.html","build_id":"a4294aad897fed15","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
