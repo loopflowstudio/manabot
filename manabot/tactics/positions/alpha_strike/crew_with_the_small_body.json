@@ -20,6 +20,7 @@
   "win": [
     {"kind": "activate", "card": "Tundra Tank"},
     {"kind": "select", "card": "Callous Inspector"},
+    {"kind": "pay"},
     {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
     {"kind": "attack", "card": "Wartime Protestors"},
     {"kind": "attack", "card": "Tundra Tank"}

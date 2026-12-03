@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-tactics-classic-cards.json"
 )
-AUTHORITY_SHA256 = "014d3b116b5dfd9cb348e299aefa17789bb2b3d17c4808188115b0b2002fbce0"
-TERMINAL_STATE = "6eefb996de2d1dc8d98add5305efb7c0f0e0a06d9e05a63bf2140b0b1575f724"
+AUTHORITY_SHA256 = "dd0a3180b9f6ad9b7386143ea875b78fadb865070504f5ec752036ad681c3c62"
+TERMINAL_STATE = "bf6eb597d575de3bdab76d47e6124578ccab818171410dc498ec1a3f7ef0c133"
 
 COMMAND_COUNT = 174
 
