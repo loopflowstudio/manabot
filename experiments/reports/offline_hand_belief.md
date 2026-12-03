@@ -175,7 +175,7 @@ roots, both contrasts span zero. Together with the low choice-change
 rates on attack offers and open-mana passes, this gives little evidence
 for spending more on commit-board encoding for this producer.
 
-### QK retry
+### w384l8-QK comparison
 
 The initial `offline_hand_belief/w384l8-qk@0` attempt at `18f94451e`
 delivered both journals but stopped during root extraction before scoring.
@@ -183,3 +183,23 @@ In training game seed 54, Watery Grasp briefly moved a token copy of Ran and
 Shaw into its owner's library. The deck ledger counted that token as a
 second physical copy and rejected the recorded one-copy deck. Etude recorded
 approximately USD 0.16 for this failed attempt.
+
+The retry at `5eb0df23e` fixed the physical-copy count. It extracted 9,436
+training roots and 2,011 held-out roots with zero capacity overflows. Both
+learned players used the same 600/128 deal schedule. The comparison uses each
+player's own decisions and held-out roots. The intervals within each run
+pair predictions on the same games. The native engine revision also changed
+between runs, so differences between players are descriptive.
+
+| Recorded behavior | w160l8 u2000 | w384l8-QK u200 |
+| --- | ---: | ---: |
+| Pass on opponent's turn with at least two untapped lands, per logged opportunity | 1,773 / 1,907 (93.0%) | 1,818 / 1,918 (94.8%) |
+| Choice changed, per admitted redraw | 3,825 / 19,004 (20.1%) | 3,483 / 17,543 (19.9%) |
+| Open-mana pass changed, per admitted redraw | 105 / 1,319 (8.0%) | 53 / 1,626 (3.3%) |
+| Declared attack changed, per admitted redraw | 6 / 1,677 (0.4%) | 3 / 1,784 (0.2%) |
+| Land play changed, per admitted redraw | 1,003 / 1,694 (59.2%) | 941 / 1,628 (57.8%) |
+
+QK passed slightly more often at these logged opportunities. Its recorded
+open-mana passes were less sensitive to redrawing the hand. The rate among
+admitted redraws includes proposals that kept the same hand multiset. The
+QK scoring artifact will give the rate conditional on an actual change.

@@ -263,3 +263,15 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - The restarted verifier passed in 511.314 s at `76b7cb7ae`, with 2,149
   Rust tests and 218 Python tests. The four hand-history tests passed in
   24.85 s. The public API snapshot is unchanged.
+
+### QK comparison while scoring
+
+- Pass base `e454cbb0d94cef04cfedbdf9067fae6ad8f35e03`. The QK retry
+  completed the hand-redraw diagnostic. The report compares logged
+  open-mana pass rates and choice changes among admitted redraws. The
+  higher pass rate comes with fewer changes to open-mana passes. The
+  final artifact is needed for rates conditional on a changed hand and
+  the paired NLL contrasts. Both baseline score artifacts were available.
+- The report-only verifier preview routes to the integration suite and
+  a native build. Deferred that duplicate build to CI. `git diff --check`
+  passed and the API snapshot has no branch diff.
