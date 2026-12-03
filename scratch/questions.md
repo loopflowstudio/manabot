@@ -46,3 +46,5 @@ From concept review 4 (2026-12-03, at `2ae72c761`), no findings; two ship-review
 From QA (2026-12-03):
 
 27. **Closed decklists disable Search in setup and clear a chosen search**, rather than choosing Open automatically when a preset is picked. The server already refuses Search on closed lists. Alternative: switch decklists to Open when Search is chosen. Passed over because that is a hidden side effect on another control.
+
+28. **Size Academy's rollout action axis to fit the root's complete offers.** The rollout keeps this layout across plies. A later position that exceeds the widened layout raises the native capacity error.

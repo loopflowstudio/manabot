@@ -541,6 +541,8 @@ def search_decision_stages(
     threads: int = 8,
 ) -> Iterator[SearchDecision]:
     """Yield completed stages sharing one sample prefix and a decision deadline."""
+    from managym.policy import encode_policy_observations
+
     unavailable = search_unavailable(runner)
     if unavailable:
         raise SearchError("mirror_unavailable", unavailable)
@@ -587,7 +589,7 @@ def search_decision_stages(
             )
         return logits, values
 
-    root_batch = managym.encode_observation_batch([obs], layout)
+    root_batch = encode_policy_observations([obs], layout)
     logits, estimates = evaluate(root_batch)
     (base,) = policy_probabilities(logits, root_batch.action_counts)
     root_value = float(estimates[0])
@@ -621,7 +623,7 @@ def search_decision_stages(
             (result,) = rollout_values(
                 [root],
                 evaluate,
-                layout,
+                root_batch.layout,
                 depth=spec.depth,
                 threads=threads,
                 check=check,

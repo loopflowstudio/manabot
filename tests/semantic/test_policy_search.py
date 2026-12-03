@@ -151,6 +151,27 @@ def test_independent_search_preserves_live_game_rng_and_zero_support() -> None:
     assert repeated.mirror.receipt_sha256 == decision.mirror.receipt_sha256
 
 
+def test_search_widens_action_capacity_for_complete_root_offers() -> None:
+    class NarrowSession(IndependentSession):
+        def observation_layout(self) -> managym.ObservationLayout:
+            return managym.ObservationLayout(
+                limits=managym.ObservationLimits(actions=1), policy_history=True
+            )
+
+    engine, observation = _game()
+    count = len(observation.action_space.actions)
+    assert count > 1
+    live = NarrowSession()
+    runner = _runner(live, int(engine.current_agent_index()))
+    decision = search_decision(
+        runner, engine, observation, SearchConfig(worlds=2, depth=2), seed=7
+    )
+
+    assert len(decision.probabilities) == count
+    assert decision.mirror is not None and decision.mirror.rollouts > 0
+    assert all(batch.layout.limits.actions == count for batch in live.evaluations)
+
+
 def test_search_leaf_values_follow_the_rollout_actor_perspective() -> None:
     engine, observation = _game()
     viewer = int(engine.current_agent_index())
