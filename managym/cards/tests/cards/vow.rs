@@ -5472,3 +5472,183 @@ fn sawblade_slinger_destroys_an_artifact_or_fights_a_zombie() {
         1
     );
 }
+
+// ---------------------------------------------------------------------------
+// Cross-card scenarios
+// ---------------------------------------------------------------------------
+
+/// UB exploit engine: a nontoken Zombie exploiter triggers both exploit and
+/// Necroduality. Exploiting a nontoken Zombie feeds Skull Skaab, Headless
+/// Rider and the exploiter's payoff; the token copy may decline its own
+/// exploit.
+#[test]
+fn exploit_zombie_engine_feeds_every_watcher_once() {
+    let mut s = five_color_setup(&[
+        "Necroduality",
+        "Skull Skaab",
+        "Headless Rider",
+        "Fell Stinger",
+        "Selhoff Entomber",
+    ]);
+    for name in ["Necroduality", "Skull Skaab", "Headless Rider"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    let fodder = s.game().permanent_object(entomber).unwrap();
+    let (held, life) = (hand(&s, 1).len(), s.life(1));
+    cast_paid(&mut s, "Fell Stinger");
+    let mut exploited = false;
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority if stack_len(&s) == 0 => break,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Player(PlayerId(1))))
+            }
+            ActionSpaceKind::LookAndSelect if !exploited => {
+                select_card(&mut s, fodder);
+                exploited = true;
+            }
+            _ => choose(&mut s, |a| matches!(a, Action::Decline { .. })),
+        }
+    }
+    assert!(exploited);
+    assert!(s.game().state.permanents[entomber].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Fell Stinger").len(), 2);
+    assert_eq!(
+        tokens_named(&s, 0, "Fell Stinger"),
+        1,
+        "Necroduality's copy"
+    );
+    assert_eq!(
+        tokens_named(&s, 0, "Zombie Token"),
+        2,
+        "Skull Skaab and Headless Rider"
+    );
+    assert_eq!((hand(&s, 1).len(), s.life(1)), (held + 2, life - 2));
+}
+
+/// GW counters engine: training puts a counter on Savior of Ollenbock, which
+/// becomes a 4/4 flying Angel under Sigarda's Summons, draws for Cloaked
+/// Cadet, turns on Sigardian Paladin and exiles an opposing creature.
+#[test]
+fn training_counter_drives_the_human_counter_payoffs() {
+    let mut s = five_color_setup(&[
+        "Savior of Ollenbock",
+        "Sigarda's Summons",
+        "Cloaked Cadet",
+        "Sigardian Paladin",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sigarda's Summons");
+    s.force_permanent_on_battlefield(0, "Cloaked Cadet");
+    let paladin = s.force_permanent_on_battlefield(0, "Sigardian Paladin");
+    let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    assert!(!keywords(&s, paladin).has(Keyword::Lifelink));
+    let held = hand(&s, 0).len();
+    attack(&mut s, &[savior, giant]);
+    drive(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters(&s, savior), 1);
+    assert_eq!(s.game().characteristics(savior).pt(), (5, 5));
+    assert!(keywords(&s, savior).has(Keyword::Flying));
+    assert!(has_subtype(&s, savior, "Angel"));
+    assert_eq!(hand(&s, 0).len(), held + 1, "Cloaked Cadet");
+    let k = keywords(&s, paladin);
+    assert!(k.has(Keyword::Trample) && k.has(Keyword::Lifelink));
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
+}
+
+/// Graveyard fuel: Selhoff Entomber's discard makes a Dying to Serve Zombie;
+/// Patchwork Crawler inherits Entomber's loot from exile, but not Cobbled
+/// Lancer's graveyard-only draw.
+#[test]
+fn discarded_zombies_feed_dying_to_serve_and_patchwork_crawler() {
+    let mut s = five_color_setup(&[
+        "Selhoff Entomber",
+        "Dying to Serve",
+        "Patchwork Crawler",
+        "Cobbled Lancer",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dying to Serve");
+    let entomber = s.force_permanent_on_battlefield(0, "Selhoff Entomber");
+    clear_summoning_sickness(&mut s, entomber);
+    let crawler = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    clear_summoning_sickness(&mut s, crawler);
+    let lancer = force_new_card_in_hand(&mut s, 0, "Cobbled Lancer");
+    activate(&mut s, entomber, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, lancer)), Some(ZoneType::Graveyard));
+    assert!(observed(&s, only(&s, 0, "Zombie Token")).tapped);
+
+    let own = s.game().characteristics(crawler).activated_abilities.len();
+    activate(&mut s, crawler, 0);
+    let lancer_in_graveyard = now(&s, lancer);
+    drive(&mut s, Target::GraveyardCard(lancer_in_graveyard));
+    let listed = s.game().characteristics(crawler).activated_abilities.len();
+    for index in own..listed {
+        assert!(
+            !play::offers_ability(&mut s, crawler, index),
+            "a graveyard-only ability"
+        );
+    }
+
+    let second = plant_in_graveyard(&mut s, 0, "Selhoff Entomber");
+    activate(&mut s, crawler, 0);
+    drive(&mut s, Target::GraveyardCard(second));
+    let looting = s.game().characteristics(crawler).activated_abilities.len() - 1;
+    force_new_card_in_hand(&mut s, 0, "Cobbled Lancer");
+    let held = hand(&s, 0).len();
+    activate(&mut s, crawler, looting);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), held, "discarded one, drew one");
+    assert!(observed(&s, crawler).tapped);
+}
+
+/// Counters across death: Hopeful Initiate removes counters from two
+/// creatures; a still-countered Parish-Blade Trainee then dies, moving its
+/// counters and triggering both Laid to Rest abilities (CR 603.10a).
+#[test]
+fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
+    let mut s = five_color_setup(&[
+        "Parish-Blade Trainee",
+        "Laid to Rest",
+        "Hopeful Initiate",
+        "Sol Ring",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Laid to Rest");
+    let trainee = s.force_permanent_on_battlefield(0, "Parish-Blade Trainee");
+    let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    plus_one(&mut s, trainee, 2);
+    plus_one(&mut s, initiate, 1);
+
+    activate(&mut s, initiate, 0);
+    let mut picks = [trainee, initiate].into_iter();
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(ring))),
+            ActionSpaceKind::LookAndSelect => {
+                let object = s.game().permanent_object(picks.next().unwrap()).unwrap();
+                select_card(&mut s, object);
+            }
+            ActionSpaceKind::Priority if stack_len(&s) > 0 => break,
+            _ => s.step_action(0),
+        }
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!((counters(&s, trainee), counters(&s, initiate)), (1, 0));
+
+    let (held, life) = (hand(&s, 0).len(), s.life(0));
+    bolt(&mut s, trainee);
+    drive(&mut s, Target::Permanent(initiate));
+    assert_eq!(counters(&s, initiate), 1, "the Trainee's last counter");
+    assert_eq!(hand(&s, 0).len(), held + 1, "a Human died");
+    assert_eq!(s.life(0), life + 2, "it had a +1/+1 counter");
+}
