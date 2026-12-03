@@ -40,6 +40,7 @@ from experiments import (
     collection_overlap,
     elemental,
     fdn_vs_fdn_tla,
+    gpu_packing_bench,
     llm_claude,
     mana_taps,
     opponent_memory,
@@ -83,6 +84,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"elemental": 1},
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
+    (
+        gpu_packing_bench,
+        (),
+        {"runpod-l4": 1, "runpod-l40s": 1, "runpod-a100": 1},
+    ),
     (
         seat_comparison,
         ("--revision", "HEAD"),
@@ -167,6 +173,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "gpu_packing_bench",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",

@@ -26,14 +26,16 @@ from etude.spec import Variable
 from etude.train.tracking import track
 import numpy as np
 import psutil
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from manabot.experiment.setup import machine_setup
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
 from manabot.training.panels import self_play_report
 
-type SuiteName = Literal["l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "smoke"]
+type SuiteName = Literal[
+    "l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "scale", "scale_l4", "smoke"
+]
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,7 @@ class ArmSpec:
     threads: int | None = None
     warmup_updates: int = 1
     measure_updates: int = 3
+    seed: int = 68001
 
 
 def suite_arms(suite: SuiteName) -> list[ArmSpec]:
@@ -69,13 +72,86 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
                 measure_updates=1,
             )
         ]
+    if suite == "scale":
+        return [
+            ArmSpec(
+                "scale-s1-st256-mb256",
+                slots=1,
+                streams=256,
+                rows=512,
+                minibatch_rows=256,
+                workers=4,
+                threads=2,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st256-mb512",
+                slots=1,
+                streams=256,
+                rows=512,
+                minibatch_rows=512,
+                workers=4,
+                threads=2,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb256",
+                slots=1,
+                streams=512,
+                rows=512,
+                minibatch_rows=256,
+                workers=8,
+                threads=2,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                workers=8,
+                threads=2,
+                seed=68101,
+            ),
+        ]
+    if suite == "scale_l4":
+        return [
+            ArmSpec(
+                "scale-s1-st256-mb256",
+                slots=1,
+                streams=256,
+                rows=512,
+                minibatch_rows=256,
+                workers=4,
+                threads=2,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                workers=4,
+                threads=2,
+                seed=68101,
+            ),
+        ]
     if suite == "l4":
         return [
             ArmSpec("pack-s1", slots=1),
             ArmSpec("pack-s2", slots=2),
             ArmSpec("pack-s3", slots=3),
             ArmSpec("pack-s4", slots=4),
-            ArmSpec("scale-s1-st512-mb512", slots=1, streams=512, rows=1024, minibatch_rows=512),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                seed=68101,
+            ),
         ]
     if suite == "l4_highcpu":
         return [
@@ -83,7 +159,14 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
             ArmSpec("pack-s3", slots=3),
             ArmSpec("pack-s4", slots=4),
             ArmSpec("pack-s6", slots=6),
-            ArmSpec("scale-s1-st512-mb512", slots=1, streams=512, rows=1024, minibatch_rows=512),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                seed=68101,
+            ),
         ]
     if suite == "l40s":
         return [
@@ -92,8 +175,30 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
             ArmSpec("pack-s3", slots=3),
             ArmSpec("pack-s4", slots=4),
             ArmSpec("pack-s6", slots=6),
-            ArmSpec("scale-s1-st512-mb256", slots=1, streams=512, rows=1024, minibatch_rows=256),
-            ArmSpec("scale-s1-st512-mb512", slots=1, streams=512, rows=1024, minibatch_rows=512),
+            ArmSpec(
+                "scale-s1-st256-mb512",
+                slots=1,
+                streams=256,
+                rows=512,
+                minibatch_rows=512,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb256",
+                slots=1,
+                streams=512,
+                rows=512,
+                minibatch_rows=256,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                seed=68101,
+            ),
         ]
     if suite == "l40s_highcpu":
         return [
@@ -101,8 +206,22 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
             ArmSpec("pack-s4", slots=4),
             ArmSpec("pack-s6", slots=6),
             ArmSpec("pack-s8", slots=8),
-            ArmSpec("scale-s1-st512-mb256", slots=1, streams=512, rows=1024, minibatch_rows=256),
-            ArmSpec("scale-s1-st512-mb512", slots=1, streams=512, rows=1024, minibatch_rows=512),
+            ArmSpec(
+                "scale-s1-st256-mb512",
+                slots=1,
+                streams=256,
+                rows=512,
+                minibatch_rows=512,
+                seed=68101,
+            ),
+            ArmSpec(
+                "scale-s1-st512-mb512",
+                slots=1,
+                streams=512,
+                rows=1024,
+                minibatch_rows=512,
+                seed=68101,
+            ),
         ]
     # a100 (40GB or 80GB)
     return [
@@ -111,8 +230,30 @@ def suite_arms(suite: SuiteName) -> list[ArmSpec]:
         ArmSpec("pack-s4", slots=4),
         ArmSpec("pack-s6", slots=6),
         ArmSpec("pack-s8", slots=8),
-        ArmSpec("scale-s1-st512-mb256", slots=1, streams=512, rows=1024, minibatch_rows=256),
-        ArmSpec("scale-s1-st512-mb512", slots=1, streams=512, rows=1024, minibatch_rows=512),
+        ArmSpec(
+            "scale-s1-st256-mb512",
+            slots=1,
+            streams=256,
+            rows=512,
+            minibatch_rows=512,
+            seed=68101,
+        ),
+        ArmSpec(
+            "scale-s1-st512-mb256",
+            slots=1,
+            streams=512,
+            rows=512,
+            minibatch_rows=256,
+            seed=68101,
+        ),
+        ArmSpec(
+            "scale-s1-st512-mb512",
+            slots=1,
+            streams=512,
+            rows=1024,
+            minibatch_rows=512,
+            seed=68101,
+        ),
     ]
 
 
@@ -200,10 +341,14 @@ def _nvidia_smi_info() -> dict[str, str]:
 def probe_hardware() -> dict[str, object]:
     host_vcpus = os.cpu_count() or 1
     cg_cpus = _cgroup_cpu_quota()
-    effective_vcpus = min(float(host_vcpus), cg_cpus) if cg_cpus is not None else float(host_vcpus)
+    effective_vcpus = (
+        min(float(host_vcpus), cg_cpus) if cg_cpus is not None else float(host_vcpus)
+    )
     host_ram_gib = psutil.virtual_memory().total / (1024**3)
     cg_ram_gib = _cgroup_memory_gib()
-    effective_ram_gib = min(host_ram_gib, cg_ram_gib) if cg_ram_gib is not None else host_ram_gib
+    effective_ram_gib = (
+        min(host_ram_gib, cg_ram_gib) if cg_ram_gib is not None else host_ram_gib
+    )
     info: dict[str, object] = {
         "cpu_model": _cpu_model(),
         "host_vcpus": host_vcpus,
@@ -299,7 +444,9 @@ class GpuMonitor:
                             "gpu_util": float(parts[0]),
                             "mem_util": float(parts[1]),
                             "mem_used": float(parts[2]),
-                            "power_w": float(parts[3]) if parts[3] not in ("N/A", "[N/A]") else 0.0,
+                            "power_w": float(parts[3])
+                            if parts[3] not in ("N/A", "[N/A]")
+                            else 0.0,
                         }
                     )
             except Exception:
@@ -424,7 +571,8 @@ def _slot_worker(
                             "t_end": t1,
                             "wall_s": t1 - t0,
                             "games": counts.games - prev_games,
-                            "learner_transitions": counts.learner_transitions - prev_trans,
+                            "learner_transitions": counts.learner_transitions
+                            - prev_trans,
                             "env_decisions": counts.environment_decisions - prev_env,
                             "rss_bytes": int(row.get("coordinates/rss_bytes", 0)),
                             "vram_peak_bytes": int(
@@ -433,7 +581,9 @@ def _slot_worker(
                             "cuda_alloc_peak_bytes": int(
                                 row.get("cuda/max_memory_allocated_bytes", 0)
                             ),
-                            "rejected_steps": int(row.get("numerical/rejected_steps", 0)),
+                            "rejected_steps": int(
+                                row.get("numerical/rejected_steps", 0)
+                            ),
                             "nonfinite_count": int(
                                 row.get("numerical/nonfinite_count", 0)
                             ),
@@ -449,7 +599,9 @@ def _slot_worker(
                     warmup_rows = [run_one_update() for _ in range(arm.warmup_updates)]
                     barrier.wait(timeout=900)
                     t_barrier = time.perf_counter()
-                    measured_rows = [run_one_update() for _ in range(arm.measure_updates)]
+                    measured_rows = [
+                        run_one_update() for _ in range(arm.measure_updates)
+                    ]
                     result_queue.put(
                         {
                             "status": "ok",
@@ -486,7 +638,7 @@ def run_arm(
     *,
     effective_vcpus: float,
     device: Literal["cpu", "cuda"] = "cuda",
-    base_seed: int = 68001,
+    base_seed: int | None = None,
 ) -> dict[str, object]:
     """Run one packing or scaling arm across `arm.slots` concurrent processes."""
     auto_w, auto_t = smart_cpu_sizing(effective_vcpus, arm.slots, arm.streams)
@@ -505,6 +657,7 @@ def run_arm(
     all_done = ctx.Event()
     queue: mp.Queue = ctx.Queue()
 
+    effective_seed = arm.seed if base_seed is None else base_seed
     procs = [
         ctx.Process(
             target=_slot_worker,
@@ -514,7 +667,7 @@ def run_arm(
                 workers,
                 threads,
                 device,
-                base_seed + idx,
+                effective_seed + idx,
                 barrier,
                 all_done,
                 queue,
@@ -722,7 +875,9 @@ def run_suite(
 
 
 class BenchConfig(BaseModel):
-    suite: Literal["l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "smoke"] = "l4"
+    suite: Literal[
+        "l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "scale", "scale_l4", "smoke"
+    ] = "l4"
     provider: str = "runpod"
     device: Literal["cpu", "cuda"] = "cuda"
     label: str = "runpod-bench"
@@ -815,7 +970,16 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="GPU packing throughput benchmark")
     parser.add_argument(
         "--suite",
-        choices=("l4", "l4_highcpu", "l40s", "l40s_highcpu", "a100", "smoke"),
+        choices=(
+            "l4",
+            "l4_highcpu",
+            "l40s",
+            "l40s_highcpu",
+            "a100",
+            "scale",
+            "scale_l4",
+            "smoke",
+        ),
         default="l4",
     )
     parser.add_argument("--provider", default="local")
