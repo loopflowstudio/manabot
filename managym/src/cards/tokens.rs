@@ -48,12 +48,10 @@ pub enum TokenKind {
     ProgramKind = 9,
 }
 
-impl From<&QualityLeaf> for TokenKind {
-    fn from(leaf: &QualityLeaf) -> Self {
-        match leaf {
-            QualityLeaf::Variant(_) => Self::Variant,
-            QualityLeaf::Text(_) => Self::Text,
-        }
+pub(crate) fn quality_token(leaf: &QualityLeaf) -> (TokenKind, &str) {
+    match leaf {
+        QualityLeaf::Variant(name) => (TokenKind::Variant, name),
+        QualityLeaf::Text(name) => (TokenKind::Text, name),
     }
 }
 

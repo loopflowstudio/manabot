@@ -183,10 +183,11 @@
   });
   const art = $derived(loaded === url ? url : null);
 
+  const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
     ...badges.map(badgeReading),
     dealt ? `dealt ${dealt} since your last move` : '',
-    enchanting ? `enchanting ${enchanting}` : '',
+    enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',
     planned ? `would tap for ${planned.output || 'mana'} (payment plan, source ${planned.order})` : '',
     recorded?.p != null ? `recorded policy ${formatProbability(recorded.p)}` : '',
@@ -302,7 +303,11 @@
         <span class="plan"><b>{planned.order}</b>{#if planned.output}<Pips cost={planned.output} size={Math.max(10, pip)} />{/if}</span>
       {/if}
       {#if paid}<span class="paid-mark" title={paid}>committed</span>
-      {:else if enchanting}<span class="enchanting-mark" data-testid="enchanting-mark" title={`enchanting ${enchanting}`}><span class="long">enchanting {enchanting}</span><span class="short" aria-hidden="true">←</span></span>{/if}
+      {:else if enchantingLabel}
+        <span class="enchanting-mark" data-testid="enchanting-mark" title={enchantingLabel}>
+          <span class="long">{enchantingLabel}</span><span class="short" aria-hidden="true">←</span>
+        </span>
+      {/if}
       {#if showPolicy && recorded}
         <span class="policy" data-testid="card-policy" data-chosen={recorded.chosen}>{#if recorded.chosen}✓{/if}{recorded.p !== null ? formatProbability(recorded.p) : ''}</span>
       {/if}

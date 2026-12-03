@@ -7,8 +7,7 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
-use crate::cards::tokens::TokenKind;
-use crate::state::card::{Keyword, QualityLeaf, SourceQuality};
+use crate::state::card::{Keyword, SourceQuality};
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -22,7 +21,10 @@ use crate::{
         CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
         PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
     },
-    cards::{content_pack::default_content_pack, tokens::name_value},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, quality_token, TokenKind},
+    },
     flow::turn::{PhaseKind, StepKind},
     state::{
         ability::DayNight,
@@ -1223,8 +1225,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
                 let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
-                let detail = leaf.as_ref().map_or(quality.as_str(), QualityLeaf::name);
-                let token_kind = leaf.as_ref().map_or(TokenKind::Variant, TokenKind::from);
+                let (token_kind, detail) = leaf
+                    .as_ref()
+                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);
                 out.push(Fact {
                     object: permanent.id,
                     kind: FactKind::EffectProgram,

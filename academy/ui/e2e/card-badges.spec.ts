@@ -247,16 +247,14 @@ test('a Curse enchanting the opponent and a can\'t-attack-alone creature read on
   await show(page, frame);
   const card = (id: number) => page.locator(`button.field[data-object-id="${id}"]`);
   const mark = card(801).getByTestId('enchanting-mark');
-  await expect(mark).toBeVisible();
-  // The opponent's crowded row draws narrow cards: the mark points at the
-  // plate beside it and keeps the sentence in its title.
+  await expect(mark.getByText('←', { exact: true })).toBeVisible();
   await expect(mark).toHaveAttribute('title', /^enchanting /);
   await expect(card(801)).toHaveAccessibleName(/enchanting/);
   // The mark fits inside its card, whole.
   const fits = await mark.evaluate(el => {
     const art = el.closest('button.field')!.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
-    return el.scrollWidth <= el.clientWidth && rect.left >= art.left && rect.right <= art.right && rect.top >= art.top;
+    return el.scrollWidth <= el.clientWidth && rect.left >= art.left && rect.right <= art.right && rect.top >= art.top && rect.bottom <= art.bottom;
   });
   expect(fits).toBe(true);
   // The Curse sits on the opponent's side, not among its controller's cards.

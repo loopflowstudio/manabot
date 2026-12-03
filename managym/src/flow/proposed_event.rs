@@ -1822,40 +1822,37 @@ impl Game {
             return None;
         }
         let player = self.entry_controller(object_id, entry);
+        let enchant = face.enchant().filter(|_| !face.types.is_creature());
         if let Some(attachment) = entry.attached_to {
-            // CR 303.4g: an Aura that can't legally enchant the stated
-            // player stays where it is.
-            if let Some(enchanted) = attachment.player() {
-                if !face.enchant().is_some_and(|enchant| {
-                    !face.types.is_creature() && self.can_enchant_player(enchanted, enchant, player)
-                }) {
+            // CR 303.4g: an Aura that can't enchant the stated player stays put.
+            if let Some(seat) = attachment.player() {
+                if !enchant.is_some_and(|spec| self.can_enchant_player(seat, spec, player)) {
                     pending.prevented = true;
                 }
             }
             return None;
         }
-        let aura = super::resolution::TargetingSource::printed(player, face);
-        let seats = [self.active_player(), self.non_active_player()];
-        let candidates: Vec<_> = face
-            .enchant()
-            .filter(|_| !face.types.is_creature())
-            .into_iter()
-            .flat_map(|enchant| {
-                let players = seats
+        let mut candidates = Vec::new();
+        if let Some(spec) = enchant {
+            let seats = [self.active_player(), self.non_active_player()];
+            candidates.extend(
+                seats
                     .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, enchant, player))
-                    .map(Target::Player);
-                let permanents = seats
+                    .filter(|&seat| self.can_enchant_player(seat, spec, player))
+                    .map(Target::Player),
+            );
+            let aura = super::resolution::TargetingSource::printed(player, face);
+            candidates.extend(
+                seats
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
                     .filter(|&id| {
-                        self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))
+                        self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
                             && !self.protected_from(id, |quality| aura.matches(quality))
                     })
-                    .map(Target::Permanent);
-                players.chain(permanents)
-            })
-            .collect();
+                    .map(Target::Permanent),
+            );
+        }
         if candidates.is_empty() {
             pending.prevented = true;
             return None;
@@ -3465,28 +3462,25 @@ mod tests {
         let katilda = game
             .scenario_force_battlefield(opponent, "Katilda, Dawnhart Martyr", true)
             .unwrap();
-        let changeling = game
-            .scenario_force_battlefield(controller, "Taurean Mauler", true)
-            .unwrap();
-        let ogre = game
-            .scenario_force_battlefield(controller, "Gray Ogre", true)
-            .unwrap();
-        let source = game.permanent_object(changeling).unwrap();
-        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
         let target = game.permanent_object(katilda).unwrap();
-        let damage = |source| ProposedEvent::Damage {
-            source: Some(source),
-            target: ProposedDamageTarget::Object(target),
-            combat: false,
-            amount: 1,
-        };
-        game.apply_immediate_event(damage(source));
-        assert_eq!(game.state.permanents[katilda].as_ref().unwrap().damage, 0);
-
-        let ogre = game.permanent_object(ogre).unwrap();
-        assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: ogre }));
-        game.apply_immediate_event(damage(ogre));
-        assert_eq!(game.state.permanents[katilda].as_ref().unwrap().damage, 1);
+        for (name, expected_damage) in [("Taurean Mauler", 0), ("Gray Ogre", 1)] {
+            let permanent = game
+                .scenario_force_battlefield(controller, name, true)
+                .unwrap();
+            let source = game.permanent_object(permanent).unwrap();
+            assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
+            game.apply_immediate_event(ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Object(target),
+                combat: false,
+                amount: 1,
+            });
+            assert_eq!(
+                game.state.permanents[katilda].as_ref().unwrap().damage,
+                expected_damage,
+                "{name}"
+            );
+        }
     }
 
     #[test]

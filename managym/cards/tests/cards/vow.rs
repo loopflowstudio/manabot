@@ -4590,10 +4590,8 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         let host = card_of(&s, ogre);
         move_card(&mut s, host, ZoneType::Graveyard);
         s.pass_priority();
-        if protected {
-            // The one legal player is chosen without asking.
-            settle(&mut s);
-        } else {
+        // With only one legal player, the return proceeds without a choice.
+        if !protected {
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert_eq!(
                 inspect::offered_targets(&s),
@@ -4602,8 +4600,8 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             s.assert_exact_restore(|s| {
                 assert!(s.choose_target(Target::Player(enchanted)));
             });
-            settle(&mut s);
         }
+        settle(&mut s);
         let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
         assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
         assert_eq!(

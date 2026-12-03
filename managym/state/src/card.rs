@@ -1460,15 +1460,6 @@ pub enum QualityLeaf {
     Text(&'static str),
 }
 
-impl QualityLeaf {
-    pub fn name(&self) -> &str {
-        match self {
-            Self::Variant(name) => name,
-            Self::Text(name) => name,
-        }
-    }
-}
-
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceQuality {
@@ -1538,7 +1529,7 @@ impl SourceQuality {
             .iter()
             .copied()
             .find(|quality| quality.wire_name() == name)
-            .or(match name {
+            .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
                 _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
