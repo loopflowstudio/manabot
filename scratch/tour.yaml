@@ -1,0 +1,20 @@
+at: 1a08e6a4c7adeffcefebfeb239913600cb755bcb
+first:
+  - path: managym/README.md
+    why: Mana choices and the Wolfrider example
+  - path: scratch/plan.md
+    why: Rules scope and measurements across board sizes
+  - path: managym/src/flow/play.rs
+    why: Move and price the announced spell
+  - path: managym/src/flow/payment.rs
+    why: Ordered costs and their receipts
+  - path: managym/src/flow/mana/coupled.rs
+    why: Full payment witnesses and individual source feasibility
+  - path: managym/src/flow/mana.rs
+    why: Source offers and automatic payment consumers
+  - path: managym/src/flow/proposed_event.rs
+    why: Order entry replacements before choosing the face
+  - path: managym/cards/tests/cards/vow.rs
+    why: Wolfrider payments and replacement choices through native play
+  - path: managym/examples/bench_states.rs
+    why: Reproduce work and verify behavior on sized boards

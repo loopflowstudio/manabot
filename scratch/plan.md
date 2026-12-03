@@ -388,6 +388,30 @@ Across the two probes, the combined SHA-256 of `bench_states --recipes wolfrider
 
 On the matched search prefix, a call-count probe recorded 407,542 candidate spell-pricing queries and 575,374 calls to `cost_obligations`. The branch copies or recalculates a mana cost in up to four places when accounting for cards that may join the graveyard. A diagnostic build borrowed the original cost at those sites whenever the reduction was zero. Both arms used the same candidate revision, prefix harness and release flags, with instruction probes removed. Retired instructions fell from **31,046,068,436 to 30,848,821,004** (197.25M, **0.64%**). Both returned the recorded 768 simulations, zero cap hits and the same 256-bit score digest. This isolates part of the matched search regression. The same call-count probe saw 353,221 board rebuilds on synced main and 369,765 on the candidate. The early stack move changes the state before payment. Attribution of the extra rebuilds remains open.
 
+#### Wolfrider payment search, Slice 8
+
+Pass base `c640713e2`, implementation `1a08e6a4c`. The profile predicted that a producing Clone could pay the missing red pip before the search tried sacrificing another Clone. On boards with 4/8/16 Clones, opening the payment rebuilt the layer board **6/10/18** times (base **24/80/288**). Tapping the first Swamp took **5/9/17** rebuilds (base **20/72/272**).
+
+| Native operation | Base instructions, millions (4 / 8 / 16) | Slice 8 instructions, millions (4 / 8 / 16) |
+|---|---:|---:|
+| Shortfall, enumerate priority offers | 0.92 / 2.04 / 5.38 | 0.92 / 2.05 / 5.56 |
+| Shortfall, open payment | 5.13 / 19.28 / 92.48 | 1.41 / 3.11 / 7.48 |
+| Shortfall, tap the first Swamp | 4.39 / 17.45 / 87.62 | 1.26 / 2.86 / 7.54 |
+| Funded, open payment | 0.18 / 0.31 / 0.58 | 0.18 / 0.31 / 0.58 |
+
+The base column uses the recorded per-operation measurements above. Both harnesses read macOS process instructions around the native operation. The 8-to-16 increase for opening payment fell from 73.20M to 4.38M. Priority still computes the canonical first witness. The preference applies to Boolean queries for a specific source or mode. Restricted mana counts only for a purpose it can pay. Debug builds check the Boolean result against a canonical search on the same candidate.
+
+Fresh default-feature release executables on the same M4 Max gave the following full-workload results. The 512 games retained 116,980 steps and the three search seeds retained every action count, simulation count, score digest and zero cap hits. The improvement is specific to Wolfrider payment.
+
+| Workload | Base instructions | Slice 8 instructions | Base / Slice 8 wall |
+|---|---:|---:|---:|
+| Steps | 36,358,755,884 | 36,330,805,664 (−0.08%) | 6.87 / 8.47 s |
+| Search | 686,714,178,915 | 686,900,148,861 (+0.03%) | 79.52 / 73.35 s |
+
+Both release `bench_states` commands above reproduced all 68 per-operation witness digests, resulting states and combined digests. The ordered observation, continuation and decision-capture records for `--recipes wolfrider-shortfall --sizes 4,8,16` matched byte-for-byte (SHA-256 `396c1623a5a5b62c344ab768f12952031fc53cdb38957cc3c53ad4defd162f1d`). The native card test checks all five colors in order when a second Treasure can supply red, rejection when neither sacrifice supplies a graveyard card, and the three exiles in the paid receipt after replay from a snapshot.
+
+Debug checks passed with two build jobs. The two Wolfrider tests took 4.46 s, the 27 payment and layer checks took 61.39 s, the five `bench_states` and `bench_layers` self-tests took 54.58 s, and `cargo check -p managym-cards` took 7.23 s. Times include builds. The pass verifier against `c640713e2` passed in 341.578 s at `1a08e6a4c` (2,385 Rust tests and 218 Python tests).
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -411,13 +435,7 @@ On the matched search prefix, a call-count probe recorded 407,542 candidate spel
 
 ### Slice 7 — done (`87920c930`): F1 one router (`advance_payment`; spend completion records waterbending and drops `Mana`), F2 `Game::sacrifice_feeds_graveyard`, `NO_MANA` doc. Pure refactor, no digest change. Checks: vow 135, tla 505, tdm 22, a_c 89, d_g 147; `flow::` 360; `rules_tests` 296; semantic conformance 20 unchanged; `cargo check -p managym --features python`; verify_plan `--base f4ed63744` passed (321 s). All five Review targets met. No planned pass remains.
 
-### Slice 8 — Prove Wolfrider's graveyard shortfall without spending the remaining Clones
-
-**Hypothesis.** A positive affordability query can finish as soon as one actual mana sacrifice supplies the missing graveyard card and the remaining mana has a valid witness. The sampled search instead repeatedly funds another activation on a fork. Opening the 16-Clone board funds 288 upfront costs for a three-mana ability.
-
-**Deletion.** Remove the repeated sacrifice transitions from the Boolean feasibility check. In the graveyard-shortfall search, try the producing ability's outputs that cover a missing colored pip first when looking for *any* witness. Use the existing native transition, graveyard predicate and pure finish to verify the resulting state. Keep exhaustive fallback for short funds, restrictions, redirects and opposing replacement choices. Keep canonical path selection for callers that actually execute a returned plan. The visible list must retain its current identities and order.
-
-**Focused check.** Compare `wolfrider-shortfall` at 4/8/16 for priority, opening payment and tapping the first Swamp. Require fewer nested upfront payments and a smaller instruction increase from 8 to 16. Keep the funded Wolfrider row as a control. Compare the Boolean answer to native search for each forced source and color in debug. Exercise the Clone that enters the graveyard, a token, a redirected sacrifice and the unavailable red pip after closing the mana window. Compare the ordered offers, receipt, batch of three exiles and resulting state on replay.
+### Slice 8 — done (`1a08e6a4c`). Wolfrider source and color checks try missing pips first. See the measured results above. Slice 9 is next.
 
 ### Slice 9 — Price Feed's one Food and its delve choices once where equivalent
 
