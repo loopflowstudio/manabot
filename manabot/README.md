@@ -381,15 +381,15 @@ must match the match's world, use observation-only inputs, and supply either a
 categorical win/draw/loss value or a scalar declared as `signed_outcome`.
 Search requires open decklists.
 
-Academy Search ([Search](../docs/academy.md#search)) and `LocalUpdateTeacher`
-compact-evidence search (`v4` receipts) share the single framework-free rollout
-loop (`managym.search.rollout_values`) and the single two-KL update
-(`managym.search.regularized_update`). Academy accepts up to 1024 worlds and
-requires a batched `SearchPolicySession` (`observation_layout()` and
-`evaluate(ObservationBatch)`); manabot's baseline provider selects the best
-available device and precision (`MLX bf16` on Apple Silicon, `CUDA bf16` on
-aligned CUDA models, or `CPU float32`; `MANABOT_EVAL_DEVICE` overrides) and
-records that backend and precision in its runner identity. Qwen v1 remains
+[Academy Search](../docs/academy.md#search) and compact `LocalUpdateTeacher`
+search (v4 receipts) use `managym.search.rollout_values` and
+`managym.search.regularized_update`. Academy accepts up to 1024 worlds. Its
+`SearchPolicySession` supplies the observation layout and evaluates a batch
+of acting-seat observations. The manabot baseline records the selected device
+and precision in its runner identity. The hosted width-64 policy uses MLX
+float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
+CUDA hardware. Automatic selection falls back to CPU float32, and
+`MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
 search-disabled.
 
 Search evaluates the base policy once and rolls out each searched action
@@ -423,18 +423,15 @@ or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
 
 ```python
 import numpy as np
-from managym.search import Root, regularized_update, rollout_values
+from managym.search import Root, regularized_update, restrict_prior, rollout_values
 
-# worlds: snapshots or materialized Env branches; weights: normalized world weights
+restricted_base, searched_actions = restrict_prior(base_probs, prior_floor)
 root = Root(
     viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions,
     rollout_seeds=branch_seeds,  # One seed per world and searched action.
 )
 [result] = rollout_values([root], evaluate_batch, layout, depth=12, threads=8, check=check)
 # result.values has shape [len(worlds), len(searched_actions)]; result.pooled == weights @ result.values
-restricted_base = np.zeros_like(base_probs)
-restricted_base[searched_actions] = base_probs[searched_actions]
-restricted_base /= restricted_base.sum()
 q_values = np.full(len(base_probs), np.nan)
 q_values[searched_actions] = result.pooled
 target = regularized_update(restricted_base, q_values, reference, alpha=0.02, beta=1.0)

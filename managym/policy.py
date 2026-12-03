@@ -179,7 +179,9 @@ class SearchPolicySession(PolicySession, Protocol):
 
 
 def encode_policy_observations(
-    observations: Sequence[managym.Observation], layout: managym.ObservationLayout
+    observations: Sequence[managym.Observation],
+    layout: managym.ObservationLayout,
+    action_overflow: str = "error",
 ) -> managym.ObservationBatch:
     """Encode complete offers, widening the action axis when a chooser needs it."""
     count = max(len(obs.action_space.actions) for obs in observations)
@@ -190,7 +192,7 @@ def encode_policy_observations(
             focus_objects=layout.focus_objects,
             policy_history=layout.policy_history,
         )
-    return managym.encode_observation_batch(observations, layout)
+    return managym.encode_observation_batch(observations, layout, action_overflow)
 
 
 class Policy(Protocol):

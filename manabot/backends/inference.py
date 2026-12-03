@@ -19,7 +19,6 @@ from manabot.policy.protocol import BackendPolicy
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
-    from manabot.backends.mlx.policy import MLXActorCritic
     from manabot.infra.config import ModelConfig
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
@@ -148,21 +147,6 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
             raise ValueError(reason)
 
 
-def load_mlx_policy(
-    path: Path | PolicyCheckpoint, precision: EvalPrecision
-) -> MLXActorCritic:
-    validate_eval_precision("mlx", precision)
-    backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
-    model, _ = backend.load_policy(path)
-    model.to("gpu")
-    model.prepare_inference()
-    return model
-
-
-def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
-    return load_mlx_policy(path, precision).evaluate_logits
-
-
 def clear_backend_cache(device: EvalTarget) -> None:
     """Release unused allocator memory after a resident policy is evicted."""
     if device == "mlx":
@@ -189,14 +173,19 @@ def load_evaluator(
     path: Path | PolicyCheckpoint, precision: EvalPrecision, *, device: EvalTarget
 ) -> PolicyEvaluator:
     """Return masked host logits and critic values in one precision-aware forward."""
+    validate_eval_precision(device, precision)
     if device == "mlx":
-        model = load_mlx_policy(path, precision)
+        backend = resolve(
+            "mlx", precision="bfloat16" if precision == "bf16" else "float32"
+        )
+        model, _ = backend.load_policy(path)
+        model.to("gpu")
+        model.prepare_inference()
         logits = model.evaluate_logits
         forward = model.evaluate
     else:
         from manabot.backends.torch import placement
 
-        validate_eval_precision(device, precision)
         model, logits, forward = placement.load_forward(path, precision, device)
 
     def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:

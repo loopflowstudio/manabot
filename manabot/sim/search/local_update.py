@@ -55,13 +55,11 @@ from manabot.sim.search.sampling import (
     LearnedHandSampler,
     PhysicalHandSampler,
     SearchHandSampler,
-    materialize_hand_world,
-    validate_sampled_world,
 )
 from manabot.sim.search.sampling_receipt import HandSample, validate_hand
 import managym
 import managym._managym as native
-from managym.decision import Observation, SemanticTransition
+from managym.decision import DecisionFrame, Observation, SemanticTransition
 from managym.possible_worlds import WorldQuery
 from managym.search import FloatArray, Root, regularized_update, rollout_values
 
@@ -77,10 +75,6 @@ def local_world_count(config: LocalSearchConfig, seed: int) -> int:
     if allocation.random() < config.full_probability:
         return config.worlds
     return min(config.cheap_worlds, config.worlds)
-
-
-def sample_local_target(target: FloatArray, seed: int) -> int:
-    return int(np.random.default_rng(seed ^ 0x345678).choice(len(target), p=target))
 
 
 def local_search_source_sha256() -> str:
@@ -100,7 +94,7 @@ def local_search_source_sha256() -> str:
         "manabot/backends/torch/belief.py",
         "manabot/belief/sampling_data.py",
         "manabot/belief/checkpoint.py",
-        "manabot/belief/physical.py",
+        "manabot/backends/mlx/belief.py",
     )
     return sampling_digest({path: file_sha256(root / path) for path in paths})
 
@@ -409,17 +403,23 @@ class LocalUpdateTeacher:
             sampled_hand = None
             if direct is not None:
                 sampled_hand = direct.hands[sample_number]
-                world = materialize_hand_world(
-                    engine,
-                    observation,
+                world = engine.materialize_sampled_hand(
+                    viewer,
                     direct.prepared.constraints_json,
-                    sampled_hand,
+                    dict(sampled_hand.counts),
                     world_seed,
                 )
             else:
                 assert isinstance(belief, BeliefState) and index is not None
                 world = belief.space.materialize(index, seed=world_seed)
-                validate_sampled_world(world, observation)
+            if (
+                world.semantic_viewer_state_hash(viewer)
+                != observation.viewer_state_hash
+            ):
+                raise ValueError("materialization changed acting viewer information")
+            world_frame = DecisionFrame.from_json(world.semantic_decision_frame_json())
+            if world_frame.offers != frame.offers:
+                raise ValueError("materialization changed semantic root offers")
             # All root actions share a world. Each later decision uses its actor view.
             seeds = [int(rng.integers(0, 2**63)) for _ in supported_actions]
             if full_evidence:
@@ -668,6 +668,6 @@ class LocalUpdatePlayer(ExactRangePlayer):
         self.stats.search.seconds += self.last_receipt.seconds + spent
         self.stats.search.simulations += len(self.last_receipt.rollouts)
         self.stats.search.decision_seconds.append(self.last_receipt.seconds + spent)
-        return sample_local_target(
-            np.asarray(self.last_receipt.target), self.last_receipt.seed
-        )
+        rng = np.random.default_rng(self.last_receipt.seed ^ 0x345678)
+        target = self.last_receipt.target
+        return int(rng.choice(len(target), p=target))

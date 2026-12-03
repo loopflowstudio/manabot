@@ -379,7 +379,11 @@ def test_auto_evaluation_precision_requires_bf16_support(
 
 def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unsupported eval precision 'fp16'"):
-        agent_loader.mlx_logits(tmp_path / "missing.safetensors", "fp16")  # type: ignore[arg-type]
+        inference.load_evaluator(
+            tmp_path / "missing.safetensors",
+            "fp16",  # type: ignore[arg-type]
+            device="mlx",
+        )
 
 
 def test_mps_bf16_checks_availability_before_macos(

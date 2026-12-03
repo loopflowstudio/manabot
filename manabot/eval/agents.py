@@ -508,7 +508,6 @@ def registration(
     blank = blank_decision_memory(player)
     if "local_update" in player.config:
         config = LocalSearchConfig.model_validate(player.config["local_update"])
-        config.require_pooled()
         if blank:
             raise ValueError("local-update seats cannot blank decision memory")
         player_spec = {

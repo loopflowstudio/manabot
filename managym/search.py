@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, replace
 import hashlib
+from itertools import islice
 import json
 from pathlib import Path
 import time
@@ -206,6 +207,19 @@ class Root:
     actions: Sequence[int]
     rollout_seeds: Sequence[Sequence[int]]
 
+    @classmethod
+    def from_physical_worlds(
+        cls, viewer: int, worlds: Sequence[PhysicalSearchWorld], actions: Sequence[int]
+    ) -> Root:
+        """Give each physical draw equal weight and keep seeds keyed by original offer."""
+        return cls(
+            viewer,
+            [world.snapshot for world in worlds],
+            [1 / len(worlds)] * len(worlds),
+            actions,
+            [[world.branch_seeds[action] for action in actions] for world in worlds],
+        )
+
 
 @dataclass(frozen=True)
 class RolloutValues:
@@ -233,15 +247,14 @@ def policy_probabilities(
     probabilities = []
     for scores, count in zip(logits, counts, strict=True):
         legal = np.asarray(scores[:count], dtype=np.float64)
-        if (
-            not 0 < count <= len(scores)
-            or np.any(np.isnan(legal) | np.isposinf(legal))
-            or not np.isfinite(legal).any()
-        ):
+        # The maximum is finite exactly when the row has support and contains
+        # neither NaN nor +inf. Legal offers with -inf retain zero weight.
+        peak = legal.max(initial=-np.inf)
+        if not 0 < count <= len(scores) or not np.isfinite(peak):
             raise SearchError(
                 "mirror_invalid_evaluation", "Invalid legal-action logits."
             )
-        weights = np.exp(legal - legal.max())
+        weights = np.exp(legal - peak)
         probabilities.append(weights / weights.sum())
     return probabilities
 
@@ -473,11 +486,11 @@ def physical_search_worlds(
     frame: DecisionFrame,
     viewer_hash: str,
     *,
-    viewer: int,
     seed: int,
     check: Callable[[], None],
 ) -> Iterator[PhysicalSearchWorld]:
     """Sample in prefix order, with independent policy draws by native offer."""
+    viewer = frame.actor
     world_rng = np.random.default_rng(seed ^ 0x345ABC)
     rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
     while True:
@@ -584,9 +597,7 @@ def search_decision_stages(
         )
     restricted, actions = restrict_prior(base, prior_floor)
     reference = np.full(len(base), 1 / len(base))
-    samples = physical_search_worlds(
-        env, frame, viewer_hash, viewer=viewer, seed=seed, check=check
-    )
+    samples = physical_search_worlds(env, frame, viewer_hash, seed=seed, check=check)
     evidence: list[dict[str, int | float | bool]] = []
     sums = np.zeros(len(actions), dtype=np.float64)
     completed = 0
@@ -597,50 +608,31 @@ def search_decision_stages(
         if isinstance(session_identity, str)
         else runner.base_descriptor.runner
     )
-    stages = (
-        (0,)
-        if len(actions) == 1
-        else tuple(sorted({min(probe_worlds, spec.worlds), spec.worlds}))
-    )
+    stages = [spec.worlds]
+    if len(actions) == 1:
+        stages = [0]
+    elif probe_worlds < spec.worlds:
+        stages.insert(0, probe_worlds)
     for total in stages:
-        worlds = []
-        world_seeds = []
-        branch_seeds = []
-        for _ in range(completed, total):
-            sample = next(samples)
-            worlds.append(sample.snapshot)
-            world_seeds.append(sample.seed)
-            branch_seeds.append([sample.branch_seeds[action] for action in actions])
-
+        worlds = list(islice(samples, total - completed))
         values = np.full_like(base, np.nan)
         if worlds:
+            root = Root.from_physical_worlds(viewer, worlds, actions)
             (result,) = rollout_values(
-                [
-                    Root(
-                        viewer,
-                        worlds,
-                        [1 / len(worlds)] * len(worlds),
-                        actions,
-                        branch_seeds,
-                    )
-                ],
+                [root],
                 evaluate,
                 layout,
                 depth=spec.depth,
                 threads=threads,
                 check=check,
             )
-            for row, (world_seed, seeds) in enumerate(
-                zip(world_seeds, branch_seeds, strict=True)
-            ):
+            for row, world in enumerate(worlds):
                 sums += result.values[row]
-                for col, (action, rollout_seed) in enumerate(
-                    zip(actions, seeds, strict=True)
-                ):
+                for col, action in enumerate(actions):
                     evidence.append(
                         {
-                            "world_seed": world_seed,
-                            "rollout_seed": rollout_seed,
+                            "world_seed": world.seed,
+                            "rollout_seed": root.rollout_seeds[row][col],
                             "action": action,
                             "commands": int(result.commands[row, col]),
                             "value": float(result.values[row, col]),

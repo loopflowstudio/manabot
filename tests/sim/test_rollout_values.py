@@ -122,18 +122,12 @@ def test_physical_rollout_prefix_matches_a_smaller_pruned_search() -> None:
         worlds = list(
             islice(
                 physical_search_worlds(
-                    engine, frame, viewer_hash, viewer=viewer, seed=17, check=check
+                    engine, frame, viewer_hash, seed=17, check=check
                 ),
                 count,
             )
         )
-        root = Root(
-            viewer,
-            [world.snapshot for world in worlds],
-            [1 / count] * count,
-            offers,
-            [[world.branch_seeds[action] for action in offers] for world in worlds],
-        )
+        root = Root.from_physical_worlds(viewer, worlds, offers)
         [result] = rollout_values(
             [root], uniform, managym.ObservationLayout(), depth=depth, check=check
         )

@@ -293,19 +293,13 @@ def record_position(
     samples = list(
         islice(
             physical_search_worlds(
-                env, frame, viewer_hash, viewer=viewer, seed=position.seed, check=check
+                env, frame, viewer_hash, seed=position.seed, check=check
             ),
             worlds,
         )
     )
     world_seconds = perf_counter() - started
-    root = Root(
-        viewer,
-        [sample.snapshot for sample in samples],
-        [1 / worlds] * worlds,
-        actions,
-        [sample.branch_seeds for sample in samples],
-    )
+    root = Root.from_physical_worlds(viewer, samples, actions)
     first_forward, initial_forward_seconds = len(session.rows), session.seconds
     started = perf_counter()
     (result,) = rollout_values(

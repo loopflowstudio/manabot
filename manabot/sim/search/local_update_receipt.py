@@ -43,16 +43,9 @@ class LocalSearchConfig(BaseModel):
     sampling: Literal["belief", "compatible_prior", "learned", "physical_deal"] = (
         "compatible_prior"
     )
-    # Compact keeps only reconciled Command counts (v4 receipts); full keeps
+    # Compact counts successful vector steps (v4 receipts); full keeps
     # per-Command native witnesses and actor viewer hashes (v3 receipts).
     rollout_evidence: Literal["full", "compact"] = "compact"
-
-    def require_pooled(self) -> None:
-        if self.sampling != "physical_deal" or self.rollout_evidence != "compact":
-            raise ValueError(
-                "pooled local update requires sampling='physical_deal' "
-                "and compact rollout evidence"
-            )
 
     @classmethod
     def from_recorded(cls, config: Mapping[str, object]) -> LocalSearchConfig:

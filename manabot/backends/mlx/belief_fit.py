@@ -11,9 +11,8 @@ import mlx.optimizers as optim
 from mlx.utils import tree_flatten
 import numpy as np
 
-from manabot.backends.mlx.belief import AutoregressiveBeliefSampler
+from manabot.backends.mlx.belief import AutoregressiveBeliefSampler, PhysicalDeals
 from manabot.backends.mlx.runtime import preserve_rng
-from manabot.belief.physical import PhysicalDeals
 from manabot.belief.sampling_data import SamplerDataset, SamplerExample
 from manabot.belief.sampling_fit import (
     SamplerArmMetrics,

@@ -40,3 +40,5 @@ From concept review 4 (2026-12-03, at `2ae72c761`), no findings; two ship-review
 
 24. **Keep `sampling: "physical_deal"`** as the stored spelling; it freezes when the GPU run records its first registration. Alternative: rename before the rental.
 25. **Publish now with strength pending behind MTG-681** (reaffirms 16). Alternative: hold the PR until the 24 matches run.
+
+26. **Keep the teacher's NumPy hand distribution with the MLX belief backend.** MLX is its only consumer after the arena adopted Academy's physical-deal sampler. The teacher source digest now includes that implementation file.

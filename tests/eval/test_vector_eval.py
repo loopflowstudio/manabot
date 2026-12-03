@@ -59,7 +59,7 @@ from managym import search
 from managym.policy import PolicyDescriptor, PolicyRunner
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
-from managym.search import Evaluate, PhysicalSearchWorld, RolloutValues, Root
+from managym.search import Evaluate, RolloutValues, Root
 
 
 @pytest.fixture
@@ -266,15 +266,6 @@ def test_local_update_pools_waiting_paired_legs(
     calls: list[int] = []
     pooled_frontiers: list[int] = []
     rollout = search_seat.rollout_values
-    physical_search_worlds = search_seat.physical_search_worlds
-    world_draws: list[int] = []
-
-    def count_worlds(*args: Any, **kwargs: Any) -> Iterator[PhysicalSearchWorld]:
-        for world in physical_search_worlds(*args, **kwargs):
-            world_draws.append(world.seed)
-            yield world
-
-    monkeypatch.setattr(search_seat, "physical_search_worlds", count_worlds)
 
     def count_roots(
         roots: Sequence[Root],
@@ -342,7 +333,6 @@ def test_local_update_pools_waiting_paired_legs(
         evidence[slots] = games_by_match
     assert evidence[1] == evidence[8]
     assert pooled_frontiers and max(pooled_frontiers) > 2
-    assert world_draws
     assert policies.loads == 1
 
 

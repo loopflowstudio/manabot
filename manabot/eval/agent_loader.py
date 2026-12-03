@@ -13,7 +13,6 @@ from manabot.backends.inference import (
     device_available as device_available,
     load_evaluator,
     mlx_available as mlx_available,
-    mlx_logits as mlx_logits,
     recommended_eval_precision as recommended_eval_precision,
     resolve_eval_precision as resolve_eval_precision,
     select_device as select_device,

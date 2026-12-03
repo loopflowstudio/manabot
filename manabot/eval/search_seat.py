@@ -60,7 +60,6 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
                 engine,
                 frame,
                 engine.semantic_viewer_state_hash(viewer),
-                viewer=viewer,
                 seed=request.seed,
                 check=check,
             ),
@@ -68,16 +67,7 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
         )
     )
     check()
-    return Root(
-        viewer,
-        [sample.snapshot for sample in samples],
-        [1 / count] * count,
-        request.actions,
-        [
-            [sample.branch_seeds[action] for action in request.actions]
-            for sample in samples
-        ],
-    )
+    return Root.from_physical_worlds(viewer, samples, request.actions)
 
 
 def search_actions(

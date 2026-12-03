@@ -77,6 +77,8 @@ class IndependentSession:
             logits = logits[:0]
         if self.invalid == "support":
             logits[:] = -np.inf
+        if self.invalid in ("nan_logit", "positive_infinity"):
+            logits[0, 0] = np.nan if self.invalid == "nan_logit" else np.inf
         values = np.full(
             len(counts),
             {
@@ -288,7 +290,10 @@ def test_closed_decklists_refuse_before_policy_evaluation() -> None:
     assert engine.state_digest() == original
 
 
-@pytest.mark.parametrize("invalid", ["alignment", "support", "nonfinite", "range"])
+@pytest.mark.parametrize(
+    "invalid",
+    ["alignment", "support", "nan_logit", "positive_infinity", "nonfinite", "range"],
+)
 def test_invalid_search_outputs_commit_nothing(
     invalid: str,
 ) -> None:
