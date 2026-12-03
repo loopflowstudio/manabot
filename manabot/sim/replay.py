@@ -18,19 +18,24 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
-from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
 from manabot.sim.evaluation_records import (
     audit_view,
     evaluation_metadata,
     is_record,
     stored_game,
 )
-from manabot.sim.frames import build_command, build_viewer_frame, decision_row
+from manabot.sim.frames import (
+    VIEWER_FRAME_VERSION,
+    build_command,
+    decision_row,
+    recorded_viewer_frame,
+)
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
-from managym.experience import UNVERSIONED_CONTENT_HASH, Command
+from managym.experience import Command
 from managym.recording import GameInputs, GameRecord, read_record
 from managym.replay import (
+    RecordedDecision,
     ReplayAgreement,
     matches_retained_error,
     replay_failure_inputs,
@@ -103,6 +108,7 @@ def record_actions(
         "world": managym.world_identity(),
         "source": source,
         "decisions": [],
+        "viewer_frame_version": VIEWER_FRAME_VERSION,
         "winner": None,
         "terminated": False,
         "truncated": False,
@@ -116,13 +122,7 @@ def record_actions(
                 raise ValueError(
                     f"decision {revision}: actions continue after game ended"
                 )
-            frame = build_viewer_frame(
-                env.last_raw_obs,
-                match_id=game["match_id"],
-                revision=revision,
-                content_hash=UNVERSIONED_CONTENT_HASH,
-                asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-            )
+            frame = recorded_viewer_frame(game, env.last_raw_obs, env._engine, revision)
             row = decision_row(env, frame, action)
             row["player_id"] = players[row["actor"]]
             _, _, terminal, truncated, _ = env.step(action)
@@ -290,15 +290,12 @@ def _replay_record(
     walker = walk(record, capture_cards=capture_cards or reduction is not None)
     if reduction is not None:
         reduction.start(walker.game.players)
-    for decision in walker:
+
+    def verify_frame(decision: RecordedDecision) -> None:
         expected = game["decisions"][decision.index]
         if {"frame_sha256", "chosen_offer", "action_space_kind"} & expected.keys():
-            frame = build_viewer_frame(
-                decision.observation,
-                match_id=game["match_id"],
-                revision=decision.index,
-                content_hash=UNVERSIONED_CONTENT_HASH,
-                asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
+            frame = recorded_viewer_frame(
+                game, decision.observation, walker.env, decision.index
             )
             if (
                 "frame_sha256" in expected
@@ -317,6 +314,9 @@ def _replay_record(
                 and frame["action_space"] != expected["action_space_kind"]
             ):
                 counts["offer_mismatches"] += 1
+
+    for decision in walker.run(before=verify_frame):
+        expected = game["decisions"][decision.index]
         actor = int(decision.observation.agent.player_index)
         if (
             actor != expected["actor"]
@@ -382,13 +382,7 @@ def _replay_game(
         if done:
             counts["command_mismatches"] += 1
             break
-        frame = build_viewer_frame(
-            env.last_raw_obs,
-            match_id=str(game["match_id"]),
-            revision=revision,
-            content_hash=UNVERSIONED_CONTENT_HASH,
-            asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-        )
+        frame = recorded_viewer_frame(game, env.last_raw_obs, env._engine, revision)
         if canonical_sha256(frame) != expected["frame_sha256"]:
             counts["frame_mismatches"] += 1
         if frame["projection"]["opponent"].get("hand"):
@@ -458,6 +452,8 @@ def apply_game_event(
     if kind == "decision":
         game.pop("pending_decision", None)
         game["decisions"].append(value)
+    elif kind == "viewer_frame_version":
+        game["viewer_frame_version"] = value
     elif kind == "initial":
         game["initial_state_digest"] = value
     elif kind == "identities":
@@ -520,12 +516,8 @@ def replay_failure(game: dict[str, Any]) -> dict[str, Any]:
         if not _replay_game(game, env, require_terminal=False).passed:
             agreement.matches_binding = False
             return {**asdict(agreement), "status": "prefix_mismatch"}
-        frame = build_viewer_frame(
-            env.last_raw_obs,
-            match_id=game["match_id"],
-            revision=len(game["decisions"]),
-            content_hash=UNVERSIONED_CONTENT_HASH,
-            asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
+        frame = recorded_viewer_frame(
+            game, env.last_raw_obs, env._engine, len(game["decisions"])
         )
         action = int(pending["command"]["offer_id"])
         offer = next((o for o in frame["offers"] if int(o["id"]) == action), None)

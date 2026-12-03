@@ -173,3 +173,32 @@ fn foundations_permanent_arcanis_the_omnipotent() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
+
+#[test]
+fn cr_615_10_daunting_defender_prevents_damage_to_its_own_clerics() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Daunting Defender",
+        "Pyroclasm",
+        "Ayli, Eternal Pilgrim",
+        "Hill Giant",
+    ]);
+    let defender = s.force_permanent_on_battlefield(0, "Daunting Defender");
+    let ours = s.force_permanent_on_battlefield(0, "Ayli, Eternal Pilgrim");
+    let theirs = s.force_permanent_on_battlefield(1, "Ayli, Eternal Pilgrim");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for id in [defender, ours] {
+        assert_eq!(permanent(&s, id).damage, 1);
+    }
+    for id in [theirs, giant] {
+        assert_eq!(permanent(&s, id).damage, 2);
+    }
+}

@@ -562,6 +562,7 @@ class Prepared[A]:
     group_last: A
     group_mask: A
     group_counts: A
+    artifact_name_rows: A  # global one-based rows for the scoped prefix suffix
     candidate_rows: A  # [K] catalog row + 1
     focus: A  # [K,F] flat object index
     focus_mask: A  # [K,F] float

@@ -327,6 +327,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             transformed: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
+            add_type: None,
             linked: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,

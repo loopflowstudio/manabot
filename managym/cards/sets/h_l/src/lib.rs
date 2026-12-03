@@ -10,6 +10,8 @@ mod inv;
 mod isd;
 #[path = "../../../src/j22.rs"]
 mod j22;
+#[path = "../../../src/j25.rs"]
+mod j25;
 #[path = "../../../src/jmp.rs"]
 mod jmp;
 #[path = "../../../src/jou.rs"]
@@ -39,6 +41,7 @@ pub fn cards() -> Vec<CardDefinition> {
         inv::cards(),
         isd::cards(),
         j22::cards(),
+        j25::cards(),
         jmp::cards(),
         jou::cards(),
         khc::cards(),

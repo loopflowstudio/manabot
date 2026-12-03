@@ -550,3 +550,79 @@ fn plasma_bolt_deals_three_after_a_nonland_departure_or_a_warp() {
     s.game_mut().state.turn.history[1].warped_this_turn = true;
     assert_eq!(bolt(&mut s), 3, "the opponent warped");
 }
+
+/// CR 702.184c. Use higher toughness at resolution, with live or last
+/// known characteristics of the station contribution.
+#[test]
+fn cr_702_184c_tapestry_warden_stations_using_higher_toughness() {
+    for (creature_leaves, warden_leaves, expected) in
+        [(false, false, 8), (true, false, 8), (false, true, 0)]
+    {
+        let mut s =
+            five_color_unfunded_setup(&["Tapestry Warden", "Lumen-Class Frigate", "Wall of Stone"]);
+        let warden = s.force_permanent_on_battlefield(0, "Tapestry Warden");
+        let frigate = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+        let wall_object = card_of(&s, wall);
+
+        activate(&mut s, frigate, 0);
+        select_card(&mut s, wall_object);
+        assert_eq!(
+            Observation::for_player(s.game(), PlayerId(0)).stack_objects[0].paid_amount,
+            Some(8)
+        );
+        if creature_leaves {
+            move_card(&mut s, wall_object, ZoneType::Graveyard);
+        }
+        if warden_leaves {
+            let object = card_of(&s, warden);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(s.game(), viewer);
+            assert_eq!(obs.stack_objects[0].paid_amount, Some(expected));
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, frigate, CounterKind::Charge), expected);
+    }
+}
+
+#[test]
+fn tapestry_warden_assigns_higher_toughness_in_combat_for_attackers_and_blockers() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::zone_of,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Tapestry Warden", "Hill Giant", "Wall of Stone"]);
+    let warden = s.force_permanent_on_battlefield(0, "Tapestry Warden");
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_object = card_of(&s, giant);
+    clear_summoning_sickness(&mut s, warden);
+    assert_eq!(s.game().characteristics(warden).pt(), (3, 4));
+
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, warden);
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 16);
+
+    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, giant);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        let block = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == wall)
+        });
+        match block {
+            Some(index) => s.step_action(index),
+            None => s.decline_block(),
+        }
+    }
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(wall).pt(), (0, 8));
+}

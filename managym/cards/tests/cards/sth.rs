@@ -88,3 +88,45 @@ fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
+
+#[test]
+fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Fling", "Teach by Example", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sacrifice = card_of(&s, ogre);
+    until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
+        select_card(&mut s, sacrifice);
+    }
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.assert_life(1, 15);
+    resolve_top(&mut s);
+    s.assert_life(1, 10);
+}

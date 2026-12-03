@@ -10,6 +10,71 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "ReplacementEffect::EntersAsCopyOfThis",
+        Some("EntryCopyScope::OtherYouControl"),
+    ),
+    (Structure, "/ReplacementEffect::EntersAsCopyOfThis", None),
+    (Variant, "SpellTargetFilter::TargetsThis", None),
+    (
+        Variant,
+        "SpellTargetFilter::TargetsMatching",
+        Some("SpellTargetFilter::Matches"),
+    ),
+    (
+        Structure,
+        "/SpellTargetFilter::TargetsMatching",
+        Some("/SpellTargetFilter::Matches"),
+    ),
+    (
+        Variant,
+        "SpellTargetFilter::Only",
+        Some("SpellTargetQuantifier::Only"),
+    ),
+    (Structure, "/SpellTargetFilter::Only", None),
+    (
+        Variant,
+        "EffectValue::PowerTappedToPay",
+        Some("EffectValue::StationAmount"),
+    ),
+    (
+        Variant,
+        "EffectValue::SpellsCastThisTurn",
+        Some("EffectValue::TurnHistory"),
+    ),
+    (
+        Variant,
+        "EffectValue::SpellsCastLastTurn",
+        Some("EffectValue::TurnHistory"),
+    ),
+    (
+        Structure,
+        "/EffectValue::SpellsCastLastTurn",
+        Some("/EffectValue::TurnHistory"),
+    ),
+    (Variant, "CastBy::AllPlayers", None),
+    (Variant, "CastBy::MostByOnePlayer", None),
+    (
+        Variant,
+        "Effect::CopyTriggeringSpellForEach",
+        Some("Effect::CopySpell"),
+    ),
+    (
+        Structure,
+        "/Effect::CopyTriggeringSpellForEach",
+        Some("/Effect::CopySpell"),
+    ),
+    (
+        Variant,
+        "Redirect::OwnerLibraryShuffled",
+        Some("Redirect::OwnerLibrary"),
+    ),
+    (
+        Structure,
+        "/Redirect::OwnerLibraryShuffled",
+        Some("/Redirect::OwnerLibrary"),
+    ),
+    (
+        Variant,
         "ReplacementEffect::PreventCombatDamageToOrFromSelf",
         None,
     ),

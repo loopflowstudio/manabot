@@ -28,6 +28,76 @@ fn goblin_bombardment_sacrifices_before_dealing_damage() {
 }
 
 #[test]
+fn cr_707_4_shapeshifter_keeps_giant_growth_when_it_changes_copy() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Giant Growth", "Hill Giant"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    let object = card_of(&s, shifter);
+    s.set_player_mana_pool(0, "3GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(shifter)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).pt(), (3, 4));
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(card_of(&s, shifter), object);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(shifter).pt(), (3, 3));
+}
+
+#[test]
+fn cr_707_9a_clone_inherits_shapeshifters_retained_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent, permanent_of},
+        play::{cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, mana::Color, permanent::EntryChoice};
+
+    let mut s = five_color_setup(&[
+        "Unstable Shapeshifter",
+        "Quirion Elves",
+        "Clone",
+        "Hill Giant",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Quirion Elves");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).name, "Quirion Elves");
+    assert!(permanent(&s, shifter).chosen.is_none());
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(shifter)));
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let clone = permanent_of(&s, clone).expect("Clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Quirion Elves");
+    assert_eq!(
+        permanent(&s, clone).chosen.as_deref(),
+        Some(&EntryChoice::Color(Color::Red))
+    );
+
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(clone).name, "Hill Giant");
+}
+
+#[test]
 fn foundations_spell_overrun() {
     use crate::support::game::five_color_setup;
     use crate::support::play::{cast, settle};
@@ -50,4 +120,106 @@ fn foundations_spell_overrun() {
         .characteristics(subject)
         .keywords
         .has(Keyword::Trample));
+}
+
+#[test]
+fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        flow::{decision::Decision, event::GameEvent},
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let owner = PlayerId(1);
+    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre"]);
+    let library_before = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, owner)
+        .to_vec();
+    s.assert_zone_size(1, ZoneType::Hand, 0);
+    s.set_player_mana_pool(0, "2UB");
+    cast(&mut s, "Lobotomy");
+    assert!(s.choose_target(Target::Player(owner)));
+    resolve_top(&mut s);
+    let suspended = s.game().state.suspended_decision.as_ref().unwrap();
+    assert!(matches!(
+        suspended.decision,
+        Decision::SearchNamed { name: None, .. }
+    ));
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        observation
+            .opponent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Library)
+            .count(),
+        library_before.len()
+    );
+    assert!(matches!(
+        &s.action_space().actions[..],
+        [Action::Decline { .. }]
+    ));
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event, GameEvent::LibrarySearched { player } if *player == owner
+    )));
+    s.step_action(0);
+
+    let library_after = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, owner)
+        .to_vec();
+    assert_ne!(library_after, library_before);
+    assert_eq!(library_after.len(), library_before.len());
+    s.assert_zone_size(1, ZoneType::Exile, 0);
+}
+
+#[test]
+fn lobotomy_uses_the_selected_nonbasic_cards_name() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::zone_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::decision::Decision,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre"]);
+    let basic = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
+    let chosen = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    let public_match = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "2UB");
+    cast(&mut s, "Lobotomy");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert!(matches!(
+        &s.action_space().actions[..],
+        [Action::SelectCard { object, .. }] if *object == chosen
+    ));
+    s.step_action(0);
+
+    let decision = &s.game().state.suspended_decision.as_ref().unwrap().decision;
+    assert!(matches!(
+        decision,
+        Decision::SearchNamed { name: Some(name), .. } if name == "Gray Ogre"
+    ));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, public_match), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, basic), Some(ZoneType::Hand));
 }
