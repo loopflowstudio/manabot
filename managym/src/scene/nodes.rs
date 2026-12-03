@@ -110,7 +110,8 @@ words!(PromptKind {
     Surveil,
     Retarget,
     DivideTargets,
-    DistributeCounters
+    DistributeCounters,
+    Scry
 });
 words!(OfferRole {
     Cast,

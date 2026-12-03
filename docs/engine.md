@@ -2264,6 +2264,13 @@ requires a card to be taken, Scene offers the remaining cards for bottom
 placement and marks the order chosen so far. The other player sees none
 of those private library choices.
 
+When Gather the White Lotus resolves, Scene shows the inspecting player
+the cards in their original library order. Each remaining card has a top
+offer and a bottom offer. A draft marks the destination and draw order of
+each pick. The first top pick stays above later top picks, and the
+first bottom pick goes deepest. The library moves only after the final pick.
+The inspection and draft are private to the chooser.
+
 When Wary Thespian triggers, Scene shows the inspected top card to its
 controller and offers to put it into the graveyard or keep it on top.
 When several cards are inspected, Scene marks the cards already chosen

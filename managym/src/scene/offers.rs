@@ -577,6 +577,59 @@ impl<'game> Projection<'game> {
         })
     }
 
+    fn inspected_cards(&mut self, node: usize, looked: &[ObjectId]) -> Result<(), AgentError> {
+        for (rank, &object) in looked.iter().enumerate() {
+            let card = self.card(object)?;
+            self.edge(node, card, EdgeRole::Inspected).operand = rank;
+        }
+        Ok(())
+    }
+
+    fn scry(
+        &mut self,
+        node: usize,
+        actions: &[Action],
+        looked: &[ObjectId],
+        top: &[ObjectId],
+        bottom: &[ObjectId],
+    ) -> Result<(), AgentError> {
+        self.scene.prompt_kind = PromptKind::Scry.word();
+        self.inspected_cards(node, looked)?;
+        let top_word = program(&LibraryEnd::Top)?;
+        let bottom_word = program(&LibraryEnd::Bottom)?;
+        for (draft, destination, to_bottom) in
+            [(top, &top_word, false), (bottom, &bottom_word, true)]
+        {
+            if draft.is_empty() {
+                continue;
+            }
+            let span = self.instruction_span(node, destination.clone());
+            for (index, &object) in draft.iter().enumerate() {
+                let card = self.card(object)?;
+                // The bottom draft is built deepest first. Both edges use draw order.
+                let rank = if to_bottom {
+                    draft.len() - 1 - index
+                } else {
+                    index
+                };
+                self.instruction_edge(node, span, EdgeRole::Ordered, card, rank);
+            }
+        }
+        self.offers(actions, |view, action| {
+            let Action::ScryCard {
+                object, to_bottom, ..
+            } = action
+            else {
+                return Err(unsupported(action));
+            };
+            let destination = if *to_bottom { &bottom_word } else { &top_word };
+            Ok((
+                vec![OfferRole::OrderCard.text(destination.clone())],
+                vec![view.card(*object)?],
+            ))
+        })
+    }
+
     fn pending_trigger(
         &mut self,
         trigger: &PendingTrigger,
@@ -761,10 +814,7 @@ impl<'game> Projection<'game> {
                         predicate: predicate.clone(),
                         max_mana_value: None,
                     })?;
-                    for (rank, &object) in looked.iter().enumerate() {
-                        let card = self.card(object)?;
-                        self.edge(node, card, EdgeRole::Inspected).operand = rank;
-                    }
+                    self.inspected_cards(node, looked)?;
                     let destination = if *to_battlefield {
                         ZoneType::Battlefield
                     } else {
@@ -778,15 +828,21 @@ impl<'game> Projection<'game> {
                         ),
                     );
                 }
+                Decision::Scry {
+                    looked,
+                    top,
+                    bottom,
+                    ..
+                } => {
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    return self.scry(node, actions, looked, top, bottom);
+                }
                 Decision::Surveil {
                     looked, graveyard, ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.scene.prompt_kind = PromptKind::Surveil.word();
-                    for (rank, &object) in looked.iter().enumerate() {
-                        let card = self.card(object)?;
-                        self.edge(node, card, EdgeRole::Inspected).operand = rank;
-                    }
+                    self.inspected_cards(node, looked)?;
                     for &object in graveyard {
                         let card = self.card(object)?;
                         self.edge(node, card, EdgeRole::Selected);

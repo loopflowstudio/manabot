@@ -4503,7 +4503,7 @@ fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {
 }
 
 #[test]
-fn gather_creates_per_plains_and_scry_can_reverse_top_cards_privately() {
+fn gather_creates_per_plains_and_scry_orders_both_library_ends_privately() {
     let mut s = five_color_setup(&["Gather the White Lotus"]);
     s.force_permanent_on_battlefield(0, "Plains");
     s.force_permanent_on_battlefield(0, "Plains");
@@ -4513,29 +4513,40 @@ fn gather_creates_per_plains_and_scry_can_reverse_top_cards_privately() {
     pass_until(&mut s, ActionSpaceKind::Scry);
     assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
     assert_eq!(s.action_space().actions.len(), 4);
-    let other = Observation::for_player(s.game(), PlayerId(1));
-    assert!(other
-        .opponent_cards
-        .iter()
-        .all(|c| c.zone != ZoneType::Library));
-    for object in objects.iter().rev() {
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(
-                |a| matches!(a, Action::ScryCard { object: c, to_bottom: false, .. } if c == object),
-            )
-            .unwrap();
-        s.step_action(index);
+    for to_bottom in [false, true] {
+        let mut branch = s.clone();
+        for object in objects.iter().rev() {
+            let other = Observation::for_player(branch.game(), PlayerId(1));
+            assert!(other.opponent.known_library.is_empty());
+            assert!(other
+                .opponent_cards
+                .iter()
+                .all(|c| c.zone != ZoneType::Library));
+            assert_eq!(library_top(&branch, 0), objects[0]);
+            let index = branch
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(a, Action::ScryCard { object: c, to_bottom: bottom, .. }
+                        if c == object && *bottom == to_bottom)
+                })
+                .unwrap();
+            branch.step_action(index);
+        }
+        let cards = branch
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0));
+        let expected = [now(&branch, objects[1]), now(&branch, objects[0])];
+        if to_bottom {
+            assert_eq!([cards[0], cards[1]], expected);
+        } else {
+            assert_eq!(cards.last(), Some(&expected[0]));
+            assert_eq!(cards[cards.len() - 2], expected[1]);
+        }
     }
-    let library = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PlayerId(0));
-    assert_eq!(library[library.len() - 1], objects[1]);
-    assert_eq!(library[library.len() - 2], objects[0]);
 }
 
 #[test]
