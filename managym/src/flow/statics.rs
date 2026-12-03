@@ -2886,27 +2886,30 @@ mod cache_tests {
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
     }
 
+    fn announce_from_hand(game: &mut Game) {
+        let player = PlayerId(0);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let hand_size = game.hand_size(player);
+        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
+        assert_eq!(game.hand_size(player), hand_size - 1);
+    }
+
+    fn assert_cast_reuses_board(game: &mut Game) {
+        let board = game.layer_board();
+        game.snapshot_trigger_sources();
+        let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+        announce_from_hand(game);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        game.snapshot_trigger_sources();
+        assert!(Arc::ptr_eq(
+            &triggers,
+            game.derived.borrow().trigger_index.as_ref().unwrap()
+        ));
+    }
+
     #[test]
     fn announcing_a_spell_reuses_boards_with_counters_and_resolved_animation() {
-        fn cast_and_check(game: &mut Game) {
-            let player = PlayerId(0);
-            let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-            let hand_size = game.hand_size(player);
-            let board = game.layer_board();
-            game.snapshot_trigger_sources();
-            let triggers = game.derived.borrow().trigger_index.clone().unwrap();
-
-            let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
-            assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
-            assert_eq!(game.hand_size(player), hand_size - 1);
-            assert!(Arc::ptr_eq(&board, &game.layer_board()));
-            game.snapshot_trigger_sources();
-            assert!(Arc::ptr_eq(
-                &triggers,
-                game.derived.borrow().trigger_index.as_ref().unwrap()
-            ));
-        }
-
         let opponent = PlayerId(1);
         let mut game = Game::new(
             vec![
@@ -2925,17 +2928,110 @@ mod cache_tests {
         let land = game
             .scenario_force_battlefield(opponent, "Mountain", true)
             .unwrap();
-        cast_and_check(&mut game);
+        assert_cast_reuses_board(&mut game);
 
         let object = game.permanent_object(land).unwrap();
         assert!(game.commit_counter_change(object, CounterKind::PlusOnePlusOne, 1, None));
-        cast_and_check(&mut game);
+        assert_cast_reuses_board(&mut game);
 
         game.animate_permanent(land, None, opponent);
-        cast_and_check(&mut game);
+        assert_cast_reuses_board(&mut game);
         let view = game.characteristics(land);
         assert!(view.is_creature() && view.keywords.has(Keyword::Haste));
         assert_eq!(view.pt(), (1, 1));
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_subtype_bonuses_with_and_without_a_lesson() {
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [
+                        ("First-Time Flyer".into(), 10),
+                        ("White Lotus Reinforcements".into(), 10),
+                        ("Firebending Lesson".into(), 20),
+                    ]
+                    .into(),
+                ),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let flyer = game
+            .scenario_force_battlefield(opponent, "First-Time Flyer", true)
+            .unwrap();
+        let lotus = game
+            .scenario_force_battlefield(opponent, "White Lotus Reinforcements", true)
+            .unwrap();
+        assert_eq!(game.characteristics(flyer).pt(), (2, 3));
+        assert_eq!(game.characteristics(lotus).pt(), (2, 3));
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, opponent)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(flyer).pt(), (3, 4));
+        assert_cast_reuses_board(&mut game);
+    }
+
+    #[test]
+    fn announcing_a_spell_refreshes_direct_and_indirect_hand_thresholds() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 30), ("Gray Ogre".into(), 10)].into()),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let maro = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Maro")
+            .unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let hand_size = game.hand_size(player);
+        for condition in [
+            Condition::CardsInHandAtLeast {
+                count: hand_size as usize,
+            },
+            Condition::GraveyardAtLeast {
+                count: 1,
+                predicate: CardPredicate {
+                    min_power: Some(hand_size),
+                    ..CardPredicate::subtype("Elemental")
+                },
+            },
+        ] {
+            let mut fork = game.clone();
+            let object = fork.live_permanent(ogre).object;
+            fork.state[object].statics.push(StaticAbility::continuous(
+                StaticScope::This,
+                Some(condition),
+                vec![Modification::pump(1, 1)],
+            ));
+            assert_eq!(fork.characteristics(ogre).pt(), (3, 3));
+            announce_from_hand(&mut fork);
+            assert_eq!(fork.characteristics(ogre).pt(), (2, 2));
+        }
     }
 
     #[test]

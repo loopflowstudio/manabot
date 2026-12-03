@@ -947,12 +947,47 @@ impl SourcePlan {
                 }
             }
         }
-        // A static plan can reach another card's defining ability through a
-        // selector (for example, the power of a Maro in the graveyard).
-        reads.state.hand = true;
+        reads.state.hand |= !self.is_fixed_subtype_pump();
         self.layers = layers;
         self.reads = reads;
         self
+    }
+
+    /// A fixed P/T bonus can read battlefield or graveyard subtypes without
+    /// reading a hand. Other plans may reach a hand indirectly, for example
+    /// through a graveyard Maro's power in an otherwise similar predicate.
+    fn is_fixed_subtype_pump(&self) -> bool {
+        fn subtype_only(predicate: &CardPredicate) -> bool {
+            predicate
+                .subtype
+                .as_ref()
+                .is_some_and(|subtype| *predicate == CardPredicate::subtype(subtype))
+        }
+        let [(
+            _,
+            Operation::Modify(Modification::ModifyPt {
+                power: EffectValue::Fixed(_),
+                toughness: EffectValue::Fixed(_),
+            }),
+        )] = self.parts.as_slice()
+        else {
+            return false;
+        };
+        let scope = match &self.scope {
+            StaticScope::This | StaticScope::Attached => true,
+            StaticScope::Other(p)
+            | StaticScope::OtherYouControl(p)
+            | StaticScope::All(p)
+            | StaticScope::YouControl(p)
+            | StaticScope::OpponentsControl(p) => subtype_only(p),
+            StaticScope::SpellsYouControl(_) => false,
+        };
+        scope
+            && match &self.condition {
+                None => true,
+                Some(Condition::GraveyardAtLeast { predicate, .. }) => subtype_only(predicate),
+                _ => false,
+            }
     }
 }
 
