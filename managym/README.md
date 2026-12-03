@@ -913,6 +913,13 @@ search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Ordinary boards use
 the pure solver and its shared `PaymentCache`.
 
+Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
+and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
+mana and becomes the third graveyard card. When checking whether a mana
+source or color is legal on a board with this shortfall, the search tries
+an output that covers a missing pip first. Each offered choice still needs
+a complete payment. Executable payment plans keep their canonical order.
+
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
 its possible outputs against the remaining mana sources. Grim Tutor costs

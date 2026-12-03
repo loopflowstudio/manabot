@@ -33,6 +33,7 @@ impl HelpedCost {
     }
 }
 
+#[derive(Clone)]
 pub(super) enum PaymentCandidate {
     Produce(PermanentId, ManaActivationKind),
     CountedTap(PermanentId),
@@ -116,17 +117,11 @@ impl PaymentModel<'_> {
         obligations: Vec<Obligation>,
     ) -> bool {
         if let Some(coupled) = &self.coupled {
-            return coupled
-                .plan(
-                    pool,
-                    obligations,
-                    SourcePolicy::All,
-                    Some(PaymentCandidate::Produce(
-                        permanent,
-                        ManaActivationKind::FixedTap,
-                    )),
-                )
-                .is_some();
+            return coupled.payable_after(
+                pool,
+                obligations,
+                PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap),
+            );
         }
         pool.add(output);
         self.payable_after_tap(permanent, pool, obligations)
@@ -292,12 +287,54 @@ impl<'a> CoupledPayment<'a> {
         })
     }
 
+    /// A feasibility query can use any witness. Keep the first native witness
+    /// for callers that execute it or compare payment lengths.
+    pub(super) fn payable_after(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        candidate: PaymentCandidate,
+    ) -> bool {
+        let candidate = Some(candidate);
+        let policy = SourcePolicy::All;
+        if self.graveyard.is_none() {
+            return self.plan(pool, obligations, policy, candidate).is_some();
+        }
+        #[cfg(debug_assertions)]
+        let canonical = self
+            .plan(pool.clone(), obligations.clone(), policy, candidate.clone())
+            .is_some();
+        let payable = self
+            .search(
+                pool,
+                obligations,
+                policy,
+                candidate,
+                OutputOrder::UnpaidPipsFirst,
+            )
+            .is_some();
+        #[cfg(debug_assertions)]
+        debug_assert_eq!(payable, canonical, "graveyard shortfall feasibility");
+        payable
+    }
+
     pub(super) fn plan(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+        candidate: Option<PaymentCandidate>,
+    ) -> Option<Vec<PaymentStep>> {
+        self.search(pool, obligations, policy, candidate, OutputOrder::Canonical)
+    }
+
+    fn search(
         &self,
         pool: Mana,
         mut obligations: Vec<Obligation>,
         policy: SourcePolicy,
         candidate: Option<PaymentCandidate>,
+        output_order: OutputOrder,
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(test)]
         {
@@ -343,6 +380,7 @@ impl<'a> CoupledPayment<'a> {
         let automatic_prefix = policy == SourcePolicy::AutomaticPrefix;
         let mut search = CoupledSearch {
             payment: self,
+            output_order,
             policy: if automatic_prefix {
                 SourcePolicy::All
             } else {
@@ -485,7 +523,14 @@ impl std::hash::Hash for CoupledMemoKey {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OutputOrder {
+    Canonical,
+    UnpaidPipsFirst,
+}
+
 struct CoupledSearch<'a, 'game> {
+    output_order: OutputOrder,
     payment: &'a CoupledPayment<'game>,
     policy: SourcePolicy,
     /// Remaining exact taps before the initial fee. Its callers may use
@@ -670,10 +715,21 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    return (0..choices.len()).find_map(|mode| {
-                        self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
-                            .map(|path| prepend(PaymentStep::Output(mode), path))
-                    });
+                    // A sacrifice may already have supplied the missing graveyard
+                    // card. Try meeting the unpaid colored pips before searching
+                    // another sacrifice. The other modes remain available on failure.
+                    let preferred = if self.output_order == OutputOrder::UnpaidPipsFirst {
+                        preferred_mana_output(choices, &pool, obligations)
+                    } else {
+                        None
+                    };
+                    return preferred
+                        .into_iter()
+                        .chain((0..choices.len()).filter(|&mode| Some(mode) != preferred))
+                        .find_map(|mode| {
+                            self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
+                                .map(|path| prepend(PaymentStep::Output(mode), path))
+                        });
                 }
                 Decision::OrderReplacement {
                     candidates,
@@ -1052,6 +1108,24 @@ impl CoupledSearch<'_, '_> {
             self.spend_inner(fork, choice.remaining, finish, visited)
         })
     }
+}
+
+/// Prefer an output that covers a required mana type the pool lacks.
+fn preferred_mana_output(
+    choices: &[Mana],
+    pool: &Mana,
+    obligations: &[Obligation],
+) -> Option<usize> {
+    let cost = match obligations.first()? {
+        Obligation::Pay { cost, .. } => cost,
+        Obligation::Helped(helped) => &helped.cost,
+        _ => return None,
+    };
+    let available = pool.usable_colors(&cost.purpose);
+    choices.iter().position(|output| {
+        let colors = output.usable_colors(&cost.purpose);
+        (0..colors.len()).any(|i| colors[i] > 0 && available[i] < cost.cost[i])
+    })
 }
 
 fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {

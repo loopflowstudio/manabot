@@ -32,6 +32,7 @@ use managym::{
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
+        payment::How,
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -635,43 +636,73 @@ fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
         "the Clone's mana ability supplies the third card"
     );
 
-    activate(&mut s, wolfrider, 0);
-    let clone_card = s.game().state.card_of(card_of(&s, clone)).unwrap();
-    let action = s
+    let mut two_treasures = s.clone();
+    let token = two_treasures
+        .game_mut()
+        .create_token("token.sculpture_treasure", PlayerId(0))
+        .unwrap();
+    clear_summoning_sickness(&mut two_treasures, token);
+    let mut redirected = two_treasures.clone();
+    until_end_of_turn(&mut redirected, clone, Modification::ExileIfWouldDie);
+    redirected.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&redirected, wolfrider),
+        "both Treasures can make red, but neither supplies a graveyard card"
+    );
+
+    // Either Treasure can supply the red. The first one can still make any color.
+    activate(&mut two_treasures, wolfrider, 0);
+    activate(&mut two_treasures, token, 0);
+    let modes: Vec<_> = two_treasures
         .action_space()
         .actions
         .iter()
-        .position(|action| {
-            matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == clone)
+        .map(|action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                panic!("expected a mana color")
+            };
+            *mode
         })
-        .expect("the Clone's mana ability is offered");
-    s.step_action(action);
-    while s.action_space().kind == ActionSpaceKind::Modal {
-        choose_mode(&mut s, 3);
-    }
-    while s.action_space().kind != ActionSpaceKind::LookAndSelect {
-        let pay = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|action| matches!(action, Action::PayCost { .. }))
-            .unwrap_or_else(|| panic!("pay the rest: {:?}", s.action_space()));
-        s.step_action(pay);
-    }
-    let clone_object = s.game().state.object_of(clone_card);
-    assert_eq!(
-        s.game().state.zones.zone_of(clone_object),
-        Some(ZoneType::Graveyard)
-    );
-    assert!(offered_cards_with_aliases(&s).contains(&clone_object));
-    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        let card = offered_cards(&s)[0];
-        select_card(&mut s, card);
-    }
-    s.assert_zone_size(0, ZoneType::Graveyard, 0);
-    s.assert_zone_size(0, ZoneType::Exile, 3);
-    settle(&mut s);
-    only(&s, 0, "Wolf Token");
+        .collect();
+    assert_eq!(modes, [0, 1, 2, 3, 4]);
+
+    s.assert_exact_restore(|s| {
+        activate(s, wolfrider, 0);
+        let clone_card = s.game().state.card_of(card_of(s, clone)).unwrap();
+        activate(s, clone, 0);
+        while s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, 3);
+        }
+        while s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::PayCost { .. }))
+                .unwrap_or_else(|| panic!("pay the rest: {:?}", s.action_space()));
+            s.step_action(pay);
+        }
+        let clone_object = s.game().state.object_of(clone_card);
+        assert_eq!(
+            s.game().state.zones.zone_of(clone_object),
+            Some(ZoneType::Graveyard)
+        );
+        assert!(offered_cards_with_aliases(s).contains(&clone_object));
+        let mut chosen = Vec::new();
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.assert_zone_size(0, ZoneType::Graveyard, 3);
+            let card = offered_cards(s)[0];
+            chosen.push(card);
+            select_card(s, card);
+        }
+        let receipt = &inspect::top_activation(s).paid;
+        assert_eq!(receipt.mana().len(), 3);
+        assert_eq!(receipt.paid_as(How::Exiled).collect::<Vec<_>>(), chosen);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        s.assert_zone_size(0, ZoneType::Exile, 3);
+        settle(s);
+        only(s, 0, "Wolf Token");
+    });
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and

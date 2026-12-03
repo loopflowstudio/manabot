@@ -1905,14 +1905,11 @@ impl PaymentModel<'_> {
         let source = &self.sources[source_index];
         let ability = &source.abilities[ability_pos];
         if let Some(coupled) = &self.coupled {
-            return coupled
-                .plan(
-                    pool.clone(),
-                    pending_obligations.to_vec(),
-                    SourcePolicy::All,
-                    Some(PaymentCandidate::Produce(source.permanent, ability.kind)),
-                )
-                .is_some();
+            return coupled.payable_after(
+                pool.clone(),
+                pending_obligations.to_vec(),
+                PaymentCandidate::Produce(source.permanent, ability.kind),
+            );
         }
         let mut model = self.clone();
         model.reserve_mana_activation(
@@ -5080,9 +5077,12 @@ impl Game {
         choices: &[Mana],
         mode: usize,
     ) -> bool {
-        if model.coupled.is_some() {
-            self.mana_choice_plan(player, model, choices, mode)
-                .is_some()
+        if let Some(coupled) = &model.coupled {
+            coupled.payable_after(
+                self.pooled_mana(player),
+                self.payment_obligations_for(player, model),
+                PaymentCandidate::Mode(mode),
+            )
         } else {
             let Some(choice) = choices.get(mode) else {
                 return false;
@@ -6711,16 +6711,7 @@ fn resolution_remaining_pips(pool: &Mana, cost: &ManaCost) -> Option<[u8; 7]> {
     if !cost.hybrid.is_empty() {
         return None;
     }
-    let mut avail = pool.mana;
-    for (_, amounts) in pool
-        .classes()
-        .iter()
-        .filter(|(class, _)| class.allows(&cost.purpose))
-    {
-        for (total, amount) in avail.iter_mut().zip(amounts) {
-            *total = total.saturating_add(*amount);
-        }
-    }
+    let avail = pool.usable_colors(&cost.purpose);
     let mut rest = cost.cost;
     let mut excess: u8 = 0;
     for (have, required) in avail.into_iter().zip(rest[..6].iter_mut()) {
