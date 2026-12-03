@@ -258,10 +258,72 @@ Record these multi-card scenarios in `managym/cards/tests/cards/vow.rs` (placed 
 
 ## 5. Performance
 
-The card-perf stress suite (`bench_states/vow.rs`) and its payment and
-night-entry measurements were removed with the ship-review cuts below; git
-history before `33045901d` holds them. Engine Budget on the PR decides what
-remains.
+### Card-perf after the FRA sync · 2026-12-02
+
+Measured `a0a18a35f` against the last merged main commit `b3c40ef4d` on one
+Apple M4 Max with rustc 1.98.1. The two revisions have identical curated
+benchmark sources. Both release builds used the locked dependencies and
+default features. Each default executable ran once under `/usr/bin/time -l`
+after compilation. The comparison uses whole-process retired instructions.
+
+| Default release workload | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps`, 512 games | 36,211,416,608 | 35,553,513,087 | −1.82% |
+| `bench_search`, 120 Search-64 replies | 616,859,727,337 | 612,419,347,780 | −0.72% |
+
+Both builds made 117,146 steps with zero capped games and digest
+`14376018159429316568`. Every search decision had the same action count.
+Each seed completed 40 decisions with zero cap hits and matching scores.
+
+| Search seed | Simulations | BLAKE3 score digest on both builds |
+|---|---:|---|
+| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+#### New-card stress states
+
+The eight catalog recipes from `acf6964da` ran against the candidate in a
+temporary source snapshot. A ninth recipe replaced Howlpack Avenger with
+one Hill Giant, keeping night, Pyroclasm and the number of damage recipients
+fixed within each pair. Sizes were 4, 8 and 16. The temporary harness read
+macOS `proc_pid_rusage` (`ri_instructions`) immediately around each operation
+and took the median of three forks. Setup, forking and result hashing were
+outside the counter interval. The 276 `actions,step,search` rows produced
+digest `74199f6c712f8c4fda261fe5b431d6d80df3c1a697ff289bfe1c087e45a99eb9`.
+
+| Operation | N = 4 | N = 8 | N = 16 | Counted work |
+|---|---:|---:|---:|---|
+| Into the Night transforms the pack | 269,291 | 398,010 | 808,247 | 8 / 24 / 96 trigger sources examined for 2 / 3 / 6 Wildsong Howler triggers |
+| Into the Night over Gray Ogres | 173,018 | 187,136 | 215,031 | Zero transform sources examined |
+| Fearful Villager enters the pack at night | 136,748 | 195,772 | 350,362 | Zero entry triggers fired |
+| Pack returns to day at untap | 286,633 | 478,054 | 951,656 | All N pack members and the Villager returned to their front faces |
+| Volatile Arsonist attacks | 107,269 | 148,696 | 261,461 | One trigger, then separate creature, player and planeswalker choices |
+| Pyroclasm hits Avenger and N Hill Giants | 199,653 | 307,264 | 537,404 | 5 / 9 / 17 trigger sources examined and matched |
+| Pyroclasm hits N + 1 Hill Giants | 131,184 | 176,981 | 284,528 | Zero recipient triggers |
+| N blockers deal damage to Ill-Tempered Loner | 137,780 | 213,432 | 327,355 | One trigger for the combined damage at each size |
+| Kessig Wolfrider activates | 67,933 | 83,213 | 119,380 | N first-exile offers, zero payment search calls |
+| Select Wolfrider's first exile | 101,962 | 99,581 | 141,483 | Zero payment search calls or states |
+| Into the Night resolves with N cards to discard | 163,908 | 179,220 | 228,902 | 5 / 9 / 17 discard-or-finish offers |
+| Blossom-Clad Werewolf activates to pay for Grim Tutor | 379,615 | 734,746 | 1,729,238 | 66 / 126 / 246 payment calls and 43 / 83 / 163 states |
+
+Bounded search performs four simulations per legal offer. Wolfrider's
+first-exile reply grew from 10.3M to 22.2M to 56.2M instructions for
+16 / 32 / 64 simulations, with zero payment search calls. Blossom-Clad's
+payment reply used 15.7M / 55.1M / 283.4M instructions for 20 / 36 / 68
+simulations. The existing Paradise Druid after-tap control also grew
+superlinearly at the same simulation counts (84.4M / 306.9M / 1,684.7M).
+The separate `delve-graveyard` and `paradise-druid-taps` control run used
+`step:choice,step:activate,search` and produced digest
+`11211c6652fb609658d50f53f9ed850ab1c37381c9e1e2cdd066d4afd95dcefb`.
+
+**Route to optimize.** Scope `engine-measure` to the final priority pass
+that resolves Into the Night in `daybound-flip`. At dusk each of the N
+transformations examined every Wildsong Howler, giving 16 × 6 = 96
+source examinations for six triggers. The Gray Ogre control examined zero.
+Both curated benchmarks stayed under the regression threshold. General
+board-wide grants, mana search and the cost of simulating each legal
+offer remain with `engine-performance`.
 
 ## Publication verification · 2026-12-02
 

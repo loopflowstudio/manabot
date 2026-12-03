@@ -300,3 +300,12 @@ in the plan.
   (entry face before copy/ability-removal replacements) fold into the deferred
   cast-sequence and copy-before-night-face Tasks; R3 waits on PR 703; R4 is a
   measurement. Reversible: an implement pass for R1 alone was the alternative.
+
+## Card-perf rerun after the FRA sync
+
+Used the last merged main commit, `b3c40ef4d`, as the base. Its tree matches
+`b47534d91`, the merge base with `origin/main` at measurement time. Reused
+the eight VOW recipes from `acf6964da` in a temporary snapshot to preserve
+the ship-review cut. Used Pyroclasm for the damage comparison because it is
+registered and leaves the Avenger and Hill Giants alive. The control replaces
+the Avenger with one more Hill Giant at night.
