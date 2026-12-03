@@ -36,7 +36,7 @@ fn doubling_season_doubles_entry_lore_and_tokens_but_not_precombat_lore() {
     );
     s.game_mut().scenario_refresh_priority().unwrap();
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     // Use a second Saga with enough chapters remaining after its doubled entry.
     // Removing Doubling Season while placing then returning it isolates the
     // actual next precombat turn action from entry replacement.
@@ -185,4 +185,29 @@ fn guardian_of_vitu_ghazi_convoker_chooses_which_owed_color_it_pays() {
             [card_of(&s, convoker)]
         );
     }
+}
+
+#[test]
+fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("rav.last_gasp"));
+    let mut s = five_color_setup(&["Last Gasp", "Undulating Witness", "Gray Ogre"]);
+    let witness = s.force_permanent_on_battlefield(1, "Undulating Witness");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(witness)));
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, witness), (-3, -3));
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
 }

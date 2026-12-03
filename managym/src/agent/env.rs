@@ -1,6 +1,11 @@
 #[cfg(feature = "python")]
 use crate::agent::decision_surface::DecisionSubmission;
 #[cfg(feature = "python")]
+use crate::agent::observation_limits::ObservationLimits;
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use crate::agent::public_facts::groups::{PublicGroupError, PublicGroupSlice};
+#[cfg(feature = "python")]
 use crate::search_state::{identity, SearchStateIdentity};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::{
@@ -55,6 +60,17 @@ pub struct HandSnapshot {
     pub seed: u64,
     pub revision: u64,
     pub cards: BTreeMap<String, usize>,
+}
+
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl HandSnapshot {
+    fn __repr__(&self) -> String {
+        format!(
+            "HandSnapshot(player={}, game_id={}, seed={}, revision={}, cards={:?})",
+            self.player, self.game_id, self.seed, self.revision, self.cards
+        )
+    }
 }
 
 // A live game's lifetime token never enters replay or world hashes.
@@ -245,6 +261,18 @@ impl PreparedPossibleWorldMaterializer {
 }
 
 impl Env {
+    /// Identifies the current game for checking whether a capture is still live.
+    #[cfg(feature = "python")]
+    pub fn capture_generation(&self) -> u64 {
+        self.capture_generation
+    }
+
+    pub fn set_profiler_enabled(&mut self, enabled: bool) {
+        if self.profiler.is_enabled() != enabled {
+            self.profiler = Profiler::new(enabled, 64);
+        }
+    }
+
     pub fn new(seed: u64, skip_trivial: bool, enable_profiler: bool) -> Self {
         Self {
             game: None,
@@ -418,7 +446,7 @@ impl Env {
         })
     }
 
-    pub(crate) fn enable_decision_events(&mut self) {
+    pub fn enable_decision_events(&mut self) {
         self.decision_events = true;
     }
 
@@ -802,7 +830,7 @@ impl Env {
 
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
-    pub(crate) fn decision_observation(&self) -> Result<Observation, AgentError> {
+    pub fn decision_observation(&self) -> Result<Observation, AgentError> {
         let mut obs = self.observation_for_player(self.current_agent_index().unwrap_or(0))?;
         if self.decision_events {
             obs.recent_events.clone_from(&self.heuristic_events);
@@ -833,17 +861,16 @@ impl Env {
 
     /// Apply one prompt-bound submission against an action-aligned decision surface.
     #[cfg(feature = "python")]
-    pub(crate) fn apply_offer_submission(
+    pub fn apply_offer_submission(
         &mut self,
         offers: &DecisionSurface,
         submission: &DecisionSubmission,
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
         let mut result = {
-            let game = self
-                .game
-                .as_mut()
-                .ok_or_else(|| AgentError("env.apply_offer_submission called before reset".to_string()))?;
+            let game = self.game.as_mut().ok_or_else(|| {
+                AgentError("env.apply_offer_submission called before reset".to_string())
+            })?;
             let agent = current_agent(game)?;
             let done = game
                 .apply_offer_submission(offers, submission)
@@ -1523,7 +1550,7 @@ impl Env {
         Ok(Observation::for_player(game, game.agent_player()))
     }
 
-    pub(crate) fn restore_frame_candidates(
+    pub fn restore_frame_candidates(
         &self,
         take: impl FnOnce(&str) -> Result<bool, AgentError>,
     ) -> Result<(), AgentError> {
@@ -1535,7 +1562,7 @@ impl Env {
 
     /// Replay the operation payload of a retained boundary intervention.
     #[cfg(feature = "python")]
-    pub(crate) fn apply_intervention_json(&mut self, raw: &str) -> Result<(), AgentError> {
+    pub fn apply_intervention_json(&mut self, raw: &str) -> Result<(), AgentError> {
         let op = serde_json::from_str(raw)
             .map_err(|e| AgentError(format!("invalid snapshot intervention: {e}")))?;
         self.apply_intervention(op)
@@ -1587,7 +1614,7 @@ impl Env {
 
     /// Recompute pre-Command identity from the current authority, without views.
     #[cfg(feature = "python")]
-    pub(crate) fn selected_identity(&self) -> Result<SearchStateIdentity, AgentError> {
+    pub fn selected_identity(&self) -> Result<SearchStateIdentity, AgentError> {
         let game = self
             .game
             .as_ref()
@@ -1721,6 +1748,33 @@ impl Env {
         self.game.as_ref().and_then(|game| game.winner_index())
     }
 
+    /// Start collecting public facts on the current game.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn enable_public_facts(&mut self) -> Result<(), AgentError> {
+        let game = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("env must be reset".into()))?;
+        game.enable_public_facts();
+        Ok(())
+    }
+
+    /// Project a fact suffix and the current public board for a fixed seat.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn public_groups(
+        &self,
+        since: u32,
+        viewer: usize,
+        limits: ObservationLimits,
+    ) -> Result<PublicGroupSlice, PublicGroupError> {
+        self.game
+            .as_ref()
+            .ok_or(PublicGroupError::EnvNotReset)?
+            .public_groups(since, PlayerId(viewer), limits)
+    }
+
     // ------------------------------------------------------------------
     // Scenario / state-injection surface (flow/scenario.rs).
     //
@@ -1816,7 +1870,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn determinize_checked(
+    pub fn determinize_checked(
         &mut self,
         perspective: usize,
         seed: u64,
@@ -1868,7 +1922,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn flat_mc_scores_checked(
+    pub fn flat_mc_scores_checked(
         &self,
         worlds: usize,
         rollouts: usize,
@@ -2052,7 +2106,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn rollout_pool_checked(
+    pub fn rollout_pool_checked(
         &self,
         worlds: usize,
         rollouts: usize,
@@ -2124,8 +2178,8 @@ fn choice_capture_tracks_live_commitments_and_resets() {
             })
             .to_vec()
     };
-    let mut env = Env::new(7, true, false)
-        .with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
+    let mut env =
+        Env::new(7, true, false).with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
     env.enable_choice_capture().unwrap();
     env.reset(setup()).unwrap();
     let opening = env.committed_choices().unwrap().to_vec();

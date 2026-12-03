@@ -94,19 +94,27 @@ function endpoint(subject: SubjectRef, frame: ExperienceFrame, onBoard: Set<numb
 }
 
 /**
- * What a stack entry targets, in words: "you", the opponent's name, a
- * permanent's or a stack entry's name. A target that has left the board
- * since it was chosen reads as its zone-free description.
+ * What the stack entries of one position target, in words: "you", the
+ * opponent's name, a permanent's, graveyard card's or stack entry's name.
+ * Native observation keeps an object target only while that exact appearance
+ * is still where it was targeted (CR 400.7: `GameState::object` rejects a stale
+ * id), so a card id here is never a successor that returned under the same id;
+ * a target missing from the drawn board reads "a card no longer there". The
+ * position's objects are indexed once, on the first entry that names one.
  */
-export function targetNames(entry: StackEntryView, frame: ExperienceFrame, names: { you: string; opponent: string }): string[] {
-  const permanents = [...frame.projection.agent.battlefield, ...frame.projection.opponent.battlefield];
-  return (entry.targets ?? []).map(target => {
+export function targetNamer(frame: ExperienceFrame, names: { you: string; opponent: string }): (entry: StackEntryView) => string[] {
+  let objects: Map<number, string> | null = null;
+  const objectNames = (): Map<number, string> => (objects ??= new Map([
+    ...[frame.projection.agent, frame.projection.opponent].flatMap(player => player.graveyard).map(card => [card.id, card.name] as const),
+    ...[...frame.projection.agent.battlefield, ...frame.projection.opponent.battlefield].map(permanent => [permanent.id, permanent.name ?? 'a permanent'] as const),
+  ]));
+  return entry => (entry.targets ?? []).map(target => {
     if (target.kind === 'player') {
       const side = playerSide(frame.projection, target.id);
       return !side ? 'a player' : names[side] === 'You' ? 'you' : names[side];
     }
     if (target.kind === 'stack') return frame.projection.stack_objects?.find(other => other.id === target.id)?.label ?? 'a spell';
-    return permanents.find(permanent => permanent.id === target.id.entity)?.name ?? 'a card no longer there';
+    return objectNames().get(target.id.entity) ?? 'a card no longer there';
   });
 }
 

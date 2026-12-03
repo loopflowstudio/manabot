@@ -56,10 +56,11 @@ observation dictionary and does no validation or lookups of its own
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
    objects only; it replaced the pooled token stream
-   ([token-stream report](../experiments/reports/token_stream.md)). Optional
-   parameter-free [attention stabilization](#attention-stabilization) switches
-   (`attention_qk_norm`, `attention_exclusive`) bound query–key dot products or
-   remove self-value projection inside each object-attention layer.
+   ([token-stream report](../experiments/reports/token_stream.md)). Parameter-free
+   [attention stabilization](#attention-stabilization) switches
+   (`attention_qk_norm`, on by default when attention is enabled, and opt-in
+   `attention_exclusive`) bound query–key dot products or remove self-value
+   projection inside each object-attention layer.
 3. **Score actions.** Each action gathers the post-attention embeddings of its
    focus objects, and a small head gives it one logit. With `focus_film`, the
    focus objects first scale the action's own features; with `policy_film`, a
@@ -213,44 +214,67 @@ which cards are known, not how many; the player row still carries hand and
 library sizes. A decklist entry stays a share of the deck (count / 60) in
 both layouts.
 
-Omitted, the field serializes as nothing and the model is the historical one:
-unnormalized sums, post-normalization attention and the `/ 60` pools. A stored
-checkpoint therefore computes what it did. The field cannot be changed on a
-trained model, since it adds parameters and moves the norms. The `baseline`
-and Elemental self-play recipes set it; frozen recipes and experiment files
-are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
+When `stream_norm=False`, the model is the historical one: unnormalized sums,
+post-normalization attention and the `/ 60` pools. New serialized configs and
+checkpoints write `stream_norm` explicitly; checkpoints saved before it existed
+omit the key and load as false, so stored checkpoints compute what they did.
+The field cannot be changed on a trained model, since it adds parameters and
+moves the norms. The `baseline` and Elemental self-play recipes set it; frozen
+recipes and experiment files are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
 supports both `stream_norm` and `focus_film` with matching weights and outputs.
 
 ### Attention stabilization
 
 Two parameter-free switches apply to every object-attention layer. Both
-require `attention_on=True` and default to false.
+require `attention_on=True`. `attention_qk_norm` defaults to `True` (and
+automatically resolves to `False` when `attention_on=False` and the field is
+omitted; passing `attention_on=False, attention_qk_norm=True` explicitly
+raises `ValueError`). `attention_exclusive` defaults to `False`.
 
 ```python
 from manabot.infra.config import ModelConfig
 
-model = ModelConfig(attention_qk_norm=True, attention_exclusive=True)
+default = ModelConfig()
+default.attention_qk_norm, default.attention_qk_norm_scale  # (True, 1.3)
+
+no_attn = ModelConfig(attention_on=False)
+no_attn.attention_qk_norm                                   # False
+
+opt_out = ModelConfig(attention_qk_norm=False, attention_exclusive=True)
+opt_out.model_dump()["attention_qk_norm"]                   # False
 ```
 
-- **`attention_qk_norm`** bounds each attention logit's magnitude by
-  `attention_qk_norm_scale · sqrt(d)` for head width `d`. Before the usual
-  scaled dot product, each head applies `rms(x) = x / sqrt(mean(x²) + 1e-6)`
-  to its queries and keys, then multiplies queries by `attention_qk_norm_scale`.
-  The scale defaults to 1.3 and must be finite and positive. A custom scale
-  requires the switch.
-- **`attention_exclusive`** removes the component of a head's attended output
-  along the token's own value direction before the output projection. For
-  output `y` and value `v`, the head returns `y − (y · u) u`, where
-  `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the output intact. This
-  implementation uses the ungated projection. [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
+- **`attention_qk_norm`** (default `True` with attention on) bounds each
+  attention logit's magnitude by `attention_qk_norm_scale · sqrt(d)` for head
+  width `d`. Before the usual scaled dot product, each head applies
+  `rms(x) = x / sqrt(mean(x²) + 1e-6)` to its queries and keys, then
+  multiplies queries by `attention_qk_norm_scale`. The scale defaults to 1.3
+  and must be finite and positive. A custom scale requires the switch.
+- **`attention_exclusive`** (default `False`) removes the component of a head's
+  attended output along the token's own value direction before the output
+  projection. For output `y` and value `v`, the head returns
+  `y − (y · u) u`, where `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the
+  output intact. This implementation uses the ungated projection.
+  [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
 
 Torch and MLX apply these operations in float32 and cast back on both padded
-and packed inputs. The switches affect only `GameObjectAttention`. Their
-defaults are omitted from serialized configurations. Enabling either switch
-preserves the parameter shapes and initialization draws, records the setting
-in `agent_hypers`, and changes the checkpoint's `architecture_identity`.
-Readers that predate the switch reject the unknown field. GPU playing strength
-with either switch remains unmeasured.
+and packed inputs. The switches affect only `GameObjectAttention`.
+`ModelConfig.model_dump()` and checkpoint `agent_hypers` serialize every
+active field explicitly (including defaults). Enabling either switch preserves
+parameter shapes and initialization draws and changes the checkpoint's
+`architecture_identity`. Readers that predate the switch reject the unknown
+field. For the exploratory result behind the QK normalization and z-loss
+defaults, see
+[Bounding the policy logit scale](learning.md#bounding-the-policy-logit-scale-z-loss).
+
+On 0.3.x, `ModelConfig.from_checkpoint` reads an omitted `attention_qk_norm`
+as `False` for every world setting. Set `attention_qk_norm=False` in a warm-start
+recipe for one of these checkpoints. Existing checkpoints keep their identity
+hashes because `architecture_identity` reproduces the historical omissions.
+
+Starting in 0.4.0, a missing model or observation config field will raise a
+typed error naming v0.3.x as the last release line that reads it. Re-save the
+pinned pilot and the hosted released policy with explicit configs before upgrading.
 
 ### Bucketed padding
 
@@ -718,7 +742,7 @@ dtypes).
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
-| `facts` | 512 × 12 (`facts`) | One row per object and detail of an open vocabulary |
+| `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
 | `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
@@ -737,21 +761,29 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
 
 config = ObservationConfig(max_permanents_per_player=96)
-print(config.limits.permanents_per_player, config.limits.relations)
-# 96 256
+print(config.limits.permanents_per_player, config.limits.facts, config.limits.stack_objects)
+# 96 2048 32
 space = ObservationSpace(config)
 assert space.layout.limits == config.limits
 ```
 
 All ten non-memory limits must be positive (`> 0`), and the four
-`max_decision_*` limits must be either all zero or all positive. To keep saved
-dumps and experiment identities stable, `max_relations`, `max_effects`,
-`max_effect_details` and `max_effect_members` are omitted from `model_dump()`
-when equal to `256`, `128`, `4096` and `2048`, and are excluded from
-`architecture_identity`.
+`max_decision_*` limits must be either all zero or all positive.
+`ObservationConfig.model_dump()` and checkpoint `observation_hypers` serialize
+every active field explicitly (including `max_facts`, `max_stack_objects`,
+`max_relations`, `max_effects`, `max_effect_details`, `max_effect_members`,
+`action_overflow`, `mana_payment`, `mana_floats`, and the decision-memory
+fields). To keep existing checkpoint receipts stable, `architecture_identity`
+projects out historical default omissions (including `max_stack_objects=32` and
+`max_relations=256`, `max_effects=128`, `max_effect_details=4096`,
+`max_effect_members=2048`), while `max_facts` remains part of
+`architecture_identity`. Continuation resume compares saved observation headers
+semantically through `ObservationConfig.from_checkpoint`, so older saves that
+omitted default fields still resume cleanly.
 
 Checkpoint loading, scenario replay and batch preparation require the same
-buffers, dtypes, focus width and object strides. Object strides set the join
+buffers, dtypes, focus width and object strides (`max_cards_per_player`,
+`max_permanents_per_player`, `max_stack_objects`). Object strides set the join
 coordinates and the padded object pool read by `historical_mean` value heads and
 belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
@@ -760,11 +792,20 @@ Preparation, bucketing and decision-memory capture use the producing batch's
 row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
 `evaluate_observation` widens it to score every legal offer.
 
-Seating two checkpoints together in one shared vector evaluation or match still
-requires matching observation configurations. Arena registration binds the
-exact resolved observation shapes used for evaluation. Create a new
-registration for a changed evaluation layout and retain the recorded ABI on
-existing evidence.
+For self-play warm starts, kickstart teachers, shared vector evaluation,
+scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
+`decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
+raises a `ValueError` naming the incompatible field. Fact, relation, effect,
+event and positive decision-memory row budgets may differ.
+
+A self-play run supplies the row budgets. Its checkpoint and teacher must match
+the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
+game takes the larger budget for each limit across its two seats and applies
+mana settings per seat. `manabot sim` takes the larger row budgets and requires
+both checkpoints to agree on mana settings. Checkpoint-guided search keeps its
+registered policy configuration for search decisions.
+Arena registrations bind the exact resolved shapes. Create a new registration
+when the evaluation layout changes.
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 
@@ -793,6 +834,29 @@ times as expensive. Bucketed `masked_mean` keeps the object table close to
 the live board. An explicit lower `max_permanents_per_player` also reduces
 padding at the cost of rejecting boards that exceed it. For example,
 `elemental_self_play()` keeps `40` to match frozen `elemental-long-183-v1`.
+
+#### Memory cost of fact rows
+
+Native CSR observations store only live fact rows. With `live_tokens=True`,
+the padded fact bucket depends on the largest live count in the minibatch.
+The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
+rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM
+for this workload still requires a CUDA run.
+
+| Most facts in a position | Fact bucket | bf16 saved tensors |
+| --- | --- | --- |
+| Up to 512 | Up to 512 | Same as the 512-fact budget |
+| 513–1,024 | 1,024 | 3.36 GB |
+| 1,025–2,048 | 2,048 | About 4.9 GB (estimate) |
+
+Unbucketed padded forwards allocate for the configured limit. Each additional
+512 fact slots adds 13.76 MB to host `Prepared` and about 750 MB of bf16 saved
+tensors at 256 rows. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
+`mana_taps`, `opponent_memory`) keep `max_facts=512`.
+
+Exceeding a stack or fact limit raises `managym.ObservationCapacity` with the
+field, count and capacity. A cohort that needs deeper stacks can set
+`ObservationConfig(max_stack_objects=128)` to define new object coordinates.
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.
@@ -1033,6 +1097,32 @@ Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
 rejection use the same authority as other decisions.
+
+Each continuation frame that reads a departed permanent or spell writes its
+own `pre-event object` reference (relation kind 10) and last-known
+characteristics. A frame records a given object once, even if several
+instructions read it. A current object with the same characteristics uses
+`snapshot: current characteristics`. Decision context and capture render the
+same frame-local information in text. A receipt keeps each `paid by` reference
+and its contribution. The payer's last-known characteristics accompany the
+receipt when the frame's program reads the objects that paid, as Ayli does
+when it reads a sacrificed creature's toughness. A resolution frame checks
+its remaining queue, iteration and pending choice for these reads. A payment
+made during resolution has its own receipt for the choice. Its branches
+read paid objects from the resolving spell or ability's receipt.
+
+A departed or pending copy can reference the shown catalog row, the copied
+source's row, or its back face when that row and the inherited exceptions
+reproduce its printed characteristics and face relationship. The program
+writes `copy definition` unless `pre-event object` already references that
+row, and `copy front face` when the back face is up. A meld-result row can
+match. Face-down forms, single-faced copies of double-faced cards and other
+forms without a match write the full definition.
+
+`copy exceptions` lists the remaining modifications in application order.
+A catalog row takes inherited exceptions followed by pending creation
+exceptions. A full definition already includes the inherited modifications
+and takes only pending ones. An empty list is omitted.
 
 Fact rows carry source, duration and timestamp rank. Every timestamp and
 order rank (permanent, fact, effect) is a `rank` column, which a fresh model

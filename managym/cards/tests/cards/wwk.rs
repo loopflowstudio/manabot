@@ -107,7 +107,7 @@ fn dragonmaster_outcast_makes_a_dragon_with_six_lands() {
         force_lands(&mut s, 1, "Forest", 6);
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Draw);
-        let made = s.battlefield_permanents_named(0, "Dragon");
+        let made = s.battlefield_permanents_named(0, "Dragon Token");
         assert_eq!(made.len(), dragons, "{lands} lands");
         if let Some(&dragon) = made.first() {
             let view = s.game().characteristics(dragon);

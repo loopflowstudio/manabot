@@ -15,7 +15,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![fling(), intruder_alarm(), youthful_knight()]
+    vec![fling(), intruder_alarm(), youthful_knight(), wall_of_tears()]
 }
 
 fn fling() -> CardDefinition {
@@ -90,6 +90,36 @@ fn intruder_alarm() -> CardDefinition {
                 ))],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wall_of_tears() -> CardDefinition {
+    CardDefinition {
+        key: "sth.wall_of_tears",
+        scryfall_id: "4638d815-fb86-490c-84d6-777a1c6131d6",
+        printed: PrintedCharacteristics {
+            name: "Wall of Tears".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wall".into()],
+            power: Some(0),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Defender]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: Some(CardPredicate::default()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::at_end_of_combat(
+                    ObjectSelector::Triggering,
+                    vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+                )],
+            }],
+            text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
             ..Default::default()
         },
         ..Default::default()

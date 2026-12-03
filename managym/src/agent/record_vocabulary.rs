@@ -233,6 +233,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Structure, "/Modification::AddColors");
     add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Variant, "DamageKind::Combat");
+    add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
+    add(TokenKind::Variant, "Restriction::BlocksEachCombat");
     // A changeling's last known characteristics (CR 702.73a) derive every
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");
@@ -265,7 +267,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // printed card programs do not supply this zone's token.
         ("ZoneType", &["Stack"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        ("TriggerCondition", &["TappedForMana"][..]),
+        ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
         // Offered only by a resolved shield record, never printed.
         (
             "ReplacementEffect",
@@ -291,11 +293,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Created",
                 "SacrificedBy",
                 "ExileLinked",
+                "Milled",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
-        // What a payment made during resolution still owes.
-        ("CostComponent", &["Mana", "Life"][..]),
+        // What a pending payment still owes.
+        ("CostComponent", &["Mana", "Life", "DiscardMatching"][..]),
         // What a payment's contributing objects did and paid for.
         (
             "How",
@@ -512,6 +515,7 @@ mod tests {
         check(&[
             EventBinding::None,
             EventBinding::ThisWay,
+            EventBinding::Milled,
             EventBinding::Destroyed,
             EventBinding::OwnSacrifices,
             EventBinding::LifeLost,
@@ -559,6 +563,12 @@ mod tests {
         }
         check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
         check(&CostComponent::Discard);
+        check(&CostComponent::DiscardMatching(Box::new(
+            crate::state::predicate::CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            },
+        )));
         check(&crate::state::subtype::CreatureTypes::All);
     }
 

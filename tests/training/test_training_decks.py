@@ -150,11 +150,11 @@ def test_experiment_builds_a_source_and_checks_its_decks_in_one_batch(
     )
     admitted = UniformDecks(decks=(*source.decks, repaired))
     admitted.check()
-    unsupported = Deck({"Swamp": 9, "Ally": 1})
+    unsupported = Deck({"Swamp": 9, "Ally Token": 1})
     checked = managym.check_decks([*admitted.decks, unsupported])
     assert checked[:3] == [[], [], []]
     assert any(
-        issue.code == "unsupported" and "Ally" in issue.message for issue in checked[3]
+        issue.code == "unsupported" and "Ally Token" in issue.message for issue in checked[3]
     )
     stored = source.model_copy(update={"decks": (*source.decks, unsupported)})
     with pytest.raises(ValueError, match="not admitted"):
@@ -239,9 +239,9 @@ def test_sampled_decks_agree_across_producer_counts(
         assert one.stats.exposure == many.stats.exposure
         # A rejected replacement leaves the vector's decks in place.
         before = many._env.current_player_configs()
-        with pytest.raises(managym.AgentError, match="Ally"):
+        with pytest.raises(managym.AgentError, match="Ally Token"):
             many._env.set_training_decks(
-                [decks.players()[0], Deck({"Swamp": 10, "Ally": 1}).player()], "bad"
+                [decks.players()[0], Deck({"Swamp": 10, "Ally Token": 1}).player()], "bad"
             )
         many._env.reset_seeds_into_buffers(many._env.current_game_seeds())
         assert [
@@ -277,7 +277,7 @@ def test_checkpoint_plays_unseen_admitted_decks(
 
     unseen = Deck({"Swamp": 10, "Forest": 4, "Accumulate Wisdom": 1}).player()
     validate_agent_setup(policy, [unseen, decks.players()[0]])
-    unsupported = Deck({"Swamp": 9, "Ally": 1}).player()
+    unsupported = Deck({"Swamp": 9, "Ally Token": 1}).player()
     with pytest.raises(ValueError, match="is not admitted:"):
         validate_agent_setup(policy, [unseen, unsupported])
     other_pack = managym.PlayerConfig("other", {"Swamp": 10}, {}, None)
@@ -334,9 +334,9 @@ def test_later_roots_take_new_decks_and_reject_invalid_ones_before_play(
     collector = _collector(decks)
     env = collector._env
     try:
-        generated = Deck({"Swamp": 10, "Ally": 1}).player()
+        generated = Deck({"Swamp": 10, "Ally Token": 1}).player()
         before = env.current_player_configs()
-        with pytest.raises(managym.AgentError, match="Ally"):
+        with pytest.raises(managym.AgentError, match="Ally Token"):
             env.set_training_decks([decks.players()[0], generated], "generated")
         env.reset_seeds_into_buffers(env.current_game_seeds())
         assert [

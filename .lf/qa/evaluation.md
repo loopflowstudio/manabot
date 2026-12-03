@@ -170,7 +170,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
   `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
   `manabot.data fetch` need `doppler run -p manabot -c prd --`. On CPU a
-  one-deal `capture` took about 20 s (315 calls). Replay supports `float32`
+  one-deal `capture` took about 20 s (315 calls). A capture that fails after
+  generating its `--random-width` weights leaves `<batches>.safetensors`
+  behind; delete it before retrying. `--random-width 64 --heads 8 --deals 1
+  --slots 8` then `replay --variant float32 --limit 8 --repeats 1
+  --profile-calls 2` takes under a minute; with QK-normalized weights (the
+  default) `summary.json`'s `profile_estimated_bucket_mean_seconds.attention`
+  must be nonzero and `profile.json` must hold `policy.attention` spans. Replay supports `float32`
   on every device, both bf16 variants on CUDA and MPS, and `tf32` on CUDA.
   Rendering `.runs/eval-precision-profile/l4-a468879a7a` with `render_report`
   must reproduce that directory's `l4-tables.md` byte for byte. A refused
@@ -257,3 +263,16 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   5 and 30 minutes (2026-11-29). Add
   `faulthandler.dump_traceback_later(300, exit=True)` to the driver so a stall
   shows its stack instead of hanging.
+- Mixed row budgets (a new checkpoint against one written with smaller
+  `max_facts`, MTG-584): drive `manabot.eval.vector.play_pairings` with two
+  local `CheckpointRef`s (`ArtifactRef(uri=path.as_uri(), sha256=file_sha256(path),
+  size_bytes=...)`), `PolicyCache(load_with_precision)`, a `DeckMatchup` of
+  the checkpoints' decks with `matchup_mode="cross"` and `games=4` (cross deals
+  have four legs; other counts fail `a pairing requires two players and every
+  declared leg`). `read_trace` of each arena `candidate__opponent.jsonl` shows
+  `observation_hypers.max_facts`: the mixed deal at the larger budget, the old
+  checkpoint against `heuristic` at its own. On TLA trophy pools pair the
+  smoke checkpoint with the `tla-v2` teacher (`playable("train")`, `deck(pool)`);
+  two deals took about 2.7 min on CPU. `manabot sim` with the two checkpoints
+  in either seat order is the scalar check (authored-deck files written from
+  `managym.authored_deck_setup`).

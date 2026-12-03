@@ -176,7 +176,7 @@ def test_created_tokens_are_definition_references() -> None:
     padded = pack.pad_catalog()
     targets = padded["definition_ref_target_rows"][program]
     mask = padded["definition_ref_mask"][program]
-    assert targets[mask].tolist() == [_row(pack, "Ally")]
+    assert targets[mask].tolist() == [_row(pack, "Ally Token")]
 
 
 def test_back_faces_are_characteristics_references() -> None:

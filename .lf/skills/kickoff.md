@@ -14,3 +14,10 @@ per-module charts after the core panels so readers can locate its source.
 For shared training optimizations, plan matched before-and-after runs on CUDA
 and MLX. Measure the affected phase and the whole update on each. If one
 backend has a cheap equivalent change, include it in the comparison.
+
+For card rebuilds, use recent PRs to choose a representative edit that touches
+both cards and rules code. Lead the build comparison with that timing and
+measure a card-only iteration separately.
+
+For gains that rely on shared sccache hits, verify that the hook registers
+an ordinary checkout in the shared cache configuration.

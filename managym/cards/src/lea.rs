@@ -1,8 +1,7 @@
 //! Limited Edition Alpha.
+use managym_cards_shared::lightning_bolt_printed;
 use managym_state::{
-    ability::{
-        Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
-    },
+    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -247,24 +246,11 @@ fn island() -> CardDefinition {
     }
 }
 
-pub(super) fn lightning_bolt() -> CardDefinition {
-    let text_box = "Lightning Bolt deals 3 damage to any target.";
-
+fn lightning_bolt() -> CardDefinition {
     CardDefinition {
         key: "lea.lightning_bolt",
         scryfall_id: "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
-        printed: PrintedCharacteristics {
-            name: "Lightning Bolt".into(),
-            mana_cost: Some(ManaCost::parse("{R}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::deal_damage(
-                3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
-            )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
+        printed: lightning_bolt_printed(),
         ..Default::default()
     }
 }

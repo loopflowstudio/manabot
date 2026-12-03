@@ -56,10 +56,15 @@ search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
 [Training devices](../docs/training.md#run-training) ·
 [Etude evaluation](../docs/evaluation.md#etude-evaluation)
 
-The loop logs completed updates and cumulative transitions, publishes raw
-and configured EMA policies, and saves the learner, Adam, EMA and counts under
-`out/state/` for the next attempt. Remote storage, rentals and scientific runs
-require explicit allocation. [Training recovery](../docs/training.md#recovery)
+The loop logs completed updates and cumulative transitions, writes its full
+resolved configuration and attempt records under
+`out/runs/<etude-address>/_training/`, keeps the inputs they reference under
+`out/inputs/`, publishes raw and configured
+EMA policies, and saves the learner, Adam, EMA and counts under `out/state/`
+for the next attempt. Remote fetch is eventually consistent. Verify referenced
+inputs before use. Remote storage, rentals and scientific runs require explicit
+allocation. [Run record](../docs/training.md#run-record) ·
+[Training recovery](../docs/training.md#recovery)
 
 Saved `TrainingRegime` files and their run records are not read or run
 here; the guide names the revision that does both
@@ -173,7 +178,9 @@ linked capture audit for boundaries and supervision limits.
 A stalled run has already left its phase, every thread's stack and the games
 in progress under the private `out/game-journals/` directory: an operation
 marker and a watchdog are on by default, and the run raises itself to durable
-per-call journals when it stalls or slows. Ask for them from the start with
+per-call journals when it stalls or slows, then stands back down once a
+subsequent phase returns cleanly. The watchdog escalates again on a later
+stall or slowdown. Ask for persistent detail from the start with
 `--config '{"diagnostics": "detailed"}'`, or in a running job with
 `touch <out>/diagnostics.request`. `record_games` (0, 1 or a fraction) keeps
 finished games under `out/games/` for Academy and statistics. Recording,
@@ -851,19 +858,22 @@ from the first update
 `ModelConfig(stream_norm=True)` normalizes every stream summed into an object
 token and uses pre-normalization attention
 ([one scale for every stream](../docs/observation-and-model.md#one-scale-for-every-stream)).
-The baseline and Elemental self-play recipes enable both. Each is omitted from
-a serialized configuration when off, and neither can be changed on a trained
-model.
-Omitted, the field serializes as the historical additive policy, so frozen
-recipes, presets (`ataraxos-mtg-v1`, `baseline-v1` receipts) and checkpoints
-keep their meaning.
+The baseline and Elemental self-play recipes enable both, and neither can be
+changed on a trained model. `ModelConfig.model_dump()` and new checkpoints
+serialize every active field explicitly; older checkpoints that omit these
+keys still load with their historical off defaults via
+`ModelConfig.from_checkpoint` and keep their `architecture_identity`.
 
-`ModelConfig(attention_qk_norm=True)` (with optional `attention_qk_norm_scale`,
-default `1.3`) applies parameter-free headwise QK-RMSNorm inside
-`GameObjectAttention`, and `ModelConfig(attention_exclusive=True)` applies
-exclusive self-attention (XSA) before `out_proj`
-([attention stabilization](../docs/observation-and-model.md#attention-stabilization));
-both default off and omit their fields when off.
+`ModelConfig.attention_qk_norm` (with `attention_qk_norm_scale`, default
+`1.3`) applies parameter-free headwise QK-RMSNorm inside `GameObjectAttention`
+and defaults to `True` when `attention_on=True` (resolving to `False` when
+`attention_on=False` and omitted; explicit `attention_on=False,
+attention_qk_norm=True` raises `ValueError`). `ModelConfig.attention_exclusive`
+applies exclusive self-attention (XSA) before `out_proj` and defaults to
+`False`
+([attention stabilization](../docs/observation-and-model.md#attention-stabilization)).
+Both fields are always serialized explicitly; checkpoints saved before
+`attention_qk_norm` was recorded load with `attention_qk_norm=False`.
 
 Elemental combat,
 [sacrifice/landfall](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-sacrifice.md) and [Temur](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-temur.md) compiled admission is implemented;
@@ -1012,7 +1022,7 @@ expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 and 2,048). Details carry structured
 granted, copy-exception and continuation programs, changed colors and
 keyword-counter timestamps. Local counters, subtypes, names, used abilities and
-copy exceptions use `facts` (default 512 rows). The model encodes each payload once and routes its contribution into
+copy exceptions use `facts` (default 2048 rows). The model encodes each payload once and routes its contribution into
 named objects before attention; action focus remains addressable. Sum reduction
 preserves edge multiplicity and shared gradients; it is learned compression,
 not a proof of injective embeddings or improved play.
@@ -1072,17 +1082,18 @@ from manabot.infra.config import ObservationConfig
 off = ObservationConfig(max_actions=64, action_overflow="first-legal")
 all_floats = off.model_copy(update={"mana_floats": "all"})
 
-"mana_floats" in off.model_dump()   # False
+off.model_dump()["mana_floats"]         # "off"
 all_floats.model_dump()["mana_floats"]  # "all"
 ```
 
 Set `mana_floats="usable"` to limit priority floats to windows with a mana spend
 or to activations with side effects, such as sacrificing a Treasure or firing a tap trigger. Set `mana_payment="auto"` to let the engine fund accepted payments, including color selection and spending. The default `"manual"` exposes useful taps. With `"usable"` or `"all"` it also offers extra payment taps. Both fields follow the checkpoint independently.
 
-The default, `"off"`, is omitted from the dump, so existing
-configurations, checkpoints and digests keep their identity. It changes no
-buffer shape: a checkpoint trained with it and one trained without it are
-admitted to the same game.
+The default, `"off"`, is serialized explicitly in `model_dump()` and new
+checkpoints; `architecture_identity` strips historical default omissions so
+existing checkpoints keep their identity. It changes no buffer shape: a
+checkpoint trained with it and one trained without it are admitted to the same
+game.
 
 Self-play with `SelfPlay.observation = all_floats` offers the taps to both learning
 seats. The checkpoint saves the configuration, and evaluation seats each

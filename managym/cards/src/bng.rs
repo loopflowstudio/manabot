@@ -1,4 +1,5 @@
 //! Born of the Gods.
+use managym_cards_shared::temple;
 use managym_state::{
     ability::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, ObjectSelector,
@@ -7,8 +8,6 @@ use managym_state::{
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
 };
-
-use super::ths::temple;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -38,6 +37,7 @@ fn searing_blood() -> CardDefinition {
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
                     effects: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(3),
                     }],

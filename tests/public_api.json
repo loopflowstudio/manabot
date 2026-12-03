@@ -2078,6 +2078,10 @@
             "kind": "method",
             "signature": "(self, seed, perspective=...)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "edit_game_state": {
             "kind": "method",
             "signature": "(self, edits)"
@@ -2209,6 +2213,9 @@
           "preview": {
             "kind": "method",
             "signature": "(self, choice, *, at=...)"
+          },
+          "profiler_enabled": {
+            "kind": "property"
           },
           "public_schedule_json": {
             "kind": "method",
@@ -3160,6 +3167,9 @@
           "damaged_permanents": {
             "kind": "attribute"
           },
+          "dealt_combat_damage": {
+            "kind": "attribute"
+          },
           "dealt_damage_this_turn": {
             "kind": "attribute"
           },
@@ -3340,6 +3350,9 @@
           "no_maximum_hand_size": {
             "kind": "attribute"
           },
+          "noncombat_damage_taken_last_turn": {
+            "kind": "attribute"
+          },
           "player_index": {
             "kind": "attribute"
           },
@@ -3405,7 +3418,13 @@
           "bent": {
             "kind": "attribute"
           },
+          "cards_discarded": {
+            "kind": "attribute"
+          },
           "cards_drawn": {
+            "kind": "attribute"
+          },
+          "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
           "creatures_died": {
@@ -3429,6 +3448,9 @@
           "mana_spent_casting": {
             "kind": "attribute"
           },
+          "noncombat_damage_taken": {
+            "kind": "attribute"
+          },
           "nonland_permanents_left": {
             "kind": "attribute"
           },
@@ -3436,6 +3458,15 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "scried": {
+            "kind": "attribute"
+          },
+          "searched_library": {
+            "kind": "attribute"
+          },
+          "surveilled": {
             "kind": "attribute"
           },
           "warped_this_turn": {
@@ -3454,9 +3485,17 @@
             "kind": "field",
             "required": true
           },
+          "fixture": {
+            "kind": "field",
+            "required": false
+          },
           "key": {
             "kind": "field",
             "required": true
+          },
+          "kind": {
+            "kind": "field",
+            "required": false
           },
           "reason": {
             "kind": "field",
@@ -4095,6 +4134,10 @@
             "kind": "method",
             "signature": "(self, active)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "enable_exposure_capture": {
             "kind": "method",
             "signature": "(self)"
@@ -4130,6 +4173,9 @@
           "observations_for_players": {
             "kind": "method",
             "signature": "(self, players)"
+          },
+          "profiler_enabled": {
+            "kind": "property"
           },
           "record_games": {
             "kind": "method",

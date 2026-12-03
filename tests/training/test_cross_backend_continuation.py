@@ -39,6 +39,8 @@ def settings() -> loop.SelfPlay:
         update={
             "device": "cpu",
             "transitions": 4,
+            # Even four low-advantage rows must populate the saved Adam state.
+            "learning": recipe.learning.model_copy(update={"filter_scope": "actor"}),
             "model": recipe.model.model_copy(
                 update={"hidden_dim": 32, "attention_layers": 1}
             ),
@@ -127,13 +129,22 @@ def inspect_first_update(
         *,
         out: Path,
         backend: SelfPlayBackend,
+        settings_digest: str | None = None,
     ) -> dict[str, object]:
         nonlocal inspected
         if not inspected:
             inspect(learner, ema, collector, counts, rng)
             inspected = True
         return step(
-            settings, learner, ema, collector, counts, rng, out=out, backend=backend
+            settings,
+            learner,
+            ema,
+            collector,
+            counts,
+            rng,
+            out=out,
+            backend=backend,
+            settings_digest=settings_digest,
         )
 
     with patch.object(loop, "step", observed):
@@ -162,7 +173,7 @@ def test_cross_backend_safe_stop(
         rng: np.random.Generator,
     ) -> None:
         assert counts.model_dump(mode="json") == saved.record.extra
-        assert counts.readings and counts.updates == 2
+        assert counts.updates == 2 and counts.readings is None
         host = capture_host(collector, rng)
         assert any(stream.recipe.actions for stream in host.collector.streams)
         assert (
@@ -312,7 +323,7 @@ def test_legacy_torch_save_is_refused(
     # Early saves also lacked the model settings and input readings.
     record_path = legacy_save.path / "state.json"
     record = json.loads(record_path.read_bytes())
-    del record["extra"]["model"], record["extra"]["readings"]
+    del record["extra"]["model"]
     record_path.write_text(json.dumps(record))
     pointer = tmp_path / "out/state/current.json"
     original = {p: file_sha256(p) for p in (*legacy_save.path.iterdir(), pointer)}

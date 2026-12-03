@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { artUrl, loadArt } from '$lib/card-art';
+  import { artUrl, loadArt, type NameRequest } from '$lib/card-art';
 
   import { resolveTreatment, treatmentBackground } from '$lib/curated-pack';
 
@@ -11,6 +11,8 @@
   // re-set for landscape (tapped).
   interface Props {
     name: string;
+    /** A deck entry (`card`) or a thing on the table (`object`). */
+    of?: NameRequest;
     size?: 'small' | 'normal';
     landscape?: boolean;
     sick?: boolean;
@@ -22,6 +24,7 @@
 
   let {
     name,
+    of = 'object',
     size = 'small',
     landscape = false,
     sick = false,
@@ -35,7 +38,7 @@
 
   let plate = $state<HTMLDivElement>();
   let loadedUrl = $state<string | null>(null);
-  const requestedUrl = $derived(artUrl(name));
+  const requestedUrl = $derived(artUrl(name, 'art', of));
   const art = $derived(loadedUrl === requestedUrl ? loadedUrl : null);
   $effect(() => {
     const url = requestedUrl;
@@ -46,7 +49,7 @@
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      void loadArt(url, cardName).then(loaded => { if (active) loadedUrl = loaded ? url : null; });
+      void loadArt(url, cardName, of).then(loaded => { if (active) loadedUrl = loaded ? url : null; });
     });
     observer.observe(element);
     return () => { active = false; observer.disconnect(); };

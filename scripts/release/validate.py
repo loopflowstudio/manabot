@@ -45,6 +45,7 @@ def validate(directory: Path, complete: bool) -> None:
     wheels = sorted(directory.glob("*.whl"))
     archives = list(directory.glob("*.tar.gz"))
     expected: dict[str, _Metadata] = {}
+    engine_sources: set[str] = set()
     for source in archives:
         root = source.name.removesuffix(".tar.gz")
         with tarfile.open(source) as archive:
@@ -61,9 +62,13 @@ def validate(directory: Path, complete: bool) -> None:
                 raise ValueError("duplicate source archive")
             expected[metadata.name] = metadata
             if metadata.name == "managym":
-                _academy_files(
-                    [name.removeprefix(root + "/") for name in archive.getnames()]
-                )
+                files = [name.removeprefix(root + "/") for name in archive.getnames()]
+                _academy_files(files)
+                engine_sources = {
+                    name
+                    for name in files
+                    if name.startswith("managym/src/") and name.endswith(".rs")
+                }
             if (
                 f"{root}/content/semantic/current/learning_schema.json"
                 not in archive.getnames()
@@ -118,6 +123,10 @@ def validate(directory: Path, complete: bool) -> None:
                 _academy_files(files)
                 if "managym/Cargo.lock" not in files:
                     raise ValueError("managym wheel is missing its provenance lockfile")
+                if missing := engine_sources.difference(files):
+                    raise ValueError(
+                        f"managym wheel is missing engine sources: {sorted(missing)}"
+                    )
             elif native or any(p.startswith(("managym/", "academy/")) for p in files):
                 raise ValueError(
                     "manabot wheel must be pure Python without a second engine"

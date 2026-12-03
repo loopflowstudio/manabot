@@ -32,6 +32,7 @@ fn slagstorm() -> CardDefinition {
                         ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
                     )],
                     vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachPlayer,
                         amount: 3.into(),
                     }],

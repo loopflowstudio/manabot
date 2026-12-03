@@ -10,7 +10,7 @@ use std::{cell::LazyCell, ops::ControlFlow};
 use crate::{
     flow::game::Game,
     state::{
-        ability::TriggerCondition,
+        ability::{TriggerCondition, TriggerSubject},
         card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
@@ -142,6 +142,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::CantCast { .. }
+        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::CastFromLibraryTop(_)
         | StaticAbility::SpendAnyManaToCast(_)
@@ -167,18 +170,29 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
     }
 }
 
+/// Whether a triggered ability functions while its card is in a hand.
+pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
+    trigger_condition_zones(condition) == FunctionZones::Hand
+}
+
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::Discards {
+            card: TriggerSubject::This,
+            ..
+        } => FunctionZones::Hand,
+        TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
-        TriggerCondition::Sacrificed { .. }
+        TriggerCondition::AnyOf(_)
+        | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
@@ -187,6 +201,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Blocks { .. }
+        | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
         | TriggerCondition::TappedForMana { .. }
@@ -202,6 +218,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LosesLife { .. }
         | TriggerCondition::BeginningOf { .. }
         | TriggerCondition::Performs { .. }
+        | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
@@ -426,10 +443,10 @@ impl Game {
     pub(crate) fn has_functioning_static(
         &self,
         controller: Option<PlayerId>,
-        predicate: impl Fn(&StaticAbility) -> bool,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |_, ability| {
-            if predicate(ability) {
+        self.try_for_each_functioning_static(controller, |source, ability| {
+            if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -587,7 +604,7 @@ mod tests {
 
         // Baseline: while phased in, every ability functions.
         assert_eq!(game.characteristics(peer).pt(), (3, 3));
-        assert!(game.has_functioning_static(None, |a| {
+        assert!(game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(!game.change_life(PlayerId(0), 2));
@@ -610,7 +627,7 @@ mod tests {
         phase_out(&mut game, source);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
-        assert!(!game.has_functioning_static(None, |a| {
+        assert!(!game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(game.change_life(PlayerId(0), 2));

@@ -13,31 +13,37 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description},
-        continuation::{ContinuationFrame, VisibleReference},
+        ability_description::{
+            counter_description, effects_description, mana_description, token_copies_description,
+        },
+        continuation::{kind, ContinuationFrame, VisibleReference},
     },
     cards::{
-        content_pack::default_content_pack,
+        content_pack::{default_content_pack, spell_face},
         tokens::{name_value, TokenKind, TokenWriter},
     },
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, SpendCompletion},
+        decision::{
+            Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
+        },
         event::GameEvent,
-        game::{ActivationSource, CastChoices, Game},
+        game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
         },
+        turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Ability, Effect},
+        ability::{ContextRead, Effect},
         card::CardDefId,
+        effect::CopyException,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::SpellLki,
+        stack_object::{SpellLki, StackObject},
     },
 };
 
@@ -171,6 +177,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
+    "discard cost",
     "if none selected",
     "if paid",
     "inherited definition",
@@ -185,6 +192,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known entered this turn",
     "last known attachment",
     "last known definition",
     "last known spell",
@@ -257,6 +265,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "saved decision",
     "selected",
     "selected distinct names",
+    "selected for discard",
     "selected for graveyard",
     "selected so far",
     "selection",
@@ -295,7 +304,7 @@ struct Projection<'a> {
     started: bool,
     references: Vec<VisibleReference>,
     text: Option<Text>,
-    last_known: Vec<ObjectId>,
+    objects_read: Vec<ObjectId>,
 }
 
 impl<'a> Projection<'a> {
@@ -307,7 +316,7 @@ impl<'a> Projection<'a> {
             started: false,
             references: Vec::new(),
             text: text.then(Text::default),
-            last_known: Vec::new(),
+            objects_read: Vec::new(),
         }
     }
 
@@ -383,6 +392,13 @@ impl<'a> Projection<'a> {
         self.retained_object(object);
     }
 
+    fn once_each_turn(&mut self, key: Option<OnceEachTurnKey>) {
+        if let Some((source, _, ability)) = key {
+            self.object("once each turn source", source);
+            self.field("once each turn ability", &ability);
+        }
+    }
+
     fn retained_object(&mut self, object: ObjectId) {
         if let Some(lki) = self.game.object_lki(object) {
             self.lki(lki);
@@ -406,17 +422,22 @@ impl<'a> Projection<'a> {
         }
     }
 
+    /// Each frame writes at most one occurrence for this object.
+    fn first_object_read(&mut self, object: ObjectId) -> bool {
+        if self.objects_read.contains(&object) {
+            return false;
+        }
+        self.objects_read.push(object);
+        true
+    }
+
     /// A departed spell as it last existed on the stack (CR 608.2h): what a
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
-        if self.last_known.contains(&spell.object) {
+        if !self.first_object_read(spell.object) {
             return;
         }
-        self.last_known.push(spell.object);
-        let definition = VisibleReference {
-            definition: Some(spell.definition_id.0),
-            ..Default::default()
-        };
+        let definition = VisibleReference::definition(Some(spell.definition_id.0));
         self.reference("pre-event object", definition);
         self.field("last known definition", &spell.definition_id);
         self.field(
@@ -516,6 +537,23 @@ impl<'a> Projection<'a> {
         }
     }
 
+    fn decision_instructions(&mut self, decision: &Decision) {
+        for (branch, effects) in decision.instructions() {
+            let label = match branch {
+                DecisionBranch::Chosen => CHOSEN_INSTRUCTION,
+                DecisionBranch::Selected => "after selection",
+                DecisionBranch::NoneSelected => "if none selected",
+                DecisionBranch::Paid => "if paid",
+                DecisionBranch::Declined => "if declined",
+                DecisionBranch::Mode(index) => {
+                    self.field("mode", &index);
+                    "instructions"
+                }
+            };
+            self.effects(label, effects);
+        }
+    }
+
     fn finish(mut self, frame: &mut ContinuationFrame) {
         if !self.started {
             return;
@@ -525,10 +563,7 @@ impl<'a> Projection<'a> {
         // so continuation-to-action context can read the retained program.
         self.reference(
             "execution holder",
-            VisibleReference {
-                player: Some(frame.controller),
-                ..Default::default()
-            },
+            VisibleReference::player(frame.controller),
         );
         let tokens = self.tokens.into_rules_tokens();
         debug_assert!(
@@ -550,7 +585,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue => self.field("return", &"turn action"),
+            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+                self.field("return", &"turn action")
+            }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
@@ -611,14 +648,14 @@ impl<'a> Projection<'a> {
             }
             FrameCompletion::DiscardPayment(payment) => {
                 self.field("return", &"resume discard payment");
-                self.receipt(&payment.receipt, None);
+                self.announced_receipt(payment);
                 self.payment(payment);
             }
             FrameCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
-                    self.receipt(&payment.receipt, None);
+                    self.announced_receipt(payment);
                 }
                 self.field("return", &"paid announcement");
                 self.field("payer", player);
@@ -627,9 +664,13 @@ impl<'a> Projection<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                cycling,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
+                if *cycling {
+                    self.field("cycling", cycling);
+                }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
                 self.field("ability", &ability.ability_index);
@@ -736,8 +777,14 @@ impl<'a> Projection<'a> {
     /// which object produced each unit is in the text only and adds no policy
     /// tokens. Life paid is an amount. Each object that paid otherwise is a
     /// reference, with what was done to it and the part of the cost it paid
-    /// (`shown_contributions`).
-    fn receipt(&mut self, spent: &PaymentReceipt, source: Option<ObjectId>) {
+    /// (`shown_contributions`). Departed payers carry their snapshots when the
+    /// program reads the objects that paid.
+    fn receipt(
+        &mut self,
+        spent: &PaymentReceipt,
+        source: Option<ObjectId>,
+        reads_paid: impl FnOnce() -> bool,
+    ) {
         if !spent.mana().is_empty() {
             self.mana_spent(spent);
         }
@@ -745,21 +792,40 @@ impl<'a> Projection<'a> {
             self.field("life paid", &spent.life());
             self.summary(|| format!("Life paid: {}.", spent.life()));
         }
-        let shown: Vec<Contribution> = shown_contributions(spent, source).copied().collect();
-        if shown.is_empty() {
+        let mut shown = shown_contributions(spent, source).peekable();
+        if shown.peek().is_none() {
             return;
         }
-        for paid in &shown {
+        let reads_paid = reads_paid();
+        for paid in shown {
             self.field("contribution", &(paid.how, paid.toward));
-            self.object("paid by", paid.object);
+            self.reference(
+                "paid by",
+                self.game.visible_reference(paid.object, self.viewer),
+            );
+            if reads_paid {
+                self.retained_object(paid.object);
+            }
         }
         let (game, viewer) = (self.game, self.viewer);
         self.summary(|| {
-            let paid: Vec<_> = shown
-                .iter()
+            let paid: Vec<_> = shown_contributions(spent, source)
                 .map(|paid| contribution_phrase(game, viewer, paid))
                 .collect();
             format!("Paid with: {}.", paid.join("; "))
+        });
+    }
+
+    fn announced_receipt(&mut self, payment: &Payment) {
+        let game = self.game;
+        self.receipt(&payment.receipt, None, || match &payment.operation {
+            Operation::Spell(spell) => spell_face(&game.state[spell.object], spell.cast.profile)
+                .is_some_and(|face| {
+                    ContextRead::PaidCost.in_effects(face.spell_effects_in_mode(spell.mode))
+                }),
+            Operation::Activation { ability, .. } => {
+                ContextRead::PaidCost.in_effects(&ability.effects)
+            }
         });
     }
 
@@ -807,14 +873,11 @@ impl<'a> Projection<'a> {
     }
 
     fn lki(&mut self, lki: &ObjectLki) {
-        if self.last_known.contains(&lki.object) {
+        if !self.first_object_read(lki.object) {
             return;
         }
-        self.last_known.push(lki.object);
-        self.reference(
-            "pre-event object",
-            self.game.visible_reference(lki.object, self.viewer),
-        );
+        let reference = self.game.visible_reference(lki.object, self.viewer);
+        self.reference("pre-event object", reference);
         // While the exact object still has this view, its ordinary object row
         // and catalog already carry the snapshot. After departure or a changed
         // view, retain the non-identity facts explicitly.
@@ -822,11 +885,10 @@ impl<'a> Projection<'a> {
             self.field("snapshot", &"current characteristics");
             return;
         }
-        let (game, viewer) = (self.game, self.viewer);
         self.summary(|| {
             format!(
                 "Last known {}{}: power {}, toughness {}; counters {:?}.",
-                Self::label(game.visible_reference(lki.object, viewer)),
+                Self::label(reference),
                 if lki.battlefield.attacking {
                     ", attacking"
                 } else if lki.battlefield.in_combat {
@@ -877,18 +939,18 @@ impl<'a> Projection<'a> {
         if battlefield.tapped {
             self.field("last known tapped", &true);
         }
+        if battlefield.entered_this_turn(self.game.state.turn.turn_number) {
+            self.field("last known entered this turn", &true);
+        }
         if let Some(attached) = attached_to {
             self.reference(
                 "last known attachment",
-                game.visible_reference(*attached, viewer),
+                self.game.visible_reference(*attached, self.viewer),
             );
         }
         self.field("last known definition", definition_id);
         if let Some(values) = copiable {
-            self.tokens
-                .append_definition(&values.definition)
-                .expect("last copiable definition tokens");
-            self.field("copy exceptions", &values.copy);
+            self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
         let counter_values: Vec<_> = counters.iter().collect();
@@ -929,6 +991,41 @@ impl<'a> Projection<'a> {
                 ),
             ),
         );
+    }
+
+    fn copiable_values(
+        &mut self,
+        values: &CopiableValues,
+        extra_exceptions: &[CopyException],
+        shown_referenced: Option<CardDefId>,
+    ) {
+        let catalog_row = default_content_pack().catalog_copiable_row(values);
+        if let Some(id) = catalog_row
+            .or(values.definition_id)
+            .filter(|id| Some(*id) != shown_referenced)
+        {
+            self.reference("copy definition", VisibleReference::definition(Some(id.0)));
+        }
+        if catalog_row.is_none() {
+            self.tokens
+                .append_definition(&values.definition)
+                .expect("copiable definition tokens");
+        }
+        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+            let (front, _) = &faces.front;
+            self.reference(
+                "copy front face",
+                VisibleReference::definition(Some(front.0)),
+            );
+        }
+        // The full definition already includes the inherited exceptions.
+        let inherited = catalog_row
+            .and(values.copy.as_ref())
+            .map_or(&[][..], |copy| copy.exceptions.as_slice());
+        let exceptions: Vec<_> = inherited.iter().chain(extra_exceptions).collect();
+        if !exceptions.is_empty() {
+            self.field("copy exceptions", &exceptions);
+        }
     }
 
     fn entry(&mut self, entry: &ZoneEntry) {
@@ -1096,6 +1193,12 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
+                    // CR 508.4: the defender is chosen as each token enters, so
+                    // before then only the creation binding says it will attack.
+                    let attacking = entry.attack_target.is_some()
+                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
+                            && self.game.state.combat.is_some()
+                            && *controller == self.game.active_player());
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();
@@ -1106,44 +1209,34 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let name = content.token_name(key);
-                            self.summary(|| format!("Pending: create {count} {name} tokens."));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    pending_tokens_description(
+                                        *count,
+                                        &content.token_noun(key),
+                                        entry,
+                                        attacking,
+                                    )
+                                )
+                            });
                         }
                         TokenSource::Copy { values, exceptions } => {
-                            let CopiableValues {
-                                definition_id,
-                                definition,
-                                faces,
-                                copy,
-                            } = values;
-                            self.reference(
-                                "copy definition",
-                                VisibleReference {
-                                    definition: definition_id.map(|id| id.0),
-                                    ..Default::default()
-                                },
-                            );
-                            self.tokens
-                                .append_definition(definition)
-                                .expect("copiable definition tokens");
-                            if let Some((front, _)) = faces
-                                .as_ref()
-                                .filter(|faces| faces.back_up)
-                                .map(|faces| &faces.front)
-                            {
-                                self.reference(
-                                    "copy front face",
-                                    VisibleReference {
-                                        definition: Some(front.0),
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            self.field("copy exceptions", &(copy, exceptions));
+                            self.copiable_values(values, exceptions, None);
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    token_copies_description(
+                                        *count,
+                                        &values.definition.name,
+                                        exceptions,
+                                    )
+                                )
+                            });
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",
-                                    definition.name
+                                    values.definition.name
                                 )
                             });
                         }
@@ -1334,67 +1427,103 @@ pub(crate) fn receipt_matters(
 }
 
 /// Project the payment in progress onto its announcement frame: how many
-/// counters a removal cost still owes (Quilled Greatwurm), then what the
-/// payment has already committed. Writes nothing when neither applies.
-pub(crate) fn project_pending_payment(
-    game: &Game,
-    payment: &Payment,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    text: bool,
-) {
-    let remaining = match payment.owed.first() {
-        Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
-        _ => None,
-    };
-    if remaining.is_none() && payment.receipt.is_empty() {
-        return;
-    }
-    let mut out = Projection::new(game, viewer, text);
-    if let Some(remaining) = remaining {
-        out.field("counters remaining", &remaining);
+/// counters a removal cost still owes (Quilled Greatwurm), a restriction
+/// on a discard cost, and what the payment has already committed.
+fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
+    let required = payment.owed.first();
+    if let Some(CostComponent::RemoveCounters { remaining, .. }) = required {
+        out.field("counters remaining", remaining);
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
         });
     }
-    out.receipt(&payment.receipt, None);
-    out.finish(frame);
-}
-
-fn trigger_reads<'a>(
-    face: impl FnOnce() -> Option<&'a crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    inline: Option<&[Effect]>,
-    effect_reads: fn(&Effect) -> bool,
-    ability_reads: fn(&Ability) -> bool,
-) -> bool {
-    match inline {
-        Some(effects) => effects.iter().any(effect_reads),
-        None => face()
-            .and_then(|face| face.abilities.get(index))
-            .is_some_and(ability_reads),
+    if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
+        out.field("discard cost", cost);
+        out.summary(|| {
+            format!(
+                "Discard a {} to pay.",
+                super::ability_description::predicate_description(predicate, "card")
+            )
+        });
     }
+    out.announced_receipt(payment);
 }
 
 impl Game {
-    pub(super) fn stack_object_reads(
+    /// The headers already encode which parts of the game this viewer can see
+    /// and their order. Each frame carries the last-known facts it reads.
+    pub(crate) fn project_effect_execution(
         &self,
-        object: &crate::state::stack_object::StackObject,
-        effect_reads: fn(&Effect) -> bool,
-        ability_reads: fn(&Ability) -> bool,
-    ) -> bool {
-        use crate::state::stack_object::StackObject;
+        viewer: PlayerId,
+        frames: &mut [ContinuationFrame],
+        text: bool,
+    ) {
+        let mut stack = self.state.stack_objects.iter().rev();
+        let mut triggers = self.viewer_pending_triggers(viewer);
+        let mut parts = Vec::new();
+        for suspended in self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+        {
+            suspended.append_continuation(&mut parts);
+        }
+        let mut parts = parts.into_iter();
+        for frame in frames {
+            let mut out = Projection::new(self, viewer, text);
+            if frame.trigger_damage > 0 {
+                out.field("DamageEvent::Amount", &frame.trigger_damage);
+            }
+            match frame.kind {
+                kind::SPELL..=kind::TRIGGERED_ABILITY => {
+                    let object = stack.next().expect("stack frame has an object");
+                    project_stack_object(&mut out, object);
+                }
+                kind::ANNOUNCEMENT => match &self.pending_choice {
+                    Some(PendingChoice::DivideAmongTargets { spell, .. }) => {
+                        out.division(&spell.targets, &spell.target_shares);
+                    }
+                    Some(PendingChoice::Pay { payment, .. }) => {
+                        project_pending_payment(&mut out, payment);
+                    }
+                    _ => {}
+                },
+                kind::RESOLUTION | kind::OBLIGATION => {
+                    match parts.next().expect("suspended frame has retained work") {
+                        ResolutionRef::Frame(effect) => {
+                            debug_assert_eq!(frame.kind, kind::RESOLUTION);
+                            project_frame(&mut out, effect, parts.as_slice());
+                        }
+                        ResolutionRef::Decision(decision) => {
+                            debug_assert_eq!(frame.kind, kind::OBLIGATION);
+                            project_decision(&mut out, decision);
+                        }
+                    }
+                }
+                kind::WAITING_TRIGGER | kind::PLACING_TRIGGER => {
+                    let trigger = triggers
+                        .next()
+                        .expect("trigger frame has a pending trigger");
+                    project_pending_trigger(&mut out, trigger);
+                }
+                _ => continue,
+            }
+            out.finish(frame);
+        }
+    }
+
+    pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
         match object {
-            StackObject::ActivatedAbility(ability) => ability.effects.iter().any(effect_reads),
-            StackObject::TriggeredAbility(ability) => trigger_reads(
-                || Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                ability.ability_index,
-                ability.inline_effects.as_deref(),
-                effect_reads,
-                ability_reads,
-            ),
-            StackObject::Spell(_) => false,
+            StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
+            StackObject::TriggeredAbility(ability) => {
+                crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+            }
+            StackObject::Spell(spell) => {
+                read.in_effects(self.state[spell.object].spell_effects_in_mode(spell.mode))
+            }
         }
     }
 }
@@ -1420,98 +1549,78 @@ pub(crate) fn division_description(
         .join(", ")
 }
 
-pub(crate) fn project_division(
-    game: &Game,
-    spell: &AnnouncedSpell,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    text: bool,
-) {
-    let mut out = Projection::new(game, viewer, text);
-    out.division(&spell.targets, &spell.target_shares);
-    out.finish(frame);
-}
-
-/// Project the payment and any departed object the trigger reads.
+/// Project the payment and any departed object the spell or ability reads.
 /// Both text and policy read these same public facts.
-pub(crate) fn project_stack_object(
-    game: &Game,
-    object: &crate::state::stack_object::StackObject,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    text: bool,
-) {
-    use crate::state::stack_object::StackObject;
-    let mut out = Projection::new(game, viewer, text);
+fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
+    let game = out.game;
     if let StackObject::Spell(spell) = object {
         out.division(&spell.targets, &spell.target_shares);
     }
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, Effect::reads_source_lki, Ability::reads_source_lki) {
+    if game.stack_object_reads(object, ContextRead::SourceLki) {
         out.retained_object(object.source_object());
     }
     if let StackObject::TriggeredAbility(ability) = object {
-        if let Some(target) = ability.context.filter(|_| {
-            game.stack_object_reads(
-                object,
-                Effect::reads_triggering_object,
-                Ability::reads_triggering_object,
-            )
-        }) {
+        if let Some(target) = ability
+            .context
+            .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
+        {
             out.retained_target(target);
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, Some(object.source_object()));
+        out.receipt(spent, Some(object.source_object()), || {
+            game.stack_object_reads(object, ContextRead::PaidCost)
+        });
     }
-    out.finish(frame);
 }
 
 /// Project a pending trigger's departed triggering object, as its
 /// stacked ability will (`project_stack_object`).
-pub(crate) fn project_pending_trigger(
-    game: &Game,
+fn project_pending_trigger(
+    out: &mut Projection<'_>,
     trigger: &crate::flow::trigger::PendingTrigger,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
 ) {
-    let mut out = Projection::new(game, viewer, false);
-    if frame.trigger_damage > 0 {
-        out.field("DamageEvent::Amount", &frame.trigger_damage);
-    }
+    let game = out.game;
     if let Some(target) = trigger.context.filter(|_| {
-        trigger_reads(
-            || game.pending_trigger_face(trigger),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            Effect::reads_triggering_object,
-            Ability::reads_triggering_object,
-        )
+        game.pending_trigger_rule(trigger)
+            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
         out.retained_target(target);
     }
-    out.finish(frame);
 }
 
-/// The damage occurrence remains visible while its trigger is stacked.
-pub(crate) fn project_trigger_damage(game: &Game, viewer: PlayerId, frame: &mut ContinuationFrame) {
-    let mut out = Projection::new(game, viewer, false);
-    out.field("DamageEvent::Amount", &frame.trigger_damage);
-    out.finish(frame);
+/// Decisions following this frame resume with its receipt up to the next frame.
+fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
+    let read = ContextRead::PaidCost;
+    if read.in_effects(&frame.queue)
+        || frame
+            .iteration
+            .as_ref()
+            .is_some_and(|iteration| read.in_effects(&iteration.effects))
+    {
+        return true;
+    }
+    for part in following {
+        let ResolutionRef::Decision(decision) = part else {
+            break;
+        };
+        if decision
+            .instructions()
+            .any(|(_, effects)| read.in_effects(effects))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Project a suspended effect frame's retained work. `text` additionally
 /// renders its description and summaries; the policy occurrence is identical
 /// either way.
-pub(crate) fn project_frame(
-    game: &Game,
-    effect: &EffectFrame,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    text: bool,
-) {
-    let mut out = Projection::new(game, viewer, text);
+fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[ResolutionRef<'_>]) {
+    let game = out.game;
     if let Some(controller) = effect.resolving_controller {
         out.field("resolving controller", &controller);
     }
@@ -1565,7 +1674,9 @@ pub(crate) fn project_frame(
         .source()
         .and_then(|object| game.observed_source_definition(object));
     if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        out.receipt(&effect.spent, effect.source());
+        out.receipt(&effect.spent, effect.source(), || {
+            frame_reads_paid_cost(effect, following)
+        });
     }
     if let Some(player) = effect.triggering_player {
         out.field("triggering player", &player);
@@ -1592,18 +1703,11 @@ pub(crate) fn project_frame(
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
-    out.finish(frame);
 }
 
 /// Project a suspended decision's retained progress; see [`project_frame`].
-pub(crate) fn project_decision(
-    game: &Game,
-    decision: &Decision,
-    viewer: PlayerId,
-    frame: &mut ContinuationFrame,
-    text: bool,
-) {
-    let mut out = Projection::new(game, viewer, text);
+fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
+    let (game, viewer) = (out.game, out.viewer);
     match decision {
         Decision::ManaSpend {
             player,
@@ -1640,12 +1744,9 @@ pub(crate) fn project_decision(
                     }
                 }
                 SpendCompletion::Resolution(payment) => {
-                    out.effects("if paid", &payment.if_paid);
-                    out.receipt(&payment.receipt, None);
-                    if let Some(key) = payment.spends {
-                        out.object("once each turn source", key.0);
-                        out.field("once each turn ability", &key.2);
-                    }
+                    out.decision_instructions(decision);
+                    out.receipt(&payment.receipt, None, || false);
+                    out.once_each_turn(payment.spends);
                 }
 
                 SpendCompletion::Foretell(card) => {
@@ -1660,8 +1761,6 @@ pub(crate) fn project_decision(
             selected,
             min,
             max,
-            effects,
-            if_declined,
             ..
         } => {
             if *inspected {
@@ -1675,18 +1774,14 @@ pub(crate) fn project_decision(
                     selected.len()
                 )
             });
-            out.effects("after selection", effects);
-            out.effects("if none selected", if_declined);
+            out.decision_instructions(decision);
         }
         Decision::OrderMeldedCards { cards, .. } => {
             for (mode, card) in cards.iter().enumerate() {
                 let definition = game.state.cards[*card].definition;
                 out.reference(
                     "meld component",
-                    VisibleReference {
-                        definition: Some(definition.0),
-                        ..Default::default()
-                    },
+                    VisibleReference::definition(Some(definition.0)),
                 );
                 out.note(|| {
                     format!(
@@ -1799,27 +1894,24 @@ pub(crate) fn project_decision(
         }
         Decision::Payment(progress) => {
             out.field("remaining payment", &progress.owed);
-            out.receipt(&progress.receipt, None);
-            out.effects("if paid", &progress.if_paid);
-            out.effects("if declined", &progress.if_declined);
-            if let Some(key) = &progress.spends {
-                out.object("once each turn source", key.0);
-                out.field("once each turn ability", &key.2);
-            }
+            out.receipt(&progress.receipt, None, || false);
+            out.decision_instructions(decision);
+            out.once_each_turn(progress.spends);
             if let Some(target) = progress.counters_on_decline {
                 out.target("counter on decline", target);
             }
         }
-        Decision::ChoosePaymentX { if_paid, .. } => out.effects("if paid", if_paid),
+        Decision::ChoosePaymentX { .. } | Decision::Modal { .. } => {
+            out.decision_instructions(decision);
+        }
         Decision::ChooseObject {
             predicate,
             excluded,
             optional,
-            effect,
             ..
         } => {
             out.field("choice", &(predicate, optional));
-            out.effects(CHOSEN_INSTRUCTION, std::slice::from_ref(effect));
+            out.decision_instructions(decision);
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
             }
@@ -1882,13 +1974,14 @@ pub(crate) fn project_decision(
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..
         } => out.field("discard from hand", &(owner, predicate)),
-        Decision::Modal { modes, .. } => {
-            for (index, mode) in modes.iter().enumerate() {
-                out.field("mode", &index);
-                out.effects("instructions", mode);
-            }
+        Decision::Discard {
+            remaining,
+            selected,
+            ..
+        } => {
+            out.field("discards remaining", remaining);
+            out.object_ids("selected for discard", selected);
         }
-        Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
                 crate::flow::decision::KeepLimit::AllBut { count, predicate } => {
@@ -1993,14 +2086,11 @@ pub(crate) fn project_decision(
                     out.field("spell mana value limit", below);
                     out.object_id("cast from exile", *object_id)
                 }
-                ResolutionCastOffer::ChooseExiled {
-                    objects,
-                    if_declined,
-                } => {
+                ResolutionCastOffer::ChooseExiled { objects, .. } => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }
-                    out.effects("if declined", if_declined);
+                    out.decision_instructions(decision);
                 }
                 ResolutionCastOffer::AmongExiled { objects } => {
                     for object in objects {
@@ -2026,19 +2116,57 @@ pub(crate) fn project_decision(
                     out.field("cast predicate", predicate);
                 }
             }
-            if let Some(key) = spends {
-                out.object("once each turn source", key.0);
-                out.field("once each turn ability", &key.2);
-            }
+            out.once_each_turn(*spends);
         }
         // Mana output/cost and caller chains are already explicit relation frames;
         // a naming scope is published only through v9's name candidates.
         Decision::ManaUpfront { .. }
         | Decision::ManaChoice { .. }
         | Decision::Learn { .. }
-        | Decision::NameCard { .. } => return,
+        | Decision::NameCard { .. } => {}
     }
-    out.finish(frame);
+}
+
+/// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
+/// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
+/// 614.1c), so the sentence matches what will enter.
+fn pending_tokens_description(
+    count: i32,
+    noun: &str,
+    entry: &ZoneEntry,
+    attacking: bool,
+) -> String {
+    let plural = count != 1;
+    let mut text = format!(
+        "create {count} {}{noun}{}",
+        if entry.tapped { "tapped " } else { "" },
+        if plural { "s" } else { "" },
+    );
+    if attacking {
+        text.push_str(" attacking");
+    }
+    let counters: Vec<String> = entry
+        .counters
+        .iter()
+        .map(|(kind, amount)| {
+            let name = counter_description(kind);
+            if amount == 1 {
+                let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                format!("{article} {name} counter")
+            } else {
+                format!("{amount} {name} counters")
+            }
+        })
+        .collect();
+    if !counters.is_empty() {
+        let each = if plural { "each" } else { "it" };
+        text.push_str(&format!(" with {} on {each}", counters.join(" and ")));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -2047,14 +2175,28 @@ mod tests {
 
     use super::*;
     use crate::{
-        cards::tokens::{name_value, TokenKind},
+        cards::{
+            content_pack::DefinitionKind,
+            tokens::{name_value, TokenKind},
+        },
+        flow::decision::SuspendedResolution,
         state::{
-            ability::ObjectSelector, player::PlayerConfig, predicate::CardPredicate, zone::ZoneType,
+            ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            game_object::PublicId,
+            permanent::CounterKind,
+            player::PlayerConfig,
+            predicate::CardPredicate,
+            zone::ZoneType,
         },
     };
 
     fn mountain_game(seed: u64) -> Game {
-        let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
+        mountain_game_with(seed, &[])
+    }
+
+    fn mountain_game_with(seed: u64, cards: &[&str]) -> Game {
+        let mut deck = BTreeMap::from([("Mountain".to_string(), 40 - 4 * cards.len())]);
+        deck.extend(cards.iter().map(|&name| (name.to_string(), 4)));
         Game::new(
             vec![
                 PlayerConfig::new("p0", deck.clone()),
@@ -2072,6 +2214,438 @@ mod tests {
             ..Default::default()
         });
         out.text.expect("text projection").notes
+    }
+
+    fn token_copy_batch(
+        game: &Game,
+        source: &crate::state::game_object::Object,
+        exceptions: Vec<CopyException>,
+    ) -> EventBatch {
+        game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(TokenSource::Copy {
+                    values: default_content_pack().copiable_values(source),
+                    exceptions,
+                }),
+                controller: source.owner,
+                count: 1,
+                entry: ZoneEntry::default(),
+            }],
+        )
+    }
+
+    fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
+        let mut out = Projection::new(game, PlayerId(0), false);
+        write(&mut out);
+        let mut frame = ContinuationFrame::default();
+        out.finish(&mut frame);
+        frame
+    }
+
+    fn label(name: &str) -> (u16, i32) {
+        (TokenKind::Text as u16, name_value(name))
+    }
+
+    fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {
+        let tokens = &frame.effect_execution;
+        let offset = tokens.iter().position(|&token| token == label(name))?;
+        let slot = tokens[offset + 1].1 as usize;
+        frame.effect_execution_references[slot - 1].definition
+    }
+
+    fn assert_pending_exceptions(frame: &ContinuationFrame, expected: &[CopyException]) {
+        let tokens = &frame.effect_execution;
+        let start = tokens
+            .iter()
+            .position(|&t| t == label("copy exceptions"))
+            .unwrap()
+            + 1;
+        let end = tokens
+            .iter()
+            .position(|&t| t == label("bind result"))
+            .unwrap();
+        assert_eq!(
+            tokens[start..end],
+            crate::cards::tokens::rules_tokens(&expected, default_content_pack()).unwrap()
+        );
+    }
+
+    fn departing_copy_frame(game: &mut Game, object: ObjectId) -> ContinuationFrame {
+        game.move_object(object, ZoneType::Graveyard);
+        let lki = game.object_lki(object).expect("departed permanent");
+        assert!(lki.copiable.is_some());
+        projected_frame(game, |out| out.lki(lki))
+    }
+
+    #[test]
+    fn last_known_token_copy_reuses_the_departed_reference_and_keeps_exceptions() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let source = pack.instantiate("Gray Ogre", viewer, PublicId(0)).unwrap();
+        for excepted in [false, true] {
+            let exceptions = if excepted {
+                vec![CopyException::SetBasePt {
+                    power: Some(4),
+                    toughness: Some(5),
+                }]
+            } else {
+                Vec::new()
+            };
+            let batch = token_copy_batch(&game, &source, exceptions);
+            let results = game.complete_immediate_batch(batch);
+            let token = results[0].arrivals().next().unwrap();
+            let frame = departing_copy_frame(&mut game, token);
+            let tokens = &frame.effect_execution;
+            assert_eq!(
+                frame.effect_execution_references[0].definition,
+                Some(source.definition_id.0)
+            );
+            assert!(!tokens.contains(&label("copy definition")));
+            assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+            assert_eq!(tokens.contains(&label("copy exceptions")), excepted);
+            assert_eq!(
+                tokens.contains(&(
+                    TokenKind::Variant as u16,
+                    name_value("Modification::SetBasePt")
+                )),
+                excepted
+            );
+            assert_eq!(
+                tokens
+                    .iter()
+                    .filter(
+                        |&&token| token == (TokenKind::Structure as u16, name_value("CardDefId"))
+                    )
+                    .count(),
+                1,
+                "only the existing last known definition field carries a raw id"
+            );
+        }
+    }
+
+    #[test]
+    fn last_known_copiable_forms_without_catalog_faces_keep_the_full_definition() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let face_down = game.state.zones.top(ZoneType::Library, viewer).unwrap();
+        let face_down = game.manifest(face_down, viewer);
+        let full_definition = (TokenKind::Structure as u16, name_value("CardDefinition"));
+        let frame = departing_copy_frame(&mut game, face_down);
+        assert!(frame.effect_execution.contains(&full_definition));
+        assert!(frame.effect_execution_references[0].definition.is_none());
+
+        let mut cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
+            .unwrap();
+        let front = pack.transforming_faces(&cecil).unwrap();
+        for faces in [front.clone(), front.turned_over()] {
+            cecil.show_transforming_face(faces);
+            let permanent = game
+                .scenario_force_battlefield(viewer, "Mountain", true)
+                .unwrap();
+            let object = game.permanent_object(permanent).unwrap();
+            game.state[object].become_copy_of(&cecil, &[]);
+            let frame = departing_copy_frame(&mut game, object);
+            assert!(
+                frame.effect_execution.contains(&full_definition),
+                "{} is single-faced",
+                cecil.name
+            );
+        }
+    }
+
+    #[test]
+    fn fallback_copy_encodes_only_exceptions_still_to_apply() {
+        use crate::state::ability::{TriggerCondition, TriggerSubject};
+
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
+            .unwrap();
+        let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::Dies {
+                subject: TriggerSubject::This,
+            },
+            intervening_if: None,
+            effects: vec![Effect::gain_life(2)],
+        }));
+        let permanent = game
+            .scenario_force_battlefield(viewer, "Mountain", true)
+            .unwrap();
+        let object = game.permanent_object(permanent).unwrap();
+        game.state[object].become_copy_of(&cecil, &[inherited]);
+
+        let extra = CopyException::Nonlegendary;
+        let batch = token_copy_batch(&game, &game.state[object], vec![extra.clone()]);
+        let pending = projected_frame(&game, |out| out.batch(&batch));
+        let departed = departing_copy_frame(&mut game, object);
+
+        for frame in [&departed, &pending] {
+            let tokens = &frame.effect_execution;
+            assert!(tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+            assert_eq!(
+                tokens
+                    .iter()
+                    .filter(|&&token| {
+                        token == (TokenKind::Variant as u16, name_value("Effect::GainLife"))
+                    })
+                    .count(),
+                1,
+                "the full definition includes the granted ability once"
+            );
+        }
+        assert!(!departed
+            .effect_execution
+            .contains(&label("copy exceptions")));
+        assert_pending_exceptions(&pending, &[extra]);
+    }
+
+    #[test]
+    fn pending_token_copy_of_a_melded_permanent_references_the_catalog() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let game = mountain_game(554);
+        let result = pack.definition_id("Ragnarok, Divine Deliverance").unwrap();
+        assert_eq!(pack.row(result).unwrap().kind, DefinitionKind::MeldResult);
+        let mut fang = pack
+            .instantiate("Fang, Fearless l'Cie", viewer, PublicId(0))
+            .unwrap();
+        fang.show_melded(result, pack.definition(result).unwrap().printed.clone());
+        let batch = token_copy_batch(&game, &fang, Vec::new());
+        let frame = projected_frame(&game, |out| out.batch(&batch));
+        let tokens = &frame.effect_execution;
+        assert_eq!(
+            referenced_definition(&frame, "copy definition"),
+            Some(result.0)
+        );
+        assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+    }
+
+    #[test]
+    fn pending_token_copy_keeps_catalog_faces_and_applies_new_exceptions_after_inherited_ones() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let game = mountain_game(554);
+        let ran = pack
+            .instantiate("Ran and Shaw", viewer, PublicId(0))
+            .unwrap();
+        let mut cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
+            .unwrap();
+        let cecil_front = cecil.definition_id;
+        let inherited = CopyException::SetBasePt {
+            power: Some(7),
+            toughness: None,
+        };
+        let back = pack.transforming_faces(&cecil).unwrap().turned_over();
+        cecil.apply_copy_exceptions(std::slice::from_ref(&inherited));
+        cecil.show_transforming_face(back);
+        let extra = CopyException::Nonlegendary;
+        for (source, front, expected) in [
+            (&ran, None, vec![extra.clone()]),
+            (&cecil, Some(cecil_front), vec![inherited, extra.clone()]),
+        ] {
+            let batch = token_copy_batch(&game, source, vec![extra.clone()]);
+            let frame = projected_frame(&game, |out| out.batch(&batch));
+            let tokens = &frame.effect_execution;
+            assert_eq!(
+                referenced_definition(&frame, "copy definition"),
+                Some(source.definition_id.0)
+            );
+            assert_eq!(
+                referenced_definition(&frame, "copy front face"),
+                front.map(|id| id.0)
+            );
+            for name in ["CardDefinition", "CardDefId", "CopyEffect"] {
+                assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value(name))));
+            }
+            assert_pending_exceptions(&frame, &expected);
+        }
+    }
+
+    #[test]
+    fn last_known_cast_caller_and_announcement_each_describe_departed_objects() {
+        use crate::state::mana::ManaCost;
+
+        let viewer = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Lightning Bolt"]);
+        game.keep_opening_hands();
+        let departed = std::array::from_fn::<_, 2, _>(|_| {
+            let id = game
+                .scenario_force_battlefield(viewer, "Mountain", true)
+                .unwrap();
+            let object = game.permanent_object(id).unwrap();
+            game.move_object(object, ZoneType::Graveyard);
+            object
+        });
+        game.scenario_force_card_in_hand(viewer, "Lightning Bolt")
+            .unwrap();
+        let spell = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, viewer)
+            .last()
+            .unwrap();
+        game.state[spell].spell_effects = vec![Effect::GainLife {
+            amount: ObjectSelector::Paid(How::Tapped)
+                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+        }];
+        game.scenario_refresh_priority().unwrap();
+        *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
+            frame: EffectFrame {
+                moved_from: departed.to_vec(),
+                ..EffectFrame::new(viewer, Vec::new())
+            },
+            decision: Decision::Surveil {
+                player: viewer,
+                looked: Vec::new(),
+                graveyard: Vec::new(),
+            },
+        }));
+
+        let mut receipt = PaymentReceipt::default();
+        receipt.contribute(departed[1], How::Tapped, Toward::Waterbend);
+        game.pending_choice = Some(PendingChoice::Pay {
+            player: viewer,
+            payment: Box::new(Payment {
+                operation: Operation::Spell(AnnouncedSpell {
+                    object: spell,
+                    cast: CastChoices::default(),
+                    mode: None,
+                    targets: Vec::new(),
+                    target_req_indices: Vec::new(),
+                    target_divisions: Vec::new(),
+                    target_shares: Vec::new(),
+                }),
+                owed: vec![CostComponent::Mana {
+                    cost: ManaCost::parse("{1}"),
+                    help: Default::default(),
+                }],
+                receipt,
+            }),
+        });
+
+        let mut frames = game.continuation_frames(viewer);
+        let caller = frames
+            .iter()
+            .position(|frame| frame.kind == kind::RESOLUTION)
+            .unwrap();
+        let announcement = frames
+            .iter()
+            .position(|frame| frame.kind == kind::ANNOUNCEMENT)
+            .unwrap();
+        assert!(caller < announcement);
+        let definition = default_content_pack().definition_id("Mountain").unwrap().0;
+        for (index, count) in [(caller, 2), (announcement, 1)] {
+            let frame = &frames[index];
+            assert_eq!(
+                frame
+                    .effect_execution
+                    .iter()
+                    .filter(|&&token| token == label("last known characteristics"))
+                    .count(),
+                count,
+            );
+            assert_eq!(
+                referenced_definition(frame, "pre-event object"),
+                Some(definition)
+            );
+        }
+
+        game.project_effect_execution(viewer, &mut frames, true);
+        for (index, count) in [(caller, 2), (announcement, 1)] {
+            let frame = &frames[index];
+            assert!(frame
+                .effect_execution_description
+                .as_deref()
+                .unwrap()
+                .contains("last known characteristics:"));
+            assert_eq!(
+                frame
+                    .effect_execution_summary
+                    .iter()
+                    .filter(|line| line.starts_with("Last known Mountain:"))
+                    .count(),
+                count,
+            );
+        }
+    }
+
+    #[test]
+    fn last_known_damage_trigger_projects_its_amount_and_departed_source_together() {
+        use crate::state::{
+            ability::{Aggregate, ObjectProperty, TriggerCondition},
+            card::PrintedCharacteristics,
+            game_object::AbilitySource,
+            stack_object::{StackObject, TriggeredAbilityOnStack},
+        };
+        use std::sync::Arc;
+
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        game.keep_opening_hands();
+        let permanent = game
+            .scenario_force_battlefield(viewer, "Mountain", true)
+            .unwrap();
+        let object = game.state.permanents[permanent].as_ref().unwrap().object;
+        let definition = game.state[object].definition_id;
+        game.move_object(object, ZoneType::Graveyard);
+        let id = game.state.id_gen_mut().next_id();
+        game.state
+            .stack_objects_mut()
+            .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                id,
+                controller: viewer,
+                source_identity: AbilitySource::exact(object),
+                source_lki: None,
+                source_face: Some(Arc::new(PrintedCharacteristics {
+                    abilities: vec![Ability::Triggered {
+                        condition: TriggerCondition::SourceDealsDamage,
+                        intervening_if: None,
+                        effects: vec![Effect::DrawCards {
+                            count: ObjectSelector::This
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        }],
+                    }],
+                    ..Default::default()
+                })),
+                source_definition_id: definition,
+                ability_index: 0,
+                program: false,
+                triggering_amount: 3,
+                remembered: Vec::new(),
+                source_transforms: 0,
+                targets: Vec::new(),
+                target_req_indices: Vec::new(),
+                context: None,
+                player: None,
+                kicked: false,
+                x: 0,
+                spent: PaymentReceipt::default(),
+                chosen_modes: Vec::new(),
+                inline_effects: None,
+                intervening_if: None,
+                acquired: None,
+            }));
+
+        let mut frames = game.continuation_frames(viewer);
+        let [frame] = frames.as_slice() else {
+            panic!("one stacked damage trigger");
+        };
+        assert!(frame
+            .effect_execution
+            .windows(2)
+            .any(|part| part == [label("DamageEvent::Amount"), (TokenKind::Integer as u16, 3),]));
+        assert!(frame
+            .effect_execution
+            .contains(&label("last known characteristics")));
+        game.project_effect_execution(viewer, &mut frames, true);
+        assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
     }
 
     #[test]
@@ -2101,22 +2675,157 @@ mod tests {
                 ChosenObjectAction::Other,
             ),
         ] {
-            let mut frame = ContinuationFrame::default();
-            project_decision(
-                &game,
-                &Decision::ChooseObject {
-                    player,
-                    predicate: predicate.clone(),
-                    excluded: Vec::new(),
-                    optional: false,
-                    effect: Box::new(effect),
-                },
-                player,
-                &mut frame,
-                false,
-            );
+            let frame = projected_frame(&game, |out| {
+                project_decision(
+                    out,
+                    &Decision::ChooseObject {
+                        player,
+                        predicate: predicate.clone(),
+                        excluded: Vec::new(),
+                        optional: false,
+                        effect: Box::new(effect),
+                    },
+                )
+            });
             assert_eq!(chosen_object_action(&frame), expected);
         }
+    }
+
+    #[test]
+    fn suspended_chosen_instruction_keeps_the_departed_payers_snapshot() {
+        let viewer = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Gray Ogre", "Hill Giant"]);
+        game.keep_opening_hands();
+        let payer = game
+            .scenario_force_battlefield(viewer, "Gray Ogre", true)
+            .unwrap();
+        let payer = game.permanent_object(payer).unwrap();
+        let definition = game.state[payer].definition_id.0;
+        game.move_object(payer, ZoneType::Graveyard);
+        let recipient = game
+            .scenario_force_battlefield(viewer, "Hill Giant", true)
+            .unwrap();
+
+        let kind = CounterKind::PlusOnePlusOne;
+        let mut effect = EffectFrame::new(
+            viewer,
+            vec![Effect::PutCounters {
+                on: ObjectSelector::chosen(CardPredicate::creature()),
+                kind,
+                amount: ObjectSelector::Paid(How::Sacrificed)
+                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+            }],
+        );
+        effect
+            .spent
+            .contribute(payer, How::Sacrificed, Toward::Printed);
+        game.run_frame(effect);
+        let suspended = game.state.suspended_decision.as_ref().unwrap();
+        assert!(suspended.frame.queue.is_empty());
+        assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let frames = game.continuation_frames(viewer);
+        let [frame, obligation] = frames.as_slice() else {
+            panic!("one resolution frame and its choice");
+        };
+        assert_eq!(frame.kind, kind::RESOLUTION);
+        assert_eq!(referenced_definition(frame, "paid by"), Some(definition));
+        assert_eq!(
+            referenced_definition(frame, "pre-event object"),
+            Some(definition)
+        );
+        assert!(frame
+            .effect_execution
+            .contains(&label("last known characteristics")));
+        assert!(obligation
+            .effect_execution
+            .contains(&label(CHOSEN_INSTRUCTION)));
+
+        let context = game.decision_context(viewer).unwrap();
+        assert!(context.pending.iter().any(|line| {
+            line.starts_with("Last known Gray Ogre:") && line.contains("toughness 2")
+        }));
+
+        game.execute_decision_action(&crate::agent::action::Action::SelectCard {
+            player: viewer,
+            object: game.permanent_object(recipient).unwrap(),
+        })
+        .unwrap();
+        assert_eq!(game.characteristics(recipient).toughness, 5);
+    }
+
+    #[test]
+    fn resolution_payment_branch_reads_the_resolvers_receipt() {
+        use crate::{flow::payment::PaymentProgress, state::mana::ManaCost};
+
+        let viewer = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Gray Ogre", "Hill Giant"]);
+        game.keep_opening_hands();
+        let [original, resolving] = ["Gray Ogre", "Hill Giant"].map(|name| {
+            let permanent = game.scenario_force_battlefield(viewer, name, true).unwrap();
+            let object = game.permanent_object(permanent).unwrap();
+            game.move_object(object, ZoneType::Graveyard);
+            object
+        });
+        let cost = ManaCost::parse("{1}");
+        let mut payment = PaymentProgress::new(
+            viewer,
+            vec![CostComponent::Mana {
+                cost: cost.clone(),
+                help: Default::default(),
+            }],
+            vec![Effect::GainLife {
+                amount: ObjectSelector::Paid(How::Tapped)
+                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+            }],
+            Vec::new(),
+        );
+        payment
+            .receipt
+            .contribute(resolving, How::Tapped, Toward::Waterbend);
+        let mut frame = EffectFrame::new(viewer, Vec::new());
+        frame
+            .spent
+            .contribute(original, How::Tapped, Toward::Printed);
+        game.state.players[viewer.0].mana_pool = Mana::parse("WR").into();
+
+        for decision in [
+            Decision::Payment(payment.clone()),
+            Decision::ManaSpend {
+                player: viewer,
+                cost,
+                spent: PaymentReceipt::default(),
+                completion: Box::new(SpendCompletion::Resolution(payment)),
+            },
+        ] {
+            game.continue_resolution(frame.clone(), Some(decision));
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let frames = game.continuation_frames(viewer);
+            let [frame, obligation] = frames.as_slice() else {
+                panic!("one resolution frame and its payment");
+            };
+            let pack = default_content_pack();
+            assert_eq!(
+                referenced_definition(frame, "pre-event object"),
+                Some(pack.definition_id("Gray Ogre").unwrap().0)
+            );
+            assert_eq!(
+                referenced_definition(obligation, "paid by"),
+                Some(pack.definition_id("Hill Giant").unwrap().0)
+            );
+            assert!(obligation.effect_execution.contains(&label("if paid")));
+            assert!(!obligation
+                .effect_execution
+                .contains(&label("last known characteristics")));
+        }
+
+        game.execute_decision_action(&crate::agent::action::Action::ChooseMode {
+            player: viewer,
+            mode: 0,
+        })
+        .unwrap();
+        assert_eq!(game.state.players[viewer.0].life, 22);
     }
 
     #[test]
@@ -2141,7 +2850,7 @@ mod tests {
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
-            game.describe_effect_execution(viewer, &mut frames);
+            game.project_effect_execution(viewer, &mut frames, true);
             let frame = frames
                 .iter()
                 .find(|frame| frame.kind == 5)
@@ -2170,13 +2879,12 @@ mod tests {
             .scenario_force_battlefield(viewer, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[permanent].as_ref().unwrap().object;
-        let mut projection = Projection::new(&game, viewer, false);
-        projection.entry(&ZoneEntry {
-            attached_to: Some(object),
-            ..Default::default()
+        let frame = projected_frame(&game, |out| {
+            out.entry(&ZoneEntry {
+                attached_to: Some(object),
+                ..Default::default()
+            })
         });
-        let mut frame = ContinuationFrame::default();
-        projection.finish(&mut frame);
         let label = (TokenKind::Text as u16, name_value("enters attached to"));
         assert!(frame
             .effect_execution

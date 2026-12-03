@@ -1,6 +1,6 @@
 //! Mirrodin.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -17,6 +17,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         leonin_skyhunter(),
         gilded_lotus(),
         seething_song(),
+        viridian_joiner(),
     ]
 }
 
@@ -124,10 +125,7 @@ fn solemn_simulacrum() -> CardDefinition {
                             vec![Effect::search_library(
                                 CardPredicate::basic_land(),
                                 1.into(),
-                                vec![Effect::return_to_battlefield(
-                                    ObjectSelector::Selected,
-                                    true,
-                                )],
+                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                             )],
                             vec![],
                         ],
@@ -144,6 +142,34 @@ fn solemn_simulacrum() -> CardDefinition {
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn viridian_joiner() -> CardDefinition {
+    CardDefinition {
+        key: "mrd.viridian_joiner",
+        scryfall_id: "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
+        printed: PrintedCharacteristics {
+            name: "Viridian Joiner".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(1),
+            toughness: Some(2),
+
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::AddMana {
+                    mana: Mana::parse("G"),
+                    amount: EffectValue::SourcePower,
+                    until_end_of_combat: false,
+                }],
+                ..Default::default()
+            }],
+            text_box: "{T}: Add an amount of {G} equal to this creature's power.".into(),
             ..Default::default()
         },
         ..Default::default()

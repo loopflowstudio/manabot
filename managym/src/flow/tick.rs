@@ -101,7 +101,6 @@ impl Game {
         mut action_space: ActionSpace,
         aliases: crate::flow::interchangeable::ActionAliases,
     ) {
-        self.refresh_visible_library_tops();
         self.assert_library_knowledge();
         self.decision_epoch = self
             .decision_epoch
@@ -178,6 +177,7 @@ impl Game {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
+            self.refresh_visible_library_tops();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -258,6 +258,12 @@ impl Game {
     pub(crate) fn restart_priority_round(&mut self) {
         let active = self.active_player();
         self.state.priority_mut().start_round(active);
+    }
+
+    pub(super) fn pass_priority(&mut self, player: PlayerId) {
+        self.record_public_pass(player);
+        let next = self.next_player(player);
+        self.state.priority_mut().on_pass(next);
     }
 
     fn on_step_start(&mut self, step: StepKind) {
@@ -407,13 +413,14 @@ impl Game {
                     // attackers has been declared.
                     let first = std::mem::take(&mut combat.already_attacking);
                     if first == combat.attack_targets.len() {
+                        self.record_public_attackers(active, first);
                         return None;
                     }
                     let declared = combat.attack_targets[first..].to_vec();
                     let mut attackers = Vec::with_capacity(declared.len());
                     let mut permanent_defenders = Vec::new();
                     let mut visible_defenders = Vec::new();
-                    self.state.turn.history[active.0].attacked = true;
+                    self.state.turn_history_mut(active).attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
@@ -434,6 +441,7 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
@@ -459,31 +467,31 @@ impl Game {
                 let Some(blocker) = combat.blockers_to_declare.pop() else {
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let assignments: Vec<_> = self
-                        .state
-                        .combat
-                        .as_ref()
-                        .map(|combat| {
-                            combat
-                                .attacker_to_blockers
-                                .iter()
-                                .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let assignments = assignments
-                        .into_iter()
+                    let assignments: Vec<_> = combat
+                        .attacker_to_blockers
+                        .iter()
+                        .filter(|(_, blockers)| !blockers.is_empty())
+                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
+                        .collect();
+                    let visible_assignments = assignments
+                        .iter()
                         .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(attacker)?;
+                            let attacker = self.permanent_event_ref(*attacker)?;
                             let blockers = blockers
-                                .into_iter()
-                                .filter_map(|blocker| self.permanent_event_ref(blocker))
+                                .iter()
+                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
                                 .collect::<Vec<_>>();
                             (!blockers.is_empty()).then_some((attacker, blockers))
                         })
                         .collect::<Vec<_>>();
+                    self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
-                        self.emit_observation_event(GameEvent::BlockersDeclared { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                    }
+                    if !visible_assignments.is_empty() {
+                        self.emit_observation_event(GameEvent::BlockersDeclared {
+                            assignments: visible_assignments,
+                        });
                     }
                     return None;
                 };
@@ -497,13 +505,15 @@ impl Game {
             StepKind::Cleanup => {
                 let player = self.active_player();
                 let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |ability| {
+                    || self.has_functioning_static(Some(player), |_, ability| {
                         matches!(ability, StaticAbility::NoMaximumHandSize)
                     });
-                if !unlimited && self.state.zones.size(ZoneType::Hand, player) > 7 {
+                let hand_size = self.state.zones.size(ZoneType::Hand, player);
+                if !unlimited && hand_size > 7 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: 1,
+                        remaining: hand_size - 7,
+                        selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();
                 }
@@ -608,6 +618,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
+                    self.refresh_visible_library_tops();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.
@@ -625,8 +636,7 @@ impl Game {
             let space = self.priority_action_space(player);
             if self.skip_trivial && space.actions.len() == 1 {
                 self.skipped_priority_passes += 1;
-                let next = self.next_player(player);
-                self.state.priority_mut().on_pass(next);
+                self.pass_priority(player);
                 continue;
             }
 

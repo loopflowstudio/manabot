@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 36;
+pub const MATCH_STATE_HASH_VERSION: u32 = 37;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +92,8 @@ struct CanonicalTurn<'a> {
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_history: Option<&'a [crate::flow::turn::PlayerTurnHistory; 2]>,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
@@ -131,6 +133,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             attacks_this_turn: &turn.attacks_this_turn,
 
             history: turn.history,
+            previous_history: turn.previous_history.as_deref(),
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
             used_trigger_grants: &turn.used_trigger_grants,
             ability_triggers_this_turn: turn
@@ -146,7 +149,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             extra_turns: turn.extra_turns.clone(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
-            combat_attackers: turn.combat_attackers.clone(),
+            combat_attackers: turn.combat_attackers.as_deref().cloned(),
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,
@@ -233,6 +236,12 @@ struct CanonicalMatchState<'a> {
     spell_lki: Vec<(ObjectId, &'a crate::state::stack_object::SpellLki)>,
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
+    // The pending operation and current tops already encode the unchanged
+    // case. Only the seats whose new top must stay hidden add state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_announcement: Option<u8>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -271,6 +280,8 @@ impl<'a> CanonicalMatchState<'a> {
             cards: _,
             // Sampling history has no effect on ordinary rules execution.
             library_order_pins: _,
+            library_top_exposure,
+            library_top_announcement,
             objects,
             permanents,
             object_to_permanent,
@@ -342,6 +353,10 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            library_top_exposure: library_top_exposure.as_deref(),
+            library_top_announcement: library_top_announcement
+                .as_ref()
+                .and_then(|announcement| announcement.changed()),
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,

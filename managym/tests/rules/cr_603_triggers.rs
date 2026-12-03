@@ -401,6 +401,250 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     );
 }
 
+#[test]
+fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets},
+        play::settle,
+    };
+    use managym::{
+        agent::observation::Observation,
+        cards::{content_pack::default_content_pack, tokens::rules_tokens},
+        state::{
+            ability::{
+                Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+                TriggerCondition, TurnStep,
+            },
+            effect::Modification,
+            game_object::Target,
+            permanent::CounterKind,
+            predicate::CardPredicate,
+        },
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let source = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let condition = Condition::ControlsAtLeast {
+        distinct_names: false,
+        count: 2,
+        predicate: CardPredicate::creature(),
+    };
+    let effects = vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+        effects: vec![Effect::OnNthResolutionThisTurn {
+            n: 1,
+            effect: Box::new(Effect::put_counters(
+                ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )),
+        }],
+    }];
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            intervening_if: Some(condition.clone()),
+            effects: effects.clone(),
+        })),
+    );
+    let expected_program = rules_tokens(
+        &[Effect::If {
+            condition,
+            then: effects,
+            otherwise: Vec::new(),
+        }],
+        default_content_pack(),
+    )
+    .unwrap();
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(target)]);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let placing = obs.continuation.iter().find(|f| f.kind == 8).unwrap();
+    assert_eq!(placing.program, expected_program);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let stacked = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(stacked.program, expected_program);
+    let mut held = s.clone();
+    settle(&mut held);
+    assert_eq!(counters(&held, target), 1);
+    assert_eq!(
+        held.game().state.turn.ability_resolutions_this_turn.len(),
+        1
+    );
+
+    let other = card_of(&s, other);
+    move_card(&mut s, other, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters(&s, target), 0);
+    assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
+}
+
+#[test]
+fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets},
+        play::{choose_mode, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::{
+            ability::{
+                DelayedExpiry, DelayedFrequency, Effect, ObjectSelector, TargetRequirement,
+                TargetSpec,
+            },
+            game_object::Target,
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, source);
+    s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+        event: DelayedTriggerEvent::EndStep { your_turn: true },
+        controller: PlayerId(0),
+        source_identity: AbilitySource::new(object, Some(object)),
+        remembered: Vec::new(),
+        effects: DelayedEffects::new(vec![Effect::TriggerModes {
+            modes: vec![
+                vec![Effect::gain_life(1)],
+                vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    },
+                    Effect::gain_life(2),
+                ],
+            ],
+            min: 0,
+            up_to: None,
+            unchosen: false,
+        }]),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::ThisTurn,
+    });
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(target)]);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let row = obs.stack_objects.last().expect("the delayed trigger");
+    assert_eq!(row.chosen_mode, Some(1));
+    let frame = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(frame.mode, Some(1));
+    let text = frame.program_description.as_deref().unwrap();
+    assert!(text.contains("gain 2 life"), "{text}");
+    assert!(!text.contains("gain 1 life"), "{text}");
+    let life = s.life(0);
+    let mut departed = s.clone();
+    let target_card = card_of(&departed, target);
+    move_card(&mut departed, target_card, ZoneType::Graveyard);
+    settle(&mut departed);
+    departed.assert_life(0, life);
+
+    settle(&mut s);
+    s.assert_life(0, life + 2);
+    assert_eq!(counters(&s, target), 1);
+}
+
+#[test]
+fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
+    use managym::cards::content_pack::default_content_pack;
+    use serde_json::Value;
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Program {
+        Spell,
+        Trigger,
+        Stack,
+        Resolution,
+    }
+    use Program::{Resolution, Spell, Stack, Trigger};
+
+    fn check_program_field(value: &Value, field: &str, program: Program, name: &str) {
+        for (key, child) in value.as_object().expect("program fields") {
+            check(child, if key == field { program } else { Resolution }, name);
+        }
+    }
+
+    // Walk the serialized rules so buried grants and trigger creators begin
+    // their own programs, even inside a resolution-only instruction.
+    fn check(value: &Value, program: Program, name: &str) {
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    assert!(
+                        program != Trigger
+                            || items.len() == 1
+                            || item.get("TriggerModes").is_none(),
+                        "{name}: TriggerModes must be the whole program of a trigger"
+                    );
+                    check(item, program, name);
+                }
+            }
+            Value::Object(fields) => {
+                assert!(
+                    program == Trigger || !fields.contains_key("TriggerModes"),
+                    "{name}: TriggerModes must be the whole program of a trigger"
+                );
+                assert!(
+                    program != Resolution
+                        || !fields.get("TargetClause").is_some_and(Value::is_object),
+                    "{name}: TargetClause must be a direct instruction after mode selection"
+                );
+                for (field, child) in fields {
+                    match field.as_str() {
+                        "Triggered" | "WhenYouDo" | "CreateDelayedTrigger" => {
+                            check_program_field(child, "effects", Trigger, name);
+                        }
+                        "spell_effects" => check(child, Spell, name),
+                        "TriggerModes" if program == Trigger => {
+                            check_program_field(child, "modes", Stack, name);
+                        }
+                        "Modal" if program == Spell => {
+                            check_program_field(child, "modes", Stack, name);
+                        }
+                        "activated_abilities" => {
+                            for ability in child.as_array().expect("activated abilities") {
+                                check_program_field(ability, "effects", Stack, name);
+                            }
+                        }
+                        "GrantActivated" | "AttachedHas" => {
+                            check_program_field(child, "effects", Stack, name);
+                        }
+                        _ => check(child, Resolution, name),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for card in default_content_pack().definitions() {
+        check(
+            &serde_json::to_value(card).unwrap(),
+            Resolution,
+            card.registry_name(),
+        );
+    }
+}
+
 /// Ordinary `Per::Batch` attack triggers bind their matching attackers onto
 /// `ObjectSelector::Remembered`, and `DelayedEvent::Whenever` matches any
 /// `TriggerCondition` through the same shared matcher.
@@ -544,6 +788,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                         otherwise: vec![],
                     },
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::TargetController,
                         amount: EffectValue::Fixed(3),
                     },

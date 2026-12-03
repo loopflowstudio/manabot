@@ -19,8 +19,9 @@ use managym::{
         zone::ZoneType,
     },
 };
+use managym_engine as managym;
 
-use crate::support::game::Scenario;
+use crate::game::Scenario;
 
 // ---------------------------------------------------------------------------
 // Game state

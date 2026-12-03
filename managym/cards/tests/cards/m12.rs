@@ -144,3 +144,83 @@ fn entry_choice_clone_makes_its_own_type_choice() {
     assert!(s.game().characteristics(copy).has_subtype("Atog"));
     assert!(!s.game().characteristics(copy).has_subtype("Elf"));
 }
+
+#[test]
+fn cr_111_3_jade_mage_saproling_has_only_created_characteristics() {
+    use crate::support::inspect::card_of;
+    use managym::state::{
+        card::{CardType, CardTypes, Keywords},
+        game_object::{ObjectKind, PermanentId},
+        mana::{Color, Colors},
+    };
+
+    let mut s = five_color_setup(&["Jade Mage"]);
+    let mage = s.force_permanent_on_battlefield(0, "Jade Mage");
+    activate(&mut s, mage, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let created: Vec<_> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, permanent)| {
+            let id = PermanentId(index);
+            (id != mage && permanent.is_some()).then_some(id)
+        })
+        .collect();
+    let [saproling] = created.as_slice() else {
+        panic!("expected one token, got {created:?}");
+    };
+    let saproling = *saproling;
+    let token = &s.game().state[card_of(&s, saproling)];
+    assert_eq!(token.kind(), ObjectKind::Token);
+    assert_eq!(token.types, CardTypes::new([CardType::Creature]));
+    assert_eq!(token.subtypes, ["Saproling"]);
+    assert_eq!(token.colors(), Colors::from_iter([Color::Green]));
+    assert_eq!(s.game().characteristics(saproling).pt(), (1, 1));
+    assert!(token.mana_cost.is_none());
+    assert!(token.supertypes.is_empty());
+    assert!(token.text_box.is_empty());
+    assert_eq!(token.keywords, Keywords::default());
+    assert!(token.abilities.is_empty());
+    assert!(token.statics.is_empty());
+    assert!(token.activated_abilities.is_empty());
+    assert!(token.mana_abilities.is_empty());
+    assert!(token.triggered_mana_abilities.is_empty());
+    assert!(token.replacement_effects.is_empty());
+}
+
+#[test]
+fn cr_608_2b_sorin_s_thirst_with_illegal_target_does_not_gain_life() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::card_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Sorin's Thirst", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let thirst = cast(&mut s, "Sorin's Thirst");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+
+    let mut legal_target = s.clone();
+    settle(&mut legal_target);
+    legal_target.assert_life(0, 22);
+    assert_eq!(zone_of(&legal_target, ogre_card), Some(ZoneType::Graveyard));
+
+    s.pass_priority();
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, thirst), Some(ZoneType::Stack));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, thirst), Some(ZoneType::Graveyard));
+    s.assert_life(0, 20);
+}

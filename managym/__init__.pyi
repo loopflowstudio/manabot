@@ -76,7 +76,7 @@ class ObservationLimits:
         stack_objects: int = 32,
         actions: int = 512,
         events: int = 32,
-        facts: int = 512,
+        facts: int = 2048,
         relations: int = 256,
         effects: int = 128,
         effect_details: int = 4096,
@@ -176,6 +176,9 @@ class PoolDefinition(TypedDict):
     key: str | None
     scryfall_id: str | None
     registry_name: str
+    # Native pool rows always include both fields.
+    kind: NotRequired[Literal["card", "back_face", "meld_result", "token", "emblem"]]
+    fixture: NotRequired[bool]
     eligibility: Literal["eligible", "unsupported"]
     reason: str | None
 
@@ -396,6 +399,9 @@ class Env:
     def statistics(self) -> GameStatistics | None: ...
     def take_statistics(self) -> list[GameStatistics]: ...
     def enable_profiler(self) -> None: ...
+    def disable_profiler(self) -> None: ...
+    @property
+    def profiler_enabled(self) -> bool: ...
     def enable_exposure_capture(self) -> None: ...
     def enable_card_capture(self) -> None: ...
     def card_capture_json(self) -> str: ...
@@ -760,6 +766,9 @@ class VectorEnv:
     def skip_trivial_counts(self) -> List[int]: ...
     def get_last_info(self) -> List[Dict[str, Any]]: ...
     def enable_profiler(self) -> None: ...
+    def disable_profiler(self) -> None: ...
+    @property
+    def profiler_enabled(self) -> bool: ...
     def enable_exposure_capture(self) -> None: ...
     def take_exposure(self) -> list[list[str]]: ...
     def current_exposure(self, active: Sequence[bool] | None = None) -> list[str]: ...
@@ -1087,6 +1096,7 @@ class Player:
     no_maximum_hand_size: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
+    noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
     # Extra turns this player will take after this one (CR 500.7).
@@ -1121,6 +1131,12 @@ class PlayerTurnHistory:
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    cards_discarded: int
+    cards_from_library_to_graveyard: int
+    scried: bool
+    surveilled: bool
+    searched_library: bool
+    noncombat_damage_taken: int
     life_lost: int
 
 class RestrictedMana:
@@ -1283,6 +1299,7 @@ class Permanent:
     blocked: bool
     entry_controller_id: int | None
     first_strike_participant: bool
+    dealt_combat_damage: bool
     exhausted_abilities: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool

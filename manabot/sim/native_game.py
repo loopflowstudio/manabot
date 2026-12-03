@@ -21,7 +21,7 @@ from typing import Any
 
 from manabot.backends import local_cpu_backend
 from manabot.env.failures import ScalarCapture
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, shared_space
 from manabot.infra.config import MatchConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import (
@@ -227,9 +227,8 @@ def execute_game(
         responsible = None
         send(("phase", None))
         spaces = [space for _, space in built.values() if space is not None]
-        if spaces and any(space.shapes != spaces[0].shapes for space in spaces):
-            raise ValueError("players have different observation ABIs")
-        space = spaces[0] if spaces else ObservationSpace()
+        # Seat mana travels in the resolved match below, not the shared encoder.
+        space = shared_space(*spaces, seat_mana=False) if spaces else ObservationSpace()
         if match is not None:
             previous = game["match_hypers"]
             match = resolve_game_match(

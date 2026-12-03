@@ -55,7 +55,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     activate(&mut s, liliana, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 7);
-    let zombies = s.battlefield_permanents_named(0, "Zombie");
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
     assert_eq!(zombies.len(), 1);
     assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
 
@@ -69,7 +69,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     settle(&mut s);
     // Both players had exactly 2 creatures, so all 4 were sacrificed; Liliana triggers twice for own 2 creatures.
     assert!(s.game().state.permanents[own_ogre].is_none());
-    assert!(s.battlefield_permanents_named(0, "Zombie").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
@@ -279,4 +279,47 @@ fn finale_of_revelation_draws_x_and_at_ten_shuffles_untaps_up_to_five_and_exiles
     assert!(s
         .game()
         .has_no_maximum_hand_size_effect(managym::state::game_object::PlayerId(0)));
+}
+
+#[test]
+fn paradise_druid_has_hexproof_until_it_taps_for_any_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_from_library},
+        inspect::{keywords, offered_targets, tapped},
+        play::{cast_card, choose_mode},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, mana::Mana, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Paradise Druid", "Stab", "Bear Cub"]);
+    s.allow_priority_floats();
+    let druid = s.force_permanent_on_battlefield(0, "Paradise Druid");
+    clear_summoning_sickness(&mut s, druid);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let stab = move_from_library(&mut s, 1, "Stab", ZoneType::Hand);
+    s.set_player_mana_pool(1, "B");
+    let targets = |mut s: crate::support::game::Scenario| {
+        s.pass_priority();
+        cast_card(&mut s, stab);
+        offered_targets(&s)
+    };
+    assert!(keywords(&s, druid).has(Keyword::Hexproof));
+    assert_eq!(targets(s.clone()), [Target::Permanent(cub)]);
+
+    activate_first(&mut s, druid);
+    assert_eq!(s.action_space().actions.len(), 5);
+    for (mode, color) in ["W", "U", "B", "R", "G"].into_iter().enumerate() {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, mode);
+        assert_eq!(branch.game().state.players[0].mana_pool, Mana::parse(color));
+        assert!(tapped(&branch, druid));
+        assert!(!keywords(&branch, druid).has(Keyword::Hexproof));
+        assert!(targets(branch.clone()).contains(&Target::Permanent(druid)));
+        branch.advance_to_active_step(1, StepKind::Upkeep);
+        branch.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!tapped(&branch, druid));
+        assert!(keywords(&branch, druid).has(Keyword::Hexproof));
+    }
 }

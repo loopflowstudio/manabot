@@ -164,6 +164,47 @@ fn counterspell_counters_ancestral_recall() {
 }
 
 #[test]
+fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::{
+        flow::event::{DamageTarget, GameEvent},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let bear_card = card_of(&s, bear);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(bear)));
+    let bolt = top_spell(&s).object;
+    resolve_top(&mut s);
+
+    let events = s.drain_events();
+    let damage = events.iter().position(|event| matches!(event,
+        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false }
+        if *source == bolt && *target == bear
+    )).expect("Bolt dealt three to the Bear");
+    let resolved = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event, GameEvent::SpellResolved { object_id } if *object_id == bolt
+            )
+        })
+        .expect("Bolt resolved");
+    let died = events.iter().position(|event| matches!(
+        event, GameEvent::CardMoved { departed: Some(card), from: Some(ZoneType::Battlefield), to: ZoneType::Graveyard, .. }
+            if *card == bear_card
+    )).expect("Bear died");
+    assert!(damage < resolved && resolved < died);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn an_announced_tap_cannot_be_used_to_fund_itself() {
     use managym::state::{
         ability::{Effect, EffectValue},
@@ -485,4 +526,47 @@ fn clone_legion_offers_the_entering_clone_token_as_focus() {
     let token = card_of(&s, *copies.iter().find(|id| **id != ogre).unwrap());
     assert!(!s.game().state[token].is_card());
     assert_eq!(focus, [s.game().state[token].id]);
+}
+
+/// The five basic lands each tap for their own color, and Reality Fracture
+/// reprints them with Unsummon.
+#[test]
+fn basic_lands_tap_for_their_color_and_are_fra_reprints() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::mana::Mana;
+
+    let printed = managym_cards::cards_printed_in("fra").unwrap();
+    for (land, color) in [
+        ("Plains", "W"),
+        ("Island", "U"),
+        ("Swamp", "B"),
+        ("Mountain", "R"),
+        ("Forest", "G"),
+    ] {
+        let key = format!("lea.{}", land.to_lowercase());
+        assert!(printed.contains(key.as_str()), "{key}");
+        let mut s = five_color_setup(&[]);
+        let id = s.force_permanent_on_battlefield(0, land);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, id);
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse(color)
+        );
+    }
+    assert!(printed.contains("lea.unsummon"));
+}
+
+#[test]
+fn unsummon_returns_a_creature_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let back = now(&s, card);
+    assert_eq!(zone_of(&s, back), Some(ZoneType::Hand));
+    assert_eq!(current_object(&s, back).owner, PlayerId(1));
 }

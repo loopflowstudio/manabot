@@ -540,6 +540,8 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first_strike_participant: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dealt_combat_damage: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
     /// Public player ID of the controller this permanent entered under (CR 110.2), omitted while unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -684,6 +686,8 @@ pub struct LegacyPlayerView {
     /// What this player has done this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub turn_history: crate::flow::turn::PlayerTurnHistory,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub noncombat_damage_taken_last_turn: u32,
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
@@ -744,8 +748,17 @@ pub struct StackEntryView {
     pub kind: String,
     pub controller: u8,
     pub label: String,
+    /// A spell's object id: the `id` of its card in the owner's `stack` list.
+    /// Omitted for abilities and in frames recorded before it was carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_id: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_permanent: Option<u32>,
+    /// The `id` the board draws for an ability's source while that exact
+    /// appearance is in a public zone, a spell on the stack included. Omitted once
+    /// it has left, for spells, and in frames recorded before it was carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_object: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ability_index: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

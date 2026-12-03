@@ -1,7 +1,7 @@
 //! Core Set 2021.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
@@ -116,9 +116,9 @@ fn sanguine_indulgence() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![StaticAbility::CostsLess {
                 amount: EffectValue::Fixed(3),
-                condition: Some(Condition::compare(
-                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
-                    CompareOp::Ge,
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LifeGained,
                     3,
                 )),
             }],
@@ -178,13 +178,7 @@ fn heartfire_immolator() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
@@ -275,10 +269,9 @@ fn wildwood_scourge() -> CardDefinition {
                 condition: TriggerCondition::PutsCountersOn {
                     who: Actor::AnyPlayer,
                     kind: CounterKind::PlusOnePlusOne,
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        not_subtypes: vec!["Hydra".into()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![Effect::put_counters(
