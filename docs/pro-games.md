@@ -29,7 +29,8 @@ uv run python -m manabot.pro_games report
 
 The [corpus index](../content/pro_games/INDEX.md) links to the reviewed games,
 including the Pro Tour Phyrexia pilot and samples from an Arena broadcast,
-modern tabletop with hand overlays, and classic tabletop.
+modern tabletop with hand overlays, and classic tabletop. The first nine
+transcripts cover all ten roster players, with 30 more selections queued.
 The [catalog](../content/pro_games/catalog.json) contains 61 matches across
 21 events, with 136 game ranges and 39 selections covering five or six games
 for each roster player. The catalog comes from a targeted search of official
