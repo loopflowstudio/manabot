@@ -508,7 +508,7 @@ can use an expanded card set on a later revision.
 | --- | --- |
 | Cards, tokens or names were added | Loads. Learned rows move to their keys' new positions. A row for a key the checkpoint never saw starts at the mean of its table's learned rows. |
 | A card it trained on is serialized differently (a renamed Rust type, a variant folded into another) | Loads. The model treats every serialization change as a respelling, including a change in the card’s rules. It reads the program stored in the checkpoint for every trained card. |
-| A token or record name the runtime emits was renamed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
+| A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
 | A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
@@ -556,16 +556,23 @@ seated.
 
 ### The rename table
 
-Learned rows are keyed by the hash of a name: a Rust variant, structure, field
-or record name. Renaming one in the engine would leave the trained row
-unreachable, so [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs)
-lists every rename since the oldest supported checkpoint, beside the
-serializer that hashes the names. An entry has this form:
+The engine hashes names to identify learned rows. When it stops emitting a
+token or record name, add its old spelling and optional live successor to
+[the rename table](../managym/src/cards/token_renames.rs).
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
+(Field, "exile_instants_and_sorceries", Some("exile_instead_of_graveyard")),
 (Structure, "ManaUse", None),
 ```
+
+With `Some(new)`, the successor inherits the old vector unless the checkpoint
+learned both names. In that case the live successor keeps its own vector.
+Stored card programs always read their original vectors.
+
+Use `None` for a name that was removed or split. When several names fold into
+one, choose one predecessor to supply the successor's vector and mark the
+others `None`.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -583,8 +590,9 @@ in a temporary Git archive. Look up the family and packed key together:
 record_name 5779523629 execution/6/land choices remaining
 ```
 
-Add an entry in the change that renames the type. The
-[pinned pilots](development.md#pinned-pilots) fail a pull request that forgets.
+The Rust tests check that successors are live and unique. The checkpoint
+regressions catch missing entries for keys the tested policies learned.
+See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
 
