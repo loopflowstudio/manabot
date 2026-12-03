@@ -829,10 +829,7 @@
       "evidence": "frame",
       "moves": [
         {"card": "Kazandu Mammoth", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
-        {"card": "Thieves' Guild Enforcer", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}
-      ],
-      "cards": [
-        {"zone": [1, "Battlefield"], "card": "Thieves' Guild Enforcer", "power": 3, "toughness": 2, "tapped": false, "attacking": false}
+        {"card": "Thieves' Guild Enforcer", "nth": 2, "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}
       ]
     },
     {

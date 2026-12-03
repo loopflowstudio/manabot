@@ -136,7 +136,7 @@ def test_rebalanced_printing_requires_provenance(tmp_path: Path) -> None:
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
     card = "Treasure"
-    hand = ZoneLook(seat=1, kind="Hand", cards=(card, card), count=2)
+    hand = ZoneLook(seat=1, kind="Hand", cards=(card, "ttrk/26"), count=2)
     field = ZoneLook(seat=1, kind="Battlefield", cards=(card,), count=1)
     turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
     opening = Look(entry="look", at_s=5, zones=(hand,))
@@ -170,6 +170,49 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
         ((1,), (3,)),
         ((4,), (5,)),
     )
+
+
+def test_move_selects_a_copy_when_recorded_states_differ() -> None:
+    game = load_corpus(CORPUS, [PILOT]).transcripts[PILOT]
+    field: ZoneAddress = (1, "Battlefield")
+    graveyard: ZoneAddress = (1, "Graveyard")
+    opening = Look(
+        entry="look",
+        at_s=5,
+        zones=(
+            ZoneLook(
+                seat=1, kind="Battlefield", cards=("Treasure", "Island", "ttrk/26")
+            ),
+        ),
+        cards=(CardState(card="Treasure", zone=field, nth=1, tapped=True, power=3),),
+    )
+    ids = {"Treasure": -1, "ttrk/26": -1, "Island": 2}
+
+    def transcript(nth: int | None) -> GameTranscript:
+        play = Play(
+            entry="play",
+            at_s=6,
+            kind="resolve",
+            text="Sacrifices the second Treasure.",
+            evidence="frame",
+            moves=(
+                CardMove(card="ttrk/26", from_zone=field, to_zone=graveyard, nth=nth),
+            ),
+        )
+        return game.model_copy(update={"timeline": (opening, play)})
+
+    with pytest.raises(ValueError, match="play at 6s: .*requires nth to select a copy"):
+        tuple(positions(transcript(None), ids))
+    with pytest.raises(ValueError, match="play at 6s: copy 3 of ttrk/26 absent"):
+        tuple(positions(transcript(3), ids))
+
+    _, after = positions(transcript(2), ids)
+    remaining, arrived = after.zones
+    assert remaining.cards == (
+        ObservedCard(card="Treasure", tapped=True, power=3),
+        ObservedCard(card="Island"),
+    )
+    assert arrived.cards == (ObservedCard(card="ttrk/26"),)
 
 
 def test_turn_entries_increase_and_start_with_the_player_on_the_play() -> None:

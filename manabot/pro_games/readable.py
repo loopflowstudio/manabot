@@ -35,6 +35,8 @@ def zone_label(address: ZoneAddress, players: tuple[Player, Player]) -> str:
 
 
 def move_line(move: CardMove, name: str, players: tuple[Player, Player]) -> str:
+    if move.nth is not None:
+        name = f"{name} (copy {move.nth})"
     parts = [name]
     if move.from_zone:
         parts.append(f"from {zone_label(move.from_zone, players)}")

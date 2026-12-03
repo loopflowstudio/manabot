@@ -242,9 +242,12 @@ Address a card state by `zone` and card name or printing reference. For example,
 `{"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": true}`
 records a tap on seat 2's Breeding Pool. For multiple visible copies of the
 same resolved printing, set `nth` to the one-based copy number in the
-zone's visible order. Omitted attributes carry forward. Use `"tapped": null`
-when the tap state is unknown. Record `"attacking": false` when combat ends
-and another play follows in the same turn.
+zone's visible order. A named move uses `nth` in the same way in its
+`from_zone`, counting copies at the time of that move. Set it when visible
+copies differ in recorded state. When they share the same recorded state,
+omitting `nth` moves the first copy. Omitted attributes carry forward. Use
+`"tapped": null` when the tap state is unknown. Record `"attacking": false`
+when combat ends and another play follows in the same turn.
 
 Validation applies the moves and checks the derived positions against
 the facts in each look. A discrepancy identifies the VOD second.

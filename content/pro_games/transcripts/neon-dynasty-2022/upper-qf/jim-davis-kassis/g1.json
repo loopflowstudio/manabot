@@ -543,6 +543,7 @@
       "moves": [
         {
           "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
+          "nth": 1,
           "from_zone": [1, "Battlefield"],
           "to_zone": [1, "Graveyard"]
         }
@@ -1210,7 +1211,7 @@
       "evidence": "frame",
       "moves": [
         {"card": "Power Word Kill", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
-        {"card": "Archon of Emeria", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Archon of Emeria", "nth": 1, "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
         {"card": "ttrk/26", "from_zone": [1, "Battlefield"]},
         {"card": "ttrk/26", "from_zone": [1, "Battlefield"]}
       ]

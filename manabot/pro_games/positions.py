@@ -43,20 +43,57 @@ class Position:
     life: dict[SeatNumber, int]
 
 
+def copy_indices(
+    cards: tuple[ObservedCard, ...], reference: CardReference, card_ids: dict[str, int]
+) -> list[int]:
+    printing = card_ids[reference]
+    return [i for i, card in enumerate(cards) if card_ids[card.card] == printing]
+
+
+def recorded_attributes(
+    card: ObservedCard, card_ids: dict[str, int]
+) -> dict[str, object]:
+    attributes = card.model_dump(exclude={"card"})
+    if card.copy_of is not None:
+        attributes["copy_of"] = card_ids[card.copy_of]
+    return attributes
+
+
+def departing_copy(
+    move: CardMove, cards: tuple[ObservedCard, ...], card_ids: dict[str, int]
+) -> int | None:
+    if move.card is None:
+        return None
+    matches = copy_indices(cards, move.card, card_ids)
+    if move.nth is not None:
+        if move.nth > len(matches):
+            raise ValueError(
+                f"copy {move.nth} of {move.card} absent from {move.from_zone}"
+            )
+        return matches[move.nth - 1]
+    if not matches:
+        return None
+    if len(matches) > 1:
+        first = recorded_attributes(cards[matches[0]], card_ids)
+        if any(recorded_attributes(cards[i], card_ids) != first for i in matches[1:]):
+            raise ValueError(
+                f"{move.card} in {move.from_zone} requires nth to select a copy"
+            )
+    return matches[0]
+
+
 def apply_move(
     zones: dict[ZoneAddress, ZonePosition], move: CardMove, card_ids: dict[str, int]
 ) -> None:
     """Move one card in the tracked zones. An unnamed card occupies a count only."""
-    if move.from_zone is not None and (origin := zones.get(move.from_zone)):
+    origin = zones.get(move.from_zone) if move.from_zone is not None else None
+    departure = departing_copy(move, origin.cards if origin else (), card_ids)
+    if origin is not None:
         cards = list(origin.cards)
-        if move.card is not None:
-            identity = card_ids[move.card]
-            for i, card in enumerate(cards):
-                if card_ids[card.card] == identity:
-                    cards.pop(i)
-                    break
+        if departure is not None:
+            cards.pop(departure)
         if (
-            len(cards) == len(origin.cards)
+            departure is None
             and origin.count is not None
             and origin.count == len(cards)
         ):
@@ -116,12 +153,7 @@ def apply_card_state(
 ) -> None:
     """Update only the recorded attributes of the addressed card in place."""
     zone = zones.get(state.zone)
-    identity = card_ids[state.card]
-    matches = [
-        i
-        for i, card in enumerate(zone.cards if zone else ())
-        if card_ids[card.card] == identity
-    ]
+    matches = copy_indices(zone.cards if zone else (), state.card, card_ids)
     if zone is None or len(matches) < (state.nth or 1):
         copy = f"copy {state.nth} of " if state.nth is not None else ""
         raise ValueError(f"{copy}{state.card} absent from {state.zone}")

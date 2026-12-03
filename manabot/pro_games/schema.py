@@ -264,15 +264,20 @@ class Look(Record):
 
 
 class CardMove(Record):
+    """A zone change, optionally naming the one-based visible copy that leaves."""
+
     card: CardReference | None = None
     from_zone: ZoneAddress | None = None
     to_zone: ZoneAddress | None = None
+    nth: int | None = Field(default=None, ge=1)
     concealed: bool = False
 
     @model_validator(mode="after")
-    def has_endpoint(self) -> Self:
+    def check_endpoints(self) -> Self:
         if self.from_zone is None and self.to_zone is None:
             raise ValueError("a move needs a zone")
+        if self.nth is not None and (self.card is None or self.from_zone is None):
+            raise ValueError("nth requires a named departure")
         named_arrival = self.to_zone is not None and self.card is not None
         if self.concealed and not named_arrival:
             raise ValueError("only a named arrival can be concealed")

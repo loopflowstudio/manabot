@@ -625,7 +625,7 @@
       "evidence": "both",
       "moves": [
         {"card": "Arclight Phoenix", "from_zone": [1, "Battlefield"], "to_zone": [1, "Exile"]},
-        {"card": "Hive of the Eye Tyrant", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+        {"card": "Hive of the Eye Tyrant", "nth": 1, "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
       ]
     },
     {
