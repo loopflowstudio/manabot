@@ -96,8 +96,13 @@ from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
-from manabot.recipes.tla_trophy_cohort import SMALL as SMALL_PRESET
+from manabot.recipes.tla_trophy_cohort import (
+    MEDIUM as MEDIUM_PRESET,
+    SMALL as SMALL_PRESET,
+    Preset,
+)
 from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -117,6 +122,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # Etude names the experiment for this file.
 EXPERIMENT = Path(__file__).stem
 INPUT_COMPARISON = "mtg-609-scene-v11-small"
+MEDIUM_INPUT_COMPARISON = "mtg-609-scene-v11-medium"
+INPUT_COMPARISONS = {
+    INPUT_COMPARISON: SMALL_PRESET,
+    MEDIUM_INPUT_COMPARISON: MEDIUM_PRESET,
+}
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
@@ -334,6 +344,9 @@ class FrontierConfig(BaseModel):
     workers: Literal[1, 2, 4] = 4
     streams: int = Field(default=256, ge=2)
     policy_input: Literal["v11", "scene"] = "v11"
+    checkpoint_every: int | None = Field(
+        default=None, ge=1, exclude_if=lambda value: value is None
+    )
 
 
 def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
@@ -388,9 +401,8 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
         live_tokens=compare_inputs and scene is None and config.device == "cuda",
         collection_rows=16 if capped else None,
         learner_rows=16 if capped else None,
-        checkpoint_every=SMALL_PRESET.checkpoint_every
-        if capped
-        else protocol.export_every,
+        checkpoint_every=config.checkpoint_every
+        or (SMALL_PRESET.checkpoint_every if capped else protocol.export_every),
     )
 
 
@@ -415,35 +427,39 @@ def training_jobs(
     state: ExperimentState | None = None,
 ) -> list[TrainingJob]:
     """Declare the input comparison, the Scene smoke, or the original frontier."""
-    if state is not None and state.experiment == INPUT_COMPARISON:
-        compare_inputs = True
+    preset = INPUT_COMPARISONS.get(state.experiment) if state is not None else None
+    compare_inputs = compare_inputs or preset is not None
     if scene_smoke or compare_inputs:
+        preset = preset or SMALL_PRESET
+        medium = preset is MEDIUM_PRESET
         families: tuple[Literal["scene", "v11"], ...] = (
             ("scene", "v11") if compare_inputs else ("scene",)
         )
         return [
             TrainingJob(
-                name=f"{config.policy_input}-small",
+                name=f"{config.policy_input}-{preset.name}",
                 train=train_input_comparison if compare_inputs else train,
                 config=config,
                 smoke=config.model_copy(
                     update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
                 ),
-                seeds=SMALL_PRESET.seeds,
+                seeds=preset.seeds,
                 repo=str(ROOT),
                 revision=revision,
                 setup=machine_setup(" --extra artifacts"),
-                max_hours=0.5,
-                max_usd=SMALL_PRESET.max_usd,
-                max_attempts=SMALL_PRESET.max_attempts,
+                # The 16-stream L4 smoke implies about five active hours for Scene.
+                max_hours=6 if medium else 0.5,
+                max_usd=preset.max_usd,
+                max_attempts=preset.max_attempts,
             )
             for family in families
             for config in (
                 FrontierConfig(
                     size=SMALL,
-                    updates=SMALL_PRESET.updates,
+                    updates=preset.updates,
                     streams=16,
                     policy_input=family,
+                    checkpoint_every=preset.checkpoint_every if medium else None,
                 ),
             )
         ]
@@ -609,6 +625,8 @@ def paired_matchup(
     players: tuple[CheckpointPlayer, CheckpointPlayer | Code],
     tag: str,
     protocol: Protocol,
+    *,
+    seeds: Literal["every", "one"] = "every",
 ) -> tuple[Seating, ...]:
     """One indexed Etude match per frozen deck/deal group, four native legs."""
     return tuple(
@@ -618,6 +636,7 @@ def paired_matchup(
             config=pair,
             games=1,
             tags=(tag, name.replace(" ", "-")),
+            seeds=seeds,
         )
         for i, pair in enumerate(protocol.pairs)
     )
@@ -719,9 +738,15 @@ def last_update(run: TrainingRunSummary) -> int | None:
     return checkpoint_update(last) if last else None
 
 
-def one_run(state: ExperimentState, regime: str) -> TrainingRunSummary | None:
+def one_run(
+    state: ExperimentState, regime: str, *, seed: int | None = None
+) -> TrainingRunSummary | None:
     """The regime's one run; a second is a new protocol version, so it raises."""
-    found = [run for run in state.runs if _of_regime(run, regime)]
+    found = [
+        run
+        for run in state.runs
+        if _of_regime(run, regime) and (seed is None or run.seed == seed)
+    ]
     if len(found) > 1:
         raise ValueError(f"{regime} admits one run, found {len(found)}")
     return found[0] if found else None
@@ -989,32 +1014,50 @@ def comparison_schedule(
     return progress + schedule
 
 
+def input_matchups(
+    state: ExperimentState, preset: Preset, protocol: Protocol
+) -> Iterable[Seating]:
+    medium = preset is MEDIUM_PRESET
+    for seed in preset.seeds:
+        scene = one_run(state, f"scene-{preset.name}", seed=seed if medium else None)
+        v11 = one_run(state, f"v11-{preset.name}", seed=seed if medium else None)
+        if scene is None or v11 is None:
+            continue
+        for update in protocol.milestones if medium else (preset.updates,):
+            candidate = scene.checkpoints.at("updates", update).last
+            opponent = v11.checkpoints.at("updates", update).last
+            if candidate is None or opponent is None:
+                continue
+            name = f"Scene vs v11 at update {update}"
+            if medium:
+                name += f" seed {seed}"
+            yield from paired_matchup(
+                name,
+                (checkpoint_player(candidate.ref), checkpoint_player(opponent.ref)),
+                "mixed-input-comparison" if medium else "mixed-input-smoke",
+                protocol,
+                seeds="one" if medium else "every",
+            )
+
+
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play the available comparisons; Etude owns already-delivered matches."""
-    if state.experiment == INPUT_COMPARISON:
-        checkpoints: list[CheckpointPlayer] = []
-        for family in ("scene", "v11"):
-            run = one_run(state, f"{family}-small")
-            final = (
-                run.checkpoints.at("updates", SMALL_PRESET.updates).last
-                if run
-                else None
-            )
-            if final is None:
-                return []
-            checkpoints.append(checkpoint_player(final.ref))
-        protocol = PROTOCOL.model_copy(update={"pairs": PROTOCOL.pairs[:2]})
+    preset = INPUT_COMPARISONS.get(state.experiment)
+    if preset is not None:
+        medium = preset is MEDIUM_PRESET
+        protocol = (
+            PROTOCOL.model_copy(update={"milestones": (50, 100, 200, preset.updates)})
+            if medium
+            else PROTOCOL.model_copy(update={"pairs": PROTOCOL.pairs[:2]})
+        )
         return evaluation_jobs(
-            name=INPUT_COMPARISON,
+            name=state.experiment,
             env=environment(
-                protocol, name=INPUT_COMPARISON, purpose="mixed-input-smoke"
-            ),
-            matchups=paired_matchup(
-                "Scene vs v11 at update 10",
-                (checkpoints[0], checkpoints[1]),
-                "mixed-input-smoke",
                 protocol,
+                name=state.experiment,
+                purpose="mixed-input-comparison" if medium else "mixed-input-smoke",
             ),
+            matchups=tuple(input_matchups(state, preset, protocol)),
         )
     if state.experiment != EXPERIMENT:
         raise ValueError("frontier evaluation requires this experiment's runs")
@@ -1141,7 +1184,13 @@ def _registration(
     path = player.checkpoint.path
     read = resident_policies().read
     checkpoint = read(player.checkpoint)
-    if checkpoint.space.config != observation:
+    space = checkpoint.space
+    matches = (
+        space == SceneSpace.from_config(observation)
+        if isinstance(space, SceneSpace)
+        else space.config == observation
+    )
+    if not matches:
         raise ValueError("checkpoint observation differs from frontier protocol")
     return registration(
         player,

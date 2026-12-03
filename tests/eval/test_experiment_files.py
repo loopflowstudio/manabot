@@ -19,7 +19,13 @@ from types import ModuleType
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
-from etude.eval.records import TOURNAMENT_FILE, Match, Tournament, TournamentRun
+from etude.eval.records import (
+    TOURNAMENT_FILE,
+    CheckpointPlayer,
+    Match,
+    Tournament,
+    TournamentRun,
+)
 from etude.eval.tournament import evaluating
 from etude.jobs import (
     Checkpoints,
@@ -717,6 +723,65 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     assert {tag for seating in seatings for tag in seating.tags} >= {
         "heuristic-w64",
         "heuristic-w160l8",
+    }
+
+
+def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_COMPARISON)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    expected = {"scene-medium", "v11-medium"}
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (name, seed) for name in expected for seed in (40901, 40902)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        assert job.config.updates == 400
+        assert job.config.streams == 16
+        assert job.max_usd == Decimal("3")
+        assert (
+            tla_frontier.settings(job.config, compare_inputs=True).checkpoint_every
+            == 50
+        )
+
+    def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
+        return _finished_run(
+            tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed
+        )
+
+    scene_one = run("scene-medium", 40901, (50, 100, 400))
+    v11_two = run("v11-medium", 40902, (50, 100, 400))
+    assert not tla_frontier.eval_jobs(replace(state, runs=(scene_one, v11_two)))
+    runs = (
+        scene_one,
+        v11_two,
+        run("v11-medium", 40901, (50, 100)),
+        run("scene-medium", 40902, (50, 400)),
+    )
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    seatings = evaluation.tournament.seatings
+    assert all(seating.seeds == "one" for seating in seatings)
+    refs = {
+        record.ref.key: (run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    matched = Counter()
+    for seating in seatings:
+        (match,) = seating.matches()
+        candidate, opponent = match.players
+        assert isinstance(candidate, CheckpointPlayer)
+        assert isinstance(opponent, CheckpointPlayer)
+        seed_update = refs[candidate.checkpoint.key]
+        assert seed_update == refs[opponent.checkpoint.key]
+        matched[seed_update] += 1
+    assert matched == {
+        (40901, 50): 16,
+        (40901, 100): 16,
+        (40902, 50): 16,
+        (40902, 400): 16,
     }
 
 
