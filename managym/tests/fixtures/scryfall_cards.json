@@ -21073,5 +21073,17 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Emperor Crocodile": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Emperor Crocodile",
+    "oracle_text": "When you control no other creatures, sacrifice this creature.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Crocodile"
   }
 }
