@@ -130,14 +130,14 @@ scoring. Checkpoints that omit `focus_film` use the additive head.
 
 On the constructed attack decision, the test trains on 100 combinations of
 power and toughness (“attack iff power is at least 3”) for a fixed budget of
-60 full-batch Adam updates under the default `ModelConfig`
-(`attention_qk_norm=True`) and compares mean negative log-likelihood across
-the 100 boards. Across 16 seeds, enabling `focus_film` reached 0.565 ± 0.042
-of the additive model's loss, and enabling both `focus_film` and `stream_norm`
-reached 0.457 ± 0.033. Because adding cards or observation columns shifts
-parameter draws for any fixed seed, the test sums three seeds and checks that
-they stay below 0.8 and 0.65 of the additive baseline rather than pinning a
-single draw's step count.
+60 full-batch Adam updates with the default attention QK normalization
+(`attention_qk_norm=True`). It measures the mean negative log-likelihood
+across the 100 boards. Across 60 seeds, the per-seed loss ratios to the
+additive head were 0.577 ± 0.043 with `focus_film` and 0.457 ± 0.040 with both
+`focus_film` and `stream_norm` (mean ± sample standard deviation). Adding cards
+or observation columns shifts the weights drawn for a fixed seed, so the
+test sums the losses over three seeds and requires ratios below 0.8 and 0.65,
+respectively.
 
 ### Estimating value
 

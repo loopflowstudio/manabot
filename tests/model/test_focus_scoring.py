@@ -11,6 +11,7 @@ from dataclasses import replace
 
 import numpy as np
 import torch
+from torch.nn.functional import cross_entropy
 
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
@@ -135,9 +136,8 @@ def test_only_a_focused_offer_trains_the_focus_weight() -> None:
     assert not weight_gradient(1).any()
 
 
-def _steps_to_fit(seed: int, **fields: bool) -> int:
-    """Full-batch Adam updates on "attack iff power >= 3" over 100 attackers
-    until every board's label has probability at least 0.9 (at most 300)."""
+def _loss_after(seed: int, updates: int = 60, **fields: bool) -> float:
+    """Mean loss on "attack iff power >= 3" after full-batch Adam updates."""
     power, toughness = torch.cartesian_prod(torch.arange(10), torch.arange(10)).T
     labels = (power < 3).long()
     agent = _agent(seed, bucketed_shapes=True, **fields)
@@ -145,31 +145,36 @@ def _steps_to_fit(seed: int, **fields: bool) -> int:
         agent, _attacker(agent, decision_case("attack").observation, power, toughness)
     )
     optimizer = torch.optim.Adam(agent.parameters(), lr=3e-4)
-    for step in range(300):
-        logits, _ = agent(prepared)
-        chosen = logits[:, :2].log_softmax(-1)[torch.arange(len(labels)), labels]
-        if float(chosen.detach().exp().min()) >= 0.9:
-            return step
+    for _ in range(updates):
         optimizer.zero_grad()
-        (-chosen.mean()).backward()
+        logits, _ = agent(prepared)
+        cross_entropy(logits[:, :2], labels).backward()
         optimizer.step()
-    return 300
+    with torch.no_grad():
+        logits, _ = agent(prepared)
+        return float(cross_entropy(logits[:, :2], labels))
 
 
 def test_a_stat_dependent_attack_rule_fits_sooner() -> None:
-    """Summed over three seeds, `focus_film` alone fits in under 0.9 of the
-    historical layout's updates (measured 259 against 329) and the new layout
-    in under 0.85 (measured 254)."""
+    """Sum the losses after 60 Adam updates over three seeds.
+
+    A 60-seed sweep had lower worst-seed loss ratios at 60 updates than at
+    50 or 70. At 60 updates, the per-seed ratios to the additive head were
+    0.577 ± 0.043 with `focus_film` and 0.457 ± 0.040 with both `focus_film`
+    and `stream_norm` (mean ± sample standard deviation).
+    Adding cards or observation columns shifts the initial weights drawn for
+    a fixed seed.
+    """
     previous_threads = torch.get_num_threads()
     try:
         torch.set_num_threads(1)
         seeds = range(3)
-        historical = sum(_steps_to_fit(seed) for seed in seeds)
-        focused = sum(_steps_to_fit(seed, focus_film=True) for seed in seeds)
+        historical = sum(_loss_after(seed) for seed in seeds)
+        focused = sum(_loss_after(seed, focus_film=True) for seed in seeds)
         new = sum(
-            _steps_to_fit(seed, stream_norm=True, focus_film=True) for seed in seeds
+            _loss_after(seed, stream_norm=True, focus_film=True) for seed in seeds
         )
     finally:
         torch.set_num_threads(previous_threads)
-    assert focused < 0.9 * historical, (focused, historical)
-    assert new < 0.85 * historical, (new, historical)
+    assert focused < 0.8 * historical, (focused, historical)
+    assert new < 0.65 * historical, (new, historical)
