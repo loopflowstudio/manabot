@@ -789,6 +789,40 @@ The 60 payment rows, eight night-entry rows, five-size Feed curve and three-size
 
 All 43 directed cache and coupled-payment tests passed (119 s build, 1.213 s tests), including the warmed trigger index, animated land and graveyard Maro. All four debug `bench_states` self-tests passed (121 s build, 2.810 s tests). The pass verifier against `44039cc45` passed at `765593fdf` in 369.134 s with 2,386 Rust and 218 Python tests. The full debug Rust suite, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 17 — iterate
+
+Pass 7 targeted the 2,910 matched casts on boards with only counters or the three resolved earthbend modifications. Slice 17 removed exactly 2,910 layer-board rebuilds. Against its starting engine, it saved 0.31% and 0.35% of retired instructions on the four-decision search in opposite run orders. All 768 rollout traces matched that pass base, and all 51 checkpoint observations, continuations and captures matched byte for byte. The pass recorded the remaining 9,126 rebuilds in aggregate. It did not pair those rebuilds by cast or measure the static abilities present on those casts.
+
+**Release controls.** This review compared stack parent `fe619c490` with checkout `0ace93196` (engine `765593fdf`) on the same M4 Max with rustc 1.98.1, locked release builds, default features and separate target directories. Both revisions have identical CI benchmark sources, curated decks and lockfiles. The two matched drivers change only the seed list or decision limit. The counters cover each uninstrumented executable. Host contention makes wall time unsuitable for estimating the gain.
+
+| Workload | Parent / candidate, billion retired instructions | Change | Parent / candidate wall, seconds |
+|---|---:|---:|---:|
+| 499 matched games | 35.180 / 35.306 | +0.36% | 2.95 / 3.83 |
+| Four search decisions, parent first | 29.923 / 30.844 | +3.08% | 2.44 / 11.05 |
+| Same prefix, candidate first | 29.995 / 30.863 | +2.89% | 4.92 / 15.67 |
+| All 512 games | 36.280 / 36.284 | +0.01% | 23.87 / 18.47 |
+| All 120 search decisions | 631.722 / 681.245 | +7.84% | 73.84 / 51.67 |
+
+The 499 matched games reproduced 114,052 steps and digest `13008220047611024992`. Both search orders reproduced the full `1444c945…` score digest, 768 simulations, action counts 2/2/6/2 and zero cap hits. Both full runs reproduced their own four recorded digests. The rules corrections change the full-run trajectories, so the full search difference cannot establish a per-step regression. Separate macOS CPU profiles reproduced the matched digests. Board construction appeared in 138/786 parent and 133/772 candidate main-thread samples on the search prefix, including 63 and 68 through day/night synchronization. In the matched games it appeared in 41/617 and 59/676 samples. These inclusive samples locate the work. The paired counter measurements below identify the excess.
+
+**Where the extra rebuilds occur.** In a separate benchmark-feature run on each revision, the driver recorded the board-build counter immediately around each native cast, keyed by decision, world, root action, rollout and post-root step. Both drivers reproduced the full score digest and the earlier rollout trace-list hashes (`55d56d58…` parent and `8b5df520…` candidate). Exactly 761 of 768 playouts matched on every serialized native offer, sampled action index, length and winner. Those pairs reproduced 19,140 front-face casts from hand and 37,749 / 46,875 rebuilds. Of these casts, 9,413 had equal counts, 9,380 used one extra rebuild, 31 used two extra, and 316 used one fewer.
+
+The table partitions casts by the distinct names of battlefield objects with printed static abilities and by the kinds of active effect records immediately before the step. The three earthbend modifications are BecomeCreature, SetBasePt and AddKeywords. Deltas include all consequences of that cast step.
+
+| Board immediately before the cast | Paired casts | Net extra rebuilds |
+|---|---:|---:|
+| Only First-Time Flyer and/or White Lotus Reinforcements have printed statics, with no effect records or just the three earthbend kinds | 6,207 | +5,716 |
+| Other boards with printed statics under the same effect restriction | 3,117 | +2,889 |
+| No printed statics under the same effect restriction | 8,974 | −230 |
+| All other effect combinations | 842 | +751 |
+| Total | 19,140 | +9,126 |
+
+A constructed control isolated the cast with eight Mountains, Thrill of Possibility, one opposing permanent and one opposing graveyard card. Gray Ogre gave zero rebuilds during the cast. First-Time Flyer, White Lotus Reinforcements, Dragonfly Swarm and Suki each gave one. Each result held with Plains or Firebending Lesson in that graveyard, and all ten positions offered eight priority actions. This tests Flyer with its static both inactive and active. The first two statics apply a fixed power/toughness modifier and check a battlefield or graveyard subtype. The net 5,716 localizes the opportunity. A release instruction saving from that change is still unmeasured.
+
+**Next pass.** In `managym/src/flow/layers.rs`, test whether the layer plan for a fixed power/toughness modifier can certify independence from hand changes for these scopes and subtype predicates. Classify the rules expressions once for every card that uses them. Preserve invalidation for graveyard changes, direct hand conditions, indirect power reads and unclassified plans. Exercise Flyer with and without a Lesson, the White Lotus anthem, a direct hand-size threshold, and the existing graveyard-Maro witness in `managym/src/flow/statics.rs`. Compare the paired cast counts and release prefix in both run orders, and retain the change only with matching offers, rollouts, payment witnesses and observations.
+
+**Other stress shapes and checks.** All 60 payment rows, eight entry rows, 15 Wolfrider shortfall rows and the five-size Feed curve reproduced their recorded combined digests (`f67f90ca…`, `676a0ed5…`, `43c5610d…`, `3f64fdb0…`). Cold Wolfrider priority still builds 8/16/32 boards at 8/16/32 Clones. Its allocation traffic rises from 2.12 to 5.98 MB on the last doubling (2.82×). Feed selection at 32/64 Foods used 334,450/665,404 bytes and one rebuild each. Its last measured instruction doubling was 2.22×. These costs remain separate from cast invalidation. General priority enumeration and layer evaluation remain `engine-performance` follow-ups. All 43 directed debug cache and payment tests, 19 Wolfrider and day/night checks, and four debug benchmark self-tests passed in this review. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
