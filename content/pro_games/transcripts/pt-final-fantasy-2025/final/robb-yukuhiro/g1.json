@@ -84,7 +84,11 @@
       "kind": "attack",
       "text": "Yukuhiro attacks with Hired Claw and the hasty Emberheart Challenger. Hired Claw's trigger deals 1, and both attackers connect. Robb goes to 16.",
       "evidence": "both",
-      "life_change": {"2": -4}
+      "life_change": {"2": -4},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hired Claw", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Emberheart Challenger", "attacking": true, "tapped": true}
+      ]
     },
     {"entry": "turn", "at_s": 195, "turn": 4, "active_seat": 2},
     {
@@ -183,7 +187,11 @@
       "kind": "attack",
       "text": "Yukuhiro attacks with Emberheart Challenger and Hired Claw. Robb blocks Hired Claw with Drake Hatcher. Hired Claw's trigger and the double-striking Challenger put Robb to 11.",
       "evidence": "both",
-      "life_change": {"2": -5}
+      "life_change": {"2": -5},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Emberheart Challenger", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hired Claw", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -192,7 +200,11 @@
       "kind": "cast",
       "text": "Yukuhiro casts Heartfire Hero after combat.",
       "evidence": "both",
-      "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Emberheart Challenger", "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "Hired Claw", "attacking": false}
+      ]
     },
     {"entry": "turn", "at_s": 248, "turn": 6, "active_seat": 2},
     {"entry": "look", "at_s": 248, "life": {"2": 11}},
@@ -233,7 +245,8 @@
       "moves": [
         {"card": "Stormchaser's Talent", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]},
         {"card": "tblb/25", "to_zone": [2, "Battlefield"]}
-      ]
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "tblb/25", "power": 1, "toughness": 1}]
     },
     {
       "entry": "play",
@@ -241,7 +254,8 @@
       "seat": 2,
       "kind": "attack",
       "text": "Robb attacks with the pumped Drake Hatcher. Yukuhiro blocks with Heartfire Hero rather than give Robb Drake tokens.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Drake Hatcher", "attacking": true, "tapped": false}]
     },
     {
       "entry": "play",
@@ -283,7 +297,8 @@
       "moves": [
         {"card": "twoe/15", "to_zone": [1, "Battlefield"]},
         {"card": "Monstrous Rage", "to_zone": [1, "Graveyard"], "from_zone": [1, "Exile"]}
-      ]
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hired Claw", "power": 4, "toughness": 3}]
     },
     {
       "entry": "play",
@@ -292,7 +307,12 @@
       "kind": "attack",
       "text": "Yukuhiro attacks with Hired Claw, Emberheart Challenger and Manifold Mouse. Hired Claw's trigger puts Robb to 9.",
       "evidence": "both",
-      "life_change": {"2": -1}
+      "life_change": {"2": -1},
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hired Claw", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Emberheart Challenger", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Manifold Mouse", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -302,7 +322,7 @@
       "text": "Robb blocks with Drake Hatcher and the Otter. Both die and Yukuhiro's attackers survive. The 4-power Hired Claw connects and Robb goes to 5.",
       "evidence": "both",
       "moves": [
-        {"card": "Drake Hatcher", "from_zone": [2, "Battlefield"]},
+        {"card": "Drake Hatcher", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
         {"card": "tblb/25", "from_zone": [2, "Battlefield"]}
       ],
       "life_change": {"2": -4}
@@ -314,7 +334,12 @@
       "kind": "cast",
       "text": "Yukuhiro casts Magebane Lizard after combat.",
       "evidence": "both",
-      "moves": [{"card": "Magebane Lizard", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Magebane Lizard", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hired Claw", "power": 2, "toughness": 3, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "Emberheart Challenger", "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "Manifold Mouse", "attacking": false}
+      ]
     },
     {"entry": "turn", "at_s": 415, "turn": 8, "active_seat": 2},
     {"entry": "look", "at_s": 415, "life": {"2": 5}},

@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 
 from manabot.pro_games.schema import (
     CardMove,
+    CardState,
     GameTranscript,
     ObservedCard,
     Play,
@@ -17,7 +18,7 @@ from manabot.pro_games.schema import (
     ZoneAddress,
     ZoneLook,
 )
-from managym.arena_log import ArenaPhase, ArenaStep
+from managym.arena_log import ArenaPhase, ArenaSeat, ArenaStep
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,7 @@ def check_zone(
             f"{seen.address} count is {seen.count}, expected {prior.count}"
         )
     count = seen.count if seen.count is not None else prior.count
-    cards = list(prior.cards if seen.cards is None else seen.cards)
+    cards = prior.cards if seen.cards is None else seen.cards
     if count is not None and count < len(cards):
         raise ValueError(f"{seen.address} count is smaller than its known cards")
     if seen.cards is not None:
@@ -96,11 +97,49 @@ def check_zone(
             raise ValueError(
                 f"{seen.address} showed [{observed_names}], expected [{names}]"
             )
-    for index, detail in seen.details.items():
-        if index >= len(cards) or card_ids[detail.card] != card_ids[cards[index].card]:
-            raise ValueError(f"{seen.address} card {index} is not {detail.card}")
-        cards[index] = detail
-    return ZonePosition(seen.address, tuple(cards), count)
+    return ZonePosition(seen.address, cards, count)
+
+
+def apply_card_state(
+    zones: dict[ZoneAddress, ZonePosition], state: CardState, card_ids: dict[str, int]
+) -> None:
+    """Update only the recorded attributes of the addressed card in place."""
+    zone = zones.get(state.zone)
+    identity = card_ids[state.card]
+    matches = [
+        i
+        for i, card in enumerate(zone.cards if zone else ())
+        if card_ids[card.card] == identity
+    ]
+    if zone is None or len(matches) < (state.nth or 1):
+        copy = f"copy {state.nth} of " if state.nth is not None else ""
+        raise ValueError(f"{copy}{state.card} absent from {state.zone}")
+    if state.nth is None and len(matches) > 1:
+        raise ValueError(f"{state.card} in {state.zone} requires nth to select a copy")
+    index = matches[(state.nth or 1) - 1]
+    changes = state.model_dump(exclude_unset=True, exclude={"card", "zone", "nth"})
+    cards = list(zone.cards)
+    cards[index] = cards[index].model_copy(update=changes)
+    zones[state.zone] = replace(zone, cards=tuple(cards))
+
+
+def start_turn(zones: dict[ZoneAddress, ZonePosition], active_seat: ArenaSeat) -> None:
+    """Forget old taps on the active battlefield and end combat in place."""
+    for address, zone in zones.items():
+        seat, kind = address
+        cards = tuple(
+            card.model_copy(
+                update={
+                    "attacking": False,
+                    "tapped": None
+                    if kind == "Battlefield"
+                    and (card.controller or seat) == active_seat
+                    else card.tapped,
+                }
+            )
+            for card in zone.cards
+        )
+        zones[address] = replace(zone, cards=cards)
 
 
 def positions(
@@ -117,6 +156,7 @@ def positions(
             if isinstance(entry, Turn):
                 turn = entry
                 phase = step = None
+                start_turn(zones, entry.active_seat)
             elif isinstance(entry, Play):
                 for move in entry.moves:
                     apply_move(zones, move, card_ids)
@@ -140,6 +180,9 @@ def positions(
                             f"seat {seat} life is {total}, expected {life[seat]}"
                         )
                     life[seat] = total
+            if not isinstance(entry, Turn):
+                for card in entry.cards:
+                    apply_card_state(zones, card, card_ids)
         except ValueError as error:
             raise ValueError(f"{entry.entry} at {entry.at_s}s: {error}") from error
         yield Position(entry, turn, phase, step, tuple(zones.values()), life.copy())

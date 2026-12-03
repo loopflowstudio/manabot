@@ -53,12 +53,15 @@
       "kind": "land",
       "text": "Jensen plays Rootbound Crag tapped.",
       "evidence": "frame",
-      "moves": [{"card": "Rootbound Crag", "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Rootbound Crag", "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": true}]
     },
     {
       "entry": "look",
       "at_s": 38,
-      "zones": [{"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Rootbound Crag", "tapped": true}}}]
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": true}
+      ]
     },
     {"entry": "turn", "at_s": 39, "turn": 3, "active_seat": 1},
     {
@@ -91,14 +94,8 @@
       "entry": "look",
       "at_s": 43,
       "unobserved": [[1, "Hand"]],
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "2": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 44, "turn": 4, "active_seat": 2},
@@ -134,14 +131,6 @@
       "note": "The hand graphic shows the five observed cards in Domínguez’s hand. Jensen’s hand remains hidden.",
       "zones": [
         {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {
-            "0": {"card": "Rootbound Crag"},
-            "2": {"card": "Longtusk Cub", "power": 2, "toughness": 2, "attacking": false, "tapped": null}
-          }
-        },
-        {
           "seat": 1,
           "kind": "Hand",
           "cards": [
@@ -153,6 +142,10 @@
           ],
           "count": 5
         }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rootbound Crag", "tapped": null},
+        {"zone": [2, "Battlefield"], "card": "Longtusk Cub", "power": 2, "toughness": 2, "attacking": false, "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 58, "turn": 5, "active_seat": 1},
@@ -181,10 +174,7 @@
       "kind": "cast",
       "text": "Domínguez casts Abrade, targeting Longtusk Cub for three damage.",
       "evidence": "both",
-      "moves": [
-        {"card": "Longtusk Cub", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
-        {"card": "Abrade", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}
-      ]
+      "moves": [{"card": "Abrade", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
     },
     {
       "entry": "play",
@@ -192,7 +182,8 @@
       "seat": 1,
       "kind": "resolve",
       "text": "Abrade kills Longtusk Cub.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Longtusk Cub", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
     },
     {
       "entry": "play",
@@ -200,7 +191,8 @@
       "seat": 1,
       "kind": "attack",
       "text": "Kari Zev attacks Jensen.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -209,7 +201,8 @@
       "kind": "trigger",
       "text": "Kari Zev creates Ragavan tapped and attacking.",
       "evidence": "frame",
-      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true}]
     },
     {
       "entry": "look",
@@ -219,18 +212,14 @@
       "zones": [
         {
           "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "2": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
-            "4": {"card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
-          }
-        },
-        {
-          "seat": 1,
           "kind": "Hand",
           "cards": [{"card": "Earthshaker Khenra"}, {"card": "Hazoret the Fervent"}, {"card": "Hazoret the Fervent"}],
           "count": 4
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
       ]
     },
     {
@@ -240,7 +229,6 @@
       "kind": "damage",
       "text": "Kari Zev and Ragavan hit for three. Jensen goes to 17.",
       "evidence": "both",
-      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}],
       "life_change": {"2": -3}
     },
     {
@@ -249,20 +237,16 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Kari Zev exiles Ragavan at end of combat.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": false}]
     },
     {
       "entry": "look",
       "at_s": 70,
       "life": {"2": 17},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "2": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}
       ]
     },
     {"entry": "turn", "at_s": 71, "turn": 6, "active_seat": 2},
@@ -303,12 +287,8 @@
     {
       "entry": "look",
       "at_s": 80,
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {"3": {"card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}}
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 81, "turn": 7, "active_seat": 1},
@@ -336,10 +316,7 @@
       "kind": "cast",
       "text": "Domínguez casts Earthshaker Khenra.",
       "evidence": "frame",
-      "moves": [
-        {"card": "Earthshaker Khenra", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]},
-        {"card": "Earthshaker Khenra", "to_zone": [1, "Graveyard"]}
-      ]
+      "moves": [{"card": "Earthshaker Khenra", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -347,7 +324,8 @@
       "seat": 1,
       "kind": "cast",
       "text": "Domínguez casts a second Earthshaker Khenra.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Earthshaker Khenra", "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -355,7 +333,14 @@
       "seat": 1,
       "kind": "attack",
       "text": "Kari Zev and both Khenras attack. The attack trigger brings in Ragavan.",
-      "evidence": "both"
+      "evidence": "both",
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true},
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "nth": 2, "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -363,8 +348,7 @@
       "seat": 2,
       "kind": "block",
       "text": "Rogue Refiner blocks one Khenra.",
-      "evidence": "frame",
-      "moves": [{"card": "Rogue Refiner", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}]
+      "evidence": "frame"
     },
     {
       "entry": "play",
@@ -372,7 +356,12 @@
       "seat": 1,
       "kind": "damage",
       "text": "Rogue Refiner and the blocked Khenra trade. Kari Zev, Ragavan and the unblocked Khenra hit for five.",
-      "evidence": "both"
+      "evidence": "both",
+      "moves": [
+        {"card": "Rogue Refiner", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
+        {"card": "Earthshaker Khenra", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}
+      ],
+      "life_change": {"2": -5}
     },
     {
       "entry": "play",
@@ -380,7 +369,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Ragavan is exiled at end of combat.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "look",
@@ -389,15 +379,13 @@
       "zones": [
         {
           "seat": 1,
-          "kind": "Battlefield",
-          "details": {"5": {"card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}}
-        },
-        {
-          "seat": 1,
           "kind": "Hand",
           "cards": [{"card": "Hazoret the Fervent"}, {"card": "Hazoret the Fervent"}],
           "count": 2
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": false, "tapped": true}
       ]
     },
     {"entry": "turn", "at_s": 109, "turn": 8, "active_seat": 2},
@@ -484,12 +472,8 @@
     {
       "entry": "look",
       "at_s": 117,
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {"4": {"card": "Bristling Hydra", "power": 4, "toughness": 3, "attacking": false, "tapped": null}}
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Bristling Hydra", "power": 4, "toughness": 3, "attacking": false, "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 119, "turn": 9, "active_seat": 1},
@@ -535,7 +519,12 @@
       "seat": 1,
       "kind": "attack",
       "text": "Hazoret, Kari Zev and Earthshaker Khenra attack.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -544,7 +533,8 @@
       "kind": "trigger",
       "text": "Kari Zev creates Ragavan tapped and attacking.",
       "evidence": "frame",
-      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Ragavan", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "tapped": true, "attacking": true}]
     },
     {
       "entry": "look",
@@ -553,17 +543,13 @@
       "step": "Step_DeclareAttack",
       "life": {"2": 11},
       "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
-            "5": {"card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": true, "tapped": true},
-            "7": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": true, "tapped": true},
-            "8": {"card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
-          }
-        },
         {"seat": 1, "kind": "Hand", "cards": [{"card": "Hazoret the Fervent"}], "count": 1}
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Earthshaker Khenra", "power": 2, "toughness": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Ragavan", "power": 2, "toughness": 1, "attacking": true, "tapped": true}
       ]
     },
     {
@@ -581,10 +567,7 @@
       "kind": "damage",
       "text": "The Hydra kills the Khenra. Hazoret, Kari Zev and Ragavan hit for eight.",
       "evidence": "both",
-      "moves": [
-        {"card": "Earthshaker Khenra", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]},
-        {"card": "Ragavan", "from_zone": [1, "Battlefield"]}
-      ],
+      "moves": [{"card": "Earthshaker Khenra", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}],
       "life_change": {"2": -8}
     },
     {
@@ -593,21 +576,20 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Ragavan is exiled at end of combat.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Ragavan", "from_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "attacking": false}
+      ]
     },
     {
       "entry": "look",
       "at_s": 179,
       "life": {"2": 3},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
-            "6": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": true}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": true}
       ]
     },
     {"entry": "turn", "at_s": 181, "turn": 10, "active_seat": 2},
@@ -648,12 +630,8 @@
     {
       "entry": "look",
       "at_s": 200,
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}}
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Rogue Refiner", "power": 3, "toughness": 2, "attacking": false, "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 204, "turn": 11, "active_seat": 1},
@@ -688,15 +666,9 @@
       "entry": "look",
       "at_s": 216,
       "life": {"2": 1},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "4": {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null},
-            "6": {"card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": null}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": null},
+        {"zone": [1, "Battlefield"], "card": "Hazoret the Fervent", "power": 5, "toughness": 4, "attacking": false, "tapped": null}
       ]
     }
   ]

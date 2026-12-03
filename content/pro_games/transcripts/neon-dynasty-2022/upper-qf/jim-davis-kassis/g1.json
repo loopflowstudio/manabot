@@ -81,7 +81,8 @@
       "kind": "land",
       "text": "Davis starts with a tapped Stormcarved Coast.",
       "evidence": "frame",
-      "moves": [{"card": "Stormcarved Coast", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Stormcarved Coast", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Stormcarved Coast", "tapped": true}]
     },
     {"entry": "turn", "at_s": 76, "turn": 2, "active_seat": 2},
     {
@@ -119,7 +120,8 @@
       "kind": "land",
       "text": "Kassis plays Forsaken Crossroads naming black.",
       "evidence": "frame",
-      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "tapped": true}]
     },
     {
       "entry": "play",
@@ -127,7 +129,8 @@
       "seat": 2,
       "kind": "resolve",
       "text": "On the draw, Kassis chooses to untap Crossroads instead of scrying.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "tapped": false}]
     },
     {
       "entry": "play",
@@ -235,7 +238,8 @@
           "from_zone": [1, "Hand"],
           "to_zone": [1, "Battlefield"]
         }
-      ]
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}]
     },
     {
       "entry": "play",
@@ -277,12 +281,8 @@
     {
       "entry": "look",
       "at_s": 179,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"3": {"card": "Blightstep Pathway // Searstep Pathway", "face": "back"}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}
       ]
     },
     {
@@ -301,7 +301,8 @@
       "kind": "land",
       "text": "Kassis plays a second Forsaken Crossroads, this time naming white.",
       "evidence": "frame",
-      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Forsaken Crossroads", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Forsaken Crossroads", "nth": 2, "tapped": true}]
     },
     {
       "entry": "play",
@@ -440,7 +441,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "The first Fable returns transformed as Reflection of Kiki-Jiki.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
     },
     {
       "entry": "play",
@@ -476,7 +478,8 @@
       "kind": "attack",
       "text": "Citystalker Connoisseur attacks unblocked. Kassis falls to 17.",
       "evidence": "frame",
-      "life_change": {"2": -3}
+      "life_change": {"2": -3},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -491,7 +494,8 @@
           "from_zone": [1, "Hand"],
           "to_zone": [1, "Battlefield"]
         }
-      ]
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": false}]
     },
     {
       "entry": "play",
@@ -507,12 +511,8 @@
       "entry": "look",
       "at_s": 375,
       "life": {"2": 17},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"3": {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "nth": 1, "face": "back"}
       ]
     },
     {
@@ -564,7 +564,11 @@
       "kind": "attack",
       "text": "Nadaar attacks with vigilance and deals 3. Its venture trigger puts a +1/+1 counter on Kassis’s Goblin.",
       "evidence": "frame",
-      "life_change": {"1": -3}
+      "life_change": {"1": -3},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Nadaar, Selfless Paladin", "attacking": true, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "tafr/12", "power": 2, "toughness": 2}
+      ]
     },
     {
       "entry": "play",
@@ -580,7 +584,9 @@
       "entry": "look",
       "at_s": 417,
       "life": {"1": 17},
-      "zones": [{"seat": 2, "kind": "Battlefield", "details": {"5": {"card": "tafr/12", "power": 2, "toughness": 2}}}]
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tafr/12", "power": 2, "toughness": 2}
+      ]
     },
     {
       "entry": "play",
@@ -660,7 +666,8 @@
       "text": "The Goblin Shaman attacks and makes Treasure. Kassis goes to 15.",
       "evidence": "frame",
       "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
-      "life_change": {"2": -2}
+      "life_change": {"2": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 521, "turn": 12, "active_seat": 2},
     {"entry": "look", "at_s": 521, "life": {"2": 15}},
@@ -698,7 +705,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "The second Fable returns transformed as Reflection of Kiki-Jiki.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
     },
     {
       "entry": "play",
@@ -715,7 +723,10 @@
       "seat": 1,
       "kind": "activate",
       "text": "Davis animates Hive of the Eye Tyrant into a 3/3 with menace.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -723,7 +734,12 @@
       "seat": 1,
       "kind": "attack",
       "text": "Davis attacks with the animated Hive and Goblin Shaman.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -741,7 +757,6 @@
       "kind": "damage",
       "text": "Hive and the Goblin Shaman deal 5, leaving Kassis at 10. The Shaman’s attack made a second Treasure.",
       "evidence": "frame",
-      "moves": [{"card": "ttrk/26", "to_zone": [1, "Battlefield"]}],
       "life_change": {"2": -5}
     },
     {"entry": "turn", "at_s": 576, "turn": 14, "active_seat": 2},
@@ -749,12 +764,9 @@
       "entry": "look",
       "at_s": 576,
       "life": {"2": 10},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"4": {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}
       ]
     },
     {
@@ -772,7 +784,8 @@
       "seat": 2,
       "kind": "attack",
       "text": "The Adventurer attacks and ventures a fourth time.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -892,7 +905,8 @@
       "seat": 2,
       "kind": "attack",
       "text": "The Adventurer attacks again.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -1015,7 +1029,12 @@
       "seat": 2,
       "kind": "attack",
       "text": "Kassis attacks with the Adventurer, Archon and Citystalker Connoisseur.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "A-Triumphant Adventurer", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Citystalker Connoisseur", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -1023,7 +1042,8 @@
       "seat": 2,
       "kind": "trigger",
       "text": "Storeroom puts a +1/+1 counter on the attacking Archon.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "power": 3, "toughness": 4}]
     },
     {
       "entry": "play",
@@ -1067,12 +1087,8 @@
       "entry": "look",
       "at_s": 784,
       "life": {"1": 10},
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {"5": {"card": "Archon of Emeria", "power": 3, "toughness": 4}}
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "power": 3, "toughness": 4}
       ]
     },
     {
@@ -1090,7 +1106,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "The third Fable returns transformed as Reflection of Kiki-Jiki.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
     },
     {
       "entry": "play",
@@ -1098,7 +1115,10 @@
       "seat": 1,
       "kind": "activate",
       "text": "Davis animates the Hive again.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -1106,7 +1126,8 @@
       "seat": 1,
       "kind": "attack",
       "text": "Hive attacks alone.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -1131,12 +1152,9 @@
       "entry": "look",
       "at_s": 832,
       "life": {"2": 7},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"7": {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}
       ]
     },
     {
@@ -1200,7 +1218,8 @@
       "kind": "attack",
       "text": "The other Archon flies over for 2, putting Davis at 8.",
       "evidence": "frame",
-      "life_change": {"1": -2}
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "nth": 1, "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 866, "turn": 21, "active_seat": 1},
     {"entry": "look", "at_s": 866, "life": {"1": 8}},
@@ -1219,7 +1238,10 @@
       "seat": 1,
       "kind": "activate",
       "text": "Davis keeps Abrade in hand and animates Hive of the Eye Tyrant.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -1227,7 +1249,11 @@
       "seat": 1,
       "kind": "attack",
       "text": "Davis attacks with Hive and Reflection of Kiki-Jiki.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -1249,7 +1275,7 @@
       "life_change": {"2": -3}
     },
     {"entry": "turn", "at_s": 934, "turn": 22, "active_seat": 2},
-    {"entry": "look", "at_s": 934, "life": {"2": 4}},
+    {"entry": "look", "at_s": 934, "life": {"2": 4}, "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}]},
     {
       "entry": "play",
       "at_s": 938,
@@ -1300,7 +1326,8 @@
       "kind": "attack",
       "text": "The Archon attacks, sending Davis from 8 to 6.",
       "evidence": "frame",
-      "life_change": {"1": -2}
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 953, "turn": 23, "active_seat": 1},
     {"entry": "look", "at_s": 953, "life": {"1": 6}},
@@ -1321,7 +1348,10 @@
       "seat": 1,
       "kind": "activate",
       "text": "Davis animates Hive while Kassis is at 4.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -1329,7 +1359,8 @@
       "seat": 1,
       "kind": "attack",
       "text": "Hive attacks again and targets Nadaar in Kassis’s graveyard.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -1365,18 +1396,15 @@
           "from_zone": [1, "Hand"],
           "to_zone": [1, "Battlefield"]
         }
-      ]
+      ],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Clearwater Pathway // Murkwater Pathway", "face": "back", "tapped": true}]
     },
     {"entry": "turn", "at_s": 1026, "turn": 24, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 1026,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"4": {"card": "Clearwater Pathway // Murkwater Pathway", "face": "back"}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Clearwater Pathway // Murkwater Pathway", "face": "back"}
       ]
     },
     {
@@ -1395,7 +1423,8 @@
       "kind": "attack",
       "text": "Archon connects again. Davis is at 4 life.",
       "evidence": "frame",
-      "life_change": {"1": -2}
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 1046, "turn": 25, "active_seat": 1},
     {"entry": "look", "at_s": 1046, "life": {"1": 4}},
@@ -1441,7 +1470,8 @@
       "kind": "activate",
       "text": "The Wandering Emperor makes a 2/2 Samurai with vigilance.",
       "evidence": "frame",
-      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "tneo/3", "power": 2, "toughness": 2}]
     },
     {"entry": "turn", "at_s": 1103, "turn": 26, "active_seat": 2},
     {
@@ -1459,7 +1489,11 @@
       "seat": 2,
       "kind": "attack",
       "text": "The Archon and Samurai attack together.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Archon of Emeria", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "attacking": true, "tapped": false}
+      ]
     },
     {
       "entry": "play",
@@ -1489,7 +1523,8 @@
       "kind": "activate",
       "text": "The Emperor makes a second Samurai.",
       "evidence": "frame",
-      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "tneo/3", "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2}]
     },
     {"entry": "turn", "at_s": 1133, "turn": 27, "active_seat": 1},
     {"entry": "look", "at_s": 1133, "life": {"1": 2}},
@@ -1561,7 +1596,11 @@
       "seat": 2,
       "kind": "attack",
       "text": "Kassis attacks with both vigilant 2/2 Samurai tokens.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "attacking": true, "tapped": false},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "attacking": true, "tapped": false}
+      ]
     },
     {
       "entry": "play",
@@ -1578,15 +1617,9 @@
       "phase": "Phase_Combat",
       "step": "Step_CombatDamage",
       "life": {"1": -2},
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {
-            "6": {"card": "tneo/3", "power": 2, "toughness": 2, "attacking": true},
-            "7": {"card": "tneo/3", "power": 2, "toughness": 2, "attacking": true}
-          }
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 1, "power": 2, "toughness": 2, "attacking": true},
+        {"zone": [2, "Battlefield"], "card": "tneo/3", "nth": 2, "power": 2, "toughness": 2, "attacking": true}
       ]
     }
   ]

@@ -178,7 +178,8 @@
       "kind": "attack",
       "text": "Drake attacks with Llanowar Elves. It gets through for 1, putting Schütz to 19.",
       "evidence": "both",
-      "life_change": {"1": -1}
+      "life_change": {"1": -1},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Llanowar Elves", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -358,7 +359,12 @@
       "seat": 2,
       "kind": "attack",
       "text": "Drake attacks with the Harmonizer and both Elves.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -376,7 +382,7 @@
       "kind": "cast",
       "text": "Drake casts a third Llanowar Elves after combat.",
       "evidence": "both",
-      "moves": [{"from_zone": [2, "Hand"]}]
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
     },
     {
       "entry": "play",
@@ -387,7 +393,7 @@
       "evidence": "both",
       "moves": [
         {"card": "Long River's Pull", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
-        {"card": "Llanowar Elves", "to_zone": [2, "Graveyard"]}
+        {"card": "Llanowar Elves", "to_zone": [2, "Graveyard"], "from_zone": [2, "Stack"]}
       ]
     },
     {
@@ -397,7 +403,8 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 1/1.",
       "evidence": "frame",
-      "moves": [{"card": "thob/4", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "thob/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1}]
     },
     {
       "entry": "play",
@@ -415,11 +422,6 @@
       "life": {"1": 12},
       "zones": [
         {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}}
-        },
-        {
           "seat": 2,
           "kind": "Battlefield",
           "cards": [
@@ -433,6 +435,9 @@
             {"card": "Mightform Harmonizer"}
           ]
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -459,7 +464,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 2/2.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 2, "toughness": 2}]
     },
     {
       "entry": "play",
@@ -482,12 +488,8 @@
     {
       "entry": "look",
       "at_s": 2689,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 2, "toughness": 2, "tapped": false, "attacking": false}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 2, "toughness": 2, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -522,7 +524,12 @@
       "seat": 2,
       "kind": "attack",
       "text": "Drake attacks with both Llanowar Elves and Mightform Harmonizer.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Llanowar Elves", "nth": 2, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Mightform Harmonizer", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -559,7 +566,10 @@
       "kind": "cast",
       "text": "Schütz casts a second Into the Flood Maw to return the Elf blocked by Noisemaker to Drake’s hand.",
       "evidence": "both",
-      "moves": [{"card": "Into the Flood Maw", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+      "moves": [
+        {"card": "Into the Flood Maw", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"], "concealed": true}
+      ]
     },
     {
       "entry": "play",
@@ -568,7 +578,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 3/3.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 3, "toughness": 3}]
     },
     {
       "entry": "play",
@@ -577,7 +587,7 @@
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
       "evidence": "frame",
-      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"], "concealed": true}]
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -614,11 +624,6 @@
       "life": {"1": 8},
       "zones": [
         {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 3, "toughness": 3, "tapped": false, "attacking": false}}
-        },
-        {
           "seat": 2,
           "kind": "Battlefield",
           "cards": [
@@ -632,6 +637,9 @@
             {"card": "Llanowar Elves"}
           ]
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 3, "toughness": 3, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -659,7 +667,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 4/4.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 4, "toughness": 4}]
     },
     {
       "entry": "play",
@@ -667,7 +675,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -694,7 +703,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 5/5.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 5, "toughness": 5}]
     },
     {
       "entry": "play",
@@ -702,7 +711,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -738,7 +748,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 6/6.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 6, "toughness": 6}]
     },
     {
       "entry": "play",
@@ -746,7 +756,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -764,19 +775,16 @@
       "kind": "attack",
       "text": "Schütz attacks with Bothersome Noisemaker for 2. Drake goes to 18.",
       "evidence": "both",
-      "life_change": {"2": -2}
+      "life_change": {"2": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 2966, "turn": 13, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 2966,
       "life": {"2": 18},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 6, "toughness": 6, "tapped": false, "attacking": false}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 6, "toughness": 6, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -813,7 +821,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 7/7.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 7, "toughness": 7}]
     },
     {
       "entry": "play",
@@ -821,7 +829,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -836,12 +845,8 @@
     {
       "entry": "look",
       "at_s": 2990,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 7, "toughness": 7, "tapped": false, "attacking": false}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 7, "toughness": 7, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -869,7 +874,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 8/8.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 8, "toughness": 8}]
     },
     {
       "entry": "play",
@@ -877,7 +882,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -913,7 +919,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 9/9.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 9, "toughness": 9}]
     },
     {
       "entry": "play",
@@ -921,7 +927,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -936,12 +943,8 @@
     {
       "entry": "look",
       "at_s": 3056,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 9, "toughness": 9, "tapped": false, "attacking": false}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 9, "toughness": 9, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -960,7 +963,7 @@
       "kind": "cast",
       "text": "Drake casts Earthbender Ascension.",
       "evidence": "both",
-      "moves": [{"from_zone": [2, "Hand"]}]
+      "moves": [{"card": "Earthbender Ascension", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}]
     },
     {
       "entry": "play",
@@ -969,7 +972,10 @@
       "kind": "cast",
       "text": "Schütz counters Earthbender Ascension with Annul.",
       "evidence": "frame",
-      "moves": [{"card": "Annul", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
+      "moves": [
+        {"card": "Annul", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Earthbender Ascension", "to_zone": [2, "Graveyard"], "from_zone": [2, "Stack"]}
+      ]
     },
     {
       "entry": "play",
@@ -978,7 +984,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 10/10.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 10, "toughness": 10}]
     },
     {
       "entry": "play",
@@ -987,18 +993,14 @@
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
       "evidence": "frame",
-      "moves": [{"card": "Earthbender Ascension", "to_zone": [2, "Graveyard"]}]
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {"entry": "turn", "at_s": 3076, "turn": 16, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 3076,
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"6": {"card": "thob/4", "power": 10, "toughness": 10, "tapped": false, "attacking": false}}
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 10, "toughness": 10, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -1015,7 +1017,7 @@
       "at_s": 3082,
       "seat": 1,
       "kind": "cast",
-      "text": "Schütz casts another spell and grows the Army to 11/11. The card name is obscured.",
+      "text": "Schütz casts another spell. The card name is obscured.",
       "evidence": "frame",
       "moves": [{"from_zone": [1, "Hand"]}]
     },
@@ -1026,7 +1028,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 11/11.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 11, "toughness": 11}]
     },
     {
       "entry": "play",
@@ -1034,7 +1036,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -1052,7 +1055,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 12/12.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 12, "toughness": 12}]
     },
     {
       "entry": "play",
@@ -1060,7 +1063,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -1104,7 +1108,7 @@
       "kind": "trigger",
       "text": "Bothersome Noisemaker amasses Goblins, making the Army 13/13.",
       "evidence": "frame",
-      "moves": [{"to_zone": [1, "Hand"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 13, "toughness": 13}]
     },
     {
       "entry": "play",
@@ -1112,7 +1116,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
     },
     {
       "entry": "play",
@@ -1121,7 +1126,8 @@
       "kind": "activate",
       "text": "Schütz adds a loyalty counter to Ral and creates a 1/1 Otter with prowess.",
       "evidence": "both",
-      "moves": [{"card": "tblb/25", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "tblb/25", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tblb/25", "power": 1, "toughness": 1}]
     },
     {
       "entry": "play",
@@ -1129,7 +1135,11 @@
       "seat": 1,
       "kind": "attack",
       "text": "Schütz attacks with Bothersome Noisemaker and the 13/13 Goblin Army.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "thob/4", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -1156,15 +1166,9 @@
       "step": "Step_CombatDamage",
       "note": "The overhead view shows a 13/13 Army, Bothersome Noisemaker, Ral and the new Otter. The last displayed life totals are 8–16, in seat order.",
       "life": {"2": 16},
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "5": {"card": "Bothersome Noisemaker", "tapped": true, "attacking": true, "power": 2, "toughness": 2},
-            "6": {"card": "thob/4", "power": 13, "toughness": 13, "tapped": true, "attacking": true}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Bothersome Noisemaker", "tapped": true, "attacking": true, "power": 2, "toughness": 2},
+        {"zone": [1, "Battlefield"], "card": "thob/4", "power": 13, "toughness": 13, "tapped": true, "attacking": true}
       ]
     }
   ]

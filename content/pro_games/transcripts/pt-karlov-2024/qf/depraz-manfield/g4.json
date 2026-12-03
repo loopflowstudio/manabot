@@ -169,7 +169,8 @@
       "text": "Depraz plays Steam Vents untapped, paying 2 life.",
       "evidence": "frame",
       "moves": [{"card": "Steam Vents", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
-      "life_change": {"1": -2}
+      "life_change": {"1": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Steam Vents", "tapped": false}]
     },
     {
       "entry": "play",
@@ -253,14 +254,9 @@
       "kind": "cast",
       "text": "Manfield casts Fable of the Mirror-Breaker, using Sulfurous Springs for red and going to 17.",
       "evidence": "both",
-      "moves": [
-        {
-          "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki",
-          "from_zone": [2, "Hand"],
-          "to_zone": [2, "Graveyard"]
-        }
-      ],
-      "life_change": {"2": -1}
+      "moves": [{"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "from_zone": [2, "Hand"], "to_zone": [2, "Stack"]}],
+      "life_change": {"2": -1},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Sulfurous Springs", "tapped": true}]
     },
     {
       "entry": "play",
@@ -269,7 +265,10 @@
       "kind": "cast",
       "text": "Depraz counters Fable of the Mirror-Breaker with Spell Pierce, keeping Negate in hand.",
       "evidence": "both",
-      "moves": [{"card": "Spell Pierce", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]}]
+      "moves": [
+        {"card": "Spell Pierce", "from_zone": [1, "Hand"], "to_zone": [1, "Exile"]},
+        {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "from_zone": [2, "Stack"], "to_zone": [2, "Graveyard"]}
+      ]
     },
     {"entry": "turn", "at_s": 2929, "turn": 7, "active_seat": 1},
     {"entry": "look", "at_s": 2929, "life": {"2": 17}},
@@ -395,7 +394,8 @@
       "kind": "attack",
       "text": "Bloodtithe Harvester connects for 3. Depraz goes to 15.",
       "evidence": "both",
-      "life_change": {"1": -3}
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -404,7 +404,8 @@
       "kind": "land",
       "text": "Manfield plays Cavern of Souls naming Vampire.",
       "evidence": "frame",
-      "moves": [{"card": "Cavern of Souls", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Cavern of Souls", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": false}]
     },
     {"entry": "turn", "at_s": 3086, "turn": 11, "active_seat": 1},
     {"entry": "look", "at_s": 3086, "life": {"1": 15}},
@@ -442,7 +443,10 @@
       "seat": 2,
       "kind": "activate",
       "text": "Manfield animates Hive of the Eye Tyrant, making it a 3/3 with menace.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -451,7 +455,11 @@
       "kind": "attack",
       "text": "Hive and Bloodtithe Harvester connect for 6. Depraz goes to 9.",
       "evidence": "both",
-      "life_change": {"1": -6}
+      "life_change": {"1": -6},
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -460,10 +468,14 @@
       "kind": "land",
       "text": "Manfield plays Blackcleave Cliffs tapped.",
       "evidence": "frame",
-      "moves": [{"card": "Blackcleave Cliffs", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Blackcleave Cliffs", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Blackcleave Cliffs", "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Bloodtithe Harvester", "attacking": false}
+      ]
     },
     {"entry": "turn", "at_s": 3131, "turn": 13, "active_seat": 1},
-    {"entry": "look", "at_s": 3131, "life": {"1": 9}},
+    {"entry": "look", "at_s": 3131, "life": {"1": 9}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": null, "toughness": null, "card_types": null}]},
     {
       "entry": "play",
       "at_s": 3135,
@@ -524,7 +536,10 @@
       "seat": 2,
       "kind": "activate",
       "text": "Manfield animates Hive of the Eye Tyrant again.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -533,10 +548,11 @@
       "kind": "attack",
       "text": "Hive gets through without Bloodtithe Harvester. Crackling Drake alone cannot block it through menace. Depraz goes to 6.",
       "evidence": "both",
-      "life_change": {"1": -3}
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 3250, "turn": 15, "active_seat": 1},
-    {"entry": "look", "at_s": 3250, "life": {"1": 6}},
+    {"entry": "look", "at_s": 3250, "life": {"1": 6}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": null, "toughness": null, "card_types": null}]},
     {
       "entry": "play",
       "at_s": 3253,
@@ -586,7 +602,10 @@
       "seat": 2,
       "kind": "activate",
       "text": "Manfield animates the Hive to attack into the two fliers.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -594,7 +613,8 @@
       "seat": 2,
       "kind": "attack",
       "text": "The Hive attacks alone.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "nth": 1, "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -615,7 +635,8 @@
       "kind": "land",
       "text": "Manfield plays Blood Crypt tapped.",
       "evidence": "frame",
-      "moves": [{"card": "Blood Crypt", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Blood Crypt", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Blood Crypt", "tapped": true}]
     },
     {"entry": "turn", "at_s": 3344, "turn": 17, "active_seat": 1},
     {
@@ -654,7 +675,10 @@
       "seat": 2,
       "kind": "activate",
       "text": "Manfield animates his second Hive of the Eye Tyrant.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -663,10 +687,11 @@
       "kind": "attack",
       "text": "The second Hive hits for 3. Depraz goes to 3.",
       "evidence": "both",
-      "life_change": {"1": -3}
+      "life_change": {"1": -3},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 3498, "turn": 19, "active_seat": 1},
-    {"entry": "look", "at_s": 3498, "life": {"1": 3}},
+    {"entry": "look", "at_s": 3498, "life": {"1": 3}, "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": null, "toughness": null, "card_types": null}]},
     {
       "entry": "play",
       "at_s": 3505,
@@ -727,7 +752,8 @@
           "from_zone": [2, "Hand"],
           "to_zone": [2, "Battlefield"]
         }
-      ]
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back"}]
     },
     {
       "entry": "play",
@@ -735,7 +761,10 @@
       "seat": 2,
       "kind": "activate",
       "text": "Manfield animates Hive of the Eye Tyrant.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "power": 3, "toughness": 3, "card_types": ["Land", "Creature"]}
+      ]
     },
     {
       "entry": "play",
@@ -743,7 +772,8 @@
       "seat": 2,
       "kind": "attack",
       "text": "The Hive attacks alone for lethal at 3 life.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -778,22 +808,9 @@
       "phase": "Phase_Combat",
       "step": "Step_DeclareAttack",
       "note": "The life overlay stays 3–13 while Depraz reveals the Steam Vents draw and gives up the game. The footage cuts to the results without showing a final damage update.",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {
-            "1": {
-              "card": "Hive of the Eye Tyrant",
-              "card_types": ["Creature", "Land"],
-              "power": 3,
-              "toughness": 3,
-              "tapped": true,
-              "attacking": true
-            },
-            "8": {"card": "Blightstep Pathway // Searstep Pathway", "face": "back", "tapped": true}
-          }
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Hive of the Eye Tyrant", "card_types": ["Creature", "Land"], "power": 3, "toughness": 3, "tapped": true, "attacking": true},
+        {"zone": [2, "Battlefield"], "card": "Blightstep Pathway // Searstep Pathway", "face": "back", "tapped": true}
       ]
     }
   ]

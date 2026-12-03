@@ -17,12 +17,14 @@ from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
     Card,
     CardMove,
+    CardState,
     Ending,
     GameTranscript,
     Look,
     ObservedCard,
     Play,
     Turn,
+    ZoneAddress,
     ZoneLook,
 )
 from manabot.pro_games.validate import (
@@ -196,6 +198,88 @@ def test_turn_entries_increase_and_start_with_the_player_on_the_play() -> None:
                 corpus.cards,
             )
     assert GameTranscript.model_validate_json(game.model_dump_json()) == game
+
+
+def test_card_state_addresses_a_visible_copy_and_looks_override_plays() -> None:
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    address: ZoneAddress = (1, "Battlefield")
+    card = ObservedCard(card="Treasure", tapped=True)
+    turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
+    opening = Look(
+        entry="look",
+        at_s=5,
+        zones=(ZoneLook(seat=1, kind="Battlefield", cards=(card,)),),
+    )
+    played = Play(
+        entry="play",
+        at_s=6,
+        kind="resolve",
+        evidence="frame",
+        text="Another Treasure.",
+        moves=(CardMove(card="Treasure", to_zone=address),),
+        cards=(CardState(card="ttrk/26", zone=address, nth=2, tapped=True, power=3),),
+    )
+    look = Look(
+        entry="look",
+        at_s=7,
+        cards=(CardState(card="Treasure", zone=address, nth=2, tapped=False),),
+    )
+    game = game.model_copy(update={"timeline": (turn, opening, played, look)})
+    ids = {"Treasure": -1, "ttrk/26": -1}
+    for transcript in (
+        game,
+        GameTranscript.model_validate_json(game.model_dump_json()),
+    ):
+        _, _, play_frame, look_frame = positions(transcript, ids)
+        assert [card.tapped for card in play_frame.zones[0].cards] == [True, True]
+        assert [card.tapped for card in look_frame.zones[0].cards] == [True, False]
+        assert look_frame.zones[0].cards[1].power == 3
+
+    for nth, error in ((None, "requires nth"), (3, "copy 3 of ttrk/26 absent")):
+        wrong = played.model_copy(
+            update={
+                "cards": (
+                    CardState(card="ttrk/26", zone=address, nth=nth, tapped=True),
+                )
+            }
+        )
+        with pytest.raises(ValueError, match=f"play at 6s: .*{error}"):
+            tuple(
+                positions(
+                    game.model_copy(update={"timeline": (turn, opening, wrong)}), ids
+                )
+            )
+
+
+def test_turn_forgets_active_taps_and_every_attack() -> None:
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    turn = Turn(entry="turn", at_s=5, turn=1, active_seat=1)
+    attacker = ObservedCard(card="Shark", tapped=True, attacking=True, power=1)
+    waiting = ObservedCard(card="Thespian's Stage", tapped=True, attacking=True)
+    borrowed = ObservedCard(card="Island", tapped=False, controller=2)
+    opening = Look(
+        entry="look",
+        at_s=5,
+        zones=(
+            ZoneLook(seat=1, kind="Battlefield", cards=(attacker, borrowed)),
+            ZoneLook(seat=2, kind="Battlefield", cards=(waiting,)),
+        ),
+    )
+    next_turn = Turn(entry="turn", at_s=6, turn=2, active_seat=2)
+    game = game.model_copy(update={"timeline": (turn, opening, next_turn)})
+    _, before, after = positions(
+        game, {"Shark": -1, "Thespian's Stage": 1, "Island": 2}
+    )
+    assert before.zones[0].cards == (attacker, borrowed)
+    assert after.zones[0].cards == (
+        attacker.model_copy(update={"attacking": False}),
+        borrowed.model_copy(update={"tapped": None}),
+    )
+    assert after.zones[1].cards == (
+        waiting.model_copy(update={"tapped": None, "attacking": False}),
+    )
 
 
 def test_unnamed_draw_only_changes_the_hand_count() -> None:
@@ -627,6 +711,24 @@ def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
         (1, 7, 7),
         (2, 5, 5),
     ]
+    first_land = game.states[1]
+    (pool,) = (
+        obj
+        for zone in first_land.zones
+        if zone.kind == "Battlefield"
+        for obj in zone.objects
+        if cards[obj.grp_id].name == "Breeding Pool"
+    )
+    assert pool.tapped is True
+    next_steuer_turn = next(state for state in game.states if state.turn == 3)
+    (pool,) = (
+        obj
+        for zone in next_steuer_turn.zones
+        if zone.kind == "Battlefield"
+        for obj in zone.objects
+        if cards[obj.grp_id].name == "Breeding Pool"
+    )
+    assert pool.tapped is None
     final = game.states[-1]
     names = {
         cards[obj.grp_id].name: obj for zone in final.zones for obj in zone.objects
@@ -707,6 +809,25 @@ def test_spotlight_broadcast_projects_counted_hands_and_final_combat() -> None:
     assert opening_hands[2].object_count == 6
     (harmonizer,) = opening_hands[2].objects
     assert corpus.cards[harmonizer.grp_id].name == "Mightform Harmonizer"
+
+    transcript = corpus.transcripts[game_id]
+    opening = transcript.timeline.index(transcript.looks[0])
+    sizes = []
+    for entry, state in zip(transcript.timeline[opening:], game.states, strict=True):
+        if not isinstance(entry, Play) or "amasses Goblins" not in entry.text:
+            continue
+        (army,) = (
+            obj
+            for zone in state.zones
+            if zone.kind == "Battlefield"
+            for obj in zone.objects
+            if corpus.cards[obj.grp_id].name == "Goblin Army"
+        )
+        sizes.append((army.power, army.toughness))
+    assert sizes == [(size, size) for size in range(1, 14)]
+    amass, draw = (play for play in transcript.plays if play.at_s == 2852)
+    assert not amass.moves
+    assert draw.moves == (CardMove(from_zone=(1, "Library"), to_zone=(1, "Hand")),)
 
     final = game.states[-1]
     attacking = {

@@ -47,12 +47,12 @@ table (optional)**, and click **Open Arena log**. The card table supplies names
 and metadata for cards outside Arena's catalog.
 
 Use **Next** to step through turns, plays that change the board, and broadcast
-looks. Consecutive snapshots of the same position share a timeline stop.
-**Show both hands** reveals the hand identities recorded by the broadcast. Cards with unknown
-identities appear as card backs when the hand count is known. Read the linked
-play-by-play for narration, camera gaps, and uncertainty notes.
-Turn headings come from the transcript's turn entries. Linked timestamps identify
-each play and observation within the broadcast.
+looks. An attack or a change in power and toughness can appear on the play
+where it happens. Consecutive snapshots of the same position share a timeline
+stop. **Show both hands** reveals the hand identities recorded by the broadcast.
+Cards with unknown identities appear as card backs when the hand count is known.
+The play-by-play lists card moves under each play and marks camera gaps and
+uncertainties. Its timestamps link to the corresponding plays and observations.
 
 ### Transcribe a cataloged game
 
@@ -205,7 +205,9 @@ The game catalog supplies the range for the transcript's `video` ID.
 - **`entry: "turn"`** records the game `turn` and `active_seat` at the first
   evidence of that turn. Record the first visible turn before the opening
   look. Turn numbers increase and turn 1 belongs to the starting seat.
-  An extra turn can keep the same active seat.
+  An extra turn can keep the same active seat. Starting a turn clears all
+  attacks from the previous turn and makes the active player's previous tap
+  states unknown.
 - **`entry: "play"`** describes an action with its `kind`, `text` and
   `evidence` (`frame`, `caption`, `both`, or `inferred`). Put its card
   moves under `moves` and signed life changes under `life_change`, keyed by
@@ -214,17 +216,18 @@ The game catalog supplies the range for the transcript's `video` ID.
   Omit `card` for an unnamed card and omit an endpoint when the broadcast
   leaves it unknown or an object enters or leaves the game. Use
   `concealed: true` if a named card arrives outside the visible part of a
-  tracked zone. Arrivals append to the destination. Mulligans and keeps before
+  tracked zone. Arrivals append to the destination. Record taps, attacks,
+  face changes and sizes in `cards`. Compilation applies moves before card
+  states, so a card can enter tapped in one play. Mulligans and keeps before
   the opening look contribute narration.
 - **`entry: "look"`** records the phase, step, or other facts seen at that time.
   Record the visible starting position on the first look. A later look can
   check a single life total, a zone `count`, or the zone's visible `cards`. Comparisons use
-  resolved printings and include duplicate copies. Use zone `details` keyed
-  by zero-based visible card index for observed changes such as a creature's
-  power or a transformed face. Omitted life and zone facts carry forward
-  from the derived position. Phase and step carry between looks within a
-  turn. Use `unobserved` with a list of zone addresses when the log should
-  leave a zone out.
+  resolved printings and include duplicate copies. Use the same `cards`
+  field as a play to record observed attributes of individual cards. A later
+  look updates those attributes to match the footage. Omitted life and zone
+  facts carry forward from the derived position. Phase and step last until
+  the next look or turn. Use `unobserved` to list zones absent from the view.
 - **Camera gaps** start with a look containing `gap_before` and the visible
   position after the cut. It starts from the facts on the new frame.
   Use a look's `note` for uncertainty or context.
@@ -232,14 +235,21 @@ The game catalog supplies the range for the transcript's `video` ID.
   `text` and `evidence`. Set `how` to `concession` or `lethal_damage`, and
   record lethal damage as a play. The writer uses Arena's result labels.
 
+Address a card state by `zone` and card name or printing reference. For example,
+`{"zone": [2, "Battlefield"], "card": "Breeding Pool", "tapped": true}`
+records a tap on seat 2's Breeding Pool. For multiple visible copies of the
+same resolved printing, set `nth` to the one-based copy number in the
+zone's visible order. Omitted attributes carry forward. Use `"tapped": null`
+when the tap state is unknown or `"attacking": false` to clear an attack.
+
 Validation applies the moves and checks the derived positions against
 the facts in each look. A discrepancy identifies the VOD second.
 Compilation opens on the first look and writes a GRE position after each
 subsequent turn, play, and look. It links unique visible copies across positions.
 Use the frame or caption as the source for each check. The erasure report
 identifies plays whose effects could be erased one at a time without a
-validation failure. Use it to find places where another look could verify a
-card move or life total.
+validation failure. It erases a play's moves, card states, and life changes
+together. Use it to find places where another look could verify a change.
 
 ## Sources and boundaries
 

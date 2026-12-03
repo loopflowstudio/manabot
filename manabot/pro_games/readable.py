@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from manabot.pro_games.cards import CardTable, resolve_cards
 from manabot.pro_games.decks import DeckLists, deck_for
-from manabot.pro_games.schema import GameSource, GameTranscript, Play, Player, Turn
+from manabot.pro_games.schema import (
+    CardMove,
+    GameSource,
+    GameTranscript,
+    Play,
+    Player,
+    Turn,
+    ZoneAddress,
+)
 
 
 def game_title(players: tuple[Player, Player]) -> str:
@@ -18,6 +26,21 @@ def moment(url: str, second: int) -> str:
         f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
     )
     return f"[{label}]({url}&t={second}s)"
+
+
+def move_line(move: CardMove, name: str, players: tuple[Player, Player]) -> str:
+    def zone_label(address: ZoneAddress) -> str:
+        seat, zone = address
+        return f"{players[seat - 1].name}’s {zone.lower()}"
+
+    parts = [name]
+    if move.from_zone:
+        parts.append(f"from {zone_label(move.from_zone)}")
+    if move.to_zone:
+        parts.append(f"to {zone_label(move.to_zone)}")
+    if move.concealed:
+        parts.append("(concealed)")
+    return "  - " + " ".join(parts)
 
 
 def play_by_play(
@@ -65,6 +88,9 @@ def play_by_play(
             lines.append(
                 f"- {moment(url, entry.at_s)} {entry.text} *({entry.evidence})*"
             )
+            for move in entry.moves:
+                name = cards[card_ids[move.card]].name if move.card else "Unnamed card"
+                lines.append(move_line(move, name, players))
             continue
         if entry.gap_before:
             lines.append(f"- {moment(url, entry.at_s)} **Gap.** {entry.gap_before}")

@@ -112,10 +112,11 @@ def main() -> None:
                 )
                 unchecked = unchecked_plays(game_id, transcript, games, cards)
                 changes = sum(
-                    bool(play.moves or play.life_change) for play in transcript.plays
+                    bool(play.moves or play.cards or play.life_change)
+                    for play in transcript.plays
                 )
                 print(
-                    f"    Erasure unnoticed: {len(unchecked)}/{changes} plays with moves or life changes"
+                    f"    Erasure unnoticed: {len(unchecked)}/{changes} plays with position changes"
                 )
                 for play in unchecked:
                     print(f"      {play.at_s}s · {play.text}")

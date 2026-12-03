@@ -85,7 +85,8 @@
       "kind": "land",
       "text": "Huschenbeth plays Hallowed Fountain tapped.",
       "evidence": "frame",
-      "moves": [{"card": "Hallowed Fountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Hallowed Fountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": true}]
     },
     {
       "entry": "look",
@@ -103,8 +104,10 @@
             {"card": "No More Lies"}
           ],
           "count": 6
-        },
-        {"seat": 1, "kind": "Battlefield", "details": {"0": {"card": "Hallowed Fountain", "tapped": true}}}
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": true}
       ]
     },
     {"entry": "turn", "at_s": 86, "turn": 2, "active_seat": 2},
@@ -124,7 +127,8 @@
       "kind": "land",
       "text": "Sajgalik plays Abandoned Air Temple tapped.",
       "evidence": "frame",
-      "moves": [{"card": "Abandoned Air Temple", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Abandoned Air Temple", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": true}]
     },
     {
       "entry": "look",
@@ -141,8 +145,10 @@
             {"card": "Plains"}
           ],
           "count": 5
-        },
-        {"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Abandoned Air Temple", "tapped": true}}}
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": true}
       ]
     },
     {"entry": "turn", "at_s": 91, "turn": 3, "active_seat": 1},
@@ -180,8 +186,10 @@
             {"card": "No More Lies"}
           ],
           "count": 6
-        },
-        {"seat": 1, "kind": "Battlefield", "details": {"0": {"card": "Hallowed Fountain"}}}
+        }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Hallowed Fountain", "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 94, "turn": 4, "active_seat": 2},
@@ -218,8 +226,10 @@
             {"card": "Llanowar Elves"}
           ],
           "count": 5
-        },
-        {"seat": 2, "kind": "Battlefield", "details": {"0": {"card": "Abandoned Air Temple"}}}
+        }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Abandoned Air Temple", "tapped": null}
       ]
     },
     {"entry": "turn", "at_s": 99, "turn": 5, "active_seat": 1},
@@ -310,7 +320,8 @@
       "kind": "activate",
       "text": "Huschenbeth activates Jace to put him at four loyalty and makes a 1/1 Illusion.",
       "evidence": "frame",
-      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "power": 1, "toughness": 1, "tapped": false}]
     },
     {
       "entry": "play",
@@ -338,12 +349,10 @@
             {"card": "No More Lies"}
           ],
           "count": 6
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"4": {"card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}}
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}
       ]
     },
     {"entry": "turn", "at_s": 123, "turn": 8, "active_seat": 2},
@@ -434,7 +443,9 @@
       "seat": 1,
       "kind": "activate",
       "text": "Huschenbeth raises Jace to five loyalty and makes a second 1/1 Illusion.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 1, "toughness": 1, "tapped": false}]
     },
     {
       "entry": "play",
@@ -452,10 +463,7 @@
       "kind": "trigger",
       "text": "Surrak’s ability draws Sajgalik a card in response to being targeted.",
       "evidence": "both",
-      "moves": [
-        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]},
-        {"card": "Starting Town", "to_zone": [2, "Hand"]}
-      ]
+      "moves": [{"card": "Starting Town", "to_zone": [2, "Hand"]}]
     },
     {
       "entry": "play",
@@ -464,7 +472,11 @@
       "kind": "resolve",
       "text": "Get Lost destroys Surrak and gives Sajgalik two Map tokens.",
       "evidence": "both",
-      "moves": [{"card": "Map", "to_zone": [2, "Battlefield"]}, {"card": "Map", "to_zone": [2, "Battlefield"]}]
+      "moves": [
+        {"card": "Map", "to_zone": [2, "Battlefield"]},
+        {"card": "Map", "to_zone": [2, "Battlefield"]},
+        {"card": "Surrak, Elusive Hunter", "from_zone": [2, "Battlefield"], "to_zone": [2, "Graveyard"]}
+      ]
     },
     {
       "entry": "play",
@@ -473,7 +485,7 @@
       "kind": "attack",
       "text": "The first Illusion attacks Sajgalik.",
       "evidence": "frame",
-      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -516,15 +528,11 @@
             {"card": "Seam Rip"}
           ],
           "count": 7
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "4": {"card": "tfra/4", "power": 1, "toughness": 1, "tapped": true, "attacking": false},
-            "5": {"card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}
-          }
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 1, "toughness": 1, "tapped": true, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
       ]
     },
     {"entry": "turn", "at_s": 172, "turn": 10, "active_seat": 2},
@@ -564,7 +572,9 @@
       "kind": "land",
       "text": "Sajgalik plays Temple Garden untapped, paying two life.",
       "evidence": "frame",
-      "moves": [{"card": "Temple Garden", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"]}]
+      "moves": [{"card": "Temple Garden", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"]}],
+      "life_change": {"2": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Temple Garden", "tapped": false}]
     },
     {
       "entry": "play",
@@ -573,8 +583,7 @@
       "kind": "cast",
       "text": "Sajgalik casts Llanowar Elves.",
       "evidence": "frame",
-      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
-      "life_change": {"2": -2}
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -660,12 +669,10 @@
             {"card": "No More Lies"}
           ],
           "count": 9
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"4": {"card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}}
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -675,11 +682,7 @@
       "kind": "cast",
       "text": "Huschenbeth casts Seam Rip, targeting Llanowar Elves.",
       "evidence": "frame",
-      "moves": [
-        {"card": "Seam Rip", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]},
-        {"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]},
-        {"from_zone": [1, "Battlefield"]}
-      ]
+      "moves": [{"card": "Seam Rip", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -696,7 +699,8 @@
       "seat": 1,
       "kind": "resolve",
       "text": "Seam Rip exiles Llanowar Elves and stays on the battlefield.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Exile"]}]
     },
     {
       "entry": "play",
@@ -705,10 +709,8 @@
       "kind": "activate",
       "text": "Huschenbeth raises Jace to six loyalty and makes a third 1/1 Illusion.",
       "evidence": "frame",
-      "moves": [
-        {"card": "The Theorist, Jace Beleren", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
-        {"card": "tfra/4", "to_zone": [1, "Battlefield"]}
-      ]
+      "moves": [{"card": "tfra/4", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 1, "toughness": 1, "tapped": false}]
     },
     {
       "entry": "play",
@@ -716,7 +718,8 @@
       "seat": 1,
       "kind": "discard",
       "text": "Huschenbeth discards a spare The Theorist, Jace Beleren at cleanup.",
-      "evidence": "both"
+      "evidence": "both",
+      "moves": [{"card": "The Theorist, Jace Beleren", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]}]
     },
     {
       "entry": "look",
@@ -749,12 +752,10 @@
             {"card": "Bejeweled Warg"}
           ],
           "count": 6
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {"7": {"card": "tfra/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}}
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 1, "toughness": 1, "tapped": false, "attacking": false}
       ]
     },
     {"entry": "turn", "at_s": 341, "turn": 12, "active_seat": 2},
@@ -839,7 +840,8 @@
       "seat": 2,
       "kind": "trigger",
       "text": "Michelangelo enters and creates a Mutagen token.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "moves": [{"card": "Mutagen", "to_zone": [2, "Battlefield"]}]
     },
     {
       "entry": "play",
@@ -848,7 +850,9 @@
       "kind": "land",
       "text": "Sajgalik plays Multiversal Passage and pays two life to have it enter untapped.",
       "evidence": "frame",
-      "moves": [{"card": "Multiversal Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Multiversal Passage", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "life_change": {"2": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Multiversal Passage", "tapped": false}]
     },
     {
       "entry": "play",
@@ -874,7 +878,9 @@
       "seat": 2,
       "kind": "activate",
       "text": "Sajgalik sacrifices the Mutagen targeting Surrak. Michelangelo increases the effect to two +1/+1 counters.",
-      "evidence": "both"
+      "evidence": "both",
+      "moves": [{"card": "Mutagen", "from_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5}]
     },
     {
       "entry": "play",
@@ -883,7 +889,7 @@
       "kind": "attack",
       "text": "Sajgalik attacks with the 6/5 Surrak.",
       "evidence": "frame",
-      "life_change": {"2": -2}
+      "cards": [{"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "attacking": true, "tapped": true}]
     },
     {
       "entry": "look",
@@ -904,12 +910,10 @@
             {"card": "Bejeweled Warg"}
           ],
           "count": 6
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {"3": {"card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5, "tapped": true, "attacking": true}}
         }
+      ],
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Surrak, Elusive Hunter", "power": 6, "toughness": 5, "tapped": true, "attacking": true}
       ]
     },
     {
@@ -919,7 +923,10 @@
       "kind": "cast",
       "text": "Huschenbeth casts Jace’s Machinations on Sajgalik’s turn. It creates a Jace token with eight loyalty and lets him use his Jaces’ loyalty abilities at instant speed.",
       "evidence": "both",
-      "moves": [{"card": "Jace's Machinations", "to_zone": [1, "Graveyard"]}, {"to_zone": [1, "Battlefield"]}]
+      "moves": [
+        {"card": "Jace's Machinations", "from_zone": [1, "Hand"], "to_zone": [1, "Graveyard"]},
+        {"card": "Jace", "to_zone": [1, "Battlefield"]}
+      ]
     },
     {
       "entry": "play",
@@ -928,10 +935,7 @@
       "kind": "activate",
       "text": "The Jace token uses its −3 to draw a card, leaving five loyalty.",
       "evidence": "inferred",
-      "moves": [
-        {"card": "Day of Judgment", "to_zone": [1, "Hand"]},
-        {"card": "Jace", "to_zone": [1, "Battlefield"]}
-      ]
+      "moves": [{"card": "Day of Judgment", "to_zone": [1, "Hand"]}]
     },
     {
       "entry": "play",
@@ -946,8 +950,14 @@
           "from_zone": [1, "Battlefield"],
           "to_zone": [1, "Graveyard"]
         },
-        {"card": "Consult the Star Charts", "to_zone": [1, "Hand"]},
-        {"card": "Deserted Beach", "to_zone": [1, "Hand"]}
+        {"card": "Consult the Star Charts", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]},
+        {"card": "Deserted Beach", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]},
+        {"card": "Jace's Machinations", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]}
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 12, "toughness": 12}
       ]
     },
     {
@@ -972,16 +982,12 @@
             {"card": "No More Lies"}
           ],
           "count": 11
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "3": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
-            "4": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false},
-            "6": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": false, "attacking": false}
-          }
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12, "tapped": false, "attacking": false},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 3, "power": 12, "toughness": 12, "tapped": false, "attacking": false}
       ]
     },
     {
@@ -990,8 +996,7 @@
       "seat": 1,
       "kind": "block",
       "text": "Huschenbeth blocks Surrak with an enlarged Illusion.",
-      "evidence": "inferred",
-      "moves": [{"card": "tfra/4", "from_zone": [1, "Battlefield"]}]
+      "evidence": "inferred"
     },
     {
       "entry": "play",
@@ -1017,7 +1022,8 @@
       "seat": 2,
       "kind": "resolve",
       "text": "Seam Rip exiles one Illusion. Two remain.",
-      "evidence": "both"
+      "evidence": "both",
+      "moves": [{"card": "tfra/4", "from_zone": [1, "Battlefield"]}]
     },
     {
       "entry": "look",
@@ -1077,7 +1083,11 @@
       "seat": 1,
       "kind": "attack",
       "text": "Huschenbeth turns both 12/12 Illusions sideways with Sajgalik at 15.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "attacking": true, "tapped": true},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "look",
@@ -1114,15 +1124,11 @@
             {"card": "Michelangelo, Weirdness to 11"}
           ],
           "count": 6
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "3": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true},
-            "5": {"card": "tfra/4", "power": 12, "toughness": 12, "tapped": true, "attacking": true}
-          }
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 1, "power": 12, "toughness": 12, "tapped": true, "attacking": true},
+        {"zone": [1, "Battlefield"], "card": "tfra/4", "nth": 2, "power": 12, "toughness": 12, "tapped": true, "attacking": true}
       ]
     },
     {

@@ -78,7 +78,8 @@
       "kind": "land",
       "text": "Nielsen starts with Sacred Foundry tapped.",
       "evidence": "both",
-      "moves": [{"card": "Sacred Foundry", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Sacred Foundry", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Sacred Foundry", "tapped": true}]
     },
     {"entry": "turn", "at_s": 4236, "turn": 2, "active_seat": 1},
     {
@@ -228,7 +229,8 @@
           "from_zone": [2, "Hand"],
           "to_zone": [2, "Battlefield"]
         }
-      ]
+      ],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Needleverge Pathway // Pillarverge Pathway", "face": "back"}]
     },
     {
       "entry": "play",
@@ -246,22 +248,17 @@
       "kind": "attack",
       "text": "The hasty Legionnaire hits Manfield for 2.",
       "evidence": "both",
-      "life_change": {"1": -2}
+      "life_change": {"1": -2},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Tenth District Legionnaire", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 4460, "turn": 6, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 4460,
       "life": {"1": 18},
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {
-            "2": {"card": "Needleverge Pathway // Pillarverge Pathway", "face": "back"},
-            "3": {"card": "Tenth District Legionnaire", "tapped": true}
-          }
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Needleverge Pathway // Pillarverge Pathway", "face": "back"},
+        {"zone": [2, "Battlefield"], "card": "Tenth District Legionnaire", "tapped": true}
       ]
     },
     {
@@ -300,7 +297,8 @@
       "seat": 1,
       "kind": "activate",
       "text": "Manfield animates Mutavault.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Mutavault", "power": 2, "toughness": 2, "card_types": ["Land", "Creature"]}]
     },
     {
       "entry": "play",
@@ -309,14 +307,15 @@
       "kind": "attack",
       "text": "Mutavault hits Nielsen for 2.",
       "evidence": "both",
-      "life_change": {"2": -2}
+      "life_change": {"2": -2},
+      "cards": [{"zone": [1, "Battlefield"], "card": "Mutavault", "attacking": true, "tapped": true}]
     },
     {"entry": "turn", "at_s": 4520, "turn": 7, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 4520,
       "life": {"2": 18},
-      "zones": [{"seat": 1, "kind": "Battlefield", "details": {"1": {"card": "Mutavault", "tapped": true}}}]
+      "cards": [{"zone": [1, "Battlefield"], "card": "Mutavault", "power": null, "toughness": null, "card_types": null}]
     },
     {
       "entry": "play",
@@ -369,7 +368,8 @@
       "kind": "cast",
       "text": "Nielsen flashes back Homestead Courage, adding two more counters between heroic and the spell. The Hoplite will remain 4/5.",
       "evidence": "both",
-      "moves": [{"card": "Homestead Courage", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}]
+      "moves": [{"card": "Homestead Courage", "from_zone": [2, "Graveyard"], "to_zone": [2, "Exile"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Favored Hoplite", "power": 4, "toughness": 5}]
     },
     {"entry": "turn", "at_s": 4576, "turn": 8, "active_seat": 1},
     {
@@ -377,13 +377,15 @@
       "at_s": 4576,
       "note": "The fourth land is visible in the overhead, but its identity is unclear.",
       "zones": [
-        {"seat": 1, "kind": "Battlefield", "details": {"1": {"card": "Mutavault"}}},
         {
           "seat": 2,
           "kind": "Battlefield",
-          "details": {"3": {"card": "Favored Hoplite", "power": 4, "toughness": 5}},
           "count": 5
         }
+      ],
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Mutavault", "tapped": null},
+        {"zone": [2, "Battlefield"], "card": "Favored Hoplite", "power": 4, "toughness": 5}
       ]
     },
     {
@@ -426,7 +428,8 @@
       "kind": "trigger",
       "text": "Chapter I creates a 2/2 Goblin Shaman.",
       "evidence": "both",
-      "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "tneo/8", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tneo/8", "power": 2, "toughness": 2}]
     },
     {"entry": "turn", "at_s": 4601, "turn": 9, "active_seat": 2},
     {
@@ -468,7 +471,8 @@
       "kind": "attack",
       "text": "Favored Hoplite attacks Manfield for 4.",
       "evidence": "both",
-      "life_change": {"1": -4}
+      "life_change": {"1": -4},
+      "cards": [{"zone": [2, "Battlefield"], "card": "Favored Hoplite", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -515,7 +519,9 @@
       "kind": "attack",
       "text": "The Goblin Shaman hits Nielsen for 2, after making a Treasure on attack.",
       "evidence": "both",
-      "life_change": {"2": -2}
+      "life_change": {"2": -2},
+      "moves": [{"card": "Treasure", "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": true, "tapped": true}]
     },
     {
       "entry": "play",
@@ -524,7 +530,8 @@
       "kind": "land",
       "text": "Manfield adds Swamp as land five.",
       "evidence": "both",
-      "moves": [{"card": "Swamp", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [{"card": "Swamp", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}],
+      "cards": [{"zone": [1, "Battlefield"], "card": "tneo/8", "attacking": false}]
     },
     {
       "entry": "play",
@@ -533,11 +540,13 @@
       "kind": "cast",
       "text": "Manfield spends the Treasure and his lands to cast Vein Ripper.",
       "evidence": "both",
-      "moves": [{"card": "Vein Ripper", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+      "moves": [
+        {"card": "Vein Ripper", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]},
+        {"card": "Treasure", "from_zone": [1, "Battlefield"]}
+      ]
     },
     {"entry": "turn", "at_s": 4726, "turn": 11, "active_seat": 2},
     {"entry": "look", "at_s": 4726, "life": {"2": 16}},
-    {"entry": "turn", "at_s": 4737, "turn": 12, "active_seat": 1},
     {
       "entry": "play",
       "at_s": 4737,
@@ -568,7 +577,8 @@
       "kind": "cast",
       "text": "Nielsen casts Tenth District Legionnaire from exile and puts the Showdown counter on Favored Hoplite.",
       "evidence": "both",
-      "moves": [{"card": "Tenth District Legionnaire", "from_zone": [2, "Exile"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Tenth District Legionnaire", "from_zone": [2, "Exile"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Favored Hoplite", "power": 5, "toughness": 6}]
     },
     {
       "entry": "play",
@@ -577,7 +587,8 @@
       "kind": "cast",
       "text": "Nielsen casts Monastery Swiftspear from exile and puts the Showdown counter on the Legionnaire.",
       "evidence": "both",
-      "moves": [{"card": "Monastery Swiftspear", "from_zone": [2, "Exile"], "to_zone": [2, "Battlefield"]}]
+      "moves": [{"card": "Monastery Swiftspear", "from_zone": [2, "Exile"], "to_zone": [2, "Battlefield"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Tenth District Legionnaire", "power": 3, "toughness": 3}]
     },
     {
       "entry": "play",
@@ -611,7 +622,12 @@
       "seat": 2,
       "kind": "attack",
       "text": "Nielsen attacks with all three creatures.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Favored Hoplite", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Tenth District Legionnaire", "attacking": true, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Monastery Swiftspear", "attacking": true, "tapped": true}
+      ]
     },
     {
       "entry": "play",
@@ -628,7 +644,8 @@
       "kind": "cast",
       "text": "Nielsen protects Swiftspear with Loran’s Escape. Prowess grows it and the Showdown counter goes on the Hoplite.",
       "evidence": "both",
-      "moves": [{"card": "Loran's Escape", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}]
+      "moves": [{"card": "Loran's Escape", "from_zone": [2, "Hand"], "to_zone": [2, "Graveyard"]}],
+      "cards": [{"zone": [2, "Battlefield"], "card": "Favored Hoplite", "power": 6, "toughness": 7}]
     },
     {
       "entry": "play",
@@ -647,20 +664,15 @@
       "evidence": "both",
       "life_change": {"1": -12}
     },
+    {"entry": "turn", "at_s": 5120, "turn": 12, "active_seat": 1},
     {
       "entry": "look",
       "at_s": 5120,
       "life": {"1": 2},
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "details": {
-            "3": {"card": "Favored Hoplite", "power": 6, "toughness": 7, "tapped": true},
-            "5": {"card": "Tenth District Legionnaire", "power": 5, "toughness": 5, "tapped": true},
-            "6": {"card": "Monastery Swiftspear", "tapped": true}
-          }
-        }
+      "cards": [
+        {"zone": [2, "Battlefield"], "card": "Favored Hoplite", "power": 6, "toughness": 7, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Tenth District Legionnaire", "power": 5, "toughness": 5, "tapped": true},
+        {"zone": [2, "Battlefield"], "card": "Monastery Swiftspear", "tapped": true}
       ]
     },
     {
@@ -669,7 +681,8 @@
       "seat": 1,
       "kind": "trigger",
       "text": "Fable’s third chapter returns it transformed as Reflection of Kiki-Jiki.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"}]
     },
     {
       "entry": "play",
@@ -695,8 +708,10 @@
       "seat": 1,
       "kind": "activate",
       "text": "Sorin puts a +1/+1 counter on Vein Ripper.",
-      "evidence": "both"
+      "evidence": "both",
+      "cards": [{"zone": [1, "Battlefield"], "card": "Vein Ripper", "power": 7, "toughness": 6}]
     },
+    {"entry": "turn", "at_s": 5315, "turn": 13, "active_seat": 2},
     {
       "entry": "play",
       "at_s": 5315,
@@ -705,20 +720,13 @@
       "text": "Nielsen turns over the top card of his library and sees no trample spell.",
       "evidence": "both"
     },
-    {"entry": "turn", "at_s": 5315, "turn": 13, "active_seat": 2},
     {
       "entry": "look",
       "at_s": 5315,
       "note": "Nielsen reveals the top card just before extending his hand.",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "details": {
-            "4": {"card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
-            "7": {"card": "Vein Ripper", "power": 7, "toughness": 6}
-          }
-        }
+      "cards": [
+        {"zone": [1, "Battlefield"], "card": "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki", "face": "back"},
+        {"zone": [1, "Battlefield"], "card": "Vein Ripper", "power": 7, "toughness": 6}
       ]
     }
   ]

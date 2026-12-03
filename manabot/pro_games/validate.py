@@ -95,7 +95,9 @@ def validate(
                 turn = entry
                 continue
             if isinstance(entry, Play):
-                if previous is None and (entry.moves or entry.life_change):
+                if previous is None and (
+                    entry.moves or entry.cards or entry.life_change
+                ):
                     raise ValueError(
                         f"play at {entry.at_s}s changes the position before the opening look"
                     )
@@ -125,12 +127,14 @@ def unchecked_plays(
     catalog: dict[str, GameSource],
     cards: CardTable,
 ) -> tuple[Play, ...]:
-    """Find plays whose moves and life changes can be erased without rejection."""
+    """Find plays whose recorded position changes can be erased without rejection."""
     unchecked = []
     for index, entry in enumerate(transcript.timeline):
-        if not isinstance(entry, Play) or not (entry.moves or entry.life_change):
+        if not isinstance(entry, Play) or not (
+            entry.moves or entry.cards or entry.life_change
+        ):
             continue
-        erased = entry.model_copy(update={"moves": (), "life_change": {}})
+        erased = entry.model_copy(update={"moves": (), "cards": (), "life_change": {}})
         timeline = (
             *transcript.timeline[:index],
             erased,

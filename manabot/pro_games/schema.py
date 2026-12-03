@@ -7,7 +7,14 @@ from datetime import date
 from functools import cached_property
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from managym.arena_log import ArenaPhase, ArenaResult, ArenaSeat, ArenaStep
 from managym.card_capture import Zone
@@ -207,16 +214,29 @@ type ZoneCount = Annotated[int, Field(ge=0)]
 type SeatNumber = Annotated[int, Field(ge=1, le=2)]
 
 
+class CardState(ObservedCard):
+    """Attributes of a visible card, with a one-based ordinal for duplicate copies."""
+
+    zone: ZoneAddress
+    nth: int | None = Field(default=None, ge=1)
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        # Missing state carries forward. An explicit null clears a field.
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if key in self.model_fields_set
+        }
+
+
 class ZoneLook(Record):
-    """A zone's visible cards, count, or attributes of individual visible cards."""
+    """The visible cards or count observed in a zone."""
 
     seat: ArenaSeat
     kind: Zone
     cards: tuple[ObservedCard, ...] | None = None
     count: ZoneCount | None = None
-    details: dict[Annotated[int, Field(ge=0)], ObservedCard] = Field(
-        default_factory=dict
-    )
 
     @property
     def address(self) -> ZoneAddress:
@@ -243,6 +263,7 @@ class Look(Record):
     step: ArenaStep | None = None
     life: dict[SeatNumber, int] = Field(default_factory=dict)
     zones: tuple[ZoneLook, ...] = ()
+    cards: tuple[CardState, ...] = ()
     unobserved: tuple[ZoneAddress, ...] = ()
     gap_before: str | None = None
     note: str | None = None
@@ -292,6 +313,7 @@ class Play(Record):
     text: str = Field(min_length=1)
     evidence: Evidence
     moves: tuple[CardMove, ...] = ()
+    cards: tuple[CardState, ...] = ()
     life_change: dict[SeatNumber, int] = Field(default_factory=dict)
 
 
@@ -324,17 +346,21 @@ class GameTranscript(Record):
 
     def card_references(self) -> set[str]:
         references: set[str] = set()
+        cards: list[ObservedCard] = []
         for entry in self.timeline:
             if isinstance(entry, Play):
                 references.update(
                     move.card for move in entry.moves if move.card is not None
                 )
+                cards.extend(entry.cards)
             elif isinstance(entry, Look):
+                cards.extend(entry.cards)
                 for zone in entry.zones:
-                    for card in (*(zone.cards or ()), *zone.details.values()):
-                        references.add(card.card)
-                        if card.copy_of is not None:
-                            references.add(card.copy_of)
+                    cards.extend(zone.cards or ())
+        for card in cards:
+            references.add(card.card)
+            if card.copy_of is not None:
+                references.add(card.copy_of)
         return references
 
 
