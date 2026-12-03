@@ -325,6 +325,33 @@ Both curated benchmarks stayed under the regression threshold. General
 board-wide grants, mana search and the cost of simulating each legal
 offer remain with `engine-performance`.
 
+#### Engine-measure · 2026-12-02
+
+Re-ran the candidate `d85e9943a` release benchmarks (default features) and
+reused the card-perf base readings. `bench_steps` reproduced digest
+`14376018159429316568` over 117,146 steps in 35,413,069,341 instructions
+(base 36,211,416,608). `bench_search` reproduced all three BLAKE3 score
+digests in 612,199,682,801 instructions (base 616,859,727,337).
+
+The CPU samples (`sample`) put `bench_steps` time in observation
+construction: `memmove`, `Observation::definition_counts`,
+`populate_permanents`, `action_focus`, state-based batches and layer
+evaluation. `bench_search` time sits in `priority_action_space`,
+`suspended_decision_action_space`, `reserve_mana_callers`,
+`permanent_matches_spec`, layer evaluation and `effective_spell_cost`. This
+branch changes none of those functions. They are pre-existing global
+hotspots and belong to `engine-performance`.
+
+The one superlinear path this branch adds is dusk: each transformation
+examines every Wildsong Howler, so 16 / 6 gives 96 examinations and adds
+about 0.6M instructions once per night. That is about two average
+`bench_steps` steps (~302k instructions each) per day/night change. The
+ship-review steer deliberately removed the transform-observer index (#7)
+that would have avoided this cost. **No slices planned.** The profile
+shows no bottleneck that this branch introduced and is worth the added
+mechanism. The planned 12-permanent dusk point was not run, because the
+4/8/16 series already shows the scaling.
+
 ## Publication verification · 2026-12-02
 
 Synced `6d59deef5` onto `main` with no conflicts. All 32 requested card
