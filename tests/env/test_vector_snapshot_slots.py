@@ -193,6 +193,12 @@ def test_slot_admission_precedes_publication_and_seed_consumption() -> None:
         (managym.SlotLoad.snapshot(0, other.snapshot()), "memory"),
         (
             managym.SlotLoad.snapshot(
+                0, root, managym.RestoreOptions.exact(enable_decision_memory=True)
+            ),
+            "memory",
+        ),
+        (
+            managym.SlotLoad.snapshot(
                 0, root, managym.RestoreOptions.exact(forced_first_action=999)
             ),
             "forced_first_action",
