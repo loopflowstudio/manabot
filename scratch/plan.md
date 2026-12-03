@@ -6,15 +6,19 @@ Stacked on the MTG-609 build branch. A separate build keeps extending Scene cove
 - Rows are **nodes** and arrows are **edges** ("i agree with calling rows nodes too"). Rename throughout Scene: `managym/src/scene/`, `manabot/scene/`, `manabot/backends/torch/scene_policy.py`, tests, docs. This overrides the research's "keep arrow" suggestion. No compatibility aliases: Scene is private and has no saved checkpoints.
 - Every relation Arena draws or highlights between two things is an edge, derived from engine state, never card by card.
 
-## Build
-1. **Rename** rows→nodes, arrows→edges (types, fields, roles enum e.g. `EdgeRole`, functions, Python input fields, tests). One mechanical commit.
-2. **Edge coverage on the board.** Add standing edges the board lacks:
-   - `AttachedTo`: every attached Aura/Equipment/Fortification → its host (Scene v0 dropped this; v11 had it as a link column). Acceptance test: an Aura on a creature produces the edge, and changing the host changes the host's and Aura's outputs.
-   - Linked exile: a permanent holding cards in exile until it leaves (Oblivion Ring / Jailer style, v11 `has_exile_link`) → each card it holds, role e.g. `Holds`. Acceptance test with a real catalog card of that shape; the exiled card's identity reaches the holder.
-   - Audit the rest from engine state and add what exists in the engine: soulbond pairs, haunt, temporary control source, copy-of, "chosen" objects recorded as a permanent entered, attack target (player/planeswalker) if missing. List what you added and what the engine does not model in the plan.
-   - Keep `policy-input-shows-everything`: observability guards stay green.
-3. **Edges in every layer (research Design 1).** In each trunk block, a sublayer beside attention: for each edge a, `z_a = GELU(W_s u_s + W_t u_t + U e_a)` from current endpoint states and the edge vector (instruction span, role, operand/amount); add an output message to the target and one to the source, summed, weighted by sender stack count; output weights zero-initialised. Delete the one-shot `to_target`/`to_source` messages, and turn the prompt `about` special case into an `About` edge. Must work batched (packed jagged rows) and in scalar CPU forward; add a test that batched and per-scene logits/gradients agree.
-4. Keep the trunk as the current Scene baseline otherwise (pre-norm, QK RMS norm, aligned heads: width 160 → 5 heads; width 384 → 6 heads).
+## Implementation
+
+1. `bc898a3ea` renames Scene nodes and edges from native projection through Torch, tests and docs.
+2. `c878eefd1` joins attached permanents to hosts, exile holders to visible exiled objects, and sustaining sources to their affected permanents.
+3. `758bb5229` and `3535350a4` implement the trunk and acceptance tests. Each trunk block runs pre-norm attention with QK RMS normalization, bidirectional edge messages, then its feedforward layer. The prompt's subject is an ordinary `About` edge. Default heads are 5 at width 160 and 6 at width 384.
+
+## Board relation audit
+
+- `AttachedTo` joins the engine's attachment field to its exact host after both seats' permanents have nodes.
+- `Holds` reads every live exile link whose exact exiled appearance is visible. A card that returns to the battlefield is a new appearance.
+- `Sustains` joins the exact source of a continuous effect with a `WhileYouControlSource` duration to its affected permanent. Ty Lee's untap restriction records both. Ordinary end-of-turn control effects retain the source printing only.
+- `Attacks` already resolves defenders through `attack_target_subject` for players and planeswalkers. `Blocks` joins declared blockers to their attackers.
+- The engine has no soulbond or haunt pairing. A copy effect retains its root printing and exceptions. An entry choice is a color, creature type or card name. Neither supplies a chosen object occurrence.
 
 ## Not here
 - Do not rerun or redesign the supervised binding probe (Jack retired it as a decision tool; research item 8 is superseded). Keep existing swap/blank unit tests passing.

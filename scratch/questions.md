@@ -148,3 +148,15 @@ I used the engine's damage assignment walk to recover the source and recipient
 of each amount at the pending split. The saved list counts discretionary
 choices across *all* attackers and skips forced amounts. Scene reads each
 arrow's amount as the same integer program used by the offers, including zero.
+
+## Scene graph implementation
+
+Scene currently emits one node per occurrence. Preparation supplies a count
+of one per node. Each layer weights an edge's message by the count at its
+sending endpoint. The count test uses repeated identical edges to check both
+directions independently. Node stacking itself belongs to the other build.
+
+The edge-output projections start at zero. The swap, attachment, exile, and
+gradient tests assign them deterministic nonzero weights when testing what a
+learned message can carry. For the two board acceptance tests one block's
+global attention output is disabled, isolating the specific link.
