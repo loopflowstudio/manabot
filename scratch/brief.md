@@ -119,3 +119,14 @@ Jack: "why is this so card specific" … "i dwonder if these could be collapsed 
 Jack Heart (verbatim): "This redesign of the observation encoding scheme is promsing, but we've gone through ~40 updates as it rewrites the exact scheme for each slightly different offer presented by each card. This suggests to me that we haven't abstracted far enough to the high level idea of designing an encoding that represents what an agent "sees" as opposed to how it it is maintaiend in the engine.  Furthermore, in mtg-659 we are talking about putting in card predictions (potentialyl conditioned on deck predictions) as more nodes in this graph in order to make the model steerable with "reads" and support counterfactual strategy ("what if they had X in hand?" "what if we think its 50% likely they have X in hand?")"
 
 Proposal: [redesign.md](redesign.md). Not yet accepted.
+
+
+## Converged redesign: Player / Object / Effect / Turn + DecisionView (2026-12-03)
+
+Jack Heart approved the converged redesign in `scratch/redesign.md` and bound `session_0dc127abfbea4a5685ce1cc98da81e18` as the MTG-609 task session to write the plan and restart implementation and experimentation:
+- Node kinds renamed to **`Player` / `Object` / `Effect` / `Turn`** (`Effect` instead of `Item`/`Text`, plus `Turn` holding the game clock and fixed Comprehensive Rules rulebook).
+- **6 closed edge kinds** (`answers`, `source`, `affects`, `attached`, `attacks`, `blocks`); committed answers and legal offers are both `answers` edges with span pointers into holder text, plus lightweight `Effect` pile nodes for multi-card offers.
+- **Exhaustive `DecisionView`** in the engine keyed on `(decision, action)`, shared with Academy (deleting the 53 `PromptKind`s, 56 `OfferRole`s, and per-decision `offers.rs` arms).
+- **`offered` edges flow through per-block edge messages** with an `is_offered` bit and separate degree normalization (zero extra attention tokens; trunk and value head see legality; full `Offer` nodes kept as fallback arm).
+- **Cached static `card_bank[def_id]` + flat packed Rust batch** built before `pool` nodes.
+- **Belief/steering schema hook kept (`count: f32` + `certainty: f32`, `pool` nodes, no default prior hand nodes)**, while the **card-belief / counterfactual steering experiment is deferred to a later Task** (starting with read-sensitivity and sampled worlds before any $\alpha$-curriculum training).

@@ -1,13 +1,21 @@
 # MTG-609: Arena-rich policy observation
 
-Integrated plan: Neon's kickoff (`95abcf478`) revised by Astra's concept review
-(`scratch/concept-review-astra.page.html`, `03f3c1f9f`). Direction is
-[scratch/brief.md](brief.md). The first playable slice and its measurements are recorded below.
+**Active design (2026-12-03 converged redesign):** [scratch/redesign.md](redesign.md).
+Replaces the per-decision Scene projection (`managym/src/scene/`, ~40 card-specific
+passes) with a closed "text with blanks" ontology (`Player` / `Object` / `Effect` /
+`Turn`, 6 edge kinds, exhaustive `DecisionView` shared with Academy, `offered` edges
+in per-block messages, cached static `card_bank`, and `count` + `certainty` + `pool`
+nodes). Direction is [scratch/brief.md](brief.md). Earlier kickoff (`95abcf478`) and
+concept reviews (`03f3c1f9f`, `9f1109776`, `fb2cfa013`) are archived below; all
+directed fixtures, the GraphGPS trunk, recorded vector self-play (`2dd665e6c`),
+and Scene checkpointing (`4ced49b24`) carry forward.
 
 ## Done so far
 
+- `4ced49b24` Scene checkpoint admission, word/card rebinding, and `experiments/tla_frontier.py` Scene self-play wiring (`manabot/scene/checkpoint.py`, `tests/model/test_scene_checkpoint.py`). Passes `test_scene_checkpoint.py`, `test_scene_self_play.py`, `test_package_boundaries.py`, and `scripts/public_api.py check`.
+- `6137e2584` / `869e932a3` Katara `ActivationX` and 10-update local CPU self-play smoke (21 games, 3,912 decisions, 124 Adam steps, USD 0).
 - `f6a8f200b` Sublime Epiphany (`managym/cards/src/m21.rs`) with directed casts: bounce/copy swap, one creature targeted twice, target removed in response, counter a spell and an ability. Copy-resolution fix: `CreateTokenCopy` over a target reads the departed permanent's last known form (CR 608.2h; the review confirms it, do not re-litigate).
-- `51b35d764` private Scene payment slice: live pooled-mana decision → `managym._managym._scene(env)` → `manabot/scene/input.py` → `backends/torch/scene_policy.py` → native step. Offers carry spent unit and remaining cost; offer permutation preserves the chosen action; Lesson-restricted green units differ. Passed: both directed Rust tests, both Torch tests, pinned v11 pilot, public API check. One-thread CPU probe (two offers, w160, 8 heads, 1 block): 8 / 52 / 383 µs median for observation / preparation / forward. CUDA training and strength unmeasured.
+- `51b35d764` private Scene payment slice: live pooled-mana decision → `managym._managym._scene(env)` → `manabot/scene/input.py` → `backends/torch/scene_policy.py` → native step.
 - `9f1109776` concept review of the modal choice and the Scene slice (`scratch/concept-review.page.html`); dispositions below.
 
 ## Concept review 2026-12-02 (modal choice): settled
@@ -170,131 +178,71 @@ engine Scene test and the public API check with the rebuilt debug extension.
 - Shared-catalog embeddings and one attention stream are fixed at the Scene
   family boundary; no v11 `ModelConfig` knob can switch them off.
 
-### Nodes (one attention sequence)
+### Converged Scene ontology (`scratch/redesign.md`)
 
-Typed native columns in separate buffers, one learned sequence. Columns below
-are starting points; Pass 1 decides them against real decisions.
+Replaces the 9-node / 53-`PromptKind` / 56-`OfferRole` / 38-`EdgeRole` schema
+and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
 
-- **players** (2): life, zone counts, mana pool, turn counters, status flags,
-  knowledge streams (`known_hand`, `known_library`, `decklists`).
-- **cards**: visible cards outside battlefield and stack; zone, definition,
-  characteristics, play permissions. A known printing, a hidden card and a
-  visible object are three cases; a hidden card has no definition join.
-- **permanents**: effective (layered) characteristics of the face this viewer
-  sees; **owner and controller separately**; tapped, combat, damage,
-  counters summary. A face-down permanent is a targetable node with no printing.
-- **pending**: one node per visible occurrence: stack items, announcements in
-  flight, the resolving item, waiting triggers, delayed triggers, scheduled
-  turns/combats. Each has `text_ref` (the program it will run), controller,
-  snapshotted numbers, the **public colors spent** on it (exact contributions
-  where an effect reads them), and for a delayed trigger its **event predicate,
-  frequency and expiry** as text plus a `Watches` edge to the one object
-  incarnation it follows. A scheduled combat carries its restriction text
-  ("only land creatures can attack"). Opening-hand state belongs to the player
-  and prompt nodes.
-- **effects**: continuous effects with their own duration or several affected
-  objects; modification text plus `Affects` edges.
-- **prompt** (always 1): decision kind (exhaustive over `Decision`,
-  `PendingChoice`, `ActionSpaceKind`), turn/phase/step, the active instruction,
-  the **remaining cost as a structured program** (hybrid pips keep their
-  pairing: `{W/U}{B/R}` and `{W/B}{U/R}` differ), the interrupted cost when a
-  mana ability asks its own question, the **completion that resumes** (Scried
-  versus Surveilled), and for a replacement order the proposed event's kind,
-  amount and **cause**.
-
-### Stacked nodes (×N)
-
-Like Arena's "×5" token piles, rows that are indistinguishable to the viewer collapse into one row with a multiplicity `count`. Two rows are indistinguishable when their typed columns, installed badge programs and every arrow in and out are equal (a native content key computed after viewer projection). This covers identical untapped tokens, identical waiting or stacked triggers with no distinguishing target, source or "that creature", and an opponent's hidden hand cards.
-
-Collapsing is exact for attention: N equal keys with logit l receive the same total weight as one key with logit l + log N, and the N equal queries produce identical outputs. So each attention layer adds log(count) to the logit of a stacked key, and every pooled readout (value head, means) weights a stacked row by its count. Offers that differ only in which copy they name share one score with + log(count), and the native action is any copy's index. A grouped decision over copies (attack with k of 5 tokens) offers counts, not subsets. Rows split as soon as anything distinguishes them (one attacks, one gets a counter, triggers choose different targets).
-
-Pass 2 measures how much stacking shortens real TLA sequences (p50/p95 rows with and without it); stacking is built in Pass 2 if it pays. Confirm before build.
+- **4 closed node kinds:**
+  - **`Player`** (2): viewer and opponent (`life`, `is_viewer`, `active`,
+    `library_count`, `hand_count`, `mulligans`, `kept_opening_hand`) + floating
+    mana pool text. No `PlayerFact` badges.
+  - **`Object`**: any card, permanent, token, spell, revealed card, read, or
+    unseen deck `pool` entry in a zone (`zone`, `owner`, `controller`,
+    battlefield stats when in play, `rank`, `count: f32`, `certainty: f32`).
+  - **`Effect`**: live non-card rules text — stacked abilities, waiting/delayed
+    triggers, continuous effects, resolving effects, and lightweight pile nodes
+    for multi-card offers (`ChoosePile` / `PartitionPiles`). Columns:
+    `viewer_controls`, `stack_depth`, `x`.
+  - **`Turn`** (always 1): game clock (`turn`, `phase`, `step`,
+    `step_after_passes`, `remaining`) + fixed Comprehensive Rules rulebook
+    (`priority`, `attackers`, `blockers`, `combat_damage`, `triggers`,
+    `replacements`, `legend_rule`, `mulligan`, `cleanup_discard`).
+- **6 closed edge kinds:** `answers` (committed when `offered = None`, legal
+  offer when `offered = Some(action_index)`, carrying a `span` pointer into
+  `from`'s text + optional `literal` program), `source`, `affects`, `attached`,
+  `attacks`, `blocks`.
+- **Exhaustive `DecisionView` (shared with Academy):** one compile-time
+  exhaustive projection keyed on `(decision, action)` emitting `(holder, span,
+  remaining)`, committed context `answers`, and 1-to-1 `offered` `answers`
+  edges (self-edges `to = holder` for unfocused offers; `Effect` pile nodes for
+  multi-card offers; short live runtime text on the holder for runtime-modified
+  costs/budgets). Optional Academy widget hints (`archetype`, `verb`) stay
+  metadata/ablatable rather than baked into 147 policy enums.
+- **Model & speed:**
+  - **Cached static `card_bank[def_id]` + flat packed Rust CSR batch** lands
+    first (before `pool` nodes add 40–50 extra nodes), eliminating per-forward
+    printed-text re-encoding and Python tuple churn in `input.py`.
+  - **`offered` edges flow through per-block edge messages** with an
+    `is_offered` bit and **separate degree normalization** (zero extra
+    attention tokens; trunk & value head see legality, castability, and piles;
+    full `Offer` nodes kept as fallback arm; drop `offered` edges for future
+    viewer-safe belief encoders).
+  - **Offer readout** uses concat/multiplicative interaction
+    `[h_from, h_to, e_binding, h_from * e_binding]`; **value head** reads
+    `(viewer_player, Turn)`.
+- **Stacking (`×N`), `count` + `certainty`, and `pool` nodes:**
+  - Every node carries `count: f32` and `certainty: f32`, with `+ log(count)`
+    augmented-key attention bias (jagged-SDPA compatible) and count-weighted
+    messages/pooling.
+  - `known_hand`, `known_library`, and open-decklist `pool` cards are emitted
+    as regular `Object` nodes (`no default hypergeometric prior hand nodes`;
+    read mass subtracted from `pool`).
+  - Card-belief predictors and counterfactual steering (read-sensitivity check
+    → sampled worlds → $\alpha$-curriculum) are deferred to a later Task.
 
 ### Equivalence classes are engine infrastructure
 
-Stacking reads managym's existing equivalence module, `managym/src/flow/interchangeable.rs` (fail-closed rules interchangeability; already folds action spaces with `fold_action_space`, `partition_interchangeable_permanents`, `deduplicate_interchangeable_targets`, and serves mana payment). Scene adds one coarser layer on top, viewer indistinguishability (rules-interchangeable public objects, plus hidden objects this viewer cannot tell apart), exposed natively as classes so Scene stacking, Academy's "×N" display and the policy's offer sharing use the same answer. The duplicate predicate in `agent/heuristic/combat.rs::interchangeable` moves onto the shared module. No second equivalence definition in Python or the browser.
+Stacking reads managym's existing equivalence module, `managym/src/flow/interchangeable.rs` (fail-closed rules interchangeability; already folds action spaces with `fold_action_space`, `partition_interchangeable_permanents`, `deduplicate_interchangeable_targets`, and serves mana payment). Scene adds viewer indistinguishability on top, exposed natively so Scene stacking, Academy's "×N" display, and offer folding share one answer.
 
 ### Sequence-length budget
 
-Per layer, attention costs about 2·n²·d and the projections plus feed-forward about 20·n·d² (feed-forward width 8d), so the quadratic term only dominates past n ≈ 10·d (≈1,600 rows at d = 160). For expected boards the cost of more rows is mostly linear. Levers, in order:
-1. Stacked nodes (above).
-2. Use nodes for things a player can see or act on. Hidden library and unseen deck contents stay counts and `decklists` knowledge.
-3. Attention runs over nodes. Badges add to their hosts, and each block exchanges messages along edges. The offer scorer reads the trunk's output.
-4. Live-token jagged attention is the CUDA training layout. Measured: on an L4 learner step it was 1.45× (w160l8) and 1.91× (w384l8) faster than bucketed shapes (`experiments/reports/live_token_attention.md`); it was slower for ~9-row served evaluation (15%, `eval_forward_layout.md`) and CPU collection (1.7–1.9×), and has no BF16 training run (`bf16_behavior_logs.md`). Jack Heart: "large CUDA batches, to be fair, are the biggest thing so that makes me actually pretty positive on it." Scene supports it from the start on CUDA training; Pass 4 verifies it on Scene's own sequences in BF16, and small-batch evaluation keeps the padded/bucketed forward.
-5. If Pass 2 shows large peripheral zones (graveyards, exile), give them a cheaper path: they read the main stream through cross-attention in fewer layers and are summarised back, instead of full self-attention in every layer. Decided from measurements, not now.
-6. Content-interned program encodings cached across a batch and across inference steps.
-Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and without stacking; Pass 4 times both families on L4.
-
-### Edges (one record per relation)
-
-`from`, `to` (node or, when the object departed, a definition), `role`,
-`amount`, `legal`, `text_ref`, `operand`.
-
-- The prompt points to its subject with `About`. Attached permanents point
-  to their hosts with `AttachedTo`, and a permanent holding a visible card
-  in exile uses `Holds`. `Sustains` links a live source to the permanent its
-  effect acts on. Each uses the engine's exact object appearances.
-
-- A target edge's `text_ref` is the **mode/instruction span that consumes the
-  target** from the effective chosen program, and `operand` is the target's
-  local position inside that span. No global ordinal.
-- Roles derive from native enums. They include attached/blocking/attacking
-  (attacker → defender player or permanent; a creature stays blocked after its
-  blocker leaves), source, targets, watches, affects, copies (to the copied
-  **definition**, exceptions as text), the prompt's `about`/selected/ordered
-  top and bottom, and **damage already assigned** to each earlier recipient
-  during combat assignment.
-- Bolt Bend over two activations of one Invoker targets an activation node.
-- Suspended work follows live public dependencies within node capacity and
-  raises a capacity error on overflow; there is no nesting cap.
-
-### Badges are programs
-
-Jack Heart asked: "why aren't the fax rows/badges here basically just yet more programming coatings?" Decision: a badge is a short program in the shared program-token vocabulary, attached to a row (or an arrow), read by the same `ProgramEncoder`. Counters, added/chosen subtypes and colors, non-evergreen keywords, names, used abilities, ward price, pooled-mana riders, protection and copy exceptions are all programs; counts and amounts are number tokens read continuously. The encoder pools sequences of at most two tokens as an embedding sum (no GRU step) and runs the GRU only on longer ones, so the common case costs one lookup. There is no badge-kind enum, no badge projection and no deduplication rule. Rows keep typed columns only for universal engine state (life, tapped, power/toughness, zone, owner/controller). Programs stay in player-facing words and object joins, never storage coordinates or interpreter field labels. Confirm before build (alternative: flat badges without the program vocabulary).
-
-Badges have no rows. A badge with exactly one host and no other participant is encoded and summed into its host's row before attention (sum keeps multiplicity). Anything with several affected objects, a source that matters, or its own lifetime is an `effects` row with `affects` arrows instead. Pass 2 checks for a single-host case where pairing between two badges carries meaning beyond the host's typed columns.
-
-### Program text
-
-- One `ProgramEncoder` (token embedding, continuous integer reading, one
-  packed GRU) for printed definitions, printed slices and runtime programs.
-- **Content-interned**: equal viewer-safe token sequences get one embedding
-  whether they came from the pack or the observation. A copied Soul Tether or
-  a modified activation owns the program it will execute; Omen, Adventure and
-  back-face offers use the face they cast, and a lookup miss is an error, never
-  a fall back to the front face. A chosen empty modal program differs from
-  absent text.
-- Genuine numbers read continuously; categorical words are embeddings; game
-  objects are joins; a reference to another card binds by **definition key**
-  to the shared definition embedding. `TokenKind::DefinitionRef` holds a
-  pack-local row and never reaches a lookup or numeric projection as that row.
-- An archive binds a positive slice index to the writer's content (or verifies
-  the exact catalog mapping) on reopen.
-
-### Offers
-
-One row per native offer, in native order, with the native action index kept
-beside it for execution and never as a feature. Each row carries the
-legal-action producer's **resolved values**, tokenized from the same structures
-the labels in `flow/action.rs` read (never from the English): the mana unit
-spent and the cost that remains, the chosen mode's instruction, a color or
-creature-type name, the pile side with visible membership and the hidden
-pile's public size, a damage amount, a name group's bounds. Objects are focus
-joins; amounts are numbers. Offers are scored after attention against the
-prompt row and their focus rows, so they add no attention cost. Offers whose
-consequences are identical to this viewer may share a score.
-
-### Model
-
-Program encoder → typed node projections plus definition and text embeddings
-→ badge scatter → shared trunk → offer scorer and value head. Each trunk
-block runs pre-norm attention with QK RMS normalization, exchanges
-instruction-conditioned messages in both directions along the edges, then
-runs its feedforward layer. Node counts are one until stacking is measured.
-The messages read the current state of both endpoints, so a later block can
-carry a target's board context back to the spell and the prompt. The message
-output projections start at zero. Pairwise attention bias, encoder choice
-and depth stay empirical.
+Per layer, attention costs about 2·n²·d and projections plus feed-forward about 20·n·d² (feed-forward width 8d), so quadratic cost only dominates past n ≈ 10·d (≈1,600 rows at d = 160). Levers, in order:
+1. Cached static `card_bank[def_id]` + flat packed Rust CSR batch (eliminates per-step printed-program transformer runs).
+2. `offered` edges in per-block messages (zero extra attention tokens for offers).
+3. Stacked nodes (`count: f32`, `+ log(count)` key bias).
+4. `pool` nodes only (no doubled prior hand nodes).
+5. Live-token jagged attention in BF16 on CUDA training; padded/bucketed forward for small-batch evaluation.
 
 ### Viewer safety
 
@@ -448,7 +396,56 @@ item without private operands.
    - The local CPU diagnostic used the frontier w64 network, the SMALL seed (40902), two streams and float32 with identity dropout disabled. Update 1 completed two games, 274 learner decisions and nine Adam steps in 6.42 seconds. Update 2 reached `PendingChoice::ActivationX` for Katara, Water Tribe's Hope at seed 50904 after 118 committed actions. The three offers were X = 1, 2 and 3. [Replay](scene-activation-x.json) reproduces the native frame and digest. No CUDA run or rental cost was incurred.
    - **5b built in `6137e2584`.** Spells and activated abilities share the X prompt. Katara's recorded frame and state digest matched after 118 choices, and each of the three Torch-scored X offers advanced with its amount. All three waterbend branches resolved in the directed test. Twelve focused Python checks, including the pinned v11 game, and the public API check passed.
    - The two-stream w64 CPU diagnostic repeated update 1 (274 decisions, nine Adam steps), passed Katara in update 2 (775 decisions, 25 steps), and completed all 10 updates without another projection error. It trained on 21 complete games and 3,912 decisions over 124 Adam steps, used 541 MiB peak RSS, and incurred USD 0 in rentals. Repeat with the seeds and settings from `tests/training/test_scene_self_play.py`, keeping the collector and learner open across updates.
-   - **5c follows.** Admit and reopen a Scene checkpoint through the Torch worker, then run the 10-update SMALL TLA recipe on rented CUDA under `--max-usd` using `experiments/tla_frontier.py`. Use Vast or Lium if RunPod refuses. Record the Etude run ID, updates and launcher cost. Resume non-TLA coverage after the smoke and L4 optimization.
+   - **5c checkpointing & self-play admission built in `4ced49b24`.** Scene checkpoints save/reopen/rebind (`manabot/scene/checkpoint.py`, `tests/model/test_scene_checkpoint.py`), and `experiments/tla_frontier.py` routes `policy_input="scene"` through `self_play`. CUDA smoke deferred until the converged redesign (R1–R4) lands.
+
+## Active passes: converged redesign (`scratch/redesign.md`)
+
+Replaces remaining per-card coverage passes. Keep all existing Scene fixtures
+as the acceptance suite (fixing the 6 post-`main`-merge fixture drifts in R1).
+
+- **R1. Cached static card bank + flat packed native batch (local, USD 0).**
+  Separate `card_bank[def_id]` (precomputed/cached at inference and collection,
+  deduplicated once per catalog in training) from short runtime programs in
+  `manabot/scene/input.py` and `manabot/backends/torch/scene_policy.py`, and
+  emit flat packed CSR buffers from Rust. Fix the 6 post-`main`-merge test
+  drifts in `tests/model/test_scene_*.py` so the full Scene suite is green
+  before refactoring projection. Verify identical logits/gradients on existing
+  fixtures and record the CPU preparation + forward speedup.
+- **R2. Exhaustive `DecisionView` + "text with blanks" projection (local, USD 0).**
+  Build one compile-time exhaustive `DecisionView` keyed on `(decision, action)`
+  in `managym/src/flow/` (shared-ready with Academy), and rewrite
+  `managym/src/scene/` around the 4 closed node kinds
+  (`Player` / `Object` / `Effect` / `Turn`) and 6 closed edge kinds
+  (`answers`, `source`, `affects`, `attached`, `attacks`, `blocks`). Delete
+  `PromptKind` (53), `OfferRole` (56), ~32 `EdgeRole`s, and the per-decision
+  functions in `offers.rs`/`replacements.rs`. Use lightweight `Effect` pile
+  nodes for multi-card offers, self-edges `to = holder` for unfocused offers,
+  and short live runtime text on holders for runtime-modified costs/budgets.
+  Done when all existing Scene fixtures (including Sublime Epiphany/Azula swap
+  and Katara `ActivationX`) plus 20 fresh Foundations seeds reach game over
+  with zero card-specific code in `managym/src/scene/`.
+- **R3. Contextual span encoding + `offered` edges in per-block messages (local, USD 0).**
+  Feed `offered` edges into every trunk block's edge-message layer with an
+  `is_offered` bit and **separate degree normalization** (`1 / sqrt(in_degree_offered)`
+  separately from committed edges). Use concat/multiplicative offer readout
+  `[h_from, h_to, e_binding, h_from * e_binding]` and value head on
+  `(viewer_player, Turn)`. Re-verify done-when 1, 2, 3, and 4 (offer
+  permutation, Azula/Epiphany swap, pending at priority, viewer pairs) with
+  blanked-span controls.
+- **R4. Stacking (`count: f32` + `certainty: f32`), `log(count)` attention, and `pool` nodes (local, USD 0).**
+  Implement real-valued `count` + `certainty`, mask-free `+ log(count)`
+  augmented-key attention bias, and count-weighted messages/pooling; prove
+  stacked == unstacked in logits and value. Unify `known_hand`, `known_library`,
+  and open-decklist `pool` cards as `Object` nodes (deleting `PlayerFact`; no
+  default prior hand nodes). Verify Scene checkpoint save/reopen/rebind and run
+  the 10-update bounded CPU TLA self-play smoke.
+- **R5. Two-family games, CUDA SMALL smoke, L4 timing, and v11 head-to-head (within USD 50 Task cap).**
+  Wire mixed two-family evaluation (`eval/vector.py`, `sim/sim.py`,
+  `sim/native_game.py`, Academy provider, search refusal). Run the 10-update
+  SMALL TLA smoke on rented CUDA (Vast/Lium if RunPod refuses) via
+  `experiments/tla_frontier.py`, record matched L4 timings (live-token BF16,
+  p50/p95 node counts with/without stacking) against v11, and run paired
+  seat-reversed head-to-head TLA evaluation against v11.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -459,16 +456,24 @@ correspondence checks. They need no successor.
 
 ## Docs to fix when Scene lands
 
-`CLAUDE.md` says v11 is the only supported policy input and that a policy
-reads no other transport; the brief supersedes it. Update that section and
-`manabot/README.md` in the pass that first writes a Scene checkpoint.
+`AGENTS.md` and `manabot/README.md` updated in `4ced49b24` to note the private
+Scene checkpoint family beside published v11. Update again if the converged
+redesign changes any documented checkpoint/input details.
 
 ## Deferred findings
 
-- Migrating Academy, LLM text and `heuristic/choices.rs` onto the Scene view:
-  separate Task if Scene wins.
-- Search and belief support for Scene checkpoints: separate Task after the
-  comparison.
+- **Card-belief & counterfactual steering experiment (MTG-659 follow-up):**
+  attach learned hand/deck predictors as fractional `Hand`/`Pool` reads (`pool
+  -= read`); run read-sensitivity check (reveal true hand to a frozen policy)
+  and sampled worlds first, then $\alpha$-curriculum / truthful-hint training
+  only if read sensitivity shows a lever to steer.
+- Migrating Academy `DecisionSurface` / inspector, LLM text and
+  `heuristic/choices.rs` onto `DecisionView` / Scene: separate Task after Scene
+  vs. v11.
+- Moving engine answer storage into one unified `Answer` list on holders:
+  separate Task.
+- Search and belief support for Scene checkpoints (drop `offered` edges for
+  viewer-safe belief encoding): separate Task after the comparison.
 - MLX Scene model and Torch–MLX parity: separate Task after the comparison.
 - Publishing the family selector on `ObservationConfig`: decided at the release
   that retires one family.
