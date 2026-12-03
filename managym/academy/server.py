@@ -5067,12 +5067,12 @@ class ImportedArenaLog(TypedDict):
     id: str
 
 
-@app.post("/api/watch/import/arena")
+@app.post("/api/watch/import/arena-log")
 def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedArenaLog:
     from managym.arena_card_table import read_card_table
     from managym.arena_log_reader import read_arena_games
 
-    from .arena_watch import game_digest, persist_game
+    from .arena_watch import persist_game
 
     try:
         games = read_arena_games(payload.log)
@@ -5084,7 +5084,7 @@ def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedA
         game = games[index]
         cards = read_card_table(payload.cards) if payload.cards is not None else None
         store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
-        return {"id": persist_game(store, game, game_digest(game), cards=cards)}
+        return {"id": persist_game(store, game, cards=cards)}
     except ValueError as exc:
         raise HTTPException(400, f"MTG Arena log rejected: {exc}") from exc
     except (KeyError, TypeError, AttributeError) as exc:

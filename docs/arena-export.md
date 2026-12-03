@@ -95,8 +95,11 @@ Arena format, and logs written by `managym.export_arena.export_log`.
   broadcast did not record stay face-down when the hand count is known.
 - **Board detail.** Academy shows the details recorded by each source. A
   transcript with sampled board positions may omit characteristics such as
-  token status or current power and toughness. A zone without a recorded
-  count or object list has no number on the board.
+  token status or current power and toughness. A zone count stays blank
+  when the log has no row for the zone. Each zone row records a known size.
+  Use `objectCount` when the membership list is incomplete. With no
+  `objectCount`, the size is the number of `objectInstanceIds`; an omitted
+  list means an empty zone. Omit the zone row if its size is unknown.
 - **Incomplete or empty logs.** A log cut off mid-game imports as interrupted
   with no winner. A file with no game states is refused (`no MTG Arena game
   states found`).

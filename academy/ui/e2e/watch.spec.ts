@@ -116,6 +116,7 @@ test('steps through a broadcast Arena log from History at 1280 × 800', async ({
   const plate = page.locator('[data-plate-side="you"]');
   await expect(plate.getByText('Library', {exact: true}).locator('..')).toHaveText('Library');
   await expect(plate.getByText('Graveyard', {exact: true}).locator('..')).toHaveText('Graveyard0');
+  await expect(plate.getByText('Exile', {exact: true}).locator('..')).toHaveText('Exile');
   await expect(reveal).toBeChecked();
   await expect(topHand.getByTestId('board-card')).toHaveCount(5);
   await expect(bottomHand.getByTestId('board-card')).toHaveCount(7);
@@ -178,12 +179,19 @@ test('picks one game from a personal Arena log in History', async ({page}) => {
   await page.goto('/games');
   await page.getByText('Open a recorded game file', {exact: true}).click();
   await page.getByLabel('Open a game file').setInputFiles(arenaFile('client.log'));
+  const listing = page.waitForResponse('**/api/watch/import/arena-log');
   await page.getByRole('button', {name: 'Open Arena log'}).click();
+  expect((await listing).ok()).toBe(true);
   const choice = page.getByRole('combobox', {name: 'Recorded game'});
   await expect(choice.getByRole('option')).toHaveCount(2);
   await choice.selectOption({index: 1});
   await page.getByRole('button', {name: 'Open selected game'}).click();
   await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 330', {timeout: 20_000});
+  for (const side of ['you', 'opponent']) {
+    const plate = page.locator(`[data-plate-side="${side}"]`);
+    await expect(plate.getByText('Graveyard', {exact: true}).locator('..')).toHaveText('Graveyard0');
+    await expect(plate.getByText('Exile', {exact: true}).locator('..')).toHaveText('Exile0');
+  }
 });
 
 test('loads replay history when navigating from Watch to Replay', async ({ page }) => {

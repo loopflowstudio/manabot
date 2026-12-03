@@ -333,10 +333,10 @@ without executing the engine, even when the engine defines none of the cards in
 the game. They step from `start` through each state change with no choice
 positions, no **Try another line** (Study) and no policy panels; a log cut off
 mid-game imports as interrupted with no winner. The board leaves zone counts
-blank when the log omits both the count and the object list. For logs that
-reference cards outside the engine or use corpus-local negative ids, Academy
-reads `cards.json` beside the log or in a parent directory, or the file passed
-with `--cards`.
+blank when the log has no row for the zone and shows 0 for a recorded empty
+zone. For logs that reference cards outside the engine or use corpus-local
+negative ids, Academy reads `cards.json` beside the log or in a parent
+directory, or the file passed with `--cards`.
 See [Watching Arena logs in Academy](arena-export.md#watching-arena-logs-in-academy)
 for the card table and orientation rules.
 

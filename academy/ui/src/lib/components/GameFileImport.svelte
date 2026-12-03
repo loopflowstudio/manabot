@@ -1,7 +1,7 @@
 <script lang="ts">
   import {recordedGames} from '$lib/game-file';
 
-  type GameSource = {kind: 'record'; games: string[]} | {kind: 'arena'; log: string; cards?: File};
+  type GameSource = {kind: 'record'; games: string[]} | {kind: 'arena_log'; log: string; cards?: File};
 
   let {onOpen, disabled = false}: {onOpen:(id:string) => void; disabled?:boolean} = $props();
   let source = $state.raw<GameSource | null>(null);
@@ -12,22 +12,22 @@
   let error = $state('');
 
   async function submit(game: GameSource, index?: number): Promise<void> {
-    const arena = game.kind === 'arena';
+    const arenaLog = game.kind === 'arena_log';
     // Send native game records as original source spans to preserve u64 identities.
-    const body = arena
+    const body = arenaLog
       ? JSON.stringify({log: game.log, cards: await (game.cards ?? cardTable)?.text(), game: index})
       : game.games[index ?? 0];
-    const response = await fetch(arena ? '/api/watch/import/arena' : '/api/watch/import', {
+    const response = await fetch(arenaLog ? '/api/watch/import/arena-log' : '/api/watch/import', {
       method: 'POST', headers: {'content-type': 'application/json'}, body,
     });
     const result = await response.json();
     if (!response.ok) {
       const detail = result.detail;
       throw new Error(typeof detail === 'string'
-        ? arena ? detail : detail.replaceAll('_', ' ')
+        ? arenaLog ? detail : detail.replaceAll('_', ' ')
         : detail?.message ?? 'Game could not be imported.');
     }
-    if (arena && 'games' in result) {
+    if (arenaLog && 'games' in result) {
       choices = result.games.map(([first, second]: [string, string], i: number) =>
         `Game ${i + 1} · ${first} vs ${second}`);
     } else {
@@ -53,7 +53,7 @@
         const log = files.find(file => /\.log(?:\.gz)?$/i.test(file.name));
         const cards = files.find(file => file.name.toLowerCase() === 'cards.json');
         if (log && files.length === (cards ? 2 : 1)) {
-          source = {kind: 'arena', log: await readFile(log), cards};
+          source = {kind: 'arena_log', log: await readFile(log), cards};
           return;
         } else if (!log && files.length === 1) {
           const file = files[0];
@@ -83,14 +83,14 @@
     <label for="game-file">Open a game file</label>
     <input id="game-file" aria-describedby="game-file-caption" type="file" accept=".json,.jsonl,.log,.gz" multiple onchange={event => void importGames(Array.from(event.currentTarget.files ?? []))} />
     <p id="game-file-caption" class="type-caption">An exported training game, evaluation trace, or MTG Arena log. You can select cards.json with the log or choose it separately.</p>
-    {#if source?.kind === 'arena' && !source.cards}
+    {#if source?.kind === 'arena_log' && !source.cards}
       <label for="arena-card-table">Arena card table (optional)</label>
       <input id="arena-card-table" type="file" accept=".json" onchange={event => { cardTable = event.currentTarget.files?.[0]; }} />
     {/if}
     {#if choices.length > 1}
       <label>Recorded game <select bind:value={selected}>{#each choices as label, index}<option value={index}>{label}</option>{/each}</select></label>
       <button class="btn btn-secondary" onclick={() => void importGames()}>Open selected game</button>
-    {:else if source?.kind === 'arena'}
+    {:else if source?.kind === 'arena_log'}
       <button class="btn btn-secondary" onclick={() => void importGames()}>Open Arena log</button>
     {/if}
   </fieldset>

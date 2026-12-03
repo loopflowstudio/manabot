@@ -559,7 +559,6 @@ class Academy:
                     trace = persist_game(
                         AttemptStore(self.traces_dir / "play.sqlite"),
                         selected._record,
-                        selected.digest,
                         cards=read_card_table(table.read_bytes())
                         if table is not None
                         else None,

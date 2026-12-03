@@ -118,8 +118,8 @@ def test_log_uses_recorded_watch_without_starting_a_game(
     first = rows[0]
     assert isinstance(first._record, ArenaLogGame)
     store = AttemptStore(tmp_path / "play.sqlite")
-    attempt = persist_game(store, first._record, first.digest)
-    assert persist_game(store, first._record, first.digest) == attempt
+    attempt = persist_game(store, first._record)
+    assert persist_game(store, first._record) == attempt
     with pytest.raises(ValueError, match="^game_is_watch: "):
         server.GameSession(tmp_path).resume(attempt)
     with TestClient(server.app) as client:
@@ -143,6 +143,9 @@ def test_log_uses_recorded_watch_without_starting_a_game(
         assert not any(position["can_reveal"] for position in index["positions"])
         start = client.get(f"{path}/positions/start").json()
         assert start["cursor"] == 0 and not start["history"]
+        for side in ("agent", "opponent"):
+            counts = start["observation"][side]["zone_counts"]
+            assert counts["GRAVEYARD"] == counts["EXILE"] == 0
         final = client.get(f"{path}/positions/{keys[-1]}").json()
         assert final["decision"] is None and final["outputs"] is None
         assert final["viewer"] == 1 and final["observation"]["game_over"]
@@ -164,7 +167,7 @@ def test_watch_upload_selects_one_game_from_a_client_log(
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path)
     log = CLIENT_LOG.read_text()
     first, second = read_games(CLIENT_LOG)
-    route = "/api/watch/import/arena"
+    route = "/api/watch/import/arena-log"
     with TestClient(server.app) as client:
         response = client.post(route, json={"log": log})
         assert response.status_code == 200
@@ -195,7 +198,7 @@ def test_interrupted_gzip_and_empty_are_distinct(tmp_path: Path) -> None:
     assert isinstance(row._record, ArenaLogGame)
     assert row.ended == "interrupted" and row._record.winner is None
     store = AttemptStore(tmp_path / "play.sqlite")
-    attempt = persist_game(store, row._record, row.digest)
+    attempt = persist_game(store, row._record)
     trace = store.load(attempt)
     assert trace and trace["end_reason"] == "record_interrupted"
     assert trace["final_observation"]["game_over"] is False
@@ -217,7 +220,7 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
     assert row.players == ("Opponent", "Dafore")
     store = AttemptStore(tmp_path / "play.sqlite")
     cards = read_card_table(table.read_bytes())
-    attempt = persist_game(store, row._record, row.digest, cards=cards)
+    attempt = persist_game(store, row._record, cards=cards)
     states = {
         state.message["gameStateId"]: state.message for state in row._record.states
     }
@@ -283,7 +286,7 @@ def test_broadcast_keeps_both_hands_in_the_spectator_board(
     assert game.viewer == 1 and game.complete and game.winner == 1
     cards = read_card_table(BROADCAST_LOG.with_name("cards.json").read_bytes())
     store = AttemptStore(tmp_path / "play.sqlite")
-    attempt = persist_game(store, game, row.digest, cards=cards)
+    attempt = persist_game(store, game, cards=cards)
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path)
     with TestClient(server.app) as client:
         path = f"/api/traces/{attempt}"
@@ -326,7 +329,6 @@ def test_incomplete_table_fails_and_invalid_printing_preserves_the_face(
         persist_game(
             store,
             row._record,
-            row.digest,
             cards=read_card_table('{"-1":{"name":"Approach"}}'),
         )
     table = read_card_table(
@@ -345,12 +347,12 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
     db = tmp_path / "play.sqlite"
     store = AttemptStore(db)
     cards = read_card_table(json.dumps(source))
-    attempt = persist_game(store, game, row.digest, cards=cards)
+    attempt = persist_game(store, game, cards=cards)
 
     source["-1"]["name"] = "Renamed"
     source["-2"]["type_line"] = "Land"
     changed = read_card_table(json.dumps(source))
-    assert persist_game(store, game, row.digest, cards=changed) != attempt
+    assert persist_game(store, game, cards=changed) != attempt
     assert (
         imported_matches(db, ["Breeding Pool"])["Breeding Pool"].face["type_line"]
         == "Land"
@@ -365,7 +367,7 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
     source["-2"]["type_line"] = "Land — Forest Island"
     source["-100"] = {"name": "Unused"}
     grown = read_card_table(json.dumps(source))
-    assert persist_game(store, game, row.digest, cards=grown) == attempt
+    assert persist_game(store, game, cards=grown) == attempt
     matches = imported_matches(db, ["Breeding Pool", "Unused"])
     assert matches.keys() == {"Breeding Pool"}
     assert matches["Breeding Pool"].face["type_line"] == "Land — Forest Island"
@@ -380,7 +382,7 @@ def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> N
     assert table is not None
     store = AttemptStore(tmp_path / "play.sqlite")
     attempt = persist_game(
-        store, row._record, row.digest, cards=read_card_table(table.read_bytes())
+        store, row._record, cards=read_card_table(table.read_bytes())
     )
     trace = store.load(attempt)
     assert trace is not None and trace["winner"] == 0
@@ -388,6 +390,7 @@ def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> N
     assert [len(opening[side]["hand"]) for side in ("agent", "opponent")] == [7, 5]
     assert opening["agent"]["zone_counts"]["GRAVEYARD"] == 0
     assert "LIBRARY" not in opening["agent"]["zone_counts"]
+    assert "EXILE" not in opening["agent"]["zone_counts"]
     assert "HAND" not in trace["events"][12]["observation"]["agent"]["zone_counts"]
     assert any(
         "Nathan Steuer -1 life" in (event["action_description"] or "")

@@ -186,14 +186,14 @@ def project_board(
         key = name.upper()
         ids = zone.get("objectInstanceIds", ())
         zone_owner = zone.get("ownerSeatId")
-        # Client logs carry full membership lists. Sampled broadcasts can
-        # leave the count and membership unobserved.
-        count = zone.get(
-            "objectCount", len(ids) if "objectInstanceIds" in zone else None
-        )
-        if zone_owner in players and count is not None:
+        # A zone row records a size. An omitted membership list is empty
+        # unless the row carries an explicit count.
+        if zone_owner in players:
             counts = players[zone_owner].zone_counts
-            counts[key] = counts.get(key, 0) + count
+            counts[key] = counts.get(key, 0) + zone.get("objectCount", len(ids))
+        else:
+            for player in players.values():
+                player.zone_counts.setdefault(key, 0)
         if name == "Library":
             continue
         for instance in ids:
@@ -211,7 +211,7 @@ def project_board(
                 continue
             player = players[seat]
             if zone_owner not in players:
-                player.zone_counts[key] = player.zone_counts.get(key, 0) + 1
+                player.zone_counts[key] += 1
             if name == "Stack" and obj.get("type") == "GameObjectType_Ability":
                 source = obj.get("parentId")
                 source_card = objects.get(source)
@@ -483,12 +483,12 @@ def project_state(
 def persist_game(
     store: AttemptStore,
     game: ArenaLogGame,
-    digest: str,
     *,
     cards: ArenaCardCatalog | None = None,
 ) -> str:
     """Save a finished or interrupted recording with no legal decisions."""
     cards = cards or ArenaCardCatalog()
+    digest = game_digest(game)
     used_cards = cards.imported_for(game)
     definitions = definitions_by_label()
     faces = {
@@ -503,10 +503,10 @@ def persist_game(
         )
         digest = hashlib.sha256((digest + source).encode()).hexdigest()
     attempt = f"arena-log-{digest}"
+    if faces:
+        with store.connect() as db:
+            save_imported_faces(db, faces)
     if store.has_attempt(attempt):
-        if faces:
-            with store.connect() as db:
-                save_imported_faces(db, faces)
         return attempt
     seat = game.viewer
     viewer = seat - 1
@@ -567,6 +567,5 @@ def persist_game(
             RecordedPlayer(i, f"arena-log:{name}", "human", name, "")
             for i, name in enumerate(game.players)
         ],
-        imported_faces=faces,
     )
     return attempt
