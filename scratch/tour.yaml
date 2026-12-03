@@ -1,7 +1,7 @@
-at: 53b3a7fcc4aefb4970fc9765c6841e77fac6e679
+at: afdf287d07a035d8f045d2d6d59a249fe4487980
 first:
   - path: experiments/reports/search_sweep.md
-    why: Laptop measurements, recommended presets and pending GPU results
+    why: Rollout bottleneck, timed softmax trial and sweep results
   - path: docs/academy.md
     why: Play and Watch search budgets and deadlines
   - path: docs/evaluation.md
