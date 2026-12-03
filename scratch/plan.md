@@ -208,7 +208,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 8. **Done in `e274480f0`.** Replayed all four filters and 11 traces on 16,384 held-out u400 rows on `mini-r2`. The global decision-0.50 filter retained 11.9% of passes and 38.4% of casts, and action-type stratification retained 25.0% of each.
 9. **Paired branch evidence.** Run the staged `scripts/credit_assignment_probe.py branch-probe` on `mini-r2` with 500 roots × 16 paired rollouts. Append the phase and trace results and what they distinguish to `scratch/credit-assignment-probe.md` before returning to review.
 
-The independent telemetry split in `2a1026137` passed `verify_plan.py run --base 061d013d9` in 292.625 seconds with 285 tests passing and 3 skips. The package-boundary check passed 51 tests with one skip in 28.24 seconds. The public API and scoped Ruff checks passed.
+The independent telemetry split in `2a1026137` passed `verify_plan.py run --base 061d013d9` in 292.625 seconds with 285 tests passing and 3 skips. The package-boundary check passed 51 tests with one skip in 28.24 seconds. The public API and scoped Ruff checks passed. [PR #727 CI](https://github.com/loopflowstudio/manabot/actions/runs/47190792601/job/144555529354) failed the known focus-scoring assertion `301 < 0.9 * 333`. Its #708 base lacks the merged test fix `bcc0fba89`; the telemetry diff is scoped to the metrics.
 
 ### Pass 1 verification
 
