@@ -11,17 +11,14 @@ import pytest
 
 import managym
 from managym.academy import arena_watch, server
-from managym.academy.arena_watch import (
-    persist_game,
-    project_board,
-    project_state,
-)
+from managym.academy.arena_watch import persist_game, project_state
 from managym.academy.attempts import AttemptStore
 from managym.academy.card_art import CardArt
 from managym.academy.card_faces import imported_matches
 from managym.academy.launch import AcademyLaunchError, read_games
 from managym.arena_card_table import ArenaCardCatalog, find_card_table, read_card_table
 from managym.arena_log_reader import ArenaLogGame, read_arena_games
+from managym.experience import LegacyHeroObservation
 from managym.experience_projection import serialize_observation
 from managym.export_arena import export_log
 from managym.recording import ScalarCapture, read_record
@@ -65,6 +62,16 @@ def test_gre_annotations_belong_to_the_update_that_carried_them() -> None:
     assert game.complete and game.winner == 2
 
 
+def board_at(
+    game: ArenaLogGame, state_id: int, cards: ArenaCardCatalog
+) -> LegacyHeroObservation:
+    state = next(
+        state for state in game.states if state.message["gameStateId"] == state_id
+    )
+    acting, _ = project_state(state, game.viewer, cards)
+    return acting
+
+
 def test_client_diffs_retain_the_viewer_board() -> None:
     first, second = read_arena_games(CLIENT_LOG.read_text())
     assert len(first.states) == 313
@@ -72,20 +79,19 @@ def test_client_diffs_retain_the_viewer_board() -> None:
     assert (first.viewer, first.winner, second.viewer, second.winner) == (2, 1, 2, 2)
     assert first.states[0].timestamp == "11/7/2026 7:54:54 PM"
 
-    states = {state.message["gameStateId"]: state.message for state in second.states}
     names = ArenaCardCatalog()
-    opening = project_board(states[2], second.viewer, names)
+    opening = board_at(second, 2, names)
     assert opening.agent.library_count == 33
     assert len(opening.agent.hand) == opening.opponent.hand_hidden_count == 7
     assert opening.opponent.hand == []
     assert opening.agent.hand[0].name == "Card #106240"
 
-    stack = project_board(states[42], second.viewer, names)
+    stack = board_at(second, 42, names)
     assert stack.stack_objects and stack.stack_objects[0].label == "Card #106403"
     assert stack.turn.step == "PRECOMBAT_MAIN_STEP"
-    assert not project_board(states[44], second.viewer, names).stack_objects
+    assert not board_at(second, 44, names).stack_objects
 
-    combat = project_board(states[210], second.viewer, names)
+    combat = board_at(second, 210, names)
     assert combat.turn.turn_number == 9
     assert combat.turn.step == "COMBAT_DECLARE_BLOCKERS"
     assert (combat.agent.life, combat.opponent.life) == (17, 18)
@@ -98,7 +104,7 @@ def test_client_diffs_retain_the_viewer_board() -> None:
     assert battlefield[204].attacking and not battlefield[204].tapped
     assert battlefield[268].attacking and battlefield[268].tapped
 
-    damage = project_board(states[334], second.viewer, names)
+    damage = board_at(second, 334, names)
     battlefield = {
         card.id: card for card in damage.agent.battlefield + damage.opponent.battlefield
     }
@@ -215,26 +221,20 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
 ) -> None:
     table = find_card_table(LANDS_LOG)
     assert table == LANDS_LOG.parents[1] / "cards.json"
-    (row,) = read_games(LANDS_LOG)
-    assert isinstance(row._record, ArenaLogGame)
-    assert row.players == ("Opponent", "Dafore")
+    (game,) = read_arena_games(gzip.decompress(LANDS_LOG.read_bytes()).decode())
+    assert game.players == ("Opponent", "Dafore")
     store = AttemptStore(tmp_path / "play.sqlite")
     cards = read_card_table(table.read_bytes())
-    attempt = persist_game(store, row._record, cards=cards)
-    states = {
-        state.message["gameStateId"]: state.message for state in row._record.states
-    }
-    moonshadow = project_board(states[76], row._record.viewer, cards).agent.battlefield
+    attempt = persist_game(store, game, cards=cards)
+    moonshadow = board_at(game, 76, cards).agent.battlefield
     assert next(card for card in moonshadow if card.name == "Moonshadow").counters == {
         "-1/-1": 6
     }
-    exile = project_board(states[332], row._record.viewer, cards).opponent.exile
+    exile = board_at(game, 332, cards).opponent.exile
     assert next(
         card for card in exile if card.name == "Malcolm, Alluring Scoundrel"
     ).counters == {"Void": 1}
-    battlefield = project_board(
-        states[418], row._record.viewer, cards
-    ).opponent.battlefield
+    battlefield = board_at(game, 418, cards).opponent.battlefield
     assert next(
         card for card in battlefield if card.name == "Tamiyo, Collector of Tales"
     ).counters == {"Loyalty": 5}
@@ -279,9 +279,7 @@ def test_17lands_discovers_ancestor_card_faces_and_caches_art(
 def test_broadcast_keeps_both_hands_in_the_spectator_board(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (row,) = read_games(BROADCAST_LOG)
-    game = row._record
-    assert isinstance(game, ArenaLogGame)
+    (game,) = read_arena_games(BROADCAST_LOG.read_text())
     assert game.players == ("Bottom Player", "Top Player")
     assert game.viewer == 1 and game.complete and game.winner == 1
     cards = read_card_table(BROADCAST_LOG.with_name("cards.json").read_bytes())
@@ -322,13 +320,12 @@ def test_broadcast_keeps_both_hands_in_the_spectator_board(
 def test_incomplete_table_fails_and_invalid_printing_preserves_the_face(
     tmp_path: Path,
 ) -> None:
-    (row,) = read_games(BROADCAST_LOG)
-    assert isinstance(row._record, ArenaLogGame)
+    (game,) = read_arena_games(BROADCAST_LOG.read_text())
     store = AttemptStore(tmp_path / "play.sqlite")
     with pytest.raises(ValueError, match="Card #-2 is missing"):
         persist_game(
             store,
-            row._record,
+            game,
             cards=read_card_table('{"-1":{"name":"Approach"}}'),
         )
     table = read_card_table(
@@ -340,9 +337,7 @@ def test_incomplete_table_fails_and_invalid_printing_preserves_the_face(
 def test_growing_the_card_table_reuses_the_recording_without_reprojection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (row,) = read_games(BROADCAST_LOG)
-    game = row._record
-    assert isinstance(game, ArenaLogGame)
+    (game,) = read_arena_games(BROADCAST_LOG.read_text())
     source = json.loads(BROADCAST_LOG.with_name("cards.json").read_bytes())
     db = tmp_path / "play.sqlite"
     store = AttemptStore(db)
@@ -374,16 +369,13 @@ def test_growing_the_card_table_reuses_the_recording_without_reprojection(
 
 
 def test_duke_steuer_transcript_reaches_the_recorded_result(tmp_path: Path) -> None:
-    (row,) = read_games(PRO_LOG)
-    assert isinstance(row._record, ArenaLogGame)
-    assert row.players == ("Reid Duke", "Nathan Steuer")
-    assert len(row._record.states) == 26
+    (game,) = read_arena_games(PRO_LOG.read_text())
+    assert game.players == ("Reid Duke", "Nathan Steuer")
+    assert len(game.states) == 26
     table = find_card_table(PRO_LOG)
     assert table is not None
     store = AttemptStore(tmp_path / "play.sqlite")
-    attempt = persist_game(
-        store, row._record, cards=read_card_table(table.read_bytes())
-    )
+    attempt = persist_game(store, game, cards=read_card_table(table.read_bytes()))
     trace = store.load(attempt)
     assert trace is not None and trace["winner"] == 0
     opening = trace["events"][0]["analysis_observation"]
@@ -422,7 +414,7 @@ def test_exporter_round_trips_visible_zone_counts(tmp_path: Path) -> None:
 
     (game,) = read_arena_games(export_log(read_record(path)))
     assert game.complete and game.viewer == 1
-    opening = project_board(game.states[0].message, game.viewer, ArenaCardCatalog())
+    opening, _ = project_state(game.states[0], game.viewer, ArenaCardCatalog())
     assert opening.agent.library_count == native["agent"]["library_count"]
     assert len(opening.agent.hand) == len(native["agent"]["hand"])
     assert (

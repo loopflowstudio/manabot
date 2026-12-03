@@ -81,15 +81,11 @@ def game_digest(game: ArenaLogGame) -> str:
     return digest.hexdigest()
 
 
-def number(obj: dict[str, Any], key: str, default: int | None = None) -> int | None:
+def number(obj: dict[str, Any], key: str) -> int | None:
     value = obj.get(key)
-    return (
-        value.get("value", 0)
-        if isinstance(value, dict)
-        else value
-        if type(value) is int
-        else default
-    )
+    if isinstance(value, dict):
+        return value.get("value", 0)
+    return value if type(value) is int else None
 
 
 def card_types(obj: dict[str, Any], card: ArenaCard) -> LegacyCardTypesView:
@@ -132,15 +128,75 @@ def visible_to(obj: dict[str, Any], viewer: int) -> bool:
     ) or viewer in obj.get("viewers", ())
 
 
-def project_board(
-    message: dict[str, Any],
-    viewer: int,
-    cards: ArenaCardCatalog,
-    *,
-    hand_seats: tuple[int, ...] | None = None,
-) -> LegacyHeroObservation:
-    """Use GRE's zone membership and visibility, including unrepresented cards."""
-    hand_seats = (viewer,) if hand_seats is None else hand_seats
+def zone_counts(zones: list[dict[str, Any]], seat: int) -> dict[str, int]:
+    """Owned zones record their size. Shared zones are counted as visible objects are assigned."""
+    counts: dict[str, int] = {}
+    for zone in zones:
+        name = zone["type"].removeprefix("ZoneType_")
+        if name not in ZONES:
+            continue
+        owner = zone.get("ownerSeatId")
+        key = name.upper()
+        if owner == seat:
+            size = zone.get("objectCount", len(zone.get("objectInstanceIds", ())))
+            counts[key] = counts.get(key, 0) + size
+        elif owner not in (1, 2):
+            counts.setdefault(key, 0)
+    return counts
+
+
+def permanent_view(
+    obj: dict[str, Any],
+    printed: ArenaCard,
+    controller: int,
+    counters: dict[str, int],
+    attached_to: int | None,
+    objects: dict[int, dict[str, Any]],
+) -> LegacyPermanentView:
+    types = card_types(obj, printed)
+    blocking = obj.get("blockInfo", {}).get("attackerIds", ())
+    target = obj.get("attackInfo", {}).get("targetId")
+    marks = counters.copy()
+    plus1 = marks.pop("+1/+1", 0)
+    if (loyalty := number(obj, "loyalty")) is not None:
+        marks["Loyalty"] = loyalty
+    return LegacyPermanentView(
+        id=obj["instanceId"],
+        name=printed.name,
+        text_box=printed.oracle_text,
+        controller_id=controller - 1,
+        tapped=bool(obj.get("isTapped")),
+        damage=number(obj, "damage") or 0,
+        summoning_sick=bool(obj.get("hasSummoningSickness")),
+        power=number(obj, "power"),
+        toughness=number(obj, "toughness"),
+        base_power=None,
+        base_toughness=None,
+        plus1_counters=plus1,
+        counters=marks,
+        attached_to=attached_to,
+        types=types,
+        is_token=obj.get("type") == "GameObjectType_Token",
+        creature_types=[
+            kind.removeprefix("SubType_") for kind in obj.get("subtypes", ())
+        ]
+        if types.is_creature
+        else None,
+        attacking=obj.get("attackState") == "AttackState_Attacking",
+        attacked_permanent=target if target in objects else None,
+        blocking=blocking[0] if blocking else None,
+        blocked=obj.get("blockState") == "BlockState_Blocked",
+    )
+
+
+def project_state(
+    state: ArenaLogState, viewer: int, cards: ArenaCardCatalog
+) -> tuple[LegacyHeroObservation, LegacyHeroObservation | None]:
+    """Project the recorded board once. A broadcast also retains the opposing hand."""
+    message = state.message
+    seats = state.viewer_seats if state.viewer_seats is not None else (viewer,)
+    hand_seats = seats if viewer in seats else ()
+    zones = message.get("zones", [])
     turn = message.get("turnInfo", {})
     active = turn.get("activePlayer") or 0
     phase = turn.get("phase", "Phase_Setup").removeprefix("Phase_")
@@ -152,7 +208,7 @@ def project_board(
             is_active=seat == active,
             is_agent=seat == viewer,
             life=20,
-            zone_counts={},
+            zone_counts=zone_counts(zones, seat),
             library_count=0,
             hand=[],
             graveyard=[],
@@ -166,7 +222,8 @@ def project_board(
         if (seat := player["systemSeatNumber"]) in players:
             players[seat].life = player.get("lifeTotal", players[seat].life)
     objects = {obj["instanceId"]: obj for obj in message.get("gameObjects", ())}
-    zones = message.get("zones", ())
+    opponent = players[3 - viewer]
+    recorded_hand_size = opponent.zone_counts.get("HAND")
     private_sources = {
         instance
         for zone in zones
@@ -186,14 +243,6 @@ def project_board(
         key = name.upper()
         ids = zone.get("objectInstanceIds", ())
         zone_owner = zone.get("ownerSeatId")
-        # A zone row records a size. An omitted membership list is empty
-        # unless the row carries an explicit count.
-        if zone_owner in players:
-            counts = players[zone_owner].zone_counts
-            counts[key] = counts.get(key, 0) + zone.get("objectCount", len(ids))
-        else:
-            for player in players.values():
-                player.zone_counts.setdefault(key, 0)
         if name == "Library":
             continue
         for instance in ids:
@@ -232,61 +281,25 @@ def project_board(
                 )
                 continue
             printed = cards.identify(obj)
-            title = printed.name
-            power, toughness = number(obj, "power"), number(obj, "toughness")
-            types = card_types(obj, printed)
             marks = counters.get(instance, {})
             if name == "Battlefield":
-                blocking = obj.get("blockInfo", {}).get("attackerIds", ())
-                target = obj.get("attackInfo", {}).get("targetId")
-                loyalty = number(obj, "loyalty")
                 player.battlefield.append(
-                    LegacyPermanentView(
-                        id=instance,
-                        name=title,
-                        text_box=printed.oracle_text,
-                        controller_id=seat - 1,
-                        tapped=bool(obj.get("isTapped")),
-                        damage=number(obj, "damage") or 0,
-                        summoning_sick=bool(obj.get("hasSummoningSickness")),
-                        power=power,
-                        toughness=toughness,
-                        base_power=None,
-                        base_toughness=None,
-                        plus1_counters=marks.get("+1/+1", 0),
-                        counters={
-                            kind: count
-                            for kind, count in marks.items()
-                            if kind != "+1/+1"
-                        }
-                        | ({"Loyalty": loyalty} if loyalty is not None else {}),
-                        attached_to=attached.get(instance),
-                        types=types,
-                        is_token=obj.get("type") == "GameObjectType_Token",
-                        creature_types=[
-                            kind.removeprefix("SubType_")
-                            for kind in obj.get("subtypes", ())
-                        ]
-                        if types.is_creature
-                        else None,
-                        attacking=obj.get("attackState") == "AttackState_Attacking",
-                        attacked_permanent=target if target in objects else None,
-                        blocking=blocking[0] if blocking else None,
-                        blocked=obj.get("blockState") == "BlockState_Blocked",
+                    permanent_view(
+                        obj, printed, seat, marks, attached.get(instance), objects
                     )
                 )
                 continue
             card = LegacyCardView(
                 id=instance,
                 registry_key=0,
-                name=title,
+                name=printed.name,
                 text_box=printed.oracle_text,
-                zone=name.upper(),
+                zone=key,
                 owner_id=(owner or seat) - 1,
-                power=power or 0,
-                toughness=toughness or 0,
+                power=number(obj, "power") or 0,
+                toughness=number(obj, "toughness") or 0,
                 mana_value=0,
-                types=types,
+                types=card_types(obj, printed),
                 counters=marks,
                 face_down=obj.get("visibility")
                 in ("Visibility_Hidden", "Visibility_Private")
@@ -299,7 +312,7 @@ def project_board(
                         id=instance,
                         kind="spell",
                         controller=seat - 1,
-                        label=title,
+                        label=printed.name,
                         object_id=instance,
                     )
                 )
@@ -310,7 +323,7 @@ def project_board(
         hidden = player.zone_counts.get("HAND", 0) - len(player.hand)
         if hidden > 0:
             player.hand_hidden_count = hidden
-    return LegacyHeroObservation(
+    board = LegacyHeroObservation(
         game_over=False,
         won=False,
         turn=LegacyTurnView(
@@ -321,9 +334,24 @@ def project_board(
             agent_player_id=viewer - 1,
         ),
         agent=players[viewer],
-        opponent=players[3 - viewer],
+        opponent=opponent,
         stack_objects=list(reversed(stack)),
     )
+
+    if len(hand_seats) != 2:
+        return board, None
+    # Spectator-only cards in a shared zone cannot supply the viewer's count.
+    counts = opponent.zone_counts.copy()
+    if recorded_hand_size is not None:
+        counts["HAND"] = recorded_hand_size
+    hidden = opponent.model_copy(
+        update={
+            "hand": [],
+            "zone_counts": counts,
+            "hand_hidden_count": recorded_hand_size or None,
+        }
+    )
+    return board.model_copy(update={"opponent": hidden}), board
 
 
 def presentation(
@@ -465,21 +493,6 @@ def recorded_time(timestamp: str | None) -> str | None:
     return None
 
 
-def project_state(
-    state: ArenaLogState, viewer: int, cards: ArenaCardCatalog
-) -> tuple[LegacyHeroObservation, LegacyHeroObservation | None]:
-    seats = (viewer,) if state.viewer_seats is None else state.viewer_seats
-    board = project_board(
-        state.message, viewer, cards, hand_seats=(viewer,) if viewer in seats else ()
-    )
-    analysis = (
-        project_board(state.message, viewer, cards, hand_seats=seats)
-        if len(seats) == 2
-        else None
-    )
-    return board, analysis
-
-
 def persist_game(
     store: AttemptStore,
     game: ArenaLogGame,
@@ -490,11 +503,10 @@ def persist_game(
     cards = cards or ArenaCardCatalog()
     digest = game_digest(game)
     used_cards = cards.imported_for(game)
-    definitions = definitions_by_label()
     faces = {
         card.name: card_match(card)
         for _, card in sorted(used_cards.items())
-        if card.name not in definitions
+        if card.name not in definitions_by_label()
     }
     if cards.imported is not None:
         source = json.dumps(

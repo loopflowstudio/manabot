@@ -21,12 +21,9 @@ from urllib.request import Request, urlopen
 
 import managym
 from managym.academy.card_faces import (
-    NameMatch,
     NameRequest,
     art_slug,
-    definitions_by_label,
-    imported_matches,
-    name_match,
+    card_matches,
 )
 
 
@@ -43,19 +40,11 @@ RETRY_SECONDS = 600
 REQUEST_SPACING_SECONDS = 0.1  # Scryfall asks for 50-100 ms between requests.
 
 
-@cache
-def names_by_slug() -> dict[str, str]:
-    """The printed name each art slug stands for, retired token names included."""
-    return {art_slug(name): name for name in reversed(definitions_by_label())}
-
-
 def printing(
-    slug: str, request: NameRequest, imported: NameMatch | None = None
+    slug: str, request: NameRequest, catalog: Path | None = None
 ) -> str | None:
-    """The Scryfall printing `slug` shows for this kind of request, if one."""
-    name = names_by_slug().get(slug)
-    match = imported if name is None else name_match(name, request)
-    return match.printing if match is not None else None
+    match = card_matches([slug], request, catalog, by_slug=True).get(slug)
+    return match.printing if match else None
 
 
 def _fetch(url: str, accept: str) -> bytes:
@@ -95,10 +84,9 @@ class CardArt:
         *,
         catalog: Path | None = None,
     ) -> Path | None:
-        imported = None
-        if self.enabled and slug not in names_by_slug():
-            imported = imported_matches(catalog, [slug], by_slug=True).get(slug)
-        identity = printing(slug, request, imported)
+        if not self.enabled:
+            return None
+        identity = printing(slug, request, catalog)
         if identity is None:
             return None
         size = "art_crop" if kind == "art" else "normal"
@@ -125,15 +113,13 @@ class CardArt:
         if not self.enabled:
             return result
         slugs = {name: art_slug(name) for name in names}
-        imported = imported_matches(
-            catalog,
-            (slug for slug in slugs.values() if slug not in names_by_slug()),
-            by_slug=True,
-        )
+        matches = card_matches(slugs.values(), request, catalog, by_slug=True)
         for name, slug in slugs.items():
-            identity = printing(slug, request, imported.get(slug))
-            path = self.directory / f"{identity}.json"
-            if identity is None or not path.is_file():
+            match = matches.get(slug)
+            if match is None or match.printing is None:
+                continue
+            path = self.directory / f"{match.printing}.json"
+            if not path.is_file():
                 continue
             body = json.loads(path.read_text())
             if all(isinstance(body.get(key), str) for key in ArtCredit.__annotations__):

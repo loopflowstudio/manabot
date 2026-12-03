@@ -242,16 +242,10 @@ uv run --no-project managym academy replay duke-steuer-g5.log --cards cards.json
 uv run --no-project managym academy replay <recording-id>
 ```
 
-The first command opens a file of recorded games; the second opens one game
-from a directory of them, here a training run's; the third and fourth open MTG
-Arena game logs directly (the fourth with a card table for cards outside the
-engine); the fifth reopens a game already in **History** (`/games`), by the id
-shown there. All land in **Replay**, ready to step from the first position or
-resume a saved one ([replay controls](#inspect-a-replay)). The heading says
-which kind of game it is: **Training game**, one the training loop itself
-played, **Evaluation game**, one played afterwards to measure policies,
-**MTG Arena log**, an Arena log opened without engine replay, or **Recorded
-game** for a record that says none of these.
+Pass a game file, a training run's games directory, or the recording id shown
+in **History**. **Replay** opens at the first position or resumes a saved one.
+The heading identifies the source as **Training game**, **Evaluation game** or
+**MTG Arena log**. Other imports use **Recorded game**. [Replay controls](#inspect-a-replay)
 
 Games managym recorded with forced-decision skipping enabled open with only
 `managym` installed. That includes your own loop's
@@ -299,13 +293,13 @@ finished.
 
 Any recording id in this `traces_dir` opens in any browser that can reach the
 server, finished or unfinished, with no credential. Opened game files are saved
-in `traces_dir` and open at `/replay?trace=<id>`. A file holds the deal seed
-and so both players' hidden cards; share it as you would share both hands. The
-viewer still shows each seat only what it could see, and the file's run labels
-and build identities stay on the server.
+in `traces_dir` and open at `/replay?trace=<id>`. A managym game record
+holds the deal seed and so both players' hidden cards. Share it as you would
+share both hands. The viewer still shows each seat only what it could see,
+and the file's run labels and build identities stay on the server.
 
-`.json`, `.jsonl`, `.log` and gzipped files are accepted, and a directory
-stands for the games in all its files. `--game` takes either the game's
+Replay accepts `.json`, `.jsonl`, `.log` and gzipped files. For a directory,
+it reads the `*.jsonl` files in filename order. `--game` takes either the game's
 zero-based position (the order **Recorded game** lists in the browser) or the
 first characters of its digest. A position takes precedence when both fit. A
 file with one game needs no `--game`. Leave it off to see what is there:
@@ -327,18 +321,10 @@ it. The same world on another engine build opens and says the build differs.
 A record whose two players had different decklist disclosure, or that was
 played without skipping forced decisions, is refused with the reason.
 
-MTG Arena logs (`.log` or `.log.gz` — a personal `Player.log`, a 17Lands log,
-a pro-game log compiled into Arena format, or an `export_arena` log) open
-without executing the engine, even when the engine defines none of the cards in
-the game. They step from `start` through each state change with no choice
-positions, no **Try another line** (Study) and no policy panels; a log cut off
-mid-game imports as interrupted with no winner. The board leaves zone counts
-blank when the log has no row for the zone and shows 0 for a recorded empty
-zone. For logs that reference cards outside the engine or use corpus-local
-negative ids, Academy reads `cards.json` beside the log or in a parent
-directory, or the file passed with `--cards`.
-See [Watching Arena logs in Academy](arena-export.md#watching-arena-logs-in-academy)
-for the card table and orientation rules.
+For MTG Arena logs, Replay shows the positions the log recorded. It can show
+cards outside the engine's catalog. The CLI looks for `cards.json` beside the
+log and in its parent directories. Use `--cards` to select another table.
+[Supported logs, card tables and recorded views](arena-export.md#watching-arena-logs-in-academy)
 
 Files written by earlier releases still open: an evaluation's command trace
 (`traces/<cell-id>.commands.jsonl.gz`), an exported training game, and a

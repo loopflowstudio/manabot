@@ -51,19 +51,12 @@ matter.
 
 ## Watching Arena logs in Academy
 
-Academy opens MTG Arena logs directly from the command line or **History**
-without executing the engine, even when the engine defines none of the cards in
-the game:
+Academy can show a recorded game even when the engine defines none of its
+cards. To open a log from the command line, run either example.
 
 ```bash
 uv run --no-project managym replay Player.log --game 0
 uv run --no-project managym replay duke-steuer-g5.log --cards cards.json
-```
-
-```text
-ACADEMY_PLAY_READY {"open": "http://127.0.0.1:8000/replay?trace=<id>", "traces_dir": "/home/you/academy/traces", "url": "http://127.0.0.1:8000"}
-  Academy: http://127.0.0.1:8000/replay?trace=<id>
-  Ctrl-C stops the server
 ```
 
 In the browser, open **History** (`/games`), expand **Open a recorded game
@@ -80,14 +73,12 @@ game boundaries, and native log-line timestamps). That single format covers a
 personal MTG Arena `Player.log`, 17Lands logs, pro-game logs compiled into
 Arena format, and logs written by `managym.export_arena.export_log`.
 
-- **Multi-game files.** Games split at match and game boundaries. Omit
-  `--game` on a multi-game log to list the games and pick one by zero-based
-  index (`--game 0`), or pick it in the History picker.
-- **Timeline and views.** The recording is labelled **MTG Arena log**. Because
-  logs record game states rather than legal action spaces, stepping advances
-  from `start` through each state change with turn-by-turn history derived from
-  board differences, with no choice positions, no **Try another line** (Study),
-  and no policy panels. No `manabot` or Torch installation is needed.
+- **Multi-game files.** Omit `--game` to list the games and their zero-based
+  indices in file order. Pass `--game 0` to open the first.
+- **Timeline.** An **MTG Arena log** opens at `start`. Each step shows a
+  recorded board change, with history derived from consecutive positions.
+  Choice positions, Study and policy panels require decision records. The
+  Arena viewer needs only `managym` installed.
 - **Orientation and hidden cards.** A client log keeps the viewer who recorded
   it (`systemSeatIds`) at the bottom, with the opponent's hidden hand drawn as
   card backs and no **Show both hands** toggle. A broadcast log with both hands

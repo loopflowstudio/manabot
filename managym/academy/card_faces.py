@@ -222,9 +222,7 @@ def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
     return out
 
 
-def name_match(
-    name: str, request: NameRequest, imported: NameMatch | None = None
-) -> NameMatch | None:
+def name_match(name: str, request: NameRequest) -> NameMatch | None:
     """The one match decision behind faces, art and credits.
 
     A `card` request gets the deck entry of that name, never a back face or
@@ -234,11 +232,10 @@ def name_match(
     token name ("Ally") resolves as the name its definitions carry now; the
     label itself is unchanged.
     """
-    definitions = definitions_by_label().get(name)
-    if definitions is None:
-        return imported
     matches = [
-        item.match for item in definitions if request == "object" or item.deck_entry
+        item.match
+        for item in definitions_by_label().get(name, ())
+        if request == "object" or item.deck_entry
     ]
     if not matches:
         return None
@@ -247,15 +244,35 @@ def name_match(
     return NameMatch(shared_face([match.face for match in matches]), None)
 
 
+@cache
+def names_by_slug() -> dict[str, str]:
+    """The printed name each art slug stands for, retired token names included."""
+    return {art_slug(name): name for name in reversed(definitions_by_label())}
+
+
+def card_matches(
+    keys: Iterable[str],
+    request: NameRequest,
+    catalog: Path | None,
+    *,
+    by_slug: bool = False,
+) -> dict[str, NameMatch]:
+    """Resolve engine labels first, then load the remaining imported faces together."""
+    matches: dict[str, NameMatch] = {}
+    missing: list[str] = []
+    for key in dict.fromkeys(keys):
+        name = names_by_slug().get(key) if by_slug else key
+        if name is None or name not in definitions_by_label():
+            missing.append(key)
+        elif (match := name_match(name, request)) is not None:
+            matches[key] = match
+    return matches | imported_matches(catalog, missing, by_slug=by_slug)
+
+
 def card_faces(
     names: list[str], request: NameRequest = "object", *, catalog: Path | None = None
 ) -> dict[str, CardFace]:
-    definitions = definitions_by_label()
-    imported = imported_matches(
-        catalog, (name for name in names if name not in definitions)
-    )
     return {
         name: match.face
-        for name in names
-        if (match := name_match(name, request, imported.get(name)))
+        for name, match in card_matches(names, request, catalog).items()
     }

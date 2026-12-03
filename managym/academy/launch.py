@@ -547,31 +547,46 @@ class Academy:
         from managym.academy.attempts import AttemptStore
         from managym.academy.watch import import_game
 
-        if isinstance(source, Path):
-            selected = _select_game(source, game)
-            if isinstance(selected._record, ArenaLogGame):
-                from managym.academy.arena_watch import persist_game
+        record = (
+            _select_game(source, game)._record if isinstance(source, Path) else source
+        )
+        if cards is not None and not isinstance(record, ArenaLogGame):
+            raise AcademyLaunchError(
+                "replay.rejected", "--cards applies to MTG Arena logs."
+            )
 
-                table = (
-                    cards.expanduser() if cards is not None else find_card_table(source)
-                )
-                try:
-                    trace = persist_game(
-                        AttemptStore(self.traces_dir / "play.sqlite"),
-                        selected._record,
-                        cards=read_card_table(table.read_bytes())
-                        if table is not None
-                        else None,
-                    )
-                except (ValueError, OSError) as exc:
-                    raise AcademyLaunchError("replay.rejected", str(exc)) from exc
-                return Launched(f"{self.url}/replay?{urlencode({'trace': trace})}")
-            if cards is not None:
+        if isinstance(record, str):
+            store = AttemptStore(self.traces_dir / "play.sqlite")
+            if not store.has_attempt(record):
                 raise AcademyLaunchError(
-                    "replay.rejected", "--cards applies to MTG Arena logs."
+                    "replay.missing",
+                    f"No recording {record!r} in {self.traces_dir}."
+                    + _file_hint(record, _TRACE_SUFFIXES),
                 )
+            if game is not None:
+                raise AcademyLaunchError(
+                    "replay.game_unknown",
+                    "A recording id names one game; a game selection applies only within a trace file.",
+                )
+            trace = record
+        elif isinstance(record, ArenaLogGame):
+            from managym.academy.arena_watch import persist_game
+
+            assert isinstance(source, Path)
+            table = cards.expanduser() if cards is not None else find_card_table(source)
             try:
-                imported = import_game(selected._record)
+                trace = persist_game(
+                    AttemptStore(self.traces_dir / "play.sqlite"),
+                    record,
+                    cards=read_card_table(table.read_bytes())
+                    if table is not None
+                    else None,
+                )
+            except (ValueError, OSError) as exc:
+                raise AcademyLaunchError("replay.rejected", str(exc)) from exc
+        else:
+            try:
+                trace = import_game(record)["id"]
             except HTTPException as exc:
                 if exc.detail == "arena_import_unavailable":
                     raise AcademyLaunchError(
@@ -584,24 +599,7 @@ class Academy:
                     "replay.rejected",
                     f"{exc}; open the trace with the revision that wrote it.",
                 ) from exc
-            return Launched(f"{self.url}/replay?{urlencode({'trace': imported['id']})}")
-        if cards is not None:
-            raise AcademyLaunchError(
-                "replay.rejected", "--cards applies to MTG Arena logs."
-            )
-        store = AttemptStore(self.traces_dir / "play.sqlite")
-        if not store.has_attempt(source):
-            raise AcademyLaunchError(
-                "replay.missing",
-                f"No recording {source!r} in {self.traces_dir}."
-                + _file_hint(source, _TRACE_SUFFIXES),
-            )
-        if game is not None:
-            raise AcademyLaunchError(
-                "replay.game_unknown",
-                "A recording id names one game; a game selection applies only within a trace file.",
-            )
-        return Launched(f"{self.url}/replay?{urlencode({'trace': source})}")
+        return Launched(f"{self.url}/replay?{urlencode({'trace': trace})}")
 
 
 def _deck_file(deck: DeckInput, seat: str) -> dict[str, str]:

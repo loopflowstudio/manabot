@@ -1,7 +1,8 @@
 """Read complete GRE positions from Arena's Unity log stream.
 
 Each diff replaces the records it names and inherits untouched records from
-its predecessor. A full message replaces the position, including on reconnect.
+its predecessor. Read reconstructed positions as snapshots with shared rows.
+A full message replaces the position, including on reconnect.
 """
 
 from __future__ import annotations
@@ -146,15 +147,17 @@ def apply_state(previous: dict[str, Any], update: dict[str, Any]) -> dict[str, A
         else {**previous.get("turnInfo", {}), **turn},
     }
     for key, (identity, deleted) in ROWS.items():
-        rows = {row[identity]: row for row in previous.get(key, ())}
-        rows.update((row[identity], row) for row in update.get(key, ()))
-        if deleted:
-            for row_id in update.get(deleted, ()):
-                rows.pop(row_id, None)
-        state[key] = list(rows.values())
-    for _, deleted in ROWS.values():
+        # Untouched rows can be shared across reconstructed positions.
+        removed = update.get(deleted, ()) if deleted else ()
         if deleted:
             state.pop(deleted, None)
+        if key in previous and key not in update and not removed:
+            continue
+        rows = {row[identity]: row for row in previous.get(key, ())}
+        rows.update((row[identity], row) for row in update.get(key, ()))
+        for row_id in removed:
+            rows.pop(row_id, None)
+        state[key] = list(rows.values())
     if "annotations" not in update:
         state.pop("annotations", None)
     state.pop("prevGameStateId", None)

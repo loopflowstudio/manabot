@@ -221,6 +221,13 @@ E a personal log under a corpus `cards.json` is refused with the id named.
   client game in 7.33s and confirmed both seats had zero graveyard and exile
   cards. The 17Lands opening board has the same counts. Chromium showed blank
   library and exile counts for Duke–Steuer. Broad verification goes to CI.
+- The compress pass compared all five fixture games against `c015d6124`.
+  All 758 positions retained identical stored trace content and recording IDs.
+  The 29 focused Python checks and four Chromium file-import cases passed.
+  A cold browser run selected a JSON file before hydration. Binding the
+  native file list recovered that selection and preserved its original bytes.
+  Svelte checking reported zero errors and warnings. The Duke–Steuer file,
+  explicit card table and saved id all reopened the same 26-position game.
 
 ## Done when
 
