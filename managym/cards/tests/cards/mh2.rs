@@ -100,7 +100,7 @@ fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
         s.game_mut().state[walker_object].activated_abilities = vec![ActivatedAbilityDefinition {
             loyalty: Some(LoyaltyCost::Fixed(printed)),
             mana_cost: ManaCost::parse("{R}"),
-            discard_card: true,
+            discard_card: Some(Box::default()),
             add_counters: Some((CounterKind::Loyalty, 2)),
             remove_counters: Some((CounterKind::Loyalty, removed)),
             ..Default::default()

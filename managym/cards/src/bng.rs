@@ -37,6 +37,7 @@ fn searing_blood() -> CardDefinition {
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
                     effects: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(3),
                     }],

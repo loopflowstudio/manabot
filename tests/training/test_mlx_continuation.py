@@ -111,7 +111,8 @@ def exercise_continuation(root: Path) -> None:
         "continuation.json",
     }
     counts = loop.Counts.model_validate(saved.record.extra)
-    assert counts.updates == 1 and counts.optimizer_updates > 0 and counts.readings
+    assert counts.updates == 1 and counts.optimizer_updates > 0
+    assert counts.readings is None
     snapshot = saved.path / "learner.safetensors"
     arrays, metadata = mx.load(snapshot, return_metadata=True)
     assert int(arrays["adam/step"]) == counts.optimizer_updates
@@ -233,9 +234,16 @@ def exercise_continuation(root: Path) -> None:
     )
     raw = milestone.with_name("00000001-raw.safetensors")
     pending = raw.rename(raw.with_suffix(".pending"))
+    records = out / "runs/test/mlx/_training"
+    config = (records / "config.json").read_bytes()
+    original_attempt = (records / "attempts/0.json").read_bytes()
     with pytest.raises(ValueError, match="collector root mismatch"):
         attempt(2)
     assert not raw.exists()
+    assert (records / "config.json").read_bytes() == config
+    assert (records / "attempts/0.json").read_bytes() == original_attempt
+    assert sorted(p.name for p in (records / "attempts").iterdir()) == ["0.json"]
+    assert not list(out.glob(".*"))
     pending.rename(raw)
     host_file.write_bytes(payload)
     mx.save_safetensors(snapshot, arrays, metadata)
@@ -253,9 +261,11 @@ def exercise_continuation(root: Path) -> None:
     manifest = saved.path / "state.json"
     original_manifest = manifest.read_bytes()
     changed = json.loads(original_manifest)
-    changed["extra"]["readings"]["actions"][0] = "fixture"
+    changed["extra"]["producing_run"] = "different/run"
     manifest.write_text(json.dumps(changed))
-    with pytest.raises(ValueError, match="reads its inputs differently"):
+    with pytest.raises(
+        ValueError, match="state.json counts differs from the counts_sha256"
+    ):
         attempt(2)
     manifest.write_bytes(original_manifest)
 
@@ -469,6 +479,7 @@ def safe_stop_attempt(root: Path, phase: str, stop_after: int, scenario: str) ->
         *,
         out: Path,
         backend: "SelfPlayBackend",
+        settings_digest: str | None = None,
     ) -> dict[str, object]:
         # Exercise the host RNGs even when the damped objective needs no shuffle.
         draws = [random.random(), np.random.random(), rng.permutation(8).tolist()]
@@ -494,7 +505,15 @@ def safe_stop_attempt(root: Path, phase: str, stop_after: int, scenario: str) ->
                 )
             )
         row = original_step(
-            settings, learner, ema, collector, counts, rng, out=out, backend=backend
+            settings,
+            learner,
+            ema,
+            collector,
+            counts,
+            rng,
+            out=out,
+            backend=backend,
+            settings_digest=settings_digest,
         )
         if phase == "stop" and counts.updates == stop_after:
             stop.touch()
