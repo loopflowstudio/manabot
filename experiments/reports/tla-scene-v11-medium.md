@@ -34,10 +34,61 @@ and USD 20 total, including USD 2 for evaluation. The six-hour window,
 worker revision `2dea9c7fc`, seeds, and prediction are unchanged.
 
 Etude submission `bc449ca637d9` assigned all four runs to separate RunPod
-L4 rentals. The availability check quoted USD 0.69/hour. At the first
-status check all four machines were starting, with windows ending at
-18:58 UTC. Etude subsequently reported all four jobs running. Training
-endpoints and final charges are pending.
+L4 rentals at a quoted USD 0.69/hour. All four entered training.
+
+2026-12-03. Both v11 runs stopped during collection. Etude last reported
+updates 37 and 53 for seeds 40901 and 40902 and confirmed both rentals had
+ended. The native policy rejected the opening and closing structure tokens
+for `HybridAnnouncement`, which were absent from the printed and runtime
+vocabularies at the frozen revision. Seed 40901 stopped before the first
+scheduled checkpoint. Seed 40902 supplied the sole matched checkpoint at
+update 50. The Scene runs continue to provide their completion and timing
+evidence.
+
+## Matched update 50
+
+Scene won 3 of 64 games (4.69%) against v11 at seed 40902. Etude evaluation
+`mtg-609-scene-v11-medium-agents-v1-34fb967355b9` played all four deck and
+seat crossings of the 16 frozen deals on local CPU. All 64 scheduled games
+were attempted, valid and replayed. There were no draws or policy action
+cutoffs across 8,945 decisions. The raw checkpoint SHA-256 values are
+`1bffc03386d95c41448d3c28aea134e7c90a2b575d0a851b5ed666f0e76ce40d` for Scene
+and `4e3ab109c8795a39739ae3b771da7d3ff748cbd60e345a663ddf12ad965fce9b` for v11.
+The evaluation tables are in Etude's `r2://manabot/jobs` store. The replay
+journals and receipts are under `.runs/mtg-609-r7/medium-output/arena/`.
+
+| Scene input on 3,406 replayed acting decisions | p50 | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| Nodes after stacking | 59 | 69 | 102 |
+| Nodes with physical stacks expanded | 64 | 79 | 112 |
+| Runtime program or edge-literal tokens | 1 | 11 | 144 |
+| Legal offers | 3 | 7 | 12 |
+
+Runtime text lengths count each nonempty program and exclude the static
+printed catalog. The [SMALL report](tla-scene-v11-small.md#mixed-input-replay)
+records the inference cache behavior at fixed weights.
+
+The checkpoints recorded 862.58 active training seconds for Scene and
+684.84 for v11 (1.26×). Scene took 1.21× as long per median update and
+1.32× as long per learner row across updates 2–50.
+
+| Median over updates 2–50, seed 40902 | Scene | v11 |
+| --- | ---: | ---: |
+| Active update, seconds | 16.79 | 13.82 |
+| Active update per learner row, ms | 5.36 | 4.06 |
+| Collection, seconds | 8.08 | 5.28 |
+| Native observation encoding, seconds | 0.19 | 0.05 |
+| Observation preparation, seconds | 1.74 | 0.64 |
+| Collection inference and sampling, seconds | 5.29 | 3.87 |
+| Learning, seconds | 9.25 | 8.17 |
+| Forward and loss, seconds | 4.10 | 3.61 |
+| Backward and clipping, seconds | 4.61 | 3.90 |
+
+Observation preparation and policy inference account for most of the
+collection gap. Scene encodes during observation retention. V11 encodes
+inside environment stepping. The training profiler excludes rental setup
+and follows each policy's own trajectories on its separate L4 host.
+The update-400 head-to-head prediction remains unmeasured on both seeds.
 
 ## Host preparation before the rental
 
@@ -72,5 +123,4 @@ committed for the experiment.
 RunPod quoted USD 0.69 per L4 hour, or USD 4.14 for six hours before
 startup, above the USD 3 limit per run. Vast returned zero matching L4
 offers for both on-demand and spot rentals. Etude could not validate Lium's
-inventory reply. No MEDIUM training job entered the queue. The CUDA timing
-ratio, checkpoint scores and replay counts remain unmeasured.
+inventory reply. Those attempts acquired no machines.

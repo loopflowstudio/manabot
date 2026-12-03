@@ -319,13 +319,14 @@ item without private operands.
 
 ## Next passes
 
-- **R7 measurement — comparison at MEDIUM.** Wait for the four existing
-  `mtg-609-scene-v11-medium` runs and confirm the rentals terminate. Use
-  `experiments/tla_frontier.py` to compare matched seeds at raw checkpoints
-  and replay the four crossed legs per deal. Record launcher spend once,
-  completion, active CUDA time and head-to-head score in the
-  [report](../experiments/reports/tla-scene-v11-medium.md#l4-admission-on-2026-12-03).
-  The v11 comparator disables decision memory, event history and belief.
+- **R7 measurement — comparison at MEDIUM.** Both frozen v11 controls
+  stopped on missing `HybridAnnouncement` structure tokens with the rentals
+  cleaned up. The sole matched pair, u50 at seed 40902, replayed 64/64 legs.
+  Scene scored 3/64 and took 1.26× v11's active training time. Wait for the
+  two Scene runs and confirm their rental cleanup. Record launcher spend
+  once and their endpoints and timing in the
+  [report](../experiments/reports/tla-scene-v11-medium.md#matched-update-50).
+  The two-seed u400 comparison needs realignment before it can repeat.
 
 - **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
 

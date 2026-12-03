@@ -808,3 +808,34 @@ Wait on `etude wait --experiment mtg-609-scene-v11-medium` before launching
 one evaluation pass for the retained pairs. Read the active seconds from
 the matched checkpoints' `training_seconds` clock and the final spend from
 Etude after cleanup.
+
+### R7 readout checks
+
+The current Scene fixtures passed 40 focused tests, including the five-seed
+delayed predicate and prepared-copy checks, both mode-to-target swaps,
+concealed hand and exile, execution, replacement order and spend choices.
+These cover selected cases from done-when 2–6. The full six-case execution
+matrix and the five-seed held-out learning criterion still have no new result.
+
+The readout in `.runs/mtg-609-r7/read-medium.py` found eight attempted,
+valid and replayed legs on the retained SMALL fixture and counted each leg
+once. Use the same reader for MEDIUM. The plain `etude checkpoints` command
+lists the entire shared bucket before filtering, so this reader and
+`.runs/mtg-609-r7/evaluate-medium.py` scope Etude's listing to the experiment.
+Run the declared evaluation on local CPU after cleanup to avoid another
+rental. Keep `ETUDE_OUTPUT_DIR` and `ETUDE_TRACK_DIR` under `.runs/mtg-609-r7/`
+so another trial's results cannot enter the comparison.
+
+Both v11 controls stopped in native policy preparation at the frozen
+revision with missing keys `(1, 0x230ea790)` and `(1, 0x47144d73)`.
+`catalog_token_value` maps those keys to `HybridAnnouncement` and
+`/HybridAnnouncement`. Neither key is in `runtime_tokens()` or the printed
+catalog. `CastChoices` serializes the structure when `hybrid` is set. The
+`runtime_only_programs_have_catalog_tokens` fixture only exercises
+`hybrid: None`, so it does not cover the failing serialization. A registry
+repair needs a fresh v11 training decision before the comparison repeats.
+
+With both v11 runs terminal, u50 at seed 40902 is the only possible match.
+Score it on local CPU as soon as both raw checkpoints arrive. Later Scene
+checkpoints will add completion evidence and will never add another match
+under the frozen declarations.
