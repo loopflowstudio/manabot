@@ -1,4 +1,9 @@
 {
+  "video": {
+    "video": "EbJLZGhmmNQ",
+    "start_s": 72,
+    "end_s": 516
+  },
   "players": [
     "huschenbeth",
     "sajgalik"
@@ -21,25 +26,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 7
@@ -49,19 +54,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 5
@@ -112,22 +117,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -137,19 +142,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 5
@@ -159,7 +164,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587,
+              "card": "Hallowed Fountain",
               "tapped": true
             }
           ],
@@ -206,22 +211,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -231,19 +236,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 5
@@ -253,7 +258,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587,
+              "card": "Hallowed Fountain",
               "tapped": true
             }
           ],
@@ -264,7 +269,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544,
+              "card": "Abandoned Air Temple",
               "tapped": true
             }
           ],
@@ -306,22 +311,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -331,19 +336,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 5
@@ -353,10 +358,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             }
           ],
           "count": 2
@@ -366,7 +371,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544,
+              "card": "Abandoned Air Temple",
               "tapped": true
             }
           ],
@@ -408,22 +413,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -433,19 +438,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 5
@@ -455,10 +460,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             }
           ],
           "count": 2
@@ -468,10 +473,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 2
@@ -512,22 +517,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -537,19 +542,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 5
@@ -559,10 +564,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             }
           ],
           "count": 3
@@ -572,10 +577,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 2
@@ -617,22 +622,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -642,22 +647,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 6
@@ -667,10 +672,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             }
           ],
           "count": 3
@@ -680,10 +685,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 2
@@ -725,22 +730,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 6
@@ -750,22 +755,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 6
@@ -775,22 +780,23 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 6
@@ -800,10 +806,10 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             }
           ],
           "count": 2
@@ -845,25 +851,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 7
@@ -873,22 +879,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 6
@@ -898,22 +904,23 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 6
@@ -923,13 +930,13 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 4
@@ -970,25 +977,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 7
@@ -998,25 +1005,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 7
@@ -1026,28 +1033,30 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
+              "card": "tfra/4",
+              "power": 1,
+              "toughness": 1,
               "tapped": true,
-              "power": 1,
-              "toughness": 1
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1057,16 +1066,16 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 5
@@ -1076,7 +1085,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             }
           ],
           "count": 1
@@ -1091,7 +1100,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1117,28 +1126,28 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 8
@@ -1148,19 +1157,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 5
@@ -1170,28 +1179,30 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
+              "card": "tfra/4",
+              "power": 1,
+              "toughness": 1,
               "tapped": true,
-              "power": 1,
-              "toughness": 1
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1201,25 +1212,25 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 8
@@ -1229,10 +1240,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             }
           ],
           "count": 2
@@ -1247,7 +1258,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1273,31 +1284,31 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 9
@@ -1307,19 +1318,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 5
@@ -1329,28 +1340,30 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1360,25 +1373,25 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 8
@@ -1388,10 +1401,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             }
           ],
           "count": 2
@@ -1406,7 +1419,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1433,25 +1446,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 7
@@ -1461,22 +1474,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             }
           ],
           "count": 6
@@ -1486,37 +1499,40 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 8
@@ -1526,22 +1542,22 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 7
@@ -1551,13 +1567,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             }
           ],
           "count": 3
@@ -1572,7 +1588,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1582,7 +1598,7 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
@@ -1604,28 +1620,28 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 8
@@ -1635,25 +1651,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             }
           ],
           "count": 7
@@ -1663,37 +1679,40 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 8
@@ -1703,22 +1722,22 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 7
@@ -1728,13 +1747,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             }
           ],
           "count": 3
@@ -1749,7 +1768,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1759,7 +1778,7 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
@@ -1771,8 +1790,6 @@
       "at_s": 460,
       "turn": 12,
       "active_seat": 2,
-      "phase": "Phase_Combat",
-      "step": "Step_DeclareAttack",
       "life": {
         "1": 20,
         "2": 15
@@ -1783,28 +1800,28 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 8
@@ -1814,22 +1831,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 103582
+              "card": "Forest"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             }
           ],
           "count": 6
@@ -1839,37 +1856,40 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 8
@@ -1879,29 +1899,29 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             },
             {
-              "card": 95684,
-              "tapped": true,
+              "card": "Surrak, Elusive Hunter",
               "power": 6,
               "toughness": 5,
+              "tapped": true,
               "attacking": true
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 8
@@ -1911,13 +1931,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             }
           ],
           "count": 3
@@ -1932,7 +1952,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -1942,12 +1962,14 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
         }
-      ]
+      ],
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack"
     },
     {
       "at_s": 481,
@@ -1963,37 +1985,37 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 78629
+              "card": "Deserted Beach"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 11
@@ -2003,22 +2025,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 103582
+              "card": "Forest"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             }
           ],
           "count": 6
@@ -2028,37 +2050,40 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -6
+              "card": "Jace"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 12,
-              "toughness": 12
+              "toughness": 12,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 12,
-              "toughness": 12
+              "toughness": 12,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 12,
-              "toughness": 12
+              "toughness": 12,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 9
@@ -2068,29 +2093,29 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             },
             {
-              "card": 95684,
-              "tapped": true,
+              "card": "Surrak, Elusive Hunter",
               "power": 6,
               "toughness": 5,
+              "tapped": true,
               "attacking": true
             },
             {
-              "card": -8
+              "card": "Map"
             }
           ],
           "count": 8
@@ -2100,19 +2125,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             }
           ],
           "count": 5
@@ -2127,7 +2152,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 1
@@ -2137,7 +2162,7 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
@@ -2159,37 +2184,37 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 78629
+              "card": "Deserted Beach"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             }
           ],
           "count": 11
@@ -2199,19 +2224,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 103582
+              "card": "Forest"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             }
           ],
           "count": 5
@@ -2221,31 +2246,33 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -6
+              "card": "Jace"
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 12,
-              "toughness": 12
+              "toughness": 12,
+              "tapped": false,
+              "attacking": false
             },
             {
-              "card": -5,
-              "tapped": false,
+              "card": "tfra/4",
               "power": 12,
-              "toughness": 12
+              "toughness": 12,
+              "tapped": false,
+              "attacking": false
             }
           ],
           "count": 8
@@ -2255,25 +2282,25 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 8
@@ -2283,19 +2310,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             }
           ],
           "count": 5
@@ -2310,10 +2337,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 2
@@ -2323,7 +2350,7 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
@@ -2334,8 +2361,6 @@
       "at_s": 504,
       "turn": 13,
       "active_seat": 1,
-      "phase": "Phase_Combat",
-      "step": "Step_DeclareAttack",
       "life": {
         "1": 20,
         "2": 15
@@ -2346,34 +2371,34 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 78629
+              "card": "Deserted Beach"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             }
           ],
           "count": 11
@@ -2383,22 +2408,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 103582
+              "card": "Forest"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             }
           ],
           "count": 6
@@ -2408,35 +2433,35 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -6
+              "card": "Jace"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
-              "tapped": true,
+              "card": "tfra/4",
               "power": 12,
               "toughness": 12,
+              "tapped": true,
               "attacking": true
             },
             {
-              "card": -5,
-              "tapped": true,
+              "card": "tfra/4",
               "power": 12,
               "toughness": 12,
+              "tapped": true,
               "attacking": true
             }
           ],
@@ -2447,22 +2472,22 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 7
@@ -2472,19 +2497,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             }
           ],
           "count": 5
@@ -2499,10 +2524,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 2
@@ -2512,12 +2537,14 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
         }
-      ]
+      ],
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack"
     },
     {
       "at_s": 507,
@@ -2533,34 +2560,34 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 78629
+              "card": "Deserted Beach"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": 93853
+              "card": "Day of Judgment"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": -3
+              "card": "Countersculpt"
             },
             {
-              "card": 89134
+              "card": "No More Lies"
             },
             {
-              "card": 104902
+              "card": "Captain Marvel, Earth's Protector"
             }
           ],
           "count": 11
@@ -2570,22 +2597,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 103582
+              "card": "Forest"
             },
             {
-              "card": 96172
+              "card": "Starting Town"
             },
             {
-              "card": 96760
+              "card": "Gene Pollinator"
             },
             {
-              "card": 91723
+              "card": "Pawpatch Recruit"
             },
             {
-              "card": 103496
+              "card": "Bejeweled Warg"
             },
             {
-              "card": 100578
+              "card": "Michelangelo, Weirdness to 11"
             }
           ],
           "count": 6
@@ -2595,35 +2622,35 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 98587
+              "card": "Hallowed Fountain"
             },
             {
-              "card": 92359
+              "card": "Floodfarm Verge"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             },
             {
-              "card": -6
+              "card": "Jace"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -5,
-              "tapped": true,
+              "card": "tfra/4",
               "power": 12,
               "toughness": 12,
+              "tapped": true,
               "attacking": true
             },
             {
-              "card": -5,
-              "tapped": true,
+              "card": "tfra/4",
               "power": 12,
               "toughness": 12,
+              "tapped": true,
               "attacking": true
             }
           ],
@@ -2634,22 +2661,22 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 97544
+              "card": "Abandoned Air Temple"
             },
             {
-              "card": 103578
+              "card": "Plains"
             },
             {
-              "card": 98590
+              "card": "Temple Garden"
             },
             {
-              "card": 97998
+              "card": "Multiversal Passage"
             },
             {
-              "card": -8
+              "card": "Map"
             },
             {
-              "card": 96608
+              "card": "Seam Rip"
             }
           ],
           "count": 7
@@ -2659,19 +2686,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 87145
+              "card": "Get Lost"
             },
             {
-              "card": 96625
+              "card": "Consult the Star Charts"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -11
+              "card": "The Theorist, Jace Beleren"
             },
             {
-              "card": -7
+              "card": "Jace's Machinations"
             }
           ],
           "count": 5
@@ -2686,10 +2713,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             },
             {
-              "card": 95684
+              "card": "Surrak, Elusive Hunter"
             }
           ],
           "count": 2
@@ -2699,7 +2726,7 @@
           "kind": "Exile",
           "cards": [
             {
-              "card": 93940
+              "card": "Llanowar Elves"
             }
           ],
           "count": 1
@@ -2712,1013 +2739,651 @@
     {
       "after_state": 0,
       "at_s": 76,
-      "kind": "keep",
       "seat": 1,
+      "kind": "keep",
       "text": "Huschenbeth keeps seven and plays first.",
       "evidence": "frame"
     },
     {
       "after_state": 0,
       "at_s": 76,
-      "kind": "mulligan",
       "seat": 2,
+      "kind": "mulligan",
       "text": "Sajgalik mulligans to five. The broadcast begins with the kept hands.",
       "evidence": "both"
     },
     {
       "after_state": 0,
       "at_s": 76,
-      "kind": "keep",
       "seat": 2,
+      "kind": "keep",
       "text": "Sajgalik keeps five.",
       "evidence": "frame"
     },
     {
       "after_state": 1,
       "at_s": 83,
-      "kind": "land",
       "seat": 1,
-      "card": 98587,
+      "kind": "land",
       "text": "Huschenbeth plays Hallowed Fountain tapped.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Hallowed Fountain"
     },
     {
       "after_state": 2,
       "at_s": 86,
-      "kind": "turn",
       "seat": 2,
-      "text": "Sajgalik begins turn 2.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 2,
-      "at_s": 86,
       "kind": "draw",
-      "seat": 2,
-      "card": 103578,
       "text": "Sajgalik draws Plains.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Plains"
     },
     {
       "after_state": 2,
       "at_s": 89,
-      "kind": "land",
       "seat": 2,
-      "card": 97544,
+      "kind": "land",
       "text": "Sajgalik plays Abandoned Air Temple tapped.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 3,
-      "at_s": 90,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 3.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Abandoned Air Temple"
     },
     {
       "after_state": 3,
       "at_s": 91,
-      "kind": "draw",
       "seat": 1,
-      "card": -3,
+      "kind": "draw",
       "text": "Huschenbeth draws Countersculpt.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Countersculpt"
     },
     {
       "after_state": 3,
       "at_s": 92,
-      "kind": "land",
       "seat": 1,
-      "card": 92359,
+      "kind": "land",
       "text": "Huschenbeth plays Floodfarm Verge.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 4,
-      "at_s": 93,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Sajgalik begins turn 4.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Floodfarm Verge"
     },
     {
       "after_state": 4,
       "at_s": 94,
-      "kind": "draw",
       "seat": 2,
-      "card": 95684,
+      "kind": "draw",
       "text": "Sajgalik draws Surrak, Elusive Hunter.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Surrak, Elusive Hunter"
     },
     {
       "after_state": 4,
       "at_s": 96,
-      "kind": "land",
       "seat": 2,
-      "card": 103578,
+      "kind": "land",
       "text": "Sajgalik makes his second land drop. The Plains label drops from the hand overlay after a delay.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "Plains"
     },
     {
       "after_state": 5,
       "at_s": 99,
-      "kind": "turn",
       "seat": 1,
-      "text": "Huschenbeth begins turn 5.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 5,
-      "at_s": 99,
       "kind": "draw",
-      "seat": 1,
       "text": "Huschenbeth draws a card.",
       "evidence": "frame"
     },
     {
       "after_state": 5,
       "at_s": 100,
-      "kind": "land",
       "seat": 1,
+      "kind": "land",
       "text": "Huschenbeth plays his third land. Its name is unreadable in the overhead view.",
       "evidence": "frame"
     },
     {
       "after_state": 6,
-      "at_s": 105,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Sajgalik begins turn 6.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 6,
       "at_s": 106,
-      "kind": "draw",
       "seat": 2,
-      "card": 96760,
-      "text": "Sajgalik draws Gene Pollinator.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 7,
-      "at_s": 111,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 7.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 7,
-      "at_s": 113,
       "kind": "draw",
-      "seat": 1,
-      "card": 103578,
-      "text": "Huschenbeth draws Plains.",
-      "evidence": "frame"
+      "text": "Sajgalik draws Gene Pollinator.",
+      "evidence": "frame",
+      "card": "Gene Pollinator"
     },
     {
       "after_state": 7,
       "at_s": 113,
-      "kind": "land",
       "seat": 1,
-      "card": 103578,
+      "kind": "draw",
+      "text": "Huschenbeth draws Plains.",
+      "evidence": "frame",
+      "card": "Plains"
+    },
+    {
+      "after_state": 7,
+      "at_s": 113,
+      "seat": 1,
+      "kind": "land",
       "text": "Huschenbeth plays Plains.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Plains"
     },
     {
       "after_state": 7,
       "at_s": 114,
+      "seat": 1,
       "kind": "cast",
-      "seat": 1,
-      "card": -11,
       "text": "Huschenbeth casts The Theorist, Jace Beleren.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren"
     },
     {
       "after_state": 7,
       "at_s": 119,
+      "seat": 1,
       "kind": "activate",
-      "seat": 1,
-      "card": -11,
-      "targets": [
-        -5
-      ],
       "text": "Huschenbeth activates Jace to put him at four loyalty and makes a 1/1 Illusion.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "tfra/4"
+      ]
     },
     {
       "after_state": 7,
       "at_s": 119,
-      "kind": "draw",
       "seat": 1,
-      "card": 96608,
+      "kind": "draw",
       "text": "The hand overlay shows Seam Rip following the early land turns.",
-      "evidence": "inferred"
-    },
-    {
-      "after_state": 8,
-      "at_s": 122,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Sajgalik begins turn 8.",
-      "evidence": "frame"
+      "evidence": "inferred",
+      "card": "Seam Rip"
     },
     {
       "after_state": 8,
       "at_s": 123,
+      "seat": 2,
       "kind": "draw",
-      "seat": 2,
-      "card": 96608,
       "text": "Sajgalik draws. Seam Rip appears in the hand overlay during the opening turns.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "Seam Rip"
     },
     {
       "after_state": 8,
       "at_s": 123,
-      "kind": "trigger",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        96625
-      ],
+      "kind": "trigger",
       "text": "Jace draws Huschenbeth a card on Sajgalik’s draw step.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "Consult the Star Charts"
+      ]
     },
     {
       "after_state": 8,
       "at_s": 124,
-      "kind": "land",
       "seat": 2,
+      "kind": "land",
       "text": "Sajgalik plays his third land. The broadcast does not identify it.",
       "evidence": "frame"
     },
     {
       "after_state": 8,
       "at_s": 126,
-      "kind": "cast",
       "seat": 2,
-      "card": 95684,
+      "kind": "cast",
       "text": "Sajgalik taps three lands for Surrak, Elusive Hunter.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Surrak, Elusive Hunter"
     },
     {
       "after_state": 9,
       "at_s": 132,
-      "kind": "turn",
       "seat": 1,
-      "text": "Huschenbeth begins turn 9.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 9,
-      "at_s": 132,
       "kind": "draw",
-      "seat": 1,
-      "card": -11,
       "text": "Huschenbeth draws The Theorist, Jace Beleren.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren"
     },
     {
       "after_state": 9,
       "at_s": 153,
-      "kind": "activate",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        -5
-      ],
+      "kind": "activate",
       "text": "Huschenbeth raises Jace to five loyalty and makes a second 1/1 Illusion.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "tfra/4"
+      ]
     },
     {
       "after_state": 9,
       "at_s": 155,
-      "kind": "cast",
       "seat": 1,
-      "target_seat": 2,
-      "card": 87145,
-      "targets": [
-        95684
-      ],
+      "kind": "cast",
       "text": "Huschenbeth casts Get Lost, targeting Surrak.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Get Lost",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 9,
       "at_s": 157,
-      "kind": "trigger",
       "seat": 2,
-      "card": 95684,
-      "targets": [
-        96172
-      ],
+      "kind": "trigger",
       "text": "Surrak’s ability draws Sajgalik a card in response to being targeted.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Surrak, Elusive Hunter",
+      "targets": [
+        "Starting Town"
+      ]
     },
     {
       "after_state": 9,
       "at_s": 158,
-      "kind": "resolve",
       "seat": 1,
-      "target_seat": 2,
-      "card": 87145,
-      "targets": [
-        95684,
-        -8
-      ],
+      "kind": "resolve",
       "text": "Get Lost destroys Surrak and gives Sajgalik two Map tokens.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Get Lost",
+      "targets": [
+        "Surrak, Elusive Hunter",
+        "Map"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 9,
       "at_s": 159,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": -5,
+      "kind": "attack",
       "text": "The first Illusion attacks Sajgalik.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "tfra/4",
+      "target_seat": 2
     },
     {
       "after_state": 9,
       "at_s": 162,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": -5,
+      "kind": "damage",
       "text": "The Illusion hits for one, putting Sajgalik at 19.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 10,
-      "at_s": 171,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Sajgalik begins turn 10.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "tfra/4",
+      "target_seat": 2
     },
     {
       "after_state": 10,
       "at_s": 172,
-      "kind": "draw",
       "seat": 2,
-      "card": 98590,
+      "kind": "draw",
       "text": "Sajgalik draws Temple Garden.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Temple Garden"
     },
     {
       "after_state": 10,
       "at_s": 173,
-      "kind": "trigger",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        93853
-      ],
+      "kind": "trigger",
       "text": "Jace draws Huschenbeth Day of Judgment on Sajgalik’s draw step.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "Day of Judgment"
+      ]
     },
     {
       "after_state": 10,
       "at_s": 178,
-      "kind": "cast",
       "seat": 2,
-      "card": 95684,
+      "kind": "cast",
       "text": "Sajgalik casts the second Surrak, Elusive Hunter.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Surrak, Elusive Hunter"
     },
     {
       "after_state": 10,
       "at_s": 183,
-      "kind": "land",
       "seat": 2,
-      "card": 98590,
+      "kind": "land",
       "text": "Sajgalik plays Temple Garden untapped, paying two life.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Temple Garden"
     },
     {
       "after_state": 10,
       "at_s": 191,
-      "kind": "cast",
       "seat": 2,
-      "card": 93940,
+      "kind": "cast",
       "text": "Sajgalik casts Llanowar Elves.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Llanowar Elves"
     },
     {
       "after_state": 10,
       "at_s": 201,
-      "kind": "cast",
       "seat": 1,
-      "card": 96625,
+      "kind": "cast",
       "text": "Huschenbeth casts Consult the Star Charts, looking at four cards.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Consult the Star Charts"
     },
     {
       "after_state": 10,
       "at_s": 212,
+      "seat": 1,
       "kind": "resolve",
-      "seat": 1,
-      "card": 96625,
-      "targets": [
-        -7
-      ],
       "text": "Huschenbeth takes Jace’s Machinations and puts the other cards on the bottom. The commentators report no land among the four.",
-      "evidence": "both"
-    },
-    {
-      "after_state": 11,
-      "at_s": 220,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 11.",
-      "evidence": "frame"
+      "evidence": "both",
+      "card": "Consult the Star Charts",
+      "targets": [
+        "Jace's Machinations"
+      ]
     },
     {
       "after_state": 11,
       "at_s": 228,
-      "kind": "draw",
       "seat": 1,
-      "card": -11,
+      "kind": "draw",
       "text": "Huschenbeth draws The Theorist, Jace Beleren.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren"
     },
     {
       "after_state": 12,
       "at_s": 326,
-      "kind": "cast",
       "seat": 1,
-      "target_seat": 2,
-      "card": 96608,
-      "targets": [
-        93940
-      ],
+      "kind": "cast",
       "text": "Huschenbeth casts Seam Rip, targeting Llanowar Elves.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Seam Rip",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 12,
       "at_s": 329,
-      "kind": "trigger",
       "seat": 2,
-      "card": 95684,
-      "targets": [
-        97998
-      ],
+      "kind": "trigger",
       "text": "Surrak draws Sajgalik a card when Seam Rip targets Llanowar Elves. The hand overlay later reveals Multiversal Passage.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "Surrak, Elusive Hunter",
+      "targets": [
+        "Multiversal Passage"
+      ]
     },
     {
       "after_state": 12,
       "at_s": 330,
-      "kind": "resolve",
       "seat": 1,
-      "target_seat": 2,
-      "card": 96608,
-      "targets": [
-        93940
-      ],
+      "kind": "resolve",
       "text": "Seam Rip exiles Llanowar Elves and stays on the battlefield.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Seam Rip",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 12,
       "at_s": 333,
-      "kind": "activate",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        -5
-      ],
+      "kind": "activate",
       "text": "Huschenbeth raises Jace to six loyalty and makes a third 1/1 Illusion.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "tfra/4"
+      ]
     },
     {
       "after_state": 12,
       "at_s": 337,
-      "kind": "discard",
       "seat": 1,
-      "card": -11,
+      "kind": "discard",
       "text": "Huschenbeth discards a spare The Theorist, Jace Beleren at cleanup.",
-      "evidence": "both"
-    },
-    {
-      "after_state": 13,
-      "at_s": 340,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Sajgalik begins turn 12.",
-      "evidence": "frame"
+      "evidence": "both",
+      "card": "The Theorist, Jace Beleren"
     },
     {
       "after_state": 13,
       "at_s": 341,
-      "kind": "draw",
       "seat": 2,
-      "card": 100578,
+      "kind": "draw",
       "text": "Sajgalik draws Michelangelo, Weirdness to 11.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Michelangelo, Weirdness to 11"
     },
     {
       "after_state": 13,
       "at_s": 342,
-      "kind": "trigger",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        96625
-      ],
+      "kind": "trigger",
       "text": "Jace draws Huschenbeth Consult the Star Charts in Sajgalik’s draw step.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "Consult the Star Charts"
+      ]
     },
     {
       "after_state": 14,
       "at_s": 409,
-      "kind": "cast",
       "seat": 2,
-      "card": 100578,
+      "kind": "cast",
       "text": "Sajgalik casts Michelangelo, Weirdness to 11.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Michelangelo, Weirdness to 11"
     },
     {
       "after_state": 14,
       "at_s": 415,
-      "kind": "trigger",
       "seat": 2,
-      "card": 100578,
-      "targets": [
-        -9
-      ],
+      "kind": "trigger",
       "text": "Michelangelo enters and creates a Mutagen token.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Michelangelo, Weirdness to 11",
+      "targets": [
+        "Mutagen"
+      ]
     },
     {
       "after_state": 14,
       "at_s": 420,
-      "kind": "land",
       "seat": 2,
-      "card": 97998,
+      "kind": "land",
       "text": "Sajgalik plays Multiversal Passage and pays two life to have it enter untapped.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Multiversal Passage"
     },
     {
       "after_state": 14,
       "at_s": 443,
-      "kind": "activate",
       "seat": 2,
-      "card": -8,
-      "targets": [
-        95684
-      ],
+      "kind": "activate",
       "text": "Sajgalik sacrifices one Map to explore with Surrak.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Map",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ]
     },
     {
       "after_state": 14,
       "at_s": 446,
-      "kind": "resolve",
       "seat": 2,
-      "card": -8,
-      "targets": [
-        103582
-      ],
+      "kind": "resolve",
       "text": "The explore puts a Forest into Sajgalik’s hand.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "Map",
+      "targets": [
+        "Forest"
+      ]
     },
     {
       "after_state": 14,
       "at_s": 452,
-      "kind": "activate",
       "seat": 2,
-      "card": -9,
-      "targets": [
-        100578,
-        95684
-      ],
+      "kind": "activate",
       "text": "Sajgalik sacrifices the Mutagen targeting Surrak. Michelangelo increases the effect to two +1/+1 counters.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Mutagen",
+      "targets": [
+        "Michelangelo, Weirdness to 11",
+        "Surrak, Elusive Hunter"
+      ]
     },
     {
       "after_state": 14,
       "at_s": 457,
-      "kind": "attack",
       "seat": 2,
-      "target_seat": 1,
-      "card": 95684,
+      "kind": "attack",
       "text": "Sajgalik attacks with the 6/5 Surrak.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Surrak, Elusive Hunter",
+      "target_seat": 1
     },
     {
       "after_state": 15,
       "at_s": 463,
-      "kind": "cast",
       "seat": 1,
-      "card": -7,
-      "targets": [
-        -6
-      ],
+      "kind": "cast",
       "text": "Huschenbeth casts Jace’s Machinations on Sajgalik’s turn. It creates a Jace token with eight loyalty and lets him use his Jaces’ loyalty abilities at instant speed.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Jace's Machinations",
+      "targets": [
+        "Jace"
+      ]
     },
     {
       "after_state": 15,
       "at_s": 467,
-      "kind": "activate",
       "seat": 1,
-      "card": -6,
-      "targets": [
-        93853
-      ],
+      "kind": "activate",
       "text": "The Jace token uses its −3 to draw a card, leaving five loyalty.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "Jace",
+      "targets": [
+        "Day of Judgment"
+      ]
     },
     {
       "after_state": 15,
       "at_s": 471,
-      "kind": "activate",
       "seat": 1,
-      "card": -11,
-      "targets": [
-        -5,
-        96625,
-        -7,
-        78629
-      ],
+      "kind": "activate",
       "text": "Huschenbeth uses the original Jace’s −6. He draws three and puts eleven +1/+1 counters on each Illusion. The original Jace leaves the battlefield.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "tfra/4",
+        "Consult the Star Charts",
+        "Jace's Machinations",
+        "Deserted Beach"
+      ]
     },
     {
       "after_state": 16,
       "at_s": 483,
-      "kind": "block",
       "seat": 1,
-      "card": -5,
-      "targets": [
-        95684
-      ],
+      "kind": "block",
       "text": "Huschenbeth blocks Surrak with an enlarged Illusion.",
-      "evidence": "inferred"
+      "evidence": "inferred",
+      "card": "tfra/4",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ]
     },
     {
       "after_state": 16,
       "at_s": 484,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": -5,
-      "targets": [
-        95684
-      ],
+      "kind": "damage",
       "text": "Surrak goes to the graveyard. Huschenbeth stays at 20.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "tfra/4",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 16,
       "at_s": 486,
-      "kind": "cast",
       "seat": 2,
-      "target_seat": 1,
-      "card": 96608,
-      "targets": [
-        -5
-      ],
+      "kind": "cast",
       "text": "Sajgalik casts Seam Rip and targets an Illusion.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Seam Rip",
+      "targets": [
+        "tfra/4"
+      ],
+      "target_seat": 1
     },
     {
       "after_state": 16,
       "at_s": 492,
-      "kind": "resolve",
       "seat": 2,
-      "target_seat": 1,
-      "card": 96608,
-      "targets": [
-        -5
-      ],
+      "kind": "resolve",
       "text": "Seam Rip exiles one Illusion. Two remain.",
-      "evidence": "both"
-    },
-    {
-      "after_state": 17,
-      "at_s": 496,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 13.",
-      "evidence": "frame"
+      "evidence": "both",
+      "card": "Seam Rip",
+      "targets": [
+        "tfra/4"
+      ],
+      "target_seat": 1
     },
     {
       "after_state": 17,
       "at_s": 497,
-      "kind": "draw",
       "seat": 1,
+      "kind": "draw",
       "text": "Huschenbeth draws a card.",
       "evidence": "frame"
     },
     {
       "after_state": 17,
       "at_s": 501,
-      "kind": "cast",
       "seat": 1,
-      "card": -11,
+      "kind": "cast",
       "text": "Huschenbeth casts his second The Theorist, Jace Beleren.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "The Theorist, Jace Beleren"
     },
     {
       "after_state": 17,
       "at_s": 503,
-      "kind": "activate",
       "seat": 1,
-      "target_seat": 2,
-      "card": -11,
-      "targets": [
-        100578
-      ],
+      "kind": "activate",
       "text": "He uses the new Jace to return Michelangelo to Sajgalik’s hand.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "The Theorist, Jace Beleren",
+      "targets": [
+        "Michelangelo, Weirdness to 11"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 17,
       "at_s": 504,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": -5,
+      "kind": "attack",
       "text": "Huschenbeth turns both 12/12 Illusions sideways with Sajgalik at 15.",
-      "evidence": "both"
-    },
-    {
-      "after_state": 18,
-      "at_s": 507,
-      "kind": "concede",
-      "seat": 2,
-      "text": "Sajgalik gathers his board with both Illusions still turned sideways. Huschenbeth takes Game 1.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "tfra/4",
+      "target_seat": 2
     }
   ],
-  "game_id": "worlds-2026/qf/huschenbeth-sajgalik/g1",
-  "video": {
-    "video": "EbJLZGhmmNQ",
-    "start_s": 72,
-    "end_s": 516
-  },
-  "decks": [
-    {
-      "main": [
-        {
-          "card": 104902,
-          "count": 1
-        },
-        {
-          "card": 96601,
-          "count": 2
-        },
-        {
-          "card": 96625,
-          "count": 4
-        },
-        {
-          "card": -3,
-          "count": 4
-        },
-        {
-          "card": 87145,
-          "count": 4
-        },
-        {
-          "card": -7,
-          "count": 3
-        },
-        {
-          "card": 89134,
-          "count": 3
-        },
-        {
-          "card": 98389,
-          "count": 2
-        },
-        {
-          "card": 93853,
-          "count": 3
-        },
-        {
-          "card": 96608,
-          "count": 4
-        },
-        {
-          "card": -11,
-          "count": 4
-        },
-        {
-          "card": 78629,
-          "count": 4
-        },
-        {
-          "card": 92359,
-          "count": 4
-        },
-        {
-          "card": 98587,
-          "count": 4
-        },
-        {
-          "card": 103579,
-          "count": 3
-        },
-        {
-          "card": 102718,
-          "count": 3
-        },
-        {
-          "card": 89186,
-          "count": 2
-        },
-        {
-          "card": 103578,
-          "count": 2
-        },
-        {
-          "card": -12,
-          "count": 2
-        },
-        {
-          "card": 97998,
-          "count": 1
-        },
-        {
-          "card": 87446,
-          "count": 1
-        }
-      ],
-      "sideboard": [
-        {
-          "card": 104902,
-          "count": 1
-        },
-        {
-          "card": 98389,
-          "count": 2
-        },
-        {
-          "card": 88933,
-          "count": 2
-        },
-        {
-          "card": 90665,
-          "count": 2
-        },
-        {
-          "card": 96620,
-          "count": 1
-        },
-        {
-          "card": 87435,
-          "count": 1
-        },
-        {
-          "card": 102504,
-          "count": 1
-        },
-        {
-          "card": 102474,
-          "count": 1
-        },
-        {
-          "card": 94018,
-          "count": 1
-        },
-        {
-          "card": -10,
-          "count": 1
-        },
-        {
-          "card": 95549,
-          "count": 1
-        },
-        {
-          "card": 97353,
-          "count": 1
-        }
-      ]
-    },
-    {
-      "main": [
-        {
-          "card": 96773,
-          "count": 2
-        },
-        {
-          "card": 96608,
-          "count": 2
-        },
-        {
-          "card": 102484,
-          "count": 4
-        },
-        {
-          "card": -4,
-          "count": 1
-        },
-        {
-          "card": 95684,
-          "count": 2
-        },
-        {
-          "card": 94993,
-          "count": 2
-        },
-        {
-          "card": 96760,
-          "count": 4
-        },
-        {
-          "card": 93940,
-          "count": 4
-        },
-        {
-          "card": 100578,
-          "count": 4
-        },
-        {
-          "card": 96775,
-          "count": 4
-        },
-        {
-          "card": 91723,
-          "count": 4
-        },
-        {
-          "card": 103496,
-          "count": 4
-        },
-        {
-          "card": 97544,
-          "count": 2
-        },
-        {
-          "card": 97998,
-          "count": 2
-        },
-        {
-          "card": 103578,
-          "count": 2
-        },
-        {
-          "card": 96172,
-          "count": 3
-        },
-        {
-          "card": 92361,
-          "count": 4
-        },
-        {
-          "card": 98590,
-          "count": 4
-        },
-        {
-          "card": 103582,
-          "count": 6
-        }
-      ],
-      "sideboard": [
-        {
-          "card": 100635,
-          "count": 1
-        },
-        {
-          "card": 88933,
-          "count": 4
-        },
-        {
-          "card": 95520,
-          "count": 2
-        },
-        {
-          "card": 100574,
-          "count": 2
-        },
-        {
-          "card": 92090,
-          "count": 2
-        },
-        {
-          "card": 97816,
-          "count": 1
-        },
-        {
-          "card": 102474,
-          "count": 1
-        },
-        {
-          "card": 95684,
-          "count": 1
-        },
-        {
-          "card": 94993,
-          "count": 1
-        }
-      ]
-    }
-  ]
+  "ending": {
+    "at_s": 507,
+    "how": "concession",
+    "text": "Sajgalik gathers his board with both Illusions still turned sideways. Huschenbeth takes Game 1.",
+    "evidence": "both"
+  }
 }

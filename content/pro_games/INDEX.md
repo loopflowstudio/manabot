@@ -4,5 +4,5 @@
 |---|---|---:|---:|---:|
 | Kaldheim Championship | Arne Huschenbeth vs. Javier Domínguez | [1](readable/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.md) | 17 | 0 |
 | Pro Tour Phyrexia | Reid Duke vs. Nathan Steuer | [5](readable/pt-phyrexia-2023/qf/duke-steuer/g5.md) | 26 | 0 |
-| 2017 Magic World Championship | Javier Domínguez vs. William Jensen | [2](readable/worlds-2017/final/dominguez-jensen/g2.md) | 15 | 1 |
+| 2017 Magic World Championship | Javier Domínguez vs. William Jensen | [2](readable/worlds-2017/final/dominguez-jensen/g2.md) | 14 | 1 |
 | Magic World Championship 32 | Arne Huschenbeth vs. Eduardo Sajgalik | [1](readable/worlds-2026/qf/huschenbeth-sajgalik/g1.md) | 19 | 0 |

@@ -66,23 +66,24 @@ VOD second. It caches both under `.runs/pro-games/cache/` and needs
 included, with frames every 20 seconds by default. It only writes to the cache.
 
 The 39-game selection is a review queue. Start by checking that the VOD covers
-the opening through the finish. Use the evidence to write a reviewed
-`GameTrack` JSON with card names, `players` in seat order, `starting_seat`,
-`winner_seat` for a win, `result` (`win_loss` or `draw`), `states`, and
-`plays`. Review the narration against the video before admitting it.
+the opening through the finish. Write the reviewed JSON with the cataloged
+`video` source object and the fields described under [Transcript model](#transcript-model-transcriptsgame_idjson).
+The [Duke–Steuer transcript](../content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json)
+shows the format. Review the narration against the video before admitting it.
 Use the board and life overlays to place plays in time. Commentary and hand
 overlays can lag the action. Record the number of hidden cards when the footage
 establishes it and leave their identities absent.
 
 ```bash
-uv run python -m manabot.pro_games admit pt-phyrexia-2023/qf/duke-steuer/g5 track.json
+uv run python -m manabot.pro_games admit pt-phyrexia-2023/qf/duke-steuer/g5 reviewed.json
 ```
 
-`admit` attaches the first cataloged source and both registered decklists
-from MTGTop8 where available, resolves card names, and validates the
-transcript before writing it. It refreshes the game's readable play-by-play
-and the corpus index. Admitting a reviewed track for an existing game
-replaces that transcript and its play-by-play.
+`admit` resolves card references, fetches any missing MTGTop8 lists, and
+validates the transcript before writing it as supplied. It refreshes the
+game's readable play-by-play and the corpus index. To correct a game, edit
+its transcript under `content/pro_games/transcripts/` and run
+`admit <game_id>` with the file argument omitted. Compile again to refresh
+the Arena log.
 
 ## CLI commands
 
@@ -93,9 +94,9 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
 | Command | Inputs | What it does |
 |---|---|---|
 | `look <game_id> [--from s] [--to s] [--every n]` | Cataloged VOD | Caches frames and captions for the chosen range. |
-| `admit <game_id> <track.json>` | Reviewed track with card names | Resolves cards and available decklists and writes the transcript, play-by-play and index. |
+| `admit <game_id> [reviewed.json]` | Supplied or already committed transcript | Checks the game, records newly resolved cards and lists, and refreshes the play-by-play and index. |
 | `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
-| `validate [game_id...]` | Offline | Checks catalog references, card IDs, state order and transition coverage. Reports ambiguous copy joins. |
+| `validate [game_id...]` | Offline | Checks catalog and card references, state order, transition coverage and ending placement. Reports ambiguous copy joins. |
 | `report` | Offline | Counts cataloged matches, matches awaiting timestamps, games selected and transcribed per player, and gaps. |
 
 ## Roster (2016–2026)
@@ -121,6 +122,7 @@ hand overlays 2023+, and classic tabletop 2016–2019 where hands are hidden).
 content/pro_games/
 ├── catalog.json                                       # events → matches → games, chatter, selected
 ├── cards.json                                         # corpus card table keyed by Arena or negative id
+├── decks.json                                         # registered lists keyed by catalog decklist link
 ├── INDEX.md                                           # generated summary table of transcribed games
 ├── transcripts/
 │   └── pt-phyrexia-2023/qf/duke-steuer/g5.json        # state-authoritative GameTranscript
@@ -169,30 +171,42 @@ One table maps every integer card ID written into compiled Arena logs:
 - **Positive ID (`> 0`)**: real MTG Arena `grpId` resolved from Scryfall
   (`arena_id`, falling back to `!"<name>" game:arena` when the default
   printing has no Arena ID).
-- **Negative ID (`< 0`)**: stable corpus-local ID assigned to a known card
-  that was never printed on Arena, storing its card name and Scryfall metadata.
+- **Negative ID (`< 0`)**: stable corpus-local ID assigned to a known printing
+  with no Arena ID, with its card name and Scryfall metadata.
 - **Absent object**: the only representation of an unknown or hidden card.
   Unseen cards are counted in their zone's `objectCount` and never given a
   placeholder card ID.
 
-Both registered decklists stay in the transcript. The Arena `ConnectResp`
-carries the primary seat's list. Check the token printing against the effect
-that created it when several tokens share a name.
+Use a card name or a Scryfall set code and collector number such as `tfra/4`.
+The set and number select that printing. If multiple admitted printings
+share a name, `admit` reports their set and number and requires an explicit
+reference. Check the token printing against the effect that created it.
+
+Each registered list is stored once in `decks.json` under the player's
+decklist link in the catalog. The readable transcript shows both available
+lists and the Arena `ConnectResp` carries the primary seat's list.
 
 ### Transcript model (`transcripts/<game_id>.json`)
 
-Observed board states are the authoritative record. Seat 1 and seat 2 follow
-the order of the player slugs in the transcript's `players` array.
+The named JSON file is the game record and its nested path is the game ID.
+Seat 1 and seat 2 follow the order of the player slugs in `players`. Record
+the `starting_seat`, the `result` (`win_loss` or `draw`) and the
+`winner_seat` for a win.
 
 - **`states[]`**: one snapshot per observed moment (`at_s` VOD offset, frame
   reference within the chosen video, turn, phase/step, life totals and zones.
   Known zone totals include unseen cards. An omitted zone has unknown contents
-  and count).
+  and count). A new turn follows from `turn` and `active_seat`. An extra turn
+  has a new turn number with the same active seat.
 - **`plays[]`**: narration leading to the zero-based `after_state`, in order
   by `at_s`. Plays can name an acting `seat`, a `target_seat`, a `card`
   and other affected card names in `targets`. Opening mulligans and keeps
   can lead to state 0. Each play has text and evidence (`frame`, `caption`,
   `both`, or `inferred`).
+- **`ending`** records when and how the game ended using `at_s`, `how`,
+  `text`, and `evidence`. The compiler passes `how` to the log as its
+  result reason. Record lethal damage as a play and describe the resulting win
+  in the ending.
 - **Gaps**: when a broadcast cuts away to another table or skips turns, the
   transition between neighbouring states carries an explicit gap marker and no
   invented plays.
@@ -211,8 +225,8 @@ leaves the card unnamed. Tapping and untapping alone need no play entry.
 
 - **VODs and comments** come from official YouTube channels via `yt-dlp`.
 - **Decklists** come from MTGTop8 exports. Other decklist links, including
-  official Draft lists, serve as references. Those decks remain absent in
-  the compiled transcript until their contents are available for import.
+  official Draft lists, serve as references until their contents are available
+  for import.
 - **Reddit chatter** comes from public `r/spikes` and `r/magicTCG` threads.
   The catalog records permalinks and omits commenter usernames.
 - **Arena logs**: compiled `.arena.log` files are build output under

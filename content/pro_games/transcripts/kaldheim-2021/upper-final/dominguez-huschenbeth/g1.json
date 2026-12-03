@@ -1,4 +1,9 @@
 {
+  "video": {
+    "video": "MqZT1s-tyuQ",
+    "start_s": 0,
+    "end_s": 420
+  },
   "players": [
     "huschenbeth",
     "dominguez"
@@ -11,7 +16,6 @@
       "at_s": 44,
       "turn": 1,
       "active_seat": 1,
-      "phase": "Phase_Main1",
       "life": {
         "1": 20,
         "2": 20
@@ -22,22 +26,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 73261
+              "card": "Merfolk Windrobber"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 6
@@ -47,25 +51,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 7
@@ -90,7 +94,8 @@
           "kind": "Graveyard",
           "count": 0
         }
-      ]
+      ],
+      "phase": "Phase_Main1"
     },
     {
       "at_s": 53,
@@ -106,16 +111,16 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 4
@@ -125,25 +130,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 7
@@ -153,13 +158,15 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579,
+              "card": "Island",
               "tapped": true
             },
             {
-              "card": 73261,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 2
@@ -195,16 +202,16 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 4
@@ -214,25 +221,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 7
@@ -242,13 +249,15 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579,
+              "card": "Island",
               "tapped": true
             },
             {
-              "card": 73261,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 2
@@ -258,7 +267,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             }
           ],
@@ -280,8 +289,6 @@
       "at_s": 75,
       "turn": 3,
       "active_seat": 1,
-      "phase": "Phase_Combat",
-      "step": "Step_EndCombat",
       "life": {
         "1": 20,
         "2": 19
@@ -292,19 +299,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 5
@@ -314,25 +321,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 7
@@ -342,13 +349,14 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 2
@@ -358,7 +366,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             }
           ],
@@ -374,12 +382,14 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 1
         }
-      ]
+      ],
+      "phase": "Phase_Combat",
+      "step": "Step_EndCombat"
     },
     {
       "at_s": 86,
@@ -395,16 +405,16 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 4
@@ -414,25 +424,25 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 7
@@ -442,17 +452,18 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125,
+              "card": "Temple of Deceit",
               "tapped": true
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 3
@@ -462,7 +473,7 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             }
           ],
@@ -478,7 +489,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 1
@@ -499,16 +510,16 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73474
+              "card": "Clearwater Pathway"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 4
@@ -518,22 +529,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 6
@@ -543,17 +554,18 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125,
+              "card": "Temple of Deceit",
               "tapped": true
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 3
@@ -563,17 +575,19 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 3
@@ -588,7 +602,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 1
@@ -609,16 +623,16 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             }
           ],
           "count": 4
@@ -628,22 +642,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 6
@@ -653,20 +667,21 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 4
@@ -676,17 +691,19 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 3
@@ -701,7 +718,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 2
@@ -713,8 +730,6 @@
       "at_s": 166,
       "turn": 6,
       "active_seat": 2,
-      "phase": "Phase_Ending",
-      "step": "Step_End",
       "life": {
         "1": 20,
         "2": 18
@@ -725,13 +740,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             }
           ],
           "count": 3
@@ -741,22 +756,22 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             }
           ],
           "count": 6
@@ -766,25 +781,28 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
+              "card": "Thieves' Guild Enforcer",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 5
@@ -794,19 +812,21 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 4
@@ -821,12 +841,14 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 4
         }
-      ]
+      ],
+      "phase": "Phase_Ending",
+      "step": "Step_End"
     },
     {
       "at_s": 206,
@@ -842,13 +864,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 103579
+              "card": "Island"
             }
           ],
           "count": 3
@@ -858,19 +880,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             }
           ],
           "count": 5
@@ -880,32 +902,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579,
+              "card": "Island",
               "tapped": true
             },
             {
-              "card": 94125,
+              "card": "Temple of Deceit",
               "tapped": true
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326,
+              "card": "Zagoth Triome",
               "tapped": true
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 3,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 6
@@ -915,19 +939,21 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 4
@@ -937,7 +963,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             }
           ],
           "count": 1
@@ -947,13 +973,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 9
@@ -974,13 +1000,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 103579
+              "card": "Island"
             }
           ],
           "count": 3
@@ -990,19 +1016,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 5
@@ -1012,32 +1038,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579,
+              "card": "Island",
               "tapped": true
             },
             {
-              "card": 94125,
+              "card": "Temple of Deceit",
               "tapped": true
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326,
+              "card": "Zagoth Triome",
               "tapped": true
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 3,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 6
@@ -1047,27 +1075,30 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581,
+              "card": "Mountain",
               "tapped": true
             },
             {
-              "card": 70298,
-              "tapped": true,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73396,
+              "card": "Kazandu Mammoth",
               "power": 3,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 5
@@ -1077,7 +1108,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             }
           ],
           "count": 1
@@ -1087,13 +1118,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 9
@@ -1114,13 +1145,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 3
@@ -1130,19 +1161,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 5
@@ -1152,32 +1183,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 3,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1187,27 +1220,30 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581,
+              "card": "Mountain",
               "tapped": true
             },
             {
-              "card": 70298,
-              "tapped": true,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73396,
+              "card": "Kazandu Mammoth",
               "power": 3,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 5
@@ -1217,7 +1253,7 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             }
           ],
           "count": 1
@@ -1227,13 +1263,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 10
@@ -1244,8 +1280,6 @@
       "at_s": 280,
       "turn": 10,
       "active_seat": 2,
-      "phase": "Phase_Combat",
-      "step": "Step_DeclareAttack",
       "life": {
         "1": 19,
         "2": 10
@@ -1256,10 +1290,10 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 2
@@ -1269,13 +1303,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 3
@@ -1285,32 +1319,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 3,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1320,31 +1356,33 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581,
+              "card": "Mountain",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "tapped": true
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 73396,
-              "tapped": true,
+              "card": "Kazandu Mammoth",
               "power": 5,
               "toughness": 5,
+              "tapped": true,
               "attacking": true
             }
           ],
@@ -1355,10 +1393,10 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             }
           ],
           "count": 2
@@ -1368,21 +1406,23 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             }
           ],
           "count": 11
         }
-      ]
+      ],
+      "phase": "Phase_Combat",
+      "step": "Step_DeclareAttack"
     },
     {
       "at_s": 315,
@@ -1398,7 +1438,7 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 1
@@ -1408,13 +1448,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 3
@@ -1424,32 +1464,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 3,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1459,25 +1501,27 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581,
+              "card": "Mountain",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "tapped": true
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 5
@@ -1487,13 +1531,13 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             }
           ],
           "count": 3
@@ -1503,19 +1547,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             }
           ],
           "count": 16
@@ -1536,13 +1580,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73266
+              "card": "Ruin Crab"
             },
             {
-              "card": 73284
+              "card": "Agadeem's Awakening"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 3
@@ -1552,13 +1596,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 75182
+              "card": "Goldspan Dragon"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 3
@@ -1568,40 +1612,44 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 2,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 4,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73448,
+              "card": "Soaring Thought-Thief",
               "power": 2,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 9
@@ -1611,25 +1659,27 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317,
+              "card": "Ketria Triome",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581,
+              "card": "Mountain",
               "tapped": true
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "tapped": true
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 5
@@ -1639,16 +1689,16 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 4
@@ -1658,19 +1708,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             }
           ],
           "count": 21
@@ -1681,8 +1731,6 @@
       "at_s": 356,
       "turn": 12,
       "active_seat": 2,
-      "phase": "Phase_Ending",
-      "step": "Step_End",
       "life": {
         "1": 19,
         "2": 4
@@ -1693,13 +1741,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73266
+              "card": "Ruin Crab"
             },
             {
-              "card": 73284
+              "card": "Agadeem's Awakening"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 3
@@ -1709,10 +1757,10 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 2
@@ -1722,40 +1770,44 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 73261,
-              "tapped": true,
+              "card": "Merfolk Windrobber",
               "power": 2,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 4,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73448,
+              "card": "Soaring Thought-Thief",
               "power": 2,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 9
@@ -1765,30 +1817,34 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70298,
+              "card": "Edgewall Innkeeper",
               "power": 1,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 75182,
+              "card": "Goldspan Dragon",
               "power": 4,
-              "toughness": 4
+              "toughness": 4,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 7
@@ -1798,16 +1854,16 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 4
@@ -1817,24 +1873,26 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             }
           ],
           "count": 21
         }
-      ]
+      ],
+      "phase": "Phase_Ending",
+      "step": "Step_End"
     },
     {
       "at_s": 394,
@@ -1850,19 +1908,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73284
+              "card": "Agadeem's Awakening"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 70388
+              "card": "Castle Locthwain"
             }
           ],
           "count": 5
@@ -1872,10 +1930,10 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             }
           ],
           "count": 2
@@ -1885,47 +1943,54 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 91788
+              "card": "Fabled Passage"
             },
             {
-              "card": 73261,
+              "card": "Merfolk Windrobber",
               "power": 2,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 4,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73448,
+              "card": "Soaring Thought-Thief",
               "power": 2,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 73266,
+              "card": "Ruin Crab",
               "power": 0,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 11
@@ -1935,25 +2000,27 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 75182,
+              "card": "Goldspan Dragon",
               "power": 4,
-              "toughness": 4
+              "toughness": 4,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 6
@@ -1963,19 +2030,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 5
@@ -1985,22 +2052,22 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             }
           ],
           "count": 24
@@ -2011,7 +2078,6 @@
       "at_s": 399,
       "turn": 14,
       "active_seat": 2,
-      "phase": "Phase_Main1",
       "life": {
         "1": 19,
         "2": 4
@@ -2022,19 +2088,19 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 73284
+              "card": "Agadeem's Awakening"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 70388
+              "card": "Castle Locthwain"
             }
           ],
           "count": 5
@@ -2044,13 +2110,13 @@
           "kind": "Hand",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 75115
+              "card": "Saw It Coming"
             },
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             }
           ],
           "count": 3
@@ -2060,47 +2126,54 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 103579
+              "card": "Island"
             },
             {
-              "card": 94125
+              "card": "Temple of Deceit"
             },
             {
-              "card": 73474,
+              "card": "Clearwater Pathway",
               "face": "back"
             },
             {
-              "card": 71326
+              "card": "Zagoth Triome"
             },
             {
-              "card": 103580
+              "card": "Swamp"
             },
             {
-              "card": 91788
+              "card": "Fabled Passage"
             },
             {
-              "card": 73261,
+              "card": "Merfolk Windrobber",
               "power": 2,
-              "toughness": 1
+              "toughness": 1,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 93044,
-              "tapped": true,
+              "card": "Thieves' Guild Enforcer",
               "power": 4,
-              "toughness": 2
+              "toughness": 2,
+              "tapped": true,
+              "attacking": false
             },
             {
-              "card": 73448,
+              "card": "Soaring Thought-Thief",
               "power": 2,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             },
             {
-              "card": 73266,
+              "card": "Ruin Crab",
               "power": 0,
-              "toughness": 3
+              "toughness": 3,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 11
@@ -2110,25 +2183,27 @@
           "kind": "Battlefield",
           "cards": [
             {
-              "card": 71317
+              "card": "Ketria Triome"
             },
             {
-              "card": 73476,
+              "card": "Cragcrown Pathway",
               "face": "back"
             },
             {
-              "card": 103581
+              "card": "Mountain"
             },
             {
-              "card": 73476
+              "card": "Cragcrown Pathway"
             },
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 75182,
+              "card": "Goldspan Dragon",
               "power": 4,
-              "toughness": 4
+              "toughness": 4,
+              "tapped": null,
+              "attacking": false
             }
           ],
           "count": 6
@@ -2138,19 +2213,19 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 70189
+              "card": "Didn't Say Please"
             },
             {
-              "card": 86734
+              "card": "Disdainful Stroke"
             },
             {
-              "card": 93044
+              "card": "Thieves' Guild Enforcer"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             },
             {
-              "card": 70197
+              "card": "Into the Story"
             }
           ],
           "count": 5
@@ -2160,1175 +2235,814 @@
           "kind": "Graveyard",
           "cards": [
             {
-              "card": 73481
+              "card": "Riverglide Pathway"
             },
             {
-              "card": 70262
+              "card": "Bonecrusher Giant"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 70308
+              "card": "The Great Henge"
             },
             {
-              "card": 73396
+              "card": "Kazandu Mammoth"
             },
             {
-              "card": 70298
+              "card": "Edgewall Innkeeper"
             }
           ],
           "count": 24
         }
-      ]
+      ],
+      "phase": "Phase_Main1"
     }
   ],
   "plays": [
     {
       "after_state": 0,
       "at_s": 35,
-      "kind": "mulligan",
       "seat": 1,
+      "kind": "mulligan",
       "text": "The Arena prompt says Huschenbeth will put one card back after keeping. The first seven are outside the broadcast.",
       "evidence": "frame"
     },
     {
       "after_state": 0,
       "at_s": 43,
-      "kind": "keep",
       "seat": 1,
-      "card": 71326,
+      "kind": "keep",
       "text": "Huschenbeth keeps six on the play and bottoms Zagoth Triome.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Zagoth Triome"
     },
     {
       "after_state": 0,
       "at_s": 44,
-      "kind": "keep",
       "seat": 2,
+      "kind": "keep",
       "text": "Domínguez keeps seven.",
       "evidence": "frame"
     },
     {
       "after_state": 1,
       "at_s": 48,
-      "kind": "land",
       "seat": 1,
-      "card": 103579,
+      "kind": "land",
       "text": "Huschenbeth plays Island.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Island"
     },
     {
       "after_state": 1,
       "at_s": 50,
-      "kind": "cast",
       "seat": 1,
-      "card": 73261,
+      "kind": "cast",
       "text": "Huschenbeth casts Merfolk Windrobber.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 2,
-      "at_s": 54,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Domínguez begins turn 2.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber"
     },
     {
       "after_state": 2,
       "at_s": 55,
-      "kind": "draw",
       "seat": 2,
-      "card": 71317,
+      "kind": "draw",
       "text": "Domínguez draws Ketria Triome.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Ketria Triome"
     },
     {
       "after_state": 2,
       "at_s": 57,
-      "kind": "land",
       "seat": 2,
-      "card": 71317,
+      "kind": "land",
       "text": "Domínguez plays Ketria Triome tapped.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 3,
-      "at_s": 62,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 3.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Ketria Triome"
     },
     {
       "after_state": 3,
       "at_s": 64,
-      "kind": "draw",
       "seat": 1,
-      "card": 93044,
+      "kind": "draw",
       "text": "Huschenbeth draws Thieves' Guild Enforcer.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer"
     },
     {
       "after_state": 3,
       "at_s": 70,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "attack",
       "text": "Merfolk Windrobber attacks Domínguez.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 3,
       "at_s": 71,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "damage",
       "text": "The Windrobber hits for one.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 3,
       "at_s": 72,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
-      "targets": [
-        73481
-      ],
+      "kind": "trigger",
       "text": "The Windrobber mills Riverglide Pathway.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "targets": [
+        "Riverglide Pathway"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 4,
       "at_s": 79,
-      "kind": "land",
       "seat": 1,
-      "card": 94125,
+      "kind": "land",
       "text": "Huschenbeth plays Temple of Deceit tapped.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Temple of Deceit"
     },
     {
       "after_state": 4,
       "at_s": 85,
-      "kind": "trigger",
       "seat": 1,
-      "card": 94125,
+      "kind": "trigger",
       "text": "Temple of Deceit scries one. Huschenbeth leaves the card on top.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Temple of Deceit"
     },
     {
       "after_state": 5,
       "at_s": 87,
-      "kind": "turn",
       "seat": 2,
-      "text": "Domínguez begins turn 4.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 5,
-      "at_s": 87,
       "kind": "draw",
-      "seat": 2,
-      "card": 73476,
       "text": "Domínguez draws a second Cragcrown Pathway.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Cragcrown Pathway"
     },
     {
       "after_state": 5,
       "at_s": 88,
-      "kind": "cast",
       "seat": 2,
-      "card": 70298,
+      "kind": "cast",
       "text": "Domínguez casts Edgewall Innkeeper off Ketria Triome.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Edgewall Innkeeper"
     },
     {
       "after_state": 5,
       "at_s": 93,
-      "kind": "land",
       "seat": 2,
-      "card": 73476,
+      "kind": "land",
       "text": "Domínguez plays Cragcrown Pathway as Timbercrown Pathway.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 6,
-      "at_s": 97,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 5.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Cragcrown Pathway"
     },
     {
       "after_state": 6,
       "at_s": 98,
-      "kind": "draw",
       "seat": 1,
-      "card": 70189,
+      "kind": "draw",
       "text": "Huschenbeth draws Didn't Say Please.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Didn't Say Please"
     },
     {
       "after_state": 6,
       "at_s": 102,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "attack",
       "text": "Huschenbeth attacks again with Merfolk Windrobber.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 6,
       "at_s": 103,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "damage",
       "text": "The Windrobber hits for one.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 6,
       "at_s": 104,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "trigger",
       "text": "Merfolk Windrobber mills 1 card.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 6,
       "at_s": 110,
-      "kind": "land",
       "seat": 1,
-      "card": 73474,
+      "kind": "land",
       "text": "Huschenbeth plays Clearwater Pathway as Murkwater Pathway.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 7,
-      "at_s": 115,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Domínguez begins turn 6.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Clearwater Pathway"
     },
     {
       "after_state": 7,
       "at_s": 116,
-      "kind": "draw",
       "seat": 2,
-      "card": 70262,
+      "kind": "draw",
       "text": "Domínguez draws Bonecrusher Giant.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Bonecrusher Giant"
     },
     {
       "after_state": 7,
       "at_s": 142,
-      "kind": "land",
       "seat": 2,
-      "card": 103581,
+      "kind": "land",
       "text": "Domínguez plays Mountain.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Mountain"
     },
     {
       "after_state": 7,
       "at_s": 155,
-      "kind": "cast",
       "seat": 1,
-      "card": 93044,
+      "kind": "cast",
       "text": "Huschenbeth flashes in Thieves’ Guild Enforcer on Domínguez’s end step.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Thieves' Guild Enforcer"
     },
     {
       "after_state": 7,
       "at_s": 159,
+      "seat": 1,
       "kind": "trigger",
-      "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
       "text": "Thieves' Guild Enforcer mills 2 cards.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 8,
-      "at_s": 168,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 7.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 182,
-      "kind": "cast",
       "seat": 2,
-      "target_seat": 1,
-      "card": 70262,
-      "targets": [
-        93044
-      ],
+      "kind": "cast",
       "text": "Domínguez casts Stomp, the Adventure on Bonecrusher Giant, targeting the Enforcer.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Bonecrusher Giant",
+      "targets": [
+        "Thieves' Guild Enforcer"
+      ],
+      "target_seat": 1
     },
     {
       "after_state": 8,
       "at_s": 188,
-      "kind": "cast",
       "seat": 1,
-      "target_seat": 2,
-      "card": 70189,
-      "targets": [
-        70262
-      ],
+      "kind": "cast",
       "text": "Huschenbeth responds with Didn’t Say Please targeting Stomp.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Didn't Say Please",
+      "targets": [
+        "Bonecrusher Giant"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 191,
-      "kind": "resolve",
       "seat": 1,
-      "target_seat": 2,
-      "card": 70189,
-      "targets": [
-        70262,
-        93044,
-        70308
-      ],
+      "kind": "resolve",
       "text": "Didn’t Say Please counters Stomp and mills three. The Enforcer has deathtouch and becomes 3/2.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Didn't Say Please",
+      "targets": [
+        "Bonecrusher Giant",
+        "Thieves' Guild Enforcer",
+        "The Great Henge"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 194,
-      "kind": "draw",
       "seat": 1,
-      "card": 103579,
+      "kind": "draw",
       "text": "Huschenbeth draws Island.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Island"
     },
     {
       "after_state": 8,
       "at_s": 197,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
-      "targets": [
-        93044
-      ],
+      "kind": "attack",
       "text": "Merfolk Windrobber and the Enforcer attack.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "targets": [
+        "Thieves' Guild Enforcer"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 199,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
-      "targets": [
-        73261
-      ],
+      "kind": "damage",
       "text": "The Rogues hit for four, dropping Domínguez to 14.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "targets": [
+        "Merfolk Windrobber"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 200,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "trigger",
       "text": "Merfolk Windrobber mills 1 card.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 8,
       "at_s": 205,
-      "kind": "land",
       "seat": 1,
-      "card": 71326,
+      "kind": "land",
       "text": "Huschenbeth plays Zagoth Triome tapped.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 9,
-      "at_s": 207,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Domínguez begins turn 8.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Zagoth Triome"
     },
     {
       "after_state": 9,
       "at_s": 208,
-      "kind": "draw",
       "seat": 2,
-      "card": 75115,
+      "kind": "draw",
       "text": "Domínguez draws Saw It Coming.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Saw It Coming"
     },
     {
       "after_state": 9,
       "at_s": 215,
-      "kind": "cast",
       "seat": 2,
-      "card": 73396,
+      "kind": "cast",
       "text": "Domínguez casts Kazandu Mammoth as a creature.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Kazandu Mammoth"
     },
     {
       "after_state": 9,
       "at_s": 220,
-      "kind": "attack",
       "seat": 2,
-      "target_seat": 1,
-      "card": 70298,
+      "kind": "attack",
       "text": "Edgewall Innkeeper attacks Huschenbeth.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Edgewall Innkeeper",
+      "target_seat": 1
     },
     {
       "after_state": 9,
       "at_s": 222,
-      "kind": "damage",
       "seat": 2,
-      "target_seat": 1,
-      "card": 70298,
+      "kind": "damage",
       "text": "The Innkeeper hits for one, putting Huschenbeth at 19.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 10,
-      "at_s": 224,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 9.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Edgewall Innkeeper",
+      "target_seat": 1
     },
     {
       "after_state": 10,
       "at_s": 225,
-      "kind": "draw",
       "seat": 1,
-      "card": 93044,
+      "kind": "draw",
       "text": "Huschenbeth draws Thieves' Guild Enforcer.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer"
     },
     {
       "after_state": 10,
       "at_s": 229,
-      "kind": "land",
       "seat": 1,
-      "card": 103579,
+      "kind": "land",
       "text": "Huschenbeth plays Island.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Island"
     },
     {
       "after_state": 10,
       "at_s": 232,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
-      "targets": [
-        93044
-      ],
+      "kind": "attack",
       "text": "Merfolk Windrobber and the Enforcer attack again.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "targets": [
+        "Thieves' Guild Enforcer"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 10,
       "at_s": 234,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
-      "targets": [
-        73261
-      ],
+      "kind": "damage",
       "text": "They hit for four, dropping Domínguez to ten.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Thieves' Guild Enforcer",
+      "targets": [
+        "Merfolk Windrobber"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 10,
       "at_s": 235,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "trigger",
       "text": "Merfolk Windrobber mills 1 card.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 11,
-      "at_s": 238,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Domínguez begins turn 10.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 11,
       "at_s": 240,
-      "kind": "draw",
       "seat": 2,
-      "card": 73476,
+      "kind": "draw",
       "text": "Domínguez draws Cragcrown Pathway.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Cragcrown Pathway"
     },
     {
       "after_state": 11,
       "at_s": 245,
-      "kind": "land",
       "seat": 2,
-      "card": 73476,
+      "kind": "land",
       "text": "Domínguez plays another Cragcrown Pathway, this time on the red face.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Cragcrown Pathway"
     },
     {
       "after_state": 11,
       "at_s": 246,
-      "kind": "trigger",
       "seat": 2,
-      "card": 73396,
-      "targets": [
-        73476
-      ],
+      "kind": "trigger",
       "text": "Kazandu Mammoth’s landfall makes it 5/5 until end of turn.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Kazandu Mammoth",
+      "targets": [
+        "Cragcrown Pathway"
+      ]
     },
     {
       "after_state": 11,
       "at_s": 254,
-      "kind": "cast",
       "seat": 2,
-      "card": 70308,
+      "kind": "cast",
       "text": "Domínguez casts The Great Henge at the discounted cost.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "The Great Henge"
     },
     {
       "after_state": 11,
       "at_s": 257,
-      "kind": "cast",
       "seat": 1,
-      "target_seat": 2,
-      "card": 86734,
-      "targets": [
-        70308
-      ],
+      "kind": "cast",
       "text": "Huschenbeth casts Disdainful Stroke targeting The Great Henge.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Disdainful Stroke",
+      "targets": [
+        "The Great Henge"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 11,
       "at_s": 259,
-      "kind": "resolve",
       "seat": 1,
-      "target_seat": 2,
-      "card": 86734,
-      "targets": [
-        70308
-      ],
+      "kind": "resolve",
       "text": "Disdainful Stroke counters The Great Henge.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Disdainful Stroke",
+      "targets": [
+        "The Great Henge"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 11,
       "at_s": 275,
-      "kind": "attack",
       "seat": 2,
-      "target_seat": 1,
-      "card": 73396,
+      "kind": "attack",
       "text": "Kazandu Mammoth attacks Huschenbeth.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Kazandu Mammoth",
+      "target_seat": 1
     },
     {
       "after_state": 12,
       "at_s": 286,
-      "kind": "cast",
       "seat": 1,
-      "card": 93044,
+      "kind": "cast",
       "text": "Huschenbeth flashes in a second Thieves’ Guild Enforcer.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Thieves' Guild Enforcer"
     },
     {
       "after_state": 12,
       "at_s": 289,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
+      "kind": "trigger",
       "text": "Both Enforcers trigger on the new Rogue. Domínguez mills twice for two.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "target_seat": 2
     },
     {
       "after_state": 12,
       "at_s": 311,
-      "kind": "block",
       "seat": 1,
-      "card": 93044,
-      "targets": [
-        73396
-      ],
+      "kind": "block",
       "text": "The new Enforcer blocks Kazandu Mammoth.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "targets": [
+        "Kazandu Mammoth"
+      ]
     },
     {
       "after_state": 12,
       "at_s": 314,
+      "seat": 1,
       "kind": "damage",
-      "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
-      "targets": [
-        73396
-      ],
       "text": "The Enforcer and the Mammoth trade. Both go to their owners’ graveyards.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 13,
-      "at_s": 317,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 11.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "targets": [
+        "Kazandu Mammoth"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 13,
       "at_s": 319,
-      "kind": "draw",
       "seat": 1,
-      "card": 73448,
+      "kind": "draw",
       "text": "Huschenbeth draws Soaring Thought-Thief.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Soaring Thought-Thief"
     },
     {
       "after_state": 13,
       "at_s": 323,
-      "kind": "cast",
       "seat": 1,
-      "card": 70197,
+      "kind": "cast",
       "text": "Huschenbeth casts Into the Story for four mana.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Into the Story"
     },
     {
       "after_state": 13,
       "at_s": 325,
-      "kind": "resolve",
       "seat": 1,
-      "card": 70197,
-      "targets": [
-        103580,
-        73266,
-        73284
-      ],
+      "kind": "resolve",
       "text": "Into the Story draws Swamp, Ruin Crab, Agadeem’s Awakening and another Into the Story.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Into the Story",
+      "targets": [
+        "Swamp",
+        "Ruin Crab",
+        "Agadeem's Awakening"
+      ]
     },
     {
       "after_state": 13,
       "at_s": 330,
-      "kind": "land",
       "seat": 1,
-      "card": 103580,
+      "kind": "land",
       "text": "Huschenbeth plays Swamp.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Swamp"
     },
     {
       "after_state": 13,
       "at_s": 332,
-      "kind": "cast",
       "seat": 1,
-      "card": 73448,
+      "kind": "cast",
       "text": "Huschenbeth casts Soaring Thought-Thief.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Soaring Thought-Thief"
     },
     {
       "after_state": 13,
       "at_s": 333,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
+      "kind": "trigger",
       "text": "Thieves' Guild Enforcer mills 2 cards.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "target_seat": 2
     },
     {
       "after_state": 13,
       "at_s": 335,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
-      "targets": [
-        93044,
-        73448
-      ],
+      "kind": "attack",
       "text": "Merfolk Windrobber and the Enforcer attack. The Thought-Thief gives the attacking Rogues +1/+0.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "targets": [
+        "Thieves' Guild Enforcer",
+        "Soaring Thought-Thief"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 13,
       "at_s": 336,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73448,
+      "kind": "trigger",
       "text": "Soaring Thought-Thief’s attack trigger mills two.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Soaring Thought-Thief",
+      "target_seat": 2
     },
     {
       "after_state": 13,
       "at_s": 339,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
-      "targets": [
-        93044
-      ],
+      "kind": "damage",
       "text": "The two Rogues hit for six. Domínguez falls to four.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Merfolk Windrobber",
+      "targets": [
+        "Thieves' Guild Enforcer"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 13,
       "at_s": 340,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73261,
+      "kind": "trigger",
       "text": "Merfolk Windrobber mills 1 card.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 14,
-      "at_s": 344,
-      "kind": "turn",
-      "seat": 2,
-      "text": "Domínguez begins turn 12.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Merfolk Windrobber",
+      "target_seat": 2
     },
     {
       "after_state": 14,
       "at_s": 345,
-      "kind": "draw",
       "seat": 2,
-      "card": 71317,
+      "kind": "draw",
       "text": "Domínguez draws Ketria Triome.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Ketria Triome"
     },
     {
       "after_state": 14,
       "at_s": 347,
-      "kind": "land",
       "seat": 2,
-      "card": 73481,
+      "kind": "land",
       "text": "Domínguez plays Riverglide Pathway.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Riverglide Pathway"
     },
     {
       "after_state": 14,
       "at_s": 348,
-      "kind": "cast",
       "seat": 2,
-      "card": 75182,
+      "kind": "cast",
       "text": "Domínguez casts Goldspan Dragon and keeps it back on defense.",
-      "evidence": "both"
-    },
-    {
-      "after_state": 15,
-      "at_s": 358,
-      "kind": "turn",
-      "seat": 1,
-      "text": "Huschenbeth begins turn 13.",
-      "evidence": "frame"
+      "evidence": "both",
+      "card": "Goldspan Dragon"
     },
     {
       "after_state": 15,
       "at_s": 359,
-      "kind": "draw",
       "seat": 1,
-      "card": 91788,
+      "kind": "draw",
       "text": "Huschenbeth draws Fabled Passage.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Fabled Passage"
     },
     {
       "after_state": 15,
       "at_s": 362,
-      "kind": "land",
       "seat": 1,
-      "card": 91788,
+      "kind": "land",
       "text": "Huschenbeth plays Fabled Passage.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Fabled Passage"
     },
     {
       "after_state": 15,
       "at_s": 365,
-      "kind": "cast",
       "seat": 1,
-      "card": 70197,
+      "kind": "cast",
       "text": "Huschenbeth casts a second Into the Story.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Into the Story"
     },
     {
       "after_state": 15,
       "at_s": 367,
-      "kind": "resolve",
       "seat": 1,
-      "card": 70197,
-      "targets": [
-        93044,
-        103580,
-        103579,
-        70388
-      ],
+      "kind": "resolve",
       "text": "He draws Thieves’ Guild Enforcer, Swamp, Island and Castle Locthwain.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Into the Story",
+      "targets": [
+        "Thieves' Guild Enforcer",
+        "Swamp",
+        "Island",
+        "Castle Locthwain"
+      ]
     },
     {
       "after_state": 15,
       "at_s": 379,
-      "kind": "attack",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
+      "kind": "attack",
       "text": "Only the Enforcer attacks.",
-      "evidence": "both"
+      "evidence": "both",
+      "card": "Thieves' Guild Enforcer",
+      "target_seat": 2
     },
     {
       "after_state": 15,
       "at_s": 380,
-      "kind": "trigger",
       "seat": 1,
-      "target_seat": 2,
-      "card": 73448,
+      "kind": "trigger",
       "text": "Soaring Thought-Thief triggers on the Enforcer’s attack and mills two.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Soaring Thought-Thief",
+      "target_seat": 2
     },
     {
       "after_state": 15,
       "at_s": 385,
-      "kind": "block",
       "seat": 2,
-      "card": 70298,
-      "targets": [
-        93044
-      ],
+      "kind": "block",
       "text": "Domínguez blocks with Edgewall Innkeeper.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Edgewall Innkeeper",
+      "targets": [
+        "Thieves' Guild Enforcer"
+      ]
     },
     {
       "after_state": 15,
       "at_s": 389,
-      "kind": "damage",
       "seat": 1,
-      "target_seat": 2,
-      "card": 93044,
-      "targets": [
-        70298
-      ],
+      "kind": "damage",
       "text": "The Enforcer kills Edgewall Innkeeper and survives. Domínguez remains at four.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Thieves' Guild Enforcer",
+      "targets": [
+        "Edgewall Innkeeper"
+      ],
+      "target_seat": 2
     },
     {
       "after_state": 15,
       "at_s": 393,
-      "kind": "cast",
       "seat": 1,
-      "card": 73266,
+      "kind": "cast",
       "text": "Huschenbeth adds Ruin Crab after combat.",
-      "evidence": "frame"
+      "evidence": "frame",
+      "card": "Ruin Crab"
     },
     {
       "after_state": 16,
       "at_s": 395,
-      "kind": "turn",
       "seat": 2,
-      "text": "Domínguez begins turn 14.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 16,
-      "at_s": 395,
       "kind": "draw",
-      "seat": 2,
-      "card": 73481,
       "text": "Domínguez draws Riverglide Pathway.",
-      "evidence": "frame"
-    },
-    {
-      "after_state": 16,
-      "at_s": 398,
-      "kind": "concede",
-      "seat": 2,
-      "text": "Domínguez concedes from the Arena menu with the life display at 19–4.",
-      "evidence": "both"
+      "evidence": "frame",
+      "card": "Riverglide Pathway"
     }
   ],
-  "game_id": "kaldheim-2021/upper-final/dominguez-huschenbeth/g1",
-  "video": {
-    "video": "MqZT1s-tyuQ",
-    "start_s": 0,
-    "end_s": 420
-  },
-  "decks": [
-    {
-      "main": [
-        {
-          "card": 93044,
-          "count": 4
-        },
-        {
-          "card": 73448,
-          "count": 4
-        },
-        {
-          "card": 73266,
-          "count": 4
-        },
-        {
-          "card": 73261,
-          "count": 4
-        },
-        {
-          "card": 70189,
-          "count": 1
-        },
-        {
-          "card": 86734,
-          "count": 1
-        },
-        {
-          "card": 70205,
-          "count": 2
-        },
-        {
-          "card": 71879,
-          "count": 2
-        },
-        {
-          "card": 97378,
-          "count": 2
-        },
-        {
-          "card": 70197,
-          "count": 4
-        },
-        {
-          "card": 70335,
-          "count": 4
-        },
-        {
-          "card": 73284,
-          "count": 2
-        },
-        {
-          "card": 71127,
-          "count": 2
-        },
-        {
-          "card": 70388,
-          "count": 1
-        },
-        {
-          "card": 94125,
-          "count": 3
-        },
-        {
-          "card": 103580,
-          "count": 3
-        },
-        {
-          "card": 71326,
-          "count": 3
-        },
-        {
-          "card": 91788,
-          "count": 4
-        },
-        {
-          "card": 73474,
-          "count": 4
-        },
-        {
-          "card": 103579,
-          "count": 6
-        }
-      ],
-      "sideboard": [
-        {
-          "card": 86734,
-          "count": 1
-        },
-        {
-          "card": 70205,
-          "count": 1
-        },
-        {
-          "card": 71293,
-          "count": 1
-        },
-        {
-          "card": 100504,
-          "count": 1
-        },
-        {
-          "card": 102506,
-          "count": 1
-        },
-        {
-          "card": 87243,
-          "count": 2
-        },
-        {
-          "card": 70598,
-          "count": 2
-        },
-        {
-          "card": 73324,
-          "count": 3
-        },
-        {
-          "card": 75121,
-          "count": 3
-        }
-      ]
-    },
-    {
-      "main": [
-        {
-          "card": 71961,
-          "count": 1
-        },
-        {
-          "card": 75223,
-          "count": 1
-        },
-        {
-          "card": 75182,
-          "count": 3
-        },
-        {
-          "card": 70186,
-          "count": 4
-        },
-        {
-          "card": 73396,
-          "count": 4
-        },
-        {
-          "card": 70298,
-          "count": 4
-        },
-        {
-          "card": 70262,
-          "count": 4
-        },
-        {
-          "card": 70312,
-          "count": 4
-        },
-        {
-          "card": 70747,
-          "count": 1
-        },
-        {
-          "card": 70308,
-          "count": 3
-        },
-        {
-          "card": 75115,
-          "count": 2
-        },
-        {
-          "card": 70205,
-          "count": 3
-        },
-        {
-          "card": 103581,
-          "count": 2
-        },
-        {
-          "card": 103582,
-          "count": 2
-        },
-        {
-          "card": 103579,
-          "count": 2
-        },
-        {
-          "card": 75298,
-          "count": 4
-        },
-        {
-          "card": 73476,
-          "count": 4
-        },
-        {
-          "card": 71317,
-          "count": 4
-        },
-        {
-          "card": 91788,
-          "count": 4
-        },
-        {
-          "card": 73481,
-          "count": 4
-        }
-      ],
-      "sideboard": [
-        {
-          "card": 70747,
-          "count": 1
-        },
-        {
-          "card": 75115,
-          "count": 2
-        },
-        {
-          "card": 70205,
-          "count": 1
-        },
-        {
-          "card": 71295,
-          "count": 1
-        },
-        {
-          "card": 70282,
-          "count": 1
-        },
-        {
-          "card": 75171,
-          "count": 1
-        },
-        {
-          "card": 71983,
-          "count": 1
-        },
-        {
-          "card": 93425,
-          "count": 2
-        },
-        {
-          "card": 70731,
-          "count": 2
-        },
-        {
-          "card": 70658,
-          "count": 3
-        }
-      ]
-    }
-  ]
+  "ending": {
+    "at_s": 398,
+    "how": "concession",
+    "text": "Domínguez concedes from the Arena menu with the life display at 19–4.",
+    "evidence": "both"
+  }
 }

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -7,8 +8,9 @@ import sys
 import pytest
 
 from manabot.pro_games.__main__ import main
-from manabot.pro_games.cards import CardTable, deck_names, resolve_cards
+from manabot.pro_games.cards import CardTable, resolve_cards
 from manabot.pro_games.compile import arena_game
+from manabot.pro_games.decks import deck_names
 from manabot.pro_games.identity import match_objects
 from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
@@ -52,9 +54,10 @@ def test_list_references_and_mtgtop8_exports_use_the_same_catalog_field(
         assert cache == tmp_path
         return b"1 Mountain\n\nSideboard\n1 Swamp\n"
 
-    monkeypatch.setattr("manabot.pro_games.cards.http", fetch)
-    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
-    source = games[PILOT]
+    monkeypatch.setattr("manabot.pro_games.decks.http", fetch)
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    source = corpus.games[PILOT]
     duke, steuer = source.match.players
     assert duke.decklist
     assert deck_names(duke.decklist, tmp_path) == ({"Mountain": 1}, {"Swamp": 1})
@@ -64,9 +67,10 @@ def test_list_references_and_mtgtop8_exports_use_the_same_catalog_field(
         update={"players": (duke.model_copy(update={"decklist": reference}), steuer)}
     )
     readable = play_by_play(
-        game.model_copy(update={"decks": (None, game.decks[1])}),
+        game,
         source.model_copy(update={"match": match}),
-        cards,
+        corpus.cards,
+        corpus.decks,
     )
     assert f"[Decklist source]({reference})" in readable
     with pytest.raises(ValueError, match="numeric deck id"):
@@ -88,11 +92,12 @@ def test_known_non_arena_printing_keeps_its_identity(
 
 
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
-    card = ObservedCard[int](card=-1)
-    hand = ObservedZone[int](seat=1, kind="Hand", cards=(card, card), count=2)
-    field = ObservedZone[int](seat=1, kind="Battlefield", cards=(card,), count=1)
-    opening = Observation[int](at_s=5, turn=1, active_seat=1, zones=(hand,))
-    played = Observation[int](
+    card = ObservedCard(card="Treasure")
+    named_print = ObservedCard(card="ttrk/26")
+    hand = ObservedZone(seat=1, kind="Hand", cards=(card, card), count=2)
+    field = ObservedZone(seat=1, kind="Battlefield", cards=(named_print,), count=1)
+    opening = Observation(at_s=5, turn=1, active_seat=1, zones=(hand,))
+    played = Observation(
         at_s=7,
         turn=1,
         active_seat=1,
@@ -104,19 +109,20 @@ def test_zone_moves_keep_only_unambiguous_ids() -> None:
     cut = played.model_copy(
         update={"at_s": 11, "gap_before": "Camera switched tables."}
     )
-    first, second, third = match_objects((opening, played, cut))
+    first, second, third = match_objects(
+        (opening, played, cut), {"Treasure": -1, "ttrk/26": -1}
+    )
     assert first.zones == ((1, 2),)
     assert second.zones == ((1,), (3,)) and second.ambiguous == ((1, -1),)
     assert third.zones == ((4,), (5,))
 
 
 def test_unexplained_position_change_requires_a_play_or_gap() -> None:
-    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
     unexplained = game.model_copy(update={"plays": ()})
-    with pytest.raises(
-        ValueError, match="unexplained differences|unmarked turn change"
-    ):
-        validate(unexplained, games, cards)
+    with pytest.raises(ValueError, match="unexplained differences"):
+        validate(PILOT, unexplained, corpus.games, corpus.cards)
     states = (
         game.states[0],
         *(
@@ -124,12 +130,18 @@ def test_unexplained_position_change_requires_a_play_or_gap() -> None:
             for state in game.states[1:]
         ),
     )
-    validate(unexplained.model_copy(update={"states": states}), games, cards)
+    validate(
+        PILOT,
+        unexplained.model_copy(update={"states": states}),
+        corpus.games,
+        corpus.cards,
+    )
     assert GameTranscript.model_validate_json(game.model_dump_json()) == game
 
 
 def test_narration_must_name_the_changed_card_and_affected_seat() -> None:
-    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
     land = next(play for play in game.plays if play.kind == "land")
     damage = next(play for play in game.plays if play.kind == "damage")
     for original, replacement, message in (
@@ -138,42 +150,56 @@ def test_narration_must_name_the_changed_card_and_affected_seat() -> None:
     ):
         plays = tuple(replacement if play is original else play for play in game.plays)
         with pytest.raises(ValueError, match=message):
-            validate(game.model_copy(update={"plays": plays}), games, cards)
+            validate(
+                PILOT,
+                game.model_copy(update={"plays": plays}),
+                corpus.games,
+                corpus.cards,
+            )
 
 
 def test_hidden_draws_and_tap_only_changes() -> None:
-    card = ObservedCard[int](card=70504, tapped=True)
-    field = ObservedZone[int](seat=1, kind="Battlefield", cards=(card,))
-    hand = ObservedZone[int](seat=1, kind="Hand", count=2)
-    before = Observation[int](at_s=5, turn=1, active_seat=1, zones=(field, hand))
+    card = ObservedCard(card="Island", tapped=True)
+    card_ids = {"Island": 70504}
+    field = ObservedZone(seat=1, kind="Battlefield", cards=(card,))
+    hand = ObservedZone(seat=1, kind="Hand", count=2)
+    before = Observation(at_s=5, turn=1, active_seat=1, zones=(field, hand))
     untapped = field.model_copy(
         update={"cards": (card.model_copy(update={"tapped": False}),)}
     )
     untap = before.model_copy(update={"at_s": 6, "zones": (untapped, hand)})
-    assert unexplained_changes(before, untap, []) == (set(), set())
+    assert unexplained_changes(before, untap, [], card_ids) == (set(), set())
     after = untap.model_copy(
         update={"at_s": 7, "zones": (untapped, hand.model_copy(update={"count": 3}))}
     )
-    assert unexplained_changes(untap, after, []) == (set(), {1})
-    draw = Play[int](
+    assert unexplained_changes(untap, after, [], card_ids) == (set(), {1})
+    draw = Play(
         after_state=2, at_s=7, kind="draw", seat=1, text="Draws.", evidence="frame"
     )
-    assert unexplained_changes(untap, after, [draw]) == (set(), set())
+    assert unexplained_changes(untap, after, [draw], card_ids) == (set(), set())
 
 
 def test_transcript_seat_order_survives_catalog_reordering() -> None:
-    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
-    source = games[PILOT]
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = corpus.transcripts[PILOT]
+    source = corpus.games[PILOT]
     first, second = source.match.players
     reordered = source.model_copy(
         update={"match": source.match.model_copy(update={"players": (second, first)})}
     )
-    validate(game, {PILOT: reordered}, cards)
-    assert arena_game(game, reordered, cards) == arena_game(game, source, cards)
-    assert play_by_play(game, source, cards) == play_by_play(game, reordered, cards)
+    validate(PILOT, game, {PILOT: reordered}, corpus.cards)
+    assert arena_game(PILOT, replace(corpus, games={PILOT: reordered})) == arena_game(
+        PILOT, corpus
+    )
+    assert play_by_play(game, source, corpus.cards, corpus.decks) == play_by_play(
+        game, reordered, corpus.cards, corpus.decks
+    )
     with pytest.raises(ValueError, match="seat players"):
         validate(
-            game.model_copy(update={"players": (first.slug, first.slug)}), games, cards
+            PILOT,
+            game.model_copy(update={"players": (first.slug, first.slug)}),
+            corpus.games,
+            corpus.cards,
         )
 
 
@@ -239,23 +265,34 @@ def test_look_uses_cached_sources_without_writing_the_corpus(
     assert (corpus / "catalog.json").read_bytes() == catalog_bytes
 
 
-def test_admit_writes_reviewed_track_and_markdown(
+def test_admit_refreshes_a_transcript_edited_in_place(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "catalog.json").write_bytes((CORPUS / "catalog.json").read_bytes())
     (tmp_path / "cards.json").write_bytes((CORPUS / "cards.json").read_bytes())
 
-    def no_deck(url: str, cache: Path) -> None:
-        return None
+    fetched = []
 
-    monkeypatch.setattr("manabot.pro_games.admit.deck_names", no_deck)
-    track = tmp_path / "track.json"
-    track.write_text(
+    def deck_export(url: str, cache: Path) -> bytes:
+        fetched.append(url)
+        return b"1 Make Disappear\n"
+
+    monkeypatch.setattr("manabot.pro_games.decks.http", deck_export)
+    file = tmp_path / "reviewed.json"
+    source = load_catalog(tmp_path).games()[PILOT].game.sources[0]
+    file.write_text(
         json.dumps(
             {
+                "video": source.model_dump(),
                 "players": ["steuer", "duke"],
                 "starting_seat": 1,
                 "result": "draw",
+                "ending": {
+                    "at_s": 5048,
+                    "how": "draw_agreement",
+                    "text": "The players agree to draw.",
+                    "evidence": "caption",
+                },
                 "states": [
                     {
                         "at_s": 5042,
@@ -269,41 +306,139 @@ def test_admit_writes_reviewed_track_and_markdown(
                                 "count": 7,
                             }
                         ],
-                    }
+                    },
+                    {"at_s": 5048, "turn": 2, "active_seat": 1},
                 ],
-            }
+            },
+            indent=4,
         )
     )
+    command = ["pro_games", "admit", PILOT, "--corpus", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", [*command, str(file)])
+    main()
+    assert len(fetched) == 2
+    transcript_path = tmp_path / "transcripts" / f"{PILOT}.json"
+    assert transcript_path.read_bytes() == file.read_bytes()
+    edited = file.read_text().replace(
+        "The players agree to draw.", "Both confirm the draw."
+    )
+    transcript_path.write_text(edited)
+    readable = tmp_path / "readable" / f"{PILOT}.md"
+    index = tmp_path / "INDEX.md"
+    index.unlink()
+
+    monkeypatch.setattr(sys, "argv", command)
+    main()
+
+    assert transcript_path.read_text() == edited
+    assert len(fetched) == 2
+    corpus = load_corpus(tmp_path, [])
+    game = corpus.transcripts[PILOT]
+    assert game.players == ("steuer", "duke")
+    assert game.states[0].zones[0].cards[0].card == "Make Disappear"
+    assert game.states[0].zones[0].count == 7
+    assert game.winner_seat is None
+    assert len(corpus.decks) == 2
+    assert "Both confirm the draw." in readable.read_text()
+    assert "Turn 2 · Nathan Steuer" in readable.read_text()
+    assert index.read_text() == render_index(corpus.games, corpus.transcripts)
+
+
+def test_admit_rejects_unexplained_changes_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = CORPUS / "transcripts" / f"{PILOT}.json"
+    for source in (
+        path,
+        CORPUS / "cards.json",
+        CORPUS / "catalog.json",
+        CORPUS / "decks.json",
+        CORPUS / "INDEX.md",
+        CORPUS / "readable" / f"{PILOT}.md",
+    ):
+        destination = tmp_path / source.relative_to(CORPUS)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+    original = {
+        path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()
+    }
+    replacement = tmp_path / "unexplained.json"
+    transcript = json.loads(path.read_bytes())
+    transcript["plays"] = []
+    replacement.write_text(json.dumps(transcript))
     monkeypatch.setattr(
         sys,
         "argv",
-        [
-            "pro_games",
-            "admit",
-            PILOT,
-            str(track),
-            "--corpus",
-            str(tmp_path),
-        ],
+        ["pro_games", "admit", PILOT, str(replacement), "--corpus", str(tmp_path)],
     )
+    with pytest.raises(SystemExit, match="1"):
+        main()
+    assert "unexplained differences" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in original} == original
+
+
+def test_ambiguous_token_needs_a_printing_during_admission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("catalog.json", "cards.json", "decks.json"):
+        (tmp_path / name).write_bytes((CORPUS / name).read_bytes())
+    game_id = "worlds-2026/qf/huschenbeth-sajgalik/g1"
+    file = tmp_path / "reviewed.json"
+    reviewed = (CORPUS / "transcripts" / f"{game_id}.json").read_text()
+    transcript = json.loads(reviewed.replace('"tfra/4"', '"Illusion"', 1))
+    transcript["plays"][-1].setdefault("targets", []).append("ttrk/24")
+    reviewed = json.dumps(transcript)
+    file.write_text(reviewed)
+
+    def fetch(url: str, cache: Path, *, interval: float) -> bytes:
+        assert url == "https://api.scryfall.com/cards/ttrk/24"
+        return json.dumps(
+            {
+                "name": "Illusion",
+                "id": "d760eee8-e49a-4662-8bfc-fcf8ed2ad2d8",
+                "scryfall_uri": "https://scryfall.com/card/ttrk/24/illusion",
+                "type_line": "Token Artifact Creature — Illusion",
+                "power": "3",
+                "toughness": "3",
+            }
+        ).encode()
+
+    monkeypatch.setattr("manabot.pro_games.cards.http", fetch)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["pro_games", "admit", game_id, str(file), "--corpus", str(tmp_path)],
+    )
+    with pytest.raises(SystemExit, match="1"):
+        main()
+    assert (
+        "ambiguous card reference 'Illusion'; use one of tfra/4, ttrk/24"
+        in capsys.readouterr().err
+    )
+    assert (tmp_path / "cards.json").read_bytes() == (
+        CORPUS / "cards.json"
+    ).read_bytes()
+    assert not (tmp_path / "transcripts").exists()
+
+    # Mention the alternate token as part of narration, without changing a visible object.
+    file.write_text(reviewed.replace('"Illusion"', '"tfra/4"', 1))
     main()
-    games, cards, (game,) = load_corpus(tmp_path, [])
-    assert game.players == ("steuer", "duke")
-    assert game.states[0].zones[0].count == 7
-    assert game.winner_seat is None
-    assert (tmp_path / "readable" / f"{PILOT}.md").read_text() == play_by_play(
-        game, games[PILOT], cards
-    )
-    assert (tmp_path / "INDEX.md").read_text() == render_index(games, (game,))
+    corpus = load_corpus(tmp_path, [])
+    printings = resolve_cards(("tfra/4", "ttrk/24"), corpus.cards)
+    assert printings["tfra/4"] != printings["ttrk/24"]
+    assert corpus.cards[printings["tfra/4"]].power == 1
+    assert corpus.cards[printings["ttrk/24"]].power == 3
 
 
 def test_committed_markdown_matches_transcripts() -> None:
-    games, cards, transcripts = load_corpus(CORPUS, [])
-    for game in transcripts:
-        assert (CORPUS / "readable" / f"{game.game_id}.md").read_text() == play_by_play(
-            game, games[game.game_id], cards
+    corpus = load_corpus(CORPUS, [])
+    for game_id, game in corpus.transcripts.items():
+        assert (CORPUS / "readable" / f"{game_id}.md").read_text() == play_by_play(
+            game, corpus.games[game_id], corpus.cards, corpus.decks
         )
-    assert (CORPUS / "INDEX.md").read_text() == render_index(games, transcripts)
+    assert (CORPUS / "INDEX.md").read_text() == render_index(
+        corpus.games, corpus.transcripts
+    )
 
 
 def test_unity_formatter_accepts_recorded_envelopes() -> None:
@@ -319,16 +454,16 @@ def test_unity_formatter_accepts_recorded_envelopes() -> None:
 
 
 def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None:
-    games, cards, transcripts = load_corpus(CORPUS, [])
-    assert transcripts
+    corpus = load_corpus(CORPUS, [])
+    assert corpus.transcripts
     harness = CORPUS.parents[1] / "tests/eval/arena_log_harness.py"
-    for transcript in transcripts:
-        game = arena_game(transcript, games[transcript.game_id], cards)
+    for game_id, transcript in corpus.transcripts.items():
+        game = arena_game(game_id, corpus)
         log = write_log(game)
         path = tmp_path / "game.log"
         path.write_text(log)
         assert all(
-            obj.grp_id in cards
+            obj.grp_id in corpus.cards
             for state in game.states
             for zone in state.zones
             for obj in zone.objects
@@ -350,6 +485,7 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
         assert result["on_play"] == (game.starting_seat == 1)
         assert result["won"] == (game.winner_seat == 1)
         assert result["turns"] == game.states[-1].turn
+        assert result["game_end_reason"] == transcript.ending.how
         assert result["maindeck_card_ids"] == list(game.players[0].deck_cards)
         zone_ids = {}
         for event in result["history"]["events"]:
@@ -365,8 +501,9 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
 
 
 def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
-    games, cards, (transcript,) = load_corpus(CORPUS, [PILOT])
-    game = arena_game(transcript, games[PILOT], cards)
+    corpus = load_corpus(CORPUS, [PILOT])
+    game = arena_game(PILOT, corpus)
+    cards = corpus.cards
     opening = [zone for zone in game.states[0].zones if zone.kind == "Hand"]
     assert [
         (zone.owner_seat, zone.object_count, len(zone.objects)) for zone in opening
@@ -395,8 +532,9 @@ def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
 
 def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
     game_id = "worlds-2017/final/dominguez-jensen/g2"
-    games, cards, (transcript,) = load_corpus(CORPUS, [game_id])
-    game = arena_game(transcript, games[game_id], cards)
+    corpus = load_corpus(CORPUS, [game_id])
+    transcript = corpus.transcripts[game_id]
+    game = arena_game(game_id, corpus)
     jensen_hand = next(
         zone
         for zone in game.states[0].zones
@@ -406,16 +544,17 @@ def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
     (gap,) = (state for state in transcript.states if state.gap_before)
     assert (gap.turn, gap.active_seat) == (8, 2)
     (discard,) = (play for play in transcript.plays if play.kind == "discard")
-    assert (
-        discard.card is not None and cards[discard.card].name == "Hazoret the Fervent"
-    )
+    assert discard.card == "Hazoret the Fervent"
+    assert transcript.states[-1].at_s == 216
+    assert transcript.ending.at_s == 218
     assert game.states[-1].life == {1: 20, 2: 1}
 
 
 def test_tabletop_finish_uses_jaces_illusion_printing() -> None:
     game_id = "worlds-2026/qf/huschenbeth-sajgalik/g1"
-    games, cards, (transcript,) = load_corpus(CORPUS, [game_id])
-    game = arena_game(transcript, games[game_id], cards)
+    corpus = load_corpus(CORPUS, [game_id])
+    game = arena_game(game_id, corpus)
+    cards = corpus.cards
     final_illusions = [
         obj
         for zone in game.states[-1].zones

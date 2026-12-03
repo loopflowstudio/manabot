@@ -18,6 +18,8 @@ type GameId = Annotated[
 type VideoId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
 type Seconds = Annotated[int, Field(ge=0)]
 type PlayerSlug = Annotated[str, Field(pattern=r"^[a-z0-9-]+$")]
+type CardReference = Annotated[str, Field(min_length=1)]
+type Evidence = Literal["frame", "caption", "both", "inferred"]
 
 ROSTER = {
     "depraz": "Jean-Emmanuel Depraz",
@@ -169,11 +171,11 @@ class Card(Record):
         return tuple(faces)
 
 
-class ObservedCard[CardId](Record):
-    card: CardId
+class ObservedCard(Record):
+    card: CardReference
     tapped: bool | None = None
     controller: ArenaSeat | None = None
-    copy_of: CardId | None = None
+    copy_of: CardReference | None = None
     face: Literal["front", "back"] | None = None
     card_types: tuple[str, ...] | None = None
     power: int | None = None
@@ -181,10 +183,10 @@ class ObservedCard[CardId](Record):
     attacking: bool = False
 
 
-class ObservedZone[CardId](Record):
+class ObservedZone(Record):
     seat: ArenaSeat
     kind: Zone
-    cards: tuple[ObservedCard[CardId], ...] = ()
+    cards: tuple[ObservedCard, ...] = ()
     count: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
@@ -194,14 +196,14 @@ class ObservedZone[CardId](Record):
         return self
 
 
-class Observation[CardId](Record):
+class Observation(Record):
     at_s: Seconds
     turn: int = Field(ge=1)
     active_seat: ArenaSeat
     phase: ArenaPhase | None = None
     step: ArenaStep | None = None
     life: dict[Annotated[int, Field(ge=1, le=2)], int] = Field(default_factory=dict)
-    zones: tuple[ObservedZone[CardId], ...] = ()
+    zones: tuple[ObservedZone, ...] = ()
     gap_before: str | None = None
     note: str | None = None
 
@@ -212,13 +214,12 @@ class Observation[CardId](Record):
         return self
 
 
-class Play[CardId](Record):
+class Play(Record):
     after_state: int = Field(ge=0)
     at_s: Seconds
     kind: Literal[
         "mulligan",
         "keep",
-        "turn",
         "draw",
         "discard",
         "land",
@@ -229,23 +230,42 @@ class Play[CardId](Record):
         "attack",
         "block",
         "damage",
-        "concede",
     ]
     seat: ArenaSeat | None = None
     target_seat: ArenaSeat | None = None
-    card: CardId | None = None
-    targets: tuple[CardId, ...] = ()
+    card: CardReference | None = None
+    targets: tuple[CardReference, ...] = ()
     text: str = Field(min_length=1)
-    evidence: Literal["frame", "caption", "both", "inferred"]
+    evidence: Evidence
 
 
-class GameTrack[CardId](Record):
+class Ending(Record):
+    at_s: Seconds
+    how: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    text: str = Field(min_length=1)
+    evidence: Evidence
+
+
+class GameTranscript(Record):
+    video: VideoSource
     players: tuple[PlayerSlug, PlayerSlug]
     starting_seat: ArenaSeat
     winner_seat: ArenaSeat | None = None
     result: ArenaResult
-    states: tuple[Observation[CardId], ...] = Field(min_length=1)
-    plays: tuple[Play[CardId], ...] = ()
+    ending: Ending
+    states: tuple[Observation, ...] = Field(min_length=1)
+    plays: tuple[Play, ...] = ()
+
+    def card_references(self) -> set[str]:
+        references = {reference for play in self.plays for reference in play.targets}
+        references.update(play.card for play in self.plays if play.card is not None)
+        for state in self.states:
+            for zone in state.zones:
+                for card in zone.cards:
+                    references.add(card.card)
+                    if card.copy_of is not None:
+                        references.add(card.copy_of)
+        return references
 
 
 class DeckEntry(Record):
@@ -256,9 +276,3 @@ class DeckEntry(Record):
 class Deck(Record):
     main: tuple[DeckEntry, ...]
     sideboard: tuple[DeckEntry, ...]
-
-
-class GameTranscript(GameTrack[int]):
-    game_id: GameId
-    video: VideoSource
-    decks: tuple[Deck | None, Deck | None]

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from manabot.pro_games.cards import CardTable
+from manabot.pro_games.cards import CardTable, resolve_cards
+from manabot.pro_games.decks import DeckLists, deck_for
 from manabot.pro_games.identity import match_objects
 from manabot.pro_games.schema import GameSource, GameTranscript, Player
 from manabot.pro_games.validate import plays_by_state
@@ -22,7 +23,7 @@ def moment(url: str, second: int) -> str:
 
 
 def play_by_play(
-    transcript: GameTranscript, source: GameSource, cards: CardTable
+    transcript: GameTranscript, source: GameSource, cards: CardTable, decks: DeckLists
 ) -> str:
     url = transcript.video.url
     players = source.match.players_in_seat_order(transcript.players)
@@ -38,7 +39,8 @@ def play_by_play(
         f"{players[transcript.starting_seat - 1].name} on the play. "
         + (f"{winner} wins." if winner else "Draw."),
     ]
-    for player, deck in zip(players, transcript.decks, strict=True):
+    for player in players:
+        deck = deck_for(player, decks)
         if deck is None and player.decklist is None:
             continue
         lines += ["", f"## {player.name}'s registered list", ""]
@@ -50,10 +52,11 @@ def play_by_play(
             contents = ", ".join(f"{e.count} × {cards[e.card].name}" for e in entries)
             lines += [f"**{label}.** {contents}", ""]
     grouped = plays_by_state(transcript.plays)
+    card_ids = resolve_cards(transcript.card_references(), cards)
     last_turn = 0
     last_life: dict[int, int] = {}
     for i, (state, identity) in enumerate(
-        zip(transcript.states, match_objects(transcript.states), strict=True)
+        zip(transcript.states, match_objects(transcript.states, card_ids), strict=True)
     ):
         if state.turn != last_turn:
             lines += [
@@ -76,7 +79,9 @@ def play_by_play(
         if i == 0:
             for zone in state.zones:
                 if zone.kind == "Hand":
-                    names = ", ".join(cards[card.card].name for card in zone.cards)
+                    names = ", ".join(
+                        cards[card_ids[card.card]].name for card in zone.cards
+                    )
                     known = (
                         f"{len(zone.cards)}/{zone.count}"
                         if zone.count is not None
@@ -91,12 +96,19 @@ def play_by_play(
                 for seat, total in sorted(state.life.items())
             )
             lines.append(f"- {moment(url, state.at_s)} Life totals. {life}.")
+    ending = transcript.ending
+    lines += [
+        "",
+        "## Game end",
+        "",
+        f"- {moment(url, ending.at_s)} {ending.text} *({ending.evidence})*",
+    ]
     return "\n".join(lines).rstrip() + "\n"
 
 
 def render_index(
     catalog: dict[str, GameSource],
-    transcripts: tuple[GameTranscript, ...],
+    transcripts: dict[str, GameTranscript],
 ) -> str:
     lines = [
         "# Pro-game transcriptions",
@@ -104,11 +116,11 @@ def render_index(
         "| Event | Match | Game | States | Gaps |",
         "|---|---|---:|---:|---:|",
     ]
-    for transcript in sorted(transcripts, key=lambda game: game.game_id):
-        source = catalog[transcript.game_id]
+    for game_id, transcript in sorted(transcripts.items()):
+        source = catalog[game_id]
         players = source.match.players_in_seat_order(transcript.players)
         gaps = sum(state.gap_before is not None for state in transcript.states)
         lines.append(
-            f"| {source.event} | {game_title(players)} | [{source.game.number}](readable/{transcript.game_id}.md) | {len(transcript.states)} | {gaps} |"
+            f"| {source.event} | {game_title(players)} | [{source.game.number}](readable/{game_id}.md) | {len(transcript.states)} | {gaps} |"
         )
     return "\n".join(lines) + "\n"

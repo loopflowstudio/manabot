@@ -7,9 +7,10 @@ from collections import Counter
 from pathlib import Path
 
 from manabot.pro_games.admit import admit
+from manabot.pro_games.cards import resolve_cards
 from manabot.pro_games.compile import compile_game
 from manabot.pro_games.identity import match_objects
-from manabot.pro_games.schema import ROSTER, GameTrack
+from manabot.pro_games.schema import ROSTER
 from manabot.pro_games.sources import look
 from manabot.pro_games.validate import load_catalog, load_corpus, load_transcripts
 
@@ -33,7 +34,7 @@ def main() -> None:
             sub.add_argument("--every", type=int, default=20)
         if command == "admit":
             sub.add_argument(
-                "track", type=Path, help="Reviewed GameTrack JSON of card names"
+                "file", nargs="?", type=Path, help="Reviewed transcript JSON"
             )
         if command == "compile":
             sub.add_argument("--out", type=Path, default=Path(".runs/pro-games"))
@@ -51,8 +52,7 @@ def main() -> None:
             print(captions, *frames, sep="\n")
         elif args.command == "admit":
             games = load_catalog(args.corpus).games()
-            track = GameTrack[str].model_validate_json(args.track.read_bytes())
-            transcript = admit(args.game_id, track, games, args.corpus, args.cache)
+            transcript = admit(args.game_id, games, args.corpus, args.cache, args.file)
             print(
                 f"{args.game_id}: {len(transcript.states)} observed states, {len(transcript.plays)} plays"
             )
@@ -78,11 +78,8 @@ def main() -> None:
             )
             for slug, name in ROSTER.items():
                 n = sum(
-                    any(
-                        player.slug == slug
-                        for player in games[game.game_id].match.players
-                    )
-                    for game in transcripts
+                    any(player.slug == slug for player in games[game_id].match.players)
+                    for game_id in transcripts
                 )
                 m = sum(
                     any(player.slug == slug for player in match.players)
@@ -93,31 +90,27 @@ def main() -> None:
                 )
             gaps = sum(
                 state.gap_before is not None
-                for game in transcripts
+                for game in transcripts.values()
                 for state in game.states
             )
             print(
-                f"Transitions: {sum(len(game.states) for game in transcripts)} states, {sum(len(game.plays) for game in transcripts)} plays, {gaps} gaps"
+                f"Transitions: {sum(len(game.states) for game in transcripts.values())} states, {sum(len(game.plays) for game in transcripts.values())} plays, {gaps} gaps"
             )
         else:
-            games, cards, transcripts = load_corpus(args.corpus, args.game_ids)
+            corpus = load_corpus(args.corpus, args.game_ids)
             if args.command == "compile":
-                for game in transcripts:
-                    compile_game(
-                        game,
-                        games[game.game_id],
-                        cards,
-                        args.out,
-                    )
-            print(f"{args.command.capitalize()}: {len(transcripts)} transcripts")
+                for game_id in corpus.transcripts:
+                    compile_game(game_id, corpus, args.out)
+            print(f"{args.command.capitalize()}: {len(corpus.transcripts)} transcripts")
             if args.command == "validate":
-                for game in transcripts:
+                for game_id, game in corpus.transcripts.items():
+                    ids = resolve_cards(game.card_references(), corpus.cards)
                     for state, identity in zip(
-                        game.states, match_objects(game.states), strict=True
+                        game.states, match_objects(game.states, ids), strict=True
                     ):
                         for seat, card in identity.ambiguous:
                             print(
-                                f"  {game.game_id} at {state.at_s}s: seat {seat} {cards[card].name} copy identity is ambiguous"
+                                f"  {game_id} at {state.at_s}s: seat {seat} {corpus.cards[card].name} copy identity is ambiguous"
                             )
     except (ValueError, OSError, KeyError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")

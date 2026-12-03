@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable
 import json
 from pathlib import Path
+import re
 from typing import cast
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from pydantic import TypeAdapter
 
-from manabot.pro_games.schema import Card, Deck, DeckEntry
+from manabot.pro_games.schema import Card
 from manabot.pro_games.sources import http
 
 CARD_TABLE = TypeAdapter(dict[int, Card])
 type CardTable = dict[int, Card]
-type DeckNames = tuple[dict[str, int], dict[str, int]]
+PRINTING = re.compile(r"([a-z0-9]+)/([^/\s]*[0-9][^/\s]*)", re.IGNORECASE)
 SCRYFALL = "https://api.scryfall.com/cards/"
 
 
@@ -27,73 +29,54 @@ def read_cards(path: Path) -> CardTable:
     return cards
 
 
-def deck_names(url: str, cache: Path) -> DeckNames | None:
-    """Read an MTGTop8 export. Other decklist links are references for review."""
-    source = urlsplit(url)
-    if source.hostname not in {"mtgtop8.com", "www.mtgtop8.com"}:
-        return None
-    ids = parse_qs(source.query).get("d", ())
-    if not ids or not ids[0].isdigit():
-        raise ValueError(f"expected a MTGTop8 deck URL with a numeric deck id: {url}")
-    exported = http(f"https://www.mtgtop8.com/mtgo?d={ids[0]}", cache).decode()
-    main: dict[str, int] = {}
-    sideboard: dict[str, int] = {}
-    section = main
-    for line in exported.splitlines():
-        if line.strip() == "Sideboard":
-            section = sideboard
-        elif line.strip():
-            count, name = line.strip().split(" ", 1)
-            section[name] = section.get(name, 0) + int(count)
-    if not main or any(count < 1 for count in (*main.values(), *sideboard.values())):
-        raise ValueError(f"invalid MTGTop8 export: {ids[0]}")
-    return main, sideboard
+def printing_key(card: Card) -> str:
+    _, _, card_path = urlsplit(card.scryfall_uri).path.partition("/card/")
+    return unquote("/".join(card_path.split("/")[:2])).casefold()
 
 
-def deck_from_names(names: DeckNames, ids: dict[str, int]) -> Deck:
-    main, side = names
-    return Deck(
-        main=tuple(DeckEntry(card=ids[n], count=c) for n, c in main.items()),
-        sideboard=tuple(DeckEntry(card=ids[n], count=c) for n, c in side.items()),
-    )
-
-
-def scryfall_card(name: str, cache: Path) -> tuple[int | None, Card]:
-    def fetch(endpoint: str, query: dict[str, str]) -> dict[str, object]:
-        url = SCRYFALL + endpoint + "?" + urlencode(query)
+def scryfall_card(reference: str, cache: Path) -> tuple[int | None, Card]:
+    def fetch(endpoint: str, query: dict[str, str] | None = None) -> dict[str, object]:
+        url = SCRYFALL + endpoint
+        if query:
+            url += "?" + urlencode(query)
         return cast(dict[str, object], json.loads(http(url, cache, interval=0.25)))
 
-    row = fetch("named", {"exact": name})
-    canonical_name = str(row["name"])
-    # A paper token's other face may match the name. Prefer a standalone token.
-    if row.get("layout") == "double_faced_token":
-        tokens = fetch("search", {"q": f'!"{name}" t:token', "unique": "prints"})
-        row = next(
-            (
-                card
-                for card in cast(list[dict[str, object]], tokens["data"])
-                if card["name"] == name
-            ),
-            row,
-        )
-        canonical_name = str(row["name"])
-    if not row.get("arena_id"):
-        try:
-            prints = fetch(
-                "search", {"q": f'!"{canonical_name}" game:arena', "unique": "prints"}
+    if printing := PRINTING.fullmatch(reference):
+        set_code, number = printing.groups()
+        row = fetch(f"{set_code.lower()}/{quote(number, safe='')}")
+    else:
+        row = fetch("named", {"exact": reference})
+        # A paper token's other face may match the name. Prefer a standalone token.
+        if row.get("layout") == "double_faced_token":
+            tokens = fetch(
+                "search", {"q": f'!"{reference}" t:token', "unique": "prints"}
             )
-        except HTTPError as error:
-            if error.code != 404:
-                raise
-        else:
             row = next(
                 (
                     card
-                    for card in cast(list[dict[str, object]], prints["data"])
-                    if card.get("arena_id") and card["name"] == canonical_name
+                    for card in cast(list[dict[str, object]], tokens["data"])
+                    if card["name"] == reference
                 ),
                 row,
             )
+        if not row.get("arena_id"):
+            name = str(row["name"])
+            try:
+                prints = fetch(
+                    "search", {"q": f'!"{name}" game:arena', "unique": "prints"}
+                )
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+            else:
+                row = next(
+                    (
+                        card
+                        for card in cast(list[dict[str, object]], prints["data"])
+                        if card.get("arena_id") and card["name"] == name
+                    ),
+                    row,
+                )
     stats = {
         key: int(value)
         for key in ("power", "toughness")
@@ -101,7 +84,7 @@ def scryfall_card(name: str, cache: Path) -> tuple[int | None, Card]:
     }
     arena_id = row.get("arena_id")
     if arena_id is not None and (type(arena_id) is not int or arena_id < 1):
-        raise ValueError(f"invalid Scryfall Arena id for {canonical_name}: {arena_id}")
+        raise ValueError(f"invalid Scryfall Arena id for {reference}: {arena_id}")
     return arena_id, Card.model_validate(
         {
             "name": row["name"],
@@ -115,26 +98,50 @@ def scryfall_card(name: str, cache: Path) -> tuple[int | None, Card]:
 
 
 def resolve_cards(
-    names: Iterable[str], table: CardTable, cache: Path
+    references: Iterable[str], table: CardTable, cache: Path | None = None
 ) -> dict[str, int]:
-    """Extend the table in place, preserving previously assigned identities."""
-    by_name = {
-        alias.casefold(): identity
-        for identity, card in table.items()
-        for alias in (card.name, card.name.split(" // ")[0])
-    }
+    """Bind references offline, or extend the table in place when given a cache."""
+    indexed: dict[str, set[int]] = defaultdict(set)
+
+    def index(card: Card, identity: int) -> None:
+        name = card.name.casefold()
+        # MTGTop8 can spell a split card as Commit/Memory.
+        faces = name.split(" // ")
+        for alias in {name, faces[0], "/".join(faces), printing_key(card)}:
+            if alias:
+                indexed[alias].add(identity)
+
+    by_printing = {card.scryfall_id: identity for identity, card in table.items()}
+    for identity, card in table.items():
+        index(card, identity)
+
+    # Admit explicit printings first so bare names see every supplied candidate.
+    ordered = sorted(
+        set(references),
+        key=lambda ref: (PRINTING.fullmatch(ref) is None, ref.casefold(), ref),
+    )
     ids: dict[str, int] = {}
-    for name in sorted(set(names), key=str.casefold):
-        identity = by_name.get(name.casefold())
-        if identity is None:
-            arena_id, card = scryfall_card(name, cache)
-            identity = by_name.get(card.name.casefold())
+    for reference in ordered:
+        key = reference.casefold()
+        matches = indexed[key]
+        if not matches and cache is not None:
+            arena_id, card = scryfall_card(reference, cache)
+            identity = by_printing.get(card.scryfall_id)
             if identity is None:
                 identity = arena_id or min(0, min(table, default=0)) - 1
-                if identity in table and table[identity].name != card.name:
+                if identity in table:
                     raise ValueError(f"duplicate printing identity {identity}")
                 table[identity] = card
-                by_name[card.name.casefold()] = identity
-            by_name[name.casefold()] = identity
-        ids[name] = identity
+                by_printing[card.scryfall_id] = identity
+                index(card, identity)
+        if not matches:
+            raise ValueError(f"unknown card reference {reference!r}")
+        if len(matches) > 1:
+            choices = ", ".join(
+                sorted(printing_key(table[identity]) for identity in matches)
+            )
+            raise ValueError(
+                f"ambiguous card reference {reference!r}; use one of {choices}"
+            )
+        ids[reference] = next(iter(matches))
     return ids
