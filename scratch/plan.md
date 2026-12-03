@@ -648,6 +648,29 @@ The zone move advances the hand revision, but the layer board reports `reads.han
 
 ---
 
+#### Performance review after Slice 14 — iterate
+
+Pass 4 asked whether the front-profile write caused the extra layer rebuilds during casting. Slice 14 established causality and found a correctness limit. Removing that write cut prefix instructions by 3.53%, but Gray Ogre retained seven power when Maro's owner's hand fell to six. The only engine diff since `df5653dfc` is the regression test in `flow/statics.rs`. Slice 14 delivered no release speedup. Any future change in `flow/zones.rs` must account for the indirect card-property reads in `flow/layers.rs`.
+
+Fresh comparison on one M4 Max, rustc 1.98.1, stack parent `fe619c490` and retained checkout `4ca8cac51`. Both locked release builds used default features. The CI examples, decks and lockfile are identical. The matched drivers used those engines and changed only the selected games or search prefix.
+
+| Workload | Parent / retained, billion retired instructions | Change | Wall seconds, parent / retained |
+|---|---:|---:|---:|
+| 499 matched games | 35.187 / 35.310 | +0.35% | 2.52 / 2.51 |
+| Seed 1, four search decisions | 29.925 / 30.868 | +3.15% | 2.14 / 2.27 |
+| All 512 games | 36.167 / 36.166 | <0.01% | 2.74 / 2.75 |
+| All 120 search decisions | 631.671 / 683.547 | +8.21% | 71.05 / 46.67 |
+
+Both arms reproduced their recorded full-run digests. The full workloads include changed trajectories. The matched games had 114,052 steps and digest `13008220047611024992`. The prefix had action counts 2/2/6/2, 768 simulations, zero cap hits and score digest `1444c945…`. The pass 4 attribution applies to the 761 playout pairs with identical internal traces. Seven pairs reached the same winner by a different trace.
+
+**Next slice.** Wolfrider's opening still allocates 1.05 / 2.30 / 5.94 MB and rebuilds the board 10 / 18 / 34 times at 8 / 16 / 32 Clones. All three openings reproduced witness digest `3770223806587116205`. Slice 13 reduced the 32-Clone opening from 23.94M to 14.37M instructions, but the last doubling still cost 2.78×. Its retained CPU profile found `payable_after` in 237 of 248 opening samples. Slice 14 did not test the proposed source reuse.
+
+In `managym/src/flow/mana.rs::mana_ability_actions_with`, test sharing a Boolean feasibility check for the same ability on interchangeable sources in the graveyard-shortfall payment. Use the rules equivalence in `flow/interchangeable.rs`, account for pending payment reservations, and compare each reused answer with the exact coupled search in debug. Measure opening and the first Swamp tap at 8/16/32. Compare ordered witnesses, physical aliases, all five color replies, observations, captures and fork replay against this checkout. The redirected-sacrifice and hexproof-source cases distinguish superficially similar sources. The cast-cache issue remains open independently.
+
+All 60 payment and eight entry rows reproduced their combined digests. The 41 debug layer-cache and coupled-payment tests, both Wolfrider tests and four benchmark self-tests passed. Full debug, the CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+---
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.

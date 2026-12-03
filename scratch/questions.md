@@ -45,3 +45,5 @@
 - Pass 4 attributes per-step search cost only to playout pairs with identical complete native offers, sampled indices, lengths and winners after the root action. The uninstrumented prefix remains the measure of end-to-end cost. Using the full serialized action space makes object identity and focus part of this diagnostic comparison.
 
 - Slice 14 isolates the front-profile borrow before changing any Wolfrider search. A constructed layer effect reads a graveyard Maro's power to check an indirect hand-size dependency outside the curated matchup. The debug oracle's seven-versus-six result rules out the shortcut with the present dependency model.
+
+- Pass 5 takes the Wolfrider source checks first. Their equivalence can be tested on the existing payment forks while spell announcement keeps the invalidation required by the Maro witness.
