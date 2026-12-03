@@ -1,4 +1,4 @@
-at: 4aa587e500fe3bec3330c0d483e2942650c5d146
+at: bfbbc9a9f2b63448ca02b6a7df3ef807019424b8
 first:
   - path: docs/arena-export.md
     why: Arena log format and Watch workflow
@@ -8,6 +8,10 @@ first:
     why: Card resolution, viewer boards and persistence
   - path: managym/academy/launch.py
     why: CLI selection and card table discovery
+  - path: academy/ui/src/lib/components/GameFileImport.svelte
+    why: History file selection and optional card table
+  - path: managym/academy/server.py
+    why: Game choices and persistence for browser uploads
   - path: managym/academy/card_faces.py
     why: Local faces and engine definition precedence
   - path: managym/academy/card_art.py
@@ -16,5 +20,7 @@ first:
     why: Decision-free positions and recorded spectator hands
   - path: tests/academy/test_arena_log_watch.py
     why: Client, 17Lands and broadcast import checks
+  - path: academy/ui/e2e/watch.spec.ts
+    why: Real logs in Chromium at laptop size
   - path: tests/fixtures/arena_logs/README.md
     why: Fixture provenance

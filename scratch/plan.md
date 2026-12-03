@@ -96,7 +96,8 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
    beside the log or in a parent directory (`MTG-539`'s
    `content/pro_games/cards.json` above `arena_logs/`) and accepts `--cards`
    (passed through to `Academy.replay(source, game=None, cards=None)`);
-   the History picker accepts the table selected together with the log.
+   the History picker accepts the table selected together with the log or
+   through an optional second field when the files are in different folders.
    *Passed over:* importing a table once into Academy (hidden state), or
    per-log inline cards (reverses the steer).
 2. **Real fixture:** two games cut from the `Player.log` on this machine
@@ -125,14 +126,9 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 
 1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
 2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
-3. **Browser and docs.** History picker accepts `.log`/`.gz` plus an optional
-   `cards.json`; keep the "MTG Arena log" source label and update the caption
-   assertion in `academy/ui/e2e/watch.spec.ts`; Playwright spec stepping a
-   non-engine game at 1280×800 with zero console errors; a short section in
-   `docs/arena-export.md` on what Academy reads and the card table (no separate
-   format spec).
+3. **Browser and docs.** Complete in `bfbbc9a9f`: import Arena logs with optional card tables from History, select individual games, and verify the client, 17Lands, and final Duke–Steuer fixtures in Chromium.
 
-### Verification and Pass 3 inputs
+### Verification
 
 - CLI and Chromium checked the second client game at 1280×800, including Next,
   turn 9 combat, the viewer's seat at the bottom, card backs and the final
@@ -153,19 +149,30 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
   5 cards. Reid Duke won in Seat 1 on turn 12. Both timings include startup.
 - The 17Lands card table supplies `name`, `type_line` and optional
   `scryfall_id`. The pro table uses `name`, `scryfall_id` and `scryfall_uri`.
-  Arena client and UTC writer dates both parse. The MTG-539 transcript lacks
-  token flags and some printed or current characteristics, so those facts
-  cannot be reconstructed. Shark and Treasure resolve by negative id. A
-  broadcast with an incomplete hand preserves the log's card count as backs.
+  Arena client and UTC writer dates both parse. The first MTG-539 export
+  omitted token flags and some card characteristics. Shark and Treasure
+  resolve by negative id. A broadcast with an incomplete hand preserves the
+  log's card count as backs.
 - The SQLite query plans use indexes on name and slug. Focused Arena, face
   and art tests passed (24 in 8.10s). The compatibility run with played-game
   reveal, CLI selection and package boundaries passed 77 with one skip in
   82.30s. The full diff verification from `f82542d57` was stopped after it
   selected broad Rust builds. Those checks go to CI.
-- Pass 3 starts with `academy/ui/src/lib/components/GameFileImport.svelte`,
-  the `/api/watch/import` route in `managym/academy/server.py`, and
-  `academy/ui/e2e/watch.spec.ts`. Use the committed real fixtures for the
-  browser path. Keep native JSON imports on their original source spans.
+- Pass 3 opened all three log sources from History. Chromium stepped through
+  all 26 Duke–Steuer positions at 1280×800 with zero console errors and showed
+  the opening 7/5 hands, Shark, two Lotus Fields, the 30/30 Worldspine Wurm,
+  and Duke's 20–19 win. The final MTG-539 export supplies those facts. Off-camera
+  zones omitted by the export still display zero, as now documented.
+- The gzipped 17Lands game opened with Dafore at the bottom, seven opposing
+  card backs after the deal, and the recorded winner at position 231. The
+  personal log selected its second game, with 330 positions. Existing JSON
+  import sent the original text of a record with a maximum u64 identity.
+- The release Watch browser spec passed all seven tests in 42.5s. Frontend
+  checking and build passed in 47.13s and 20.92s. The game-file and replay
+  unit tests passed 33 in 12.31s. Arena Watch and package boundary checks
+  passed 61, with one skip, in 153.73s.
+- The diff verifier from `f16b29c8c` selected broad Rust checks on the
+  fixture updates and was stopped without a receipt. Those checks go to CI.
 
 ## Done when
 
