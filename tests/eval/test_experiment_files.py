@@ -740,10 +740,9 @@ def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
         assert job.config.updates == 400
         assert job.config.streams == 16
         assert job.max_usd == Decimal("3")
-        assert (
-            tla_frontier.settings(job.config, compare_inputs=True).checkpoint_every
-            == 50
-        )
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
 
     def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
         return _finished_run(

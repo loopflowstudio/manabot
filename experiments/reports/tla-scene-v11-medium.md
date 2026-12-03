@@ -10,7 +10,7 @@ cap is USD 14, covering four USD 3 training runs and USD 2 for evaluation.
 
 ## Method
 
-Use the `MEDIUM` cohort's 400 updates, 50-update EMA checkpoint cadence and
+Use the `MEDIUM` cohort's 400 updates, 50-update checkpoint cadence and
 seeds 40901 and 40902. Both arms use the frontier w64 model size (width 64,
 two trunk blocks, four heads), 16 streams, four native workers, 16-row
 collection and learner chunks, BF16, the same learning rule and the same
@@ -18,7 +18,7 @@ collection and learner chunks, BF16, the same learning rule and the same
 disabled. Each training attempt has a six-hour limit, sized using the
 [ten-update L4 run](tla-scene-v11-small.md).
 
-Compare the EMA checkpoints with the same training seed and update at 50,
+Compare the raw checkpoints with the same training seed and update at 50,
 100, 200 and 400. For each comparison, play all four deck and seat crossings
 on each of the 16 frozen frontier deals. Count draws as half a point and
 record attempted, valid and replayed games for each seed and milestone. Use

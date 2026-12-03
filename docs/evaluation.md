@@ -342,10 +342,13 @@ How a learner was trained is split by one rule: could the value differ between
 two games of the same run? What cannot is a column of `runs`, one row per
 contributing run. What can is counted in `game_settings`: for each update, the
 values a setting took and the number of that update's games played under each.
+`policy_input` holds the name for Scene runs. Versioned inputs record
+`policy_input_version`.
 
 ```python
 print(corpus.sql("""
-    select experiment, run, max_actions, action_overflow, policy_input_version,
+    select experiment, run, max_actions, action_overflow, policy_input,
+           policy_input_version,
            behavior, opponent_mode, learning_seats, matchup_curriculum,
            parent_run, parent_update
     from runs order by experiment, run

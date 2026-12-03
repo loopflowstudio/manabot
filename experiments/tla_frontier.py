@@ -347,6 +347,9 @@ class FrontierConfig(BaseModel):
     checkpoint_every: int | None = Field(
         default=None, ge=1, exclude_if=lambda value: value is None
     )
+    checkpoint_weights: Literal["ema", "raw"] = Field(
+        default="ema", exclude_if=lambda value: value == "ema"
+    )
 
 
 def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
@@ -403,6 +406,7 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
         learner_rows=16 if capped else None,
         checkpoint_every=config.checkpoint_every
         or (SMALL_PRESET.checkpoint_every if capped else protocol.export_every),
+        checkpoint_weights=config.checkpoint_weights,
     )
 
 
@@ -460,6 +464,7 @@ def training_jobs(
                     streams=16,
                     policy_input=family,
                     checkpoint_every=preset.checkpoint_every if medium else None,
+                    checkpoint_weights="raw" if medium else "ema",
                 ),
             )
         ]
