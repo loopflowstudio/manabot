@@ -963,7 +963,6 @@ impl Game {
         if cast.kicked && card.bargain() {
             return self
                 .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, &[id], life));
         }
         if let Some(or_mana) = card.forage_or() {

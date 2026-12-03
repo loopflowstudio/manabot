@@ -652,37 +652,33 @@ impl Game {
 }
 
 impl Game {
-    pub(crate) fn payment_candidates<A>(
-        &self,
+    pub(super) fn payment_candidates<'a, A>(
+        &'a self,
         player: PlayerId,
-        operation: &Operation<A>,
-        cost: &SacrificeCost,
-    ) -> Vec<PermanentId> {
+        operation: &'a Operation<A>,
+        cost: &'a SacrificeCost,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
         self.sacrifice_candidates(player, &cost.predicate, asker)
-            .into_iter()
-            .filter(|id| {
+            .filter(move |id| {
                 !cost.another
                     || !matches!(operation, Operation::Activation { source: ActivationSource::Permanent(permanent), .. } if permanent == id)
             })
-            .collect()
     }
 
-    pub(super) fn sacrifice_payment_candidates<A>(
-        &self,
+    pub(super) fn sacrifice_payment_candidates<'a, A>(
+        &'a self,
         player: PlayerId,
-        payment: &Payment<A>,
-        cost: &SacrificeCost,
-    ) -> Vec<PermanentId> {
+        payment: &'a Payment<A>,
+        cost: &'a SacrificeCost,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let chosen: Vec<PermanentId> = payment
             .receipt
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         self.payment_candidates(player, &payment.operation, cost)
-            .into_iter()
-            .filter(|id| !chosen.contains(id))
-            .collect()
+            .filter(move |id| !chosen.contains(id))
     }
 
     pub(super) fn exile_payment_objects(
@@ -709,7 +705,6 @@ impl Game {
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
-                    .into_iter()
                     .filter(|id| self.can_pay_with_mana_abilities(player, mana, &[*id]))
                     .filter_map(|id| self.permanent_object(id)),
             );
@@ -837,7 +832,6 @@ impl Game {
             && self.can_pay_mana_and_life(player, cost, &[], life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
-                .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, &[id], life))
     }
 

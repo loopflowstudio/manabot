@@ -156,6 +156,41 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
     assert!(!s.game().state.permanents[forebear].as_ref().unwrap().tapped);
 }
 
+#[test]
+fn falkenrath_forebear_offers_every_pair_of_distinct_blood_in_either_order() {
+    use crate::support::{game::set_counters, inspect::top_activation};
+    use managym::state::payment::How;
+
+    let mut s = five_color_setup(&["Falkenrath Forebear"]);
+    let forebear = move_from_library(&mut s, 0, "Falkenrath Forebear", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    // Different counter counts keep all three Blood individually selectable.
+    let tokens = [0, 1, 2].map(|count| {
+        let token = blood(&mut s, 0);
+        set_counters(&mut s, token, CounterKind::Charge, count);
+        object(&s, token)
+    });
+    activate_card(&mut s, forebear, 0);
+    assert_eq!(sacrifice_offers(&s), tokens);
+    for first in tokens {
+        let mut pending = s.clone();
+        select_card(&mut pending, first);
+        let remaining: Vec<_> = tokens.into_iter().filter(|&id| id != first).collect();
+        assert_eq!(sacrifice_offers(&pending), remaining);
+        for second in remaining {
+            let mut paid = pending.clone();
+            select_card(&mut paid, second);
+            assert_eq!(
+                top_activation(&paid)
+                    .paid
+                    .paid_as(How::Sacrificed)
+                    .collect::<Vec<_>>(),
+                [first, second]
+            );
+        }
+    }
+}
+
 /// A Blood token that sacrifices itself for the {B} cannot also be one of the
 /// two sacrificed: with two Blood tokens, one of them the only {B} source,
 /// the cost cannot be paid; a third token makes it payable, and the mana

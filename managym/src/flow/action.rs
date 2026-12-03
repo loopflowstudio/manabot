@@ -1103,11 +1103,10 @@ impl Game {
             target_shares: Vec::new(),
         });
         let candidates = self.payment_candidates(player, &operation, additional);
-        (self.can_pay_mana_with_sacrifices(player, &cost, &candidates, additional.count)
-            || additional
-                .or_mana
-                .as_ref()
-                .is_some_and(|extra| self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])))
+        (self.can_pay_mana_with_sacrifices(player, &cost, candidates, additional.count)
+            || additional.or_mana.as_ref().is_some_and(|extra| {
+                self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])
+            }))
         .then_some(cost.mana_value)
     }
 

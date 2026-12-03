@@ -1773,15 +1773,17 @@ impl PaymentModel<'_> {
             .map(|source| source.permanent)
             .collect();
         let mut needed = count;
-        let reserved: Vec<_> = candidates
-            .filter(|id| {
-                let competes = self.coupled.is_some() || sacrifice_sources.contains(id);
-                if !competes {
-                    needed = needed.saturating_sub(1);
+        let mut competing = Vec::new();
+        for id in candidates {
+            if self.coupled.is_some() || sacrifice_sources.contains(&id) {
+                competing.push(id);
+            } else {
+                needed -= 1;
+                if needed == 0 {
+                    return payable(self);
                 }
-                competes
-            })
-            .collect();
+            }
+        }
 
         fn choose<'a>(
             model: &PaymentModel<'a>,
@@ -1801,7 +1803,7 @@ impl PaymentModel<'_> {
                 choose(&model, &from[index + 1..], needed - 1, payable)
             })
         }
-        choose(self, &reserved, needed, &payable)
+        choose(self, &competing, needed, &payable)
     }
 
     fn reserve_source(&mut self, reservation: SourceReservation) {
@@ -4771,21 +4773,18 @@ impl Game {
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        candidates: &[PermanentId],
+        candidates: impl Iterator<Item = PermanentId>,
         count: usize,
     ) -> bool {
         let life = self.payment_life_owed(player);
-        self.payment_model(player, None).sacrifice_choice_exists(
-            candidates.iter().copied(),
-            count,
-            |model| {
+        self.payment_model(player, None)
+            .sacrifice_choice_exists(candidates, count, |model| {
                 model.payable(
                     self.pooled_mana(player),
                     Obligation::mana_and_life(cost, life),
                     SourcePolicy::All,
                 )
-            },
-        )
+            })
     }
 
     /// Whether the announced costs can be paid, optionally starting with a
@@ -4810,10 +4809,12 @@ impl Game {
             return payable(&model);
         };
         let candidates = self.sacrifice_payment_candidates(player, payment, cost);
-        model.sacrifice_choice_exists(candidates.into_iter(), cost.count, payable)
-            || payment.sacrifice_mana_alternative(cost, toward).is_some_and(|extra| {
-                self.announced_extra_mana_payable(player, payment, &model, selected_tap, extra)
-            })
+        model.sacrifice_choice_exists(candidates, cost.count, payable)
+            || payment
+                .sacrifice_mana_alternative(cost, toward)
+                .is_some_and(|extra| {
+                    self.announced_extra_mana_payable(player, payment, &model, selected_tap, extra)
+                })
     }
 
     /// Pay the remaining tap, mana and life obligations with the resources
@@ -4869,7 +4870,9 @@ impl Game {
         toward: Toward,
     ) -> impl Iterator<Item = Option<PermanentId>> + 'a {
         let model = self.announced_model(player, &payment.operation, payment.help());
-        let candidates = self.sacrifice_payment_candidates(player, payment, cost);
+        let candidates: Vec<_> = self
+            .sacrifice_payment_candidates(player, payment, cost)
+            .collect();
         let mana_alternative = payment
             .sacrifice_mana_alternative(cost, toward)
             .filter(|extra| {

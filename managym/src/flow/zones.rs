@@ -219,15 +219,14 @@ impl Game {
             .filter(move |object| *object != source && self.state[*object].owner == player)
     }
 
-    pub(crate) fn sacrifice_candidates(
-        &self,
+    pub(crate) fn sacrifice_candidates<'a>(
+        &'a self,
         player: PlayerId,
-        predicate: &CardPredicate,
-        asker: Asker<'_>,
-    ) -> Vec<PermanentId> {
+        predicate: &'a CardPredicate,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
-            .collect()
+            .filter(move |&id| self.permanent_matches_predicate(id, predicate, asker))
     }
 
     /// Zone inspection never reveals a library's order. All consumers use
