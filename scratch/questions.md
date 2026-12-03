@@ -89,3 +89,8 @@
   current arrivals.
 - Renamed the lower clamp to `floor_at`. The delayed counter test already
   used a dynamic lower bound.
+- The pinned pilot exposed five missing dispositions from the distinct-name
+  search migration. Retired the serialized `end` field and four execution
+  labels. The graveyard-specific label had its own learned row, while the
+  retained rename from `hand choices remaining` already binds the shared
+  `revealed choices remaining` row.

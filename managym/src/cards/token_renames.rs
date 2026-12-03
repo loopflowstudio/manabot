@@ -27,6 +27,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "DistinctSearchEnd::OpponentSplits", None),
     (Structure, "/DistinctSearchEnd::OpponentSplits", None),
     (Variant, "DistinctSearchEnd::Hand", None),
+    (Field, "end", None),
+    (Text, "distinct name search", None),
+    (Text, "selected distinct names", None),
+    (Text, "revealed lands", None),
+    (Text, "graveyard choices remaining", None),
     (
         Text,
         "hand choices remaining",
