@@ -47,7 +47,9 @@ words!(ArrowRole {
     GrantedBy,
     ExileFrom,
     Affects,
-    TappedForPower
+    TappedForPower,
+    Inspected,
+    Ordered
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -90,7 +92,9 @@ words!(PromptKind {
     CastCost,
     ResolutionPayment,
     Crew,
-    Saddle
+    Saddle,
+    LookAndSelect,
+    OrderLibrary
 });
 words!(OfferRole {
     Cast,
@@ -126,7 +130,8 @@ words!(OfferRole {
     CounterOnDecline,
     OnceEachTurn,
     FirstPile,
-    SecondPile
+    SecondPile,
+    OrderCard
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

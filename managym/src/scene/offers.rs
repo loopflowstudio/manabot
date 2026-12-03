@@ -18,7 +18,7 @@ use crate::{
         payment::{CostComponent, Operation, Payment, PaymentProgress},
     },
     state::{
-        ability::{Effect, PaymentCost},
+        ability::{Effect, LibraryEnd, PaymentCost},
         card::SpellProfile,
         game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -421,6 +421,62 @@ impl Projection<'_> {
                         OfferRole::SelectCard.text(take),
                         Some(finish),
                     );
+                }
+                Decision::LookAndSelect {
+                    random_order,
+                    reveal,
+                    to_battlefield,
+                    looked,
+                    predicate,
+                    selected,
+                    min_select,
+                    max_select,
+                    ..
+                } => {
+                    let row = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::LookAndSelect.word();
+                    // The live predicate already includes any computed mana value bound.
+                    self.prompt_program = program(&Effect::LookAndSelect {
+                        random_order: *random_order,
+                        reveal: *reveal,
+                        to_battlefield: *to_battlefield,
+                        look: (looked.len() as i32).into(),
+                        min_select: min_select.saturating_sub(*selected),
+                        max_select: max_select - selected,
+                        predicate: predicate.clone(),
+                        max_mana_value: None,
+                    })?;
+                    for (rank, &object) in looked.iter().enumerate() {
+                        let card = self.card(object)?;
+                        self.arrow(row, card, ArrowRole::Inspected).operand = rank;
+                    }
+                    let destination = if *to_battlefield {
+                        ZoneType::Battlefield
+                    } else {
+                        ZoneType::Hand
+                    };
+                    return self.select_cards(
+                        actions,
+                        OfferRole::SelectCard.text(program(&(destination, reveal))?),
+                        Some(
+                            OfferRole::Decline.text(program(&(LibraryEnd::Bottom, random_order))?),
+                        ),
+                    );
+                }
+                Decision::OrderLibrary {
+                    object_ids,
+                    next,
+                    end,
+                    ..
+                } => {
+                    let row = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::OrderLibrary.word();
+                    self.prompt_program = program(end)?;
+                    for (rank, &object) in object_ids[..*next].iter().enumerate() {
+                        let card = self.card(object)?;
+                        self.arrow(row, card, ArrowRole::Ordered).operand = rank;
+                    }
+                    return self.select_cards(actions, OfferRole::OrderCard.bare(), None);
                 }
                 Decision::Discard {
                     remaining,

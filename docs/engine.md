@@ -2205,6 +2205,14 @@ Springbloom Druid’s, the prompt marks the cards
 already chosen and gives the remaining minimum and maximum. Finishing with
 one card runs the selected branch.
 
+For Squad Rallier’s ability, Scene shows the four inspected cards in
+library order to the chooser. Only creatures with power 2 or less get
+selection offers. Taking one reveals it and puts it into hand. Declining
+puts all four on the bottom in a random order. When Accumulate Wisdom
+requires a card to be taken, Scene offers the remaining cards for bottom
+placement and marks the order chosen so far. The other player sees none
+of those private library choices.
+
 When Azula, Cunning Usurper enters, the targeted opponent chooses a nontoken
 creature they control to exile and then a nonland card from their graveyard.
 Each prompt identifies the zone, its player and the player who may cast the

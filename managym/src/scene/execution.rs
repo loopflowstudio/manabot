@@ -43,7 +43,7 @@ impl Projection<'_> {
         &mut self,
         frame: &EffectFrame,
         choice: &Decision,
-    ) -> Result<(), AgentError> {
+    ) -> Result<usize, AgentError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
         let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
@@ -153,6 +153,6 @@ impl Projection<'_> {
         } else {
             self.scene.about = Some(row);
         }
-        Ok(())
+        Ok(row)
     }
 }
