@@ -25,12 +25,14 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     kind = TOKEN_KINDS["integer"]
     tail = ((kind, 2), (kind, 3), (kind, 4))
     left, right = ((kind, 1), *tail), ((kind, -1), *tail)
-    text = ProgramRanges(encoder == "separate-gru")
+    text = ProgramRanges(encoder)
     whole = text.reference(left)
     assert text.reference(left, (0, len(left))) == whole
     spans = [text.reference(program, (1, 4)) for program in (left, right)]
     short = text.reference(tail[:2])
     table = text.table(model.vocabulary, torch.from_numpy)
+    assert bool(table.buckets) == (encoder == "transformer")
+    assert (table.gru_gather is None) == (encoder == "transformer")
     result = model.encode_programs(table)
     if encoder == "separate-gru":
         assert spans[0] == spans[1]

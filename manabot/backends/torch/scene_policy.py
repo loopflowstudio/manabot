@@ -263,7 +263,7 @@ class ScenePolicy(nn.Module):
         return prepare_rows(
             rows,
             self.vocabulary,
-            separate_spans=self.config.encoder == "separate-gru",
+            encoder=self.config.encoder,
             prepare_cards=prepare_cards,
         )
 
@@ -292,7 +292,7 @@ class ScenePolicy(nn.Module):
             scenes,
             self.vocabulary,
             lambda array: from_numpy(array, device),
-            separate_spans=self.config.encoder == "separate-gru",
+            encoder=self.config.encoder,
             prepare_cards=torch.is_grad_enabled(),
         )
 
@@ -315,7 +315,7 @@ class ScenePolicy(nn.Module):
         )
         states = tokens
         if self.gru is not None:
-            if table.gru_sizes:
+            if table.gru_gather is not None:
                 live, _ = packed_gru(
                     self.gru, tokens[table.gru_gather], table.gru_sizes
                 )
@@ -354,7 +354,10 @@ class ScenePolicy(nn.Module):
             printed = table.card_batch
             if printed is None:
                 printed = prepare_card_batch(
-                    definitions, self.vocabulary, lambda a: from_numpy(a, device)
+                    definitions,
+                    self.vocabulary,
+                    lambda a: from_numpy(a, device),
+                    self.config.encoder,
                 )
             programs = self.encode_programs(printed.programs)
             cards = programs.new_zeros((len(definitions), self.config.width))
@@ -386,7 +389,7 @@ class ScenePolicy(nn.Module):
         missing = [definition for definition in definitions if definition not in cards]
         if missing:
             bank = self.vocabulary.card_bank
-            ranges = ProgramRanges(separate_spans=False)
+            ranges = ProgramRanges(self.config.encoder)
             for definition in missing:
                 for text in bank[definition]:
                     if text and text not in tokens:

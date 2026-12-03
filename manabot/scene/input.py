@@ -23,6 +23,7 @@ from manabot.policy.readings import (
     read_numeric,
     signed_log,
 )
+from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes, SceneRow, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
@@ -32,6 +33,12 @@ type Word = tuple[int, int]
 type Program = tuple[Word, ...]
 _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
 _DEFINITION = TOKEN_KINDS["definition_ref"]
+
+
+class BoundProgram(NamedTuple):
+    words: tuple[int, ...]
+    numbers: tuple[int, ...]
+    cards: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,27 @@ class Vocabulary:
             tuple(text for text in texts if uses_identity(text))
             for texts in self.printed
         )
+
+    @cached_property
+    def bound_printed(self) -> dict[Program, BoundProgram]:
+        # Cache the static lookup indices, independent of the model weights.
+        return {
+            text: self.bind(text)
+            for text in dict.fromkeys(text for texts in self.printed for text in texts)
+        }
+
+    def bind(self, text: Program) -> BoundProgram:
+        words, numbers, cards = [], [], []
+        for kind, value in text:
+            numeric = kind in _NUMBER_KINDS
+            key = (kind, 0 if numeric or kind == _DEFINITION else value)
+            try:
+                words.append(self.words[key])
+            except KeyError:
+                raise ValueError(f"unadmitted Scene program word {key}") from None
+            numbers.append(value if numeric else 0)
+            cards.append(self.cards[value] if kind == _DEFINITION else 0)
+        return BoundProgram(tuple(words), tuple(numbers), tuple(cards))
 
     @cached_property
     def viewer_column(self) -> tuple[Word, int]:
@@ -133,7 +161,7 @@ class ProgramTable[A](NamedTuple):
     numbers: A
     word_cards: A
     buckets: tuple[ProgramBucket[A], ...]
-    gru_gather: A
+    gru_gather: A | None
     gru_sizes: tuple[int, ...]
     pool_tokens: A
     pool_rows: A
@@ -152,8 +180,8 @@ class CardBatch[A](NamedTuple):
 class ProgramRanges:
     """A reference identifies one range of one content-interned program."""
 
-    def __init__(self, separate_spans: bool) -> None:
-        self.separate_spans = separate_spans
+    def __init__(self, encoder: Encoder) -> None:
+        self.encoder = encoder
         self.programs: dict[Program, int] = {}
         self.ranges: dict[tuple[int, int, int], int] = {}
         self.cards: dict[int, int] = {}
@@ -196,7 +224,7 @@ class ProgramRanges:
             raise ValueError("Scene instruction outside its source text")
         if start == end:
             return 0
-        if span is not None and self.separate_spans:
+        if span is not None and self.encoder == "separate-gru":
             text = text[start:end]
             start, end = 0, len(text)
         program = self.programs.setdefault(text, len(self.programs))
@@ -215,22 +243,23 @@ class ProgramRanges:
         groups: dict[int, list[range]] = {}
         long_tokens: list[int] = []
         lengths: list[int] = []
+        printed = vocabulary.bound_printed
         for text in self.programs:
             start = len(words)
-            for kind, value in text:
-                numeric = kind in _NUMBER_KINDS
-                key = (kind, 0 if numeric or kind == _DEFINITION else value)
-                if key not in vocabulary.words:
-                    raise ValueError(f"unadmitted Scene program word {key}")
-                words.append(vocabulary.words[key])
-                numbers.append(value if numeric else 0)
-                cards.append(vocabulary.cards[value] if kind == _DEFINITION else 0)
+            bound = printed.get(text)
+            if bound is None:
+                bound = vocabulary.bind(text)
+            words.extend(bound.words)
+            numbers.extend(bound.numbers)
+            cards.extend(bound.cards)
             offsets.append(len(words))
             if len(text) > 2:
                 tokens = range(start, len(words))
-                groups.setdefault((len(text) - 1).bit_length(), []).append(tokens)
-                lengths.append(len(text))
-                long_tokens.extend(tokens)
+                if self.encoder == "transformer":
+                    groups.setdefault((len(text) - 1).bit_length(), []).append(tokens)
+                else:
+                    lengths.append(len(text))
+                    long_tokens.extend(tokens)
 
         buckets = []
         for group in groups.values():
@@ -246,7 +275,7 @@ class ProgramRanges:
                     array(gather), array(padding), array(live), array(gather.flat[live])
                 )
             )
-        schedule = pack(lengths)
+        schedule = pack(lengths) if lengths else None
         pool_tokens, pool_rows = [], []
         divisor = [1] * (1 + len(self.ranges) + len(self.cards))
         for (program, start, end), row in self.ranges.items():
@@ -261,8 +290,10 @@ class ProgramRanges:
             array(signed_log(np.asarray(numbers))),
             array(np.asarray(cards, np.int64)),
             tuple(buckets),
-            array(np.asarray(long_tokens, np.int64)[schedule.gather]),
-            schedule.sizes,
+            array(np.asarray(long_tokens, np.int64)[schedule.gather])
+            if schedule is not None
+            else None,
+            schedule.sizes if schedule is not None else (),
             array(np.asarray(pool_tokens, np.int64)),
             array(np.asarray(pool_rows, np.int64)),
             array(np.asarray(divisor, np.float32)),
@@ -270,7 +301,7 @@ class ProgramRanges:
             array(
                 np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
             ),
-            prepare_card_batch(tuple(self.cards), vocabulary, array)
+            prepare_card_batch(tuple(self.cards), vocabulary, array, self.encoder)
             if prepare_cards and self.cards
             else None,
         )
@@ -280,8 +311,9 @@ def prepare_card_batch[A](
     definitions: tuple[int, ...],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
+    encoder: Encoder,
 ) -> CardBatch[A]:
-    ranges = ProgramRanges(separate_spans=False)
+    ranges = ProgramRanges(encoder)
     text, card = [], []
     for row, definition in enumerate(definitions):
         for program in vocabulary.card_bank[definition]:
@@ -355,9 +387,11 @@ def prepare_nodes[A](
     for i, (kind, definition, start, end) in enumerate(
         zip(node_kinds, printings, starts, ends, strict=True)
     ):
-        refs = [
-            ranges.native_reference(batch, p) for p in batch.node_programs[start:end]
-        ]
+        refs = (
+            [ranges.native_reference(batch, p) for p in batch.node_programs[start:end]]
+            if start != end
+            else []
+        )
         refs.extend(ranges.printing(definition, vocabulary))
         node_text.extend(refs)
         text_node.extend([i] * len(refs))
@@ -380,16 +414,9 @@ def prepare_nodes[A](
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
         if selected:
-            bounds = nodes[selected]
-            raw = np.asarray(
-                [
-                    batch.values[start:end]
-                    for start, end in zip(
-                        bounds["value_start"], bounds["value_end"], strict=True
-                    )
-                ],
-                dtype=np.float32,
-            )
+            starts = nodes["value_start"][selected, None]
+            # Native nodes of each kind have the width declared by its layout.
+            raw = batch.values[starts + np.arange(len(readings))].astype(np.float32)
             features = read_numeric(raw, readings)
         else:
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
@@ -440,7 +467,7 @@ def prepare[A](
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
-    separate_spans: bool,
+    encoder: Encoder,
     prepare_cards: bool,
 ) -> list[SceneInput[A]]:
     native = [scene for scene in scenes if isinstance(scene, _Scene)]
@@ -453,7 +480,7 @@ def prepare[A](
         rows,
         vocabulary,
         array,
-        separate_spans=separate_spans,
+        encoder=encoder,
         prepare_cards=prepare_cards,
     )
     return [SceneInput(**vars(node), programs=table) for node in nodes]
@@ -464,10 +491,10 @@ def prepare_batch[A](
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
-    separate_spans: bool,
+    encoder: Encoder,
     prepare_cards: bool,
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
-    ranges = ProgramRanges(separate_spans)
+    ranges = ProgramRanges(encoder)
     nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
     return nodes, ranges.table(vocabulary, array, prepare_cards=prepare_cards)
 
@@ -476,7 +503,7 @@ def prepare_rows(
     rows: SceneRows,
     vocabulary: Vocabulary,
     *,
-    separate_spans: bool,
+    encoder: Encoder,
     prepare_cards: bool,
 ) -> PreparedScene[np.ndarray]:
     counts = rows.action_counts
@@ -486,7 +513,7 @@ def prepare_rows(
         rows.scenes,
         vocabulary,
         np.asarray,
-        separate_spans=separate_spans,
+        encoder=encoder,
         prepare_cards=prepare_cards,
     )
     legal = np.arange(rows.action_capacity) < counts[:, None]

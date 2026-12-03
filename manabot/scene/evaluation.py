@@ -50,6 +50,6 @@ class SceneSpec:
         return prepare_rows(
             rows,
             program_vocabulary(),
-            separate_spans=self.model.encoder == "separate-gru",
+            encoder=self.model.encoder,
             prepare_cards=False,
         )
