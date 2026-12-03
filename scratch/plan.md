@@ -43,54 +43,26 @@ cards.
 
 ---
 
-## Review targets (next pass: Slice 1, realigned M1)
+## Build progress
 
-Build pass 1 (2026-12-03, commit `9abea100f`) built nothing: M1 as first written
-(card to `ZoneType::Stack` at 601.2a, `StackObject::Spell` deferred to 601.2i)
-breaks `zones.rs::assert_stack_consistent` (debug, after every action) and the
-v11 focus/row contract (announcement focus indexes no row). The concept review
-(`scratch/concept-review.html`, commit `461718d61`) accepted the push-at-601.2a
-replacement and added F1-F5, all scheduled below. The next pass must make true:
-
-1. **Spell on the stack from 601.2a.** Casting any spell that pauses in
-   announcement (`AnnounceX`, `KickerChoice`, `SpellMode`, `ChooseTargets`,
-   ...) leaves exactly one `StackObject::Spell` for the card on the stack, the
-   card in `ZoneType::Stack`, and debug `assert_stack_consistent` passes.
-2. **No stale fact on the stack (F1).** Cast an X spell with a target, announce
-   X = 3, pause at `ChooseTargets`: the acting viewer's observation stack row,
-   Academy frame and LLM text read X = 3 (and kicked/mode once chosen). Each
-   announcement step writes its answer onto `SpellOnStack` as it is made;
-   601.2i only records `spent` and emits `SpellCast` / `PermanentTargeted`.
-3. **No orphan entry on abort.** Every fallible legality/timing check in
-   `begin_cast` runs before the push, so `announce`'s `Err` path never leaves a
-   stack entry.
-4. **Origin is recorded, not inferred.** `CastOrigin { object, zone }` on
-   `CastChoices` feeds `casting_mana_cost` (`play.rs:620`), `casting_zone`,
-   `CastChoices::grant` (skipping `grants_naming`'s zone filter),
-   `exile_alternative_objects`, `end_until_source_cast_from_exile` and
-   `SpellOnStack.cast_from`. Think Twice flashback with no other graveyard card
-   cannot delve/exile itself and is not offered; `cast_from == Graveyard` when
-   it is cast. Yue (`cr_401_5_yue_cast`) library-top casting still works.
-5. **CR 111.8 and graveyard payers.** Off-battlefield tokens cannot change
-   zones (`commit_zone_move`); `graveyard_payers` reads `zone_cards`.
-6. Self-targeting stays impossible through the existing
-   `play.rs::legal_spell_targets` filter (no new rule), given the live stack id.
-7. Recorded state digests that move because the stack entry's id is allocated
-   at 601.2a are re-recorded in Slice 5 with that cause; frozen evidence is
-   untouched.
-
-### Slice 1 status (build pass 2, WIP commit)
-
-Built: 601.2a push in `begin_cast`, `CastOrigin`, `write_announced_choices`
-(after `execute_action`), origin-reading cost/grant paths, CR 111.8 guard,
-`graveyard_payers` via `zone_cards`, three directed tests. `rules_tests`
-green; fdn/tdm/tla/h_l/m/n_r/hob/d_g roots... see below. Remaining card-root
-failures (run 3): clb carnelian_orb (a_c), dgm mazes_end (d_g), 15 in fra
-(many likely test helpers that wait on `stack_objects` growth, as `pay_rest`
-did), ody heartbeat, ori pyromancers_goggles, rav guardian_of_vitu_ghazi,
-roe nested_mana_every_offer (n_r), tsp think_twice (new test), tle
-uncles_musings. Next: fix these, run engine lib `flow::mana::tests`, verify,
-collapse this section.
+- **Slice 1 (M1, realigned) — done** in `cc140d15b` + `f0d85ef17`: spell pushed
+  at 601.2a after fallible checks, choices written onto `SpellOnStack` as made,
+  `CastOrigin`, CR 111.8 guard, `graveyard_payers` via `zone_cards`. All card
+  roots, engine lib, `rules_tests` and `managym --tests` green except the 14
+  `semantic_conformance_tests` frozen digests (stack id now allocated at
+  601.2a; re-record in Slice 5 with that cause).
+  - *Finding (affects Slice 3):* CR 601.2f prices the spell after it moved, so a
+    game-reading reduction (Gran-Gran's graveyard Lesson count) must not count
+    the spell itself. `payable_spell_cost` now prices an unannounced cast on a
+    fork with the card on the stack, gated by
+    `StaticKinds::board_read_spell_cost_reduction` or the card's own
+    graveyard/conditional `CostsLess*`. Witness:
+    `tla::gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard`
+    (found by `vector_env::uniform_roots_cover_all_pairs...` playouts). Slice
+    3's `CoupledSearch` 601.2a fork should absorb this fork rather than add a
+    second; `graveyard_payers`' `spell` exclusion stays until then.
+  - Test helpers read "cast finished" from `turn.casts.this_turn`, not stack
+    growth (`support::play::pay_rest`, several card tests).
 
 ## Review findings (concept review of the replan, 2026-12-03)
 
@@ -220,20 +192,7 @@ collapse this section.
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
-### Slice 1 — Baseline witnesses & CR 601.2a stack entry (choices written as made) + origin + CR 111.8 token guard (~40–50 min)
-- **Review targets:** 1–7 above (F1).
-- **Mechanism:** M1.
-- **Work:**
-  1. **Pre-change baseline check (per Task directive):** Run existing saved-Command, viewer-frame, trigger, and fork-witness tests (`conformance_tests`, `cr_601_casting`, `cr_401_5_yue_cast`, `tdm`, `blb`) BEFORE altering move timing, noting current behavior.
-  2. Add `CastOrigin { object: ObjectId, zone: ZoneType }` on `CastChoices` (`managym/src/flow/game.rs`).
-  3. Push the `StackObject::Spell` at CR 601.2a in `play.rs::begin_cast` after all fallible checks, write each announcement choice onto it when made, and record `CastOrigin`. Directed test: X spell with a target paused at `ChooseTargets` after X = 3 shows X = 3 in the acting viewer's stack row. Update `casting_zone`, `cast.grant`, `uses_exile_alternative`, `exile_alternative_objects`, `end_until_source_cast_from_exile`, `push_spell_to_stack` / `commit_spell_payment` (and MTG-577's `ExiledCardPlayed` once synced) to read `CastOrigin`.
-  4. Enforce CR 111.8 in `zones.rs::commit_zone_move` (off-battlefield tokens cannot move zones) and switch `payment.rs::graveyard_payers` to `state.zone_cards(ZoneType::Graveyard, player)`.
-  5. Add directed tests: `think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile` (`tsp.rs`) and CR 111.8 off-battlefield token guard (`cr_601_casting.rs`). Re-verify saved Commands, viewer frames, triggers, and fork witnesses.
-- **Obsolete symbols deleted:** Ad-hoc `spell: ObjectId` self-exclusion parameter on `Game::graveyard_payers` (and `Help.delve: Option<ObjectId>` -> `bool` once priority probes also exclude/stage the spell cleanly; keep `delve: bool` in Slice 3 if priority probes still need the spell id until coupled search handles 601.2a).
-- **Changed surfaces:** Native (`flow/play.rs`, `flow/zones.rs`, `flow/game.rs`, `flow/payment.rs`); no Python/LLM/v11 layout changes.
-- **Tests:**
-  - Card roots: `cargo test -p managym-cards --test s_z tsp:: --test tdm --test a_c blb:: --test tla cr_401_5_yue`
-  - Engine/rules: `cargo test -p managym-engine --lib flow::mana::tests` and `cargo test --test rules_tests cr_601_casting` and `cargo test --test conformance_tests`
+### Slice 1 — done (`f0d85ef17`); see Build progress.
 
 ### Slice 2 — Active mana-frame decision context (F5) & unified graveyard-pick reservation (F6) (~35–45 min)
 - **Mechanism:** M3 + F6 part of M2.
