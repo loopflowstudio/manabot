@@ -15,7 +15,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![fling(), intruder_alarm(), youthful_knight(), wall_of_tears()]
+    vec![
+        fling(),
+        intruder_alarm(),
+        youthful_knight(),
+        wall_of_tears(),
+    ]
 }
 
 fn fling() -> CardDefinition {

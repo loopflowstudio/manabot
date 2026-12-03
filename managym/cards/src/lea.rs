@@ -1,7 +1,7 @@
 //! Limited Edition Alpha.
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{lightning_bolt_printed, swords_to_plowshares_printed};
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec},
+    ability::{Effect, EffectValue, ObjectSelector, Scope, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -60,24 +60,11 @@ fn dark_ritual() -> CardDefinition {
     }
 }
 
-pub(super) fn swords_to_plowshares() -> CardDefinition {
+fn swords_to_plowshares() -> CardDefinition {
     CardDefinition {
         key: "lea.swords_to_plowshares",
         scryfall_id: "386ea9eb-abc1-4862-aa2d-8fb808d79490",
-        printed: PrintedCharacteristics {
-            name: "Swords to Plowshares".into(),
-            mana_cost: Some(ManaCost::parse("{W}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
-                Effect::ForPlayer {
-                    player: PlayerSelector::TargetController,
-                    effects: vec![Effect::gain_life(EffectValue::TargetPower)],
-                },
-            ],
-            text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
-            ..Default::default()
-        },
+        printed: swords_to_plowshares_printed(),
         ..Default::default()
     }
 }

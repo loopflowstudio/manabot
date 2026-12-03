@@ -1,4 +1,5 @@
 //! Mirrodin.
+use managym_cards_shared::seething_song_printed;
 use managym_state::{
     ability::{Ability, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{
@@ -21,18 +22,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
-pub(super) fn seething_song() -> CardDefinition {
+fn seething_song() -> CardDefinition {
     CardDefinition {
         key: "mrd.seething_song",
         scryfall_id: "9213d580-7953-455f-abbe-99d3db2705cf",
-        printed: PrintedCharacteristics {
-            name: "Seething Song".into(),
-            mana_cost: Some(ManaCost::parse("{2}{R}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
-            text_box: "Add {R}{R}{R}{R}{R}.".into(),
-            ..Default::default()
-        },
+        printed: seething_song_printed(),
         ..Default::default()
     }
 }

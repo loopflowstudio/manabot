@@ -33,7 +33,7 @@
   ],
   "tactic_steps": 1,
   "win": [
-    {"kind": "pay", "card": "Clue"},
+    {"kind": "pay", "card": "Clue Token"},
     {"kind": "pay", "card": "Forecasting Fortune Teller"},
     {"kind": "pay"},
     {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},

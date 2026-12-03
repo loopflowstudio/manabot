@@ -38,7 +38,7 @@
     {"kind": "trigger", "card": "Azula, On the Hunt", "index": 0},
     {"kind": "cast", "card": "Lightning Bolt"},
     {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
-    {"kind": "activate", "card": "Clue"}
+    {"kind": "activate", "card": "Clue Token"}
   ],
   "traps": [
     [{"kind": "attack", "card": "Azula, On the Hunt"}],

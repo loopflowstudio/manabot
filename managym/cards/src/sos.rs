@@ -1,6 +1,8 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{
+    lightning_bolt_printed, seething_song_printed, swords_to_plowshares_printed,
+};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
@@ -107,7 +109,7 @@ fn blazing_firesinger() -> CardDefinition {
             subtypes: vec!["Dwarf".into(), "Bard".into()],
             power: Some(2),
             toughness: Some(3),
-            ..enters_prepared(super::mrd::seething_song().printed)
+            ..enters_prepared(seething_song_printed())
         },
         ..Default::default()
     }
@@ -1058,7 +1060,7 @@ fn emeritus_of_truce() -> CardDefinition {
                 ],
             }],
             inset: Some(InsetSpell::Prepared(
-                super::lea::swords_to_plowshares().printed.into(),
+                swords_to_plowshares_printed().into(),
             )),
             ..Default::default()
         },

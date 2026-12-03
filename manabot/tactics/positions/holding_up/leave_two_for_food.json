@@ -37,7 +37,7 @@
     {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
     {"kind": "pass"},
     {"kind": "attack", "card": "War Mammoth"},
-    {"kind": "activate", "card": "Food"},
+    {"kind": "activate", "card": "Food Token"},
     {"kind": "block", "card": "Fire Nation Raider", "attacker": "War Mammoth"},
     {"kind": "mode", "mode": 5},
     {"kind": "pass"},
@@ -49,7 +49,7 @@
     {"kind": "attack", "card": "Glider Kids"}
   ],
   "allow_prefixes": [
-    [{"kind": "activate", "card": "Food"}]
+    [{"kind": "activate", "card": "Food Token"}]
   ],
   "traps": [
     [{"kind": "cast", "card": "Kyoshi Battle Fan"}]
