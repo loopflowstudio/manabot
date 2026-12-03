@@ -426,6 +426,8 @@ pub(crate) struct CostPermissionContext {
     pub help: Help,
     pub waterbend: u8,
     pub reserved_tap: Option<PermanentId>,
+    /// Whether mana abilities may still pay the cost (CR 601.2g-h).
+    pub stage: CostStage,
 }
 
 impl CostPermissionContext {
@@ -434,6 +436,7 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend,
             reserved_tap: None,
+            stage: CostStage::ManaAbilities,
         }
     }
 
@@ -442,6 +445,7 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend_left(cost, receipt),
             reserved_tap: None,
+            stage: CostStage::ManaAbilities,
         }
     }
 
@@ -450,10 +454,19 @@ impl CostPermissionContext {
         self
     }
 
+    /// After a direct tap pays `payment`: a 601.2h payment, so mana
+    /// abilities are done.
     pub fn after_tap(mut self, payment: TapPayment) -> Self {
         if payment.toward == Toward::Waterbend {
             self.waterbend = self.waterbend.saturating_sub(1);
         }
+        self.after_cost_paid()
+    }
+
+    /// After a 601.2h payment (a direct tap or a delved card): mana
+    /// abilities can no longer pay the rest.
+    pub fn after_cost_paid(mut self) -> Self {
+        self.stage = self.stage.max(CostStage::Costs);
         self
     }
 }
@@ -508,22 +521,32 @@ pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
 /// sacrifices and graveyard exiles are chosen as their components come up,
 /// but the cards move only once mana abilities are done: together, as the
 /// payment completes, or earlier when delve picks a card one of them puts
-/// into the graveyard. A receipt alone can't tell the two apart: a chosen
+/// into the graveyard. A receipt alone can't tell the stages apart: a chosen
 /// sacrifice is on it either way.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum CostStage {
     /// CR 601.2g: mana abilities may still be activated; chosen discards,
     /// sacrifices and graveyard exiles have not happened yet.
     #[default]
     ManaAbilities,
-    /// CR 601.2h: the chosen discards, sacrifices and graveyard exiles
-    /// have happened.
+    /// CR 601.2h has begun: a convoke, improvise or waterbend tap or a
+    /// delved card has paid part of the cost, so only fixed taps that
+    /// commute with those payments remain (`PaymentModel::close_mana_abilities`).
+    /// The chosen discards, sacrifices and graveyard exiles have not
+    /// happened yet.
     Costs,
+    /// The chosen discards, sacrifices and graveyard exiles have happened.
+    ChosenCostsMade,
 }
 
 impl CostStage {
     fn is_mana_abilities(&self) -> bool {
         *self == Self::ManaAbilities
+    }
+
+    /// Whether mana abilities may still be activated (CR 601.2g).
+    pub(crate) fn mana_abilities_open(self) -> bool {
+        self == Self::ManaAbilities
     }
 }
 
@@ -587,7 +610,10 @@ impl<A> Payment<A> {
     /// The copyable help/waterbend permission bundle for the mana still owed.
     pub(crate) fn mana_permissions(&self) -> CostPermissionContext {
         let (cost, help) = self.mana_component();
-        CostPermissionContext::for_receipt(help, cost, &self.receipt)
+        CostPermissionContext {
+            stage: self.stage,
+            ..CostPermissionContext::for_receipt(help, cost, &self.receipt)
+        }
     }
 
     /// Whether the cost being paid is a waterbend cost, however it is paid.
@@ -618,8 +644,15 @@ impl<A> Payment<A> {
     /// `object` paid one pip of the mana owed without mana: a pip of `color`,
     /// or {1} for `Color::Generic`.
     pub(crate) fn help_paid(&mut self, object: ObjectId, how: How, toward: Toward, color: Color) {
+        self.begin_costs();
         let (cost, _, receipt) = self.mana_step();
         pay_pip_with(cost, receipt, object, how, toward, color);
+    }
+
+    /// A convoke, improvise or waterbend tap or a delved card has paid
+    /// part of the cost: CR 601.2g is over.
+    pub(crate) fn begin_costs(&mut self) {
+        self.stage = self.stage.max(CostStage::Costs);
     }
 }
 
@@ -2191,7 +2224,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let events = self.chosen_card_events(player, &payment)?;
         let batch = self.announced_cost_batch(&payment.receipt, events);
-        payment.stage = CostStage::Costs;
+        payment.stage = CostStage::ChosenCostsMade;
         self.run_payment_frame(EffectFrame {
             batch: Some(batch),
             completion: FrameCompletion::CostStep {
@@ -2231,7 +2264,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Result<Vec<ProposedEvent>, AgentError> {
-        if payment.stage == CostStage::Costs {
+        if payment.stage == CostStage::ChosenCostsMade {
             return Ok(Vec::new());
         }
         let mut events = Vec::new();
@@ -2660,6 +2693,7 @@ impl Game {
             .ok_or_else(|| AgentError("permanent cannot help pay this cost".to_string()))?;
         self.pending_choice = None;
         self.tap_permanent(tapped, false);
+        payment.begin_costs();
         match options[..] {
             [paid] => payment.help_paid(object, How::Tapped, paid.toward, paid.color),
             _ => {

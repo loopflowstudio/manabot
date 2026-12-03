@@ -79,7 +79,7 @@ impl Game {
     /// The cards the payment's chosen sacrifices and discards will put into
     /// its payer's graveyard, while they have not yet happened (`CostStage`).
     pub(super) fn graveyard_arrivals<A>(&self, payment: &Payment<A>) -> Vec<ObjectId> {
-        if payment.stage == CostStage::Costs {
+        if payment.stage == CostStage::ChosenCostsMade {
             return Vec::new();
         }
         let sacrificed = payment
@@ -237,13 +237,25 @@ impl Game {
             candidates.retain(|&object| object == selected);
         }
         let arriving = self.chosen_graveyard_arrivals(payment, cost);
-        // A graveyard card pays the same {1} an arriving card would, and
-        // leaves the permanents a sacrifice still owes for mana.
-        if !candidates.is_empty() && arriving.is_empty() {
-            let model = self.payment_model(player, None);
+        // Delving a card already in the graveyard pays part of the cost
+        // (CR 601.2h), so only commuting fixed taps may pay the rest.
+        if !candidates.is_empty() {
+            let mut model = self.payment_model(player, None);
+            let pool = self.pooled_mana(player);
             if let Some(coupled) = &model.coupled {
-                let pool = self.pooled_mana(player);
-                let obligations = self.payment_obligations_for(player, &model);
+                // `cost_obligations` counts each arriving card's {1}; a
+                // graveyard card delved now takes one arrival's place.
+                let obligations = if self.graveyard_arrivals(payment).is_empty() {
+                    self.payment_obligations_for(player, &model)
+                } else {
+                    self.cost_obligations(
+                        player,
+                        &cost.plus(&ManaCost::parse("1")),
+                        payment.mana_permissions(),
+                        self.payment_life_owed(player),
+                        true,
+                    )
+                };
                 candidates.retain(|&object| {
                     coupled
                         .plan(
@@ -254,6 +266,20 @@ impl Game {
                         )
                         .is_some()
                 });
+            } else if payment.stage.mana_abilities_open() {
+                // Uncoupled, the graveyard's cards pay alike: ask once.
+                model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
+                let permissions = payment.mana_permissions().after_cost_paid();
+                let obligations = self.cost_obligations(
+                    player,
+                    cost,
+                    permissions,
+                    self.payment_life_owed(player),
+                    false,
+                );
+                if !model.payable(pool, obligations, SourcePolicy::All) {
+                    candidates.clear();
+                }
             }
         }
         candidates.extend(
@@ -282,8 +308,7 @@ impl Game {
         let Some((player, _, _)) = self.paying() else {
             return Vec::new();
         };
-        let permissions =
-            CostPermissionContext::for_receipt(payment.help(), cost, &payment.receipt);
+        let permissions = payment.mana_permissions();
         // `cost_obligations` counts the picked card with the others, so
         // the cost as it stands is the rest once that card pays {1}.
         let rest = cost.clone();
@@ -358,11 +383,15 @@ impl Game {
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
         let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
+        let profile = self.with_layer_board(|board| board.arithmetic);
+        // The tap pays part of the cost (CR 601.2h), so mana abilities
+        // can't pay the rest after it.
         let model_for = |tapped: Option<PermanentId>| {
             let mut model = self.payment_model_with_help(player, None, help, None);
             for permanent in permissions.reserved_tap.into_iter().chain(tapped) {
                 model.reserve(SourceReservation::tap(permanent));
             }
+            model.close_mana_abilities(profile);
             model
         };
         let mut model = model_for(None);

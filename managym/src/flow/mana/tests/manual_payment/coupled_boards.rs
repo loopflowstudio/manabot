@@ -918,8 +918,11 @@ fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
     assert!(can_waterbend(&game, 3, ""));
 }
 
+/// A convoke, improvise or waterbend tap pays the cost (CR 601.2h), after
+/// the mana abilities (CR 601.2g): a mana ability can't read the helper's
+/// tap, so the colored pip it would pay stays unpaid.
 #[test]
-fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
+fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
     for (help, helper_name, printed) in [
         (AdditionalCost::Improvise, "White Lotus Tile", "1G"),
         (
@@ -967,28 +970,23 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
         game.state[spell].mana_cost = Some(ManaCost::parse(printed));
         game.state[spell].additional_costs = vec![help];
         game.scenario_refresh_priority().unwrap();
-        game.step(cast_offer(&game, spell).unwrap()).unwrap();
-
-        let help_tap = Action::WaterbendTap {
-            player: PAYER,
-            permanent: helper,
-        };
-        assert_eq!(game.action_space().unwrap().actions, vec![help_tap.clone()]);
-        step_action(&mut game, help_tap).unwrap();
-        step_action(&mut game, activate(source, 0)).unwrap();
-        choose_mana(&mut game, "G");
-        finish_payment(&mut game);
-        assert_eq!(game.state.stack_objects.len(), 1);
+        assert!(
+            cast_offer(&game, spell).is_none(),
+            "{helper_name} {printed}"
+        );
     }
 }
 
+/// A creature tapped for convoke (CR 601.2h) can't then be sacrificed for
+/// mana: mana abilities come first (CR 601.2g). Sacrificed first, it pays
+/// {R} and delve {1}, one short of {2}{R}{R}.
 #[test]
-fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
+fn convoke_cannot_precede_a_mana_sacrifice() {
     let mut game = payment_game(367, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
     game.mana_floats[PAYER.0] = ManaFloats::All;
     let creature = put(&mut game, "Gray Ogre");
-    let mountain = put(&mut game, "Mountain");
+    put(&mut game, "Mountain");
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -996,47 +994,70 @@ fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("2RR"));
     game.state[spell].additional_costs = vec![AdditionalCost::Convoke, AdditionalCost::Delve];
+    game.state[spell].mana_cost = Some(ManaCost::parse("1RR"));
     game.scenario_refresh_priority().unwrap();
-    assert_eq!(game.state.zones.size(ZoneType::Graveyard, PAYER), 0);
+    // {1}{R}{R}: sacrifice for {R}, Mountain {R}, delve the creature {1}.
+    assert!(cast_offer(&game, spell).is_some());
+    game.state[spell].mana_cost = Some(ManaCost::parse("2RR"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+}
+
+/// After a convoke tap pays part of the cost (CR 601.2h), a mana ability
+/// that sacrifices its source is no longer offered (CR 601.2g); a plain
+/// land tap commutes with the tap already made and still is.
+#[test]
+fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
+    let mut game = payment_game(370, [("Forest", 37), ("Mountain", 2), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let creature = put(&mut game, "Gray Ogre");
+    let treasure = put(&mut game, "Mountain");
+    let mountain = put(&mut game, "Mountain");
+    let object = game.permanent_object(treasure).unwrap();
+    game.state[object].mana_abilities.clear();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
+    game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    let convoke = Action::WaterbendTap {
-        player: PAYER,
-        permanent: creature,
-    };
-    assert!(offer(&game, &tap(mountain)));
-    assert!(!offer(&game, &activate(creature, 0)));
-    assert!(!offer(&game, &Action::PayCost { player: PAYER }));
-    step_action(&mut game, convoke).unwrap();
+    assert!(offer(&game, &activate(treasure, 0)));
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: creature,
+        },
+    )
+    .unwrap();
     step_action(
         &mut game,
         Action::ChooseMode {
             player: PAYER,
             mode: TapPayment {
                 toward: Toward::Convoke,
-                color: Color::Red,
+                color: Color::Generic,
             }
             .mode(),
         },
     )
     .unwrap();
-    step_action(&mut game, activate(creature, 0)).unwrap();
-    choose_mana(&mut game, "R");
-    let graveyard = game.state.zones.zone_objects(ZoneType::Graveyard, PAYER)[0];
-    step_action(
-        &mut game,
-        Action::SelectCard {
-            player: PAYER,
-            object: graveyard,
-        },
-    )
-    .unwrap();
+    assert!(!offer(&game, &activate(treasure, 0)));
+    assert!(offer(&game, &tap(mountain)));
     step_action(&mut game, tap(mountain)).unwrap();
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
-    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+    assert!(game.state.permanents[treasure].is_some());
 }
 
 #[test]

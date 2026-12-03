@@ -1747,6 +1747,29 @@ impl PaymentModel<'_> {
         model
     }
 
+    /// CR 601.2g is over: no mana ability may be activated any more. A
+    /// fixed tap that nothing on the board reads (tapped state or mana)
+    /// commutes with the costs already paid, so it stays as if it had been
+    /// tapped first; every other source keeps only its convoke, improvise
+    /// or waterbend tap. This is the coupled search's line between a
+    /// mutating fixed tap and the rest.
+    fn close_mana_abilities(&mut self, profile: BoardArithmeticProfile) {
+        let commuting = !profile.stateful_tap();
+        if self
+            .sources
+            .iter()
+            .all(|source| source.abilities.is_empty() && (commuting || source.fixed.is_none()))
+        {
+            return;
+        }
+        for source in Arc::make_mut(&mut self.sources) {
+            source.abilities.clear();
+            if !commuting {
+                source.fixed = None;
+            }
+        }
+    }
+
     fn reserve(&mut self, reservation: SourceReservation) {
         if let Some(coupled) = &mut self.coupled {
             coupled.reservations.push(reservation);
@@ -3631,6 +3654,9 @@ impl Game {
     /// tap or sacrifice and the permanents already chosen to be sacrificed as
     /// it completes. Its life fee follows mana in the obligations.
     fn reserve_announced_payment(&self, payment: &Payment, model: &mut PaymentModel) {
+        if !payment.stage.mana_abilities_open() {
+            model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
+        }
         if let Some(reservation) = owed_reservation(payment) {
             model.reserve(reservation);
         }

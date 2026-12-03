@@ -11177,7 +11177,9 @@ fn yip_yip_buffs_and_grants_flying_to_allies_only() {
 }
 
 /// A filter cannot fund Yue by using the tap already owed to Yue herself.
-/// One extra floating mana makes the same nested activation legal.
+/// One extra floating mana makes the same nested activation legal. The
+/// filter is a mana ability, so it is asked before any waterbend tap
+/// (CR 601.2g-h).
 #[test]
 fn yue_reserves_her_tap_through_nested_mana_payment() {
     for pool in ["1", "2"] {
@@ -11192,19 +11194,12 @@ fn yue_reserves_her_tap_through_nested_mana_payment() {
         s.set_player_mana_pool(0, pool);
         s.game_mut().skip_trivial = true;
         activate(&mut s, yue, 0);
-        for helper in &helpers[..2] {
-            crate::support::play::command(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == helper),
-            );
-        }
         assert!(!tapped(&s, yue), "Yue's tap is owed, not yet committed");
-        assert!(helpers[..2].iter().all(|helper| tapped(&s, *helper)));
         let filter_offered = s.action_space().actions.iter().any(|a| {
             matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism)
         });
-        // Remaining {3}: after Prism's fee/output, the pool is unchanged,
-        // Prism is tapped and only one helper remains. Yue cannot pay twice.
+        // {5}: after Prism's fee and output the pool is unchanged, Prism is
+        // tapped and three helpers remain. Yue cannot pay twice.
         assert_eq!(filter_offered, pool == "2");
         if filter_offered {
             crate::support::play::command(
@@ -11216,13 +11211,14 @@ fn yue_reserves_her_tap_through_nested_mana_payment() {
             crate::support::play::command(&mut s, |a| {
                 matches!(a, Action::ChooseMode { mode: 4, .. })
             });
-        } else {
+        }
+        if !filter_offered {
             crate::support::play::command(
                 &mut s,
                 |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
             );
         }
-        // The remaining helper tap and payment are sole actions, skipped
+        // The helper taps and payment left are sole actions, skipped
         // natively. No earlier tap is refunded on either continuation/fork.
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert!(tapped(&s, yue));

@@ -561,6 +561,7 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.move_object(object, ZoneType::Exile);
+                helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
             PaymentCandidate::Mode(mode) => {
@@ -645,6 +646,11 @@ impl CoupledSearch<'_, '_> {
         game.reserve_mana_callers(&mut model);
         game.mark_help_taps(&mut model, self.payment.help);
         let profile = game.with_layer_board(|board| board.arithmetic);
+        if matches!(obligations.first(), Some(Obligation::Helped(helped))
+            if !helped.permissions.stage.mana_abilities_open())
+        {
+            model.close_mana_abilities(profile);
+        }
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
