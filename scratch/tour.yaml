@@ -1,51 +1,53 @@
-at: f31ff15f9a15ed5e4a3eb2aa2d84cde01bc712b3
+at: 53b3a7fcc4aefb4970fc9765c6841e77fac6e679
 first:
   - path: experiments/reports/search_sweep.md
-    why: Measured Play presets, prefix scores and pending CUDA results
+    why: Laptop measurements, recommended presets and pending GPU results
   - path: docs/academy.md
-    why: Play and Watch search budgets and retained evidence
+    why: Play and Watch search budgets and deadlines
   - path: docs/evaluation.md
-    why: Configure a paired search seat
-  - path: academy/ui/src/lib/components/SearchControl.svelte
-    why: Quick, Thorough and custom search budgets
-  - path: experiments/search_sweep.py
-    why: Score shared rollout prefixes and declare paired finalists
+    why: Register a search seat for paired deals
+  - path: managym/policy.py
+    why: Batched policy contract and complete legal offers
   - path: managym/search.py
-    why: Shared physical draws, batched plies and staged updates
-  - path: manabot/sim/search/local_update_receipt.py
-    why: Pooled sampler contract and stable teacher config serialization
-  - path: manabot/eval/agents.py
-    why: Search registration and shared checkpoint residency
-  - path: manabot/sim/registration.py
-    why: Validate the sampler in recorded arena registrations
-  - path: manabot/eval/vector.py
-    why: Batch waiting legs and preserve live Command recording
-  - path: manabot/eval/search_seat.py
-    why: Academy world draws and the per-seat policy update
-  - path: managym/academy/analysis.py
-    why: Batch each offer's next-chooser observation
-  - path: manabot/sim/policy_provider.py
-    why: Baseline device fallback and complete raw-policy offers
+    why: Physical roots, rollout values and staged decisions
   - path: managym/src/agent/vector_env/slots.rs
-    why: Snapshot admission without a fresh deal
+    why: Load snapshots before a vector’s first deal
+  - path: manabot/backends/inference.py
+    why: Device, precision and frozen policy forwards
+  - path: manabot/sim/policy_provider.py
+    why: Baseline admission, inference and recorded evaluator identity
+  - path: manabot/sim/search/local_update_receipt.py
+    why: Serialized search budgets and evidence
   - path: manabot/sim/search/local_update.py
-    why: Compact receipt production and audited rollout routing
+    why: Compact vector rollouts and full audited receipts
+  - path: manabot/eval/agents.py
+    why: Residency shared by ordinary and search seats
+  - path: manabot/sim/registration.py
+    why: Admission of recorded physical-deal registrations
+  - path: manabot/eval/vector.py
+    why: Group waiting decisions and commit replayable Commands
+  - path: manabot/eval/search_seat.py
+    why: Physical roots and target sampling for paired seats
+  - path: experiments/search_sweep.py
+    why: Record rollout prefixes and declare paired finalists
+  - path: managym/academy/analysis.py
+    why: Estimate offers from each next chooser’s view
+  - path: academy/ui/src/lib/components/SearchControl.svelte
+    why: Quick, Thorough and custom budgets
   - path: academy/ui/src/lib/board/replay.ts
-    why: Search coverage in retained offer evidence
-  - path: tests/eval/test_search_sweep.py
-    why: Paired uncertainty and matched finalist deal schedules
-  - path: tests/eval/test_vector_eval.py
-    why: Academy CPU parity, sampler admission and paired Command replay
-  - path: tests/sim/test_local_update.py
-    why: Teacher sampler admission and historical config digest
-  - path: tests/academy/test_played_analysis.py
-    why: Batched offer estimates preserve viewpoint and disclosure
+    why: Distinguish pruned offers in replay evidence
   - path: tests/sim/test_rollout_values.py
-    why: Budget prefix, thread parity and weighted deck worlds
+    why: Weighted worlds, thread parity and budget prefixes
   - path: tests/semantic/test_policy_search.py
-    why: Floor, stage timeout and live authority checks
+    why: Invalid evaluations, deadlines and live authority
+  - path: tests/eval/test_vector_eval.py
+    why: Pooled replay and parity with Academy
+  - path: tests/sim/test_local_update.py
+    why: Compact and full receipts, historical config identity
+  - path: tests/eval/test_search_sweep.py
+    why: Paired uncertainty and matched finalist deals
 hide:
-  - path: uv.lock
-    why: Generated lock entries for the Play runtime
   - path: tests/public_api.json
-    why: Generated snapshot of four additive native bindings
+    why: Generated snapshot of additive native bindings
+  - path: uv.lock
+    why: Generated Play runtime dependency entries
