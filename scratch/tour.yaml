@@ -1,15 +1,13 @@
-at: 61eac54f3152c52c0acc9bd95ef202f73cd6c92b
+at: e8abaf1c22a267174dbbe5cdb96a2d4ba8753d42
 first:
-  - path: managym/README.md
-    why: Describes Learn choices and sideboard visibility
+  - path: docs/engine.md
+    why: Describes Perforating Artist’s resolving sacrifice choice
   - path: managym/src/scene/nodes.rs
-    why: Defines Learn and public hand knowledge words
+    why: Defines the permanent choice word
   - path: managym/src/scene/offers.rs
-    why: Projects each legal Learn offer and its focus
-  - path: managym/src/scene/mod.rs
-    why: Remembers revealed printings as public hand counts
-  - path: tests/model/test_scene_learn.py
-    why: Scores every offer and checks player control privacy
+    why: Binds the resolving instruction to each legal selection
+  - path: tests/model/test_scene_permanent_choices.py
+    why: Scores and executes both sacrifices and decline
   - path: scratch/plan.md
-    why: Records verification and the Perforating Artist pass
+    why: Records verification and the next mana choice pass
 hide: []

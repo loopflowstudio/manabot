@@ -311,3 +311,9 @@ I used the published retrieval offer to admit an outside-game Lesson node.
 It shares the ordinary card embedding and carries no zone or inventory ID.
 I kept the revealed printing's minimum count on the player's row, using the
 rules engine's public hand knowledge without assigning it to a hidden slot.
+
+## Resolving permanent choices
+
+I reused the selection operand with the bound effect as its program so the
+same projection can serve sacrifice, tap and other permanent choices. A
+decline skips that effect and resumes the instructions on the resolving node.
