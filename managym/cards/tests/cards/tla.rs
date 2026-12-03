@@ -1453,6 +1453,15 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     cast(&mut s, "Elemental Teachings");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let library_rows = |s: &Scenario, viewer: usize| {
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .filter(|card| card.zone == ZoneType::Library)
+            .count()
+    };
+    assert_eq!(library_rows(&s, 1), 0, "the search itself is private");
     let mut chosen = Vec::new();
     for name in ["Forest", "Island", "Swamp", "Mountain"] {
         let offered = offered_cards(&s);
@@ -1474,13 +1483,58 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 4);
-    for binned in &chosen[..2] {
-        choose(
-            &mut s,
-            |a| matches!(a, Action::SelectCard { object, .. } if object == binned),
+    // The four lands are revealed to both players; nothing else in the
+    // library is, for either viewer, through the opponent's picks and a fork.
+    let revealed_rows = |s: &Scenario, viewer: usize| -> Vec<i32> {
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+        let mut ids: Vec<i32> = obs
+            .agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .filter(|card| card.zone == ZoneType::Library)
+            .map(|card| card.id)
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    let mut lands: Vec<i32> = chosen
+        .iter()
+        .map(|c| s.game().state[*c].id.0 as i32)
+        .collect();
+    lands.sort_unstable();
+    for viewer in [0, 1] {
+        assert_eq!(revealed_rows(&s, viewer), lands, "viewer {viewer}");
+    }
+    let first = chosen[0];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
+    );
+    let fork = s.clone();
+    for viewer in [0, 1] {
+        assert_eq!(
+            revealed_rows(&s, viewer),
+            lands,
+            "viewer {viewer} after a pick"
+        );
+        assert_eq!(
+            revealed_rows(&fork, viewer),
+            lands,
+            "viewer {viewer} on a fork"
         );
     }
+    let second = chosen[1];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == second),
+    );
     settle(&mut s);
+    for viewer in [0, 1] {
+        assert!(
+            revealed_rows(&s, viewer).is_empty(),
+            "viewer {viewer} after the moves"
+        );
+    }
     for object in &chosen[..2] {
         assert_eq!(zone_of(&s, *object), Some(ZoneType::Graveyard));
     }
@@ -14017,6 +14071,67 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![theirs]);
     assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+}
+
+/// The budget is the signed total of the picks so far: after negative-power
+/// Loot, Craw Wurm fits (-2 + 6 = 4). Finishing after Loot sacrifices the
+/// Wurm; either way the opponent chooses before anything is sacrificed.
+#[test]
+fn destined_confrontation_counts_negative_power_toward_the_budget() {
+    let mut s = five_color_setup(&[
+        "Destined Confrontation",
+        "Loot, the Anomaly",
+        "Craw Wurm",
+        "Gray Ogre",
+    ]);
+    let loot = s.force_permanent_on_battlefield(0, "Loot, the Anomaly");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Destined Confrontation");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let wurm_card = card_of(&s, wurm);
+    assert!(!offered_cards(&s).contains(&wurm_card), "6 alone exceeds 4");
+    let loot_card = card_of(&s, loot);
+    select_card(&mut s, loot_card);
+    assert!(offered_cards(&s).contains(&wurm_card), "-2 makes room");
+
+    let mut finished = s.clone();
+    assert!(finished.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(finished.action_space().player, Some(PlayerId(1)));
+    let object = card_of(&finished, theirs);
+    select_card(&mut finished, object);
+    settle(&mut finished);
+    assert_eq!(
+        finished.battlefield_permanents_named(0, "Loot, the Anomaly"),
+        vec![loot]
+    );
+    assert!(finished
+        .battlefield_permanents_named(0, "Craw Wurm")
+        .is_empty());
+
+    let (fork, _) = crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == wurm_card),
+    );
+    for mut s in [s, fork] {
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(1)),
+            "opponent chooses next"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm"), vec![wurm]);
+        let object = card_of(&s, theirs);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Loot, the Anomaly"),
+            vec![loot]
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm"), vec![wurm]);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![theirs]);
+    }
 }
 
 /// Entering taps up to one creature, which stays tapped through its

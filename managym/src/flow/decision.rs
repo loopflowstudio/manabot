@@ -1174,6 +1174,17 @@ impl Decision {
 
     /// Cards shown to the chooser. A pile's owner inspected both piles,
     /// but the opponent choosing between them sees only the face-up cards.
+    /// The subset of `revealed_objects` revealed to every player, not only
+    /// to the chooser (CR 701.20a): a face-up pile, an opponent's choice among
+    /// revealed cards. Chooser-only inspection and library order stay private.
+    pub fn publicly_revealed(&self) -> &[ObjectId] {
+        match self {
+            Self::ChoosePile { face_up, .. } => face_up,
+            Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            _ => &[],
+        }
+    }
+
     pub fn revealed_objects(&self) -> &[ObjectId] {
         match self {
             Self::ChoosePile { face_up, .. } => face_up,
@@ -1336,14 +1347,10 @@ impl Game {
                             .is_some_and(|permanent| permanent.controller == player)
                 })
                 .collect();
-            let candidates: Vec<ObjectId> = pool
-                .iter()
-                .copied()
-                .filter(|&object| {
-                    walk.max_total_power
-                        .is_none_or(|limit| self.selection_power(object) <= limit)
-                })
-                .collect();
+            // A power budget is checked per pick against the signed remaining
+            // total (`available_selections`), so the whole pool stays offered:
+            // a negative-power pick can make room for one over the budget.
+            let candidates = pool.clone();
             if candidates.len() > walk.min && walk.max != Some(0) {
                 let max = walk.max.unwrap_or(candidates.len());
                 return Some(Decision::SelectCards {

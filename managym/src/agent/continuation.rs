@@ -64,8 +64,9 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    /// A turn in an "each player chooses" walk (`SelectCards` with a walk).
-    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 26;
+    // 26 was "choose a permanent to exile" (`ChooseToExile`), now one
+    // `EACH_PLAYER_CHOOSES` walk. Retained rows keep that meaning; nothing
+    // writes it.
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub const BEHOLD: u8 = 40;
@@ -73,6 +74,10 @@ pub(crate) mod obligation {
     pub(crate) const PROLIFERATE: u8 = 42;
     pub(crate) const EACH_PLAYER_MAY: u8 = 43;
     pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
+    /// A turn in an "each player chooses" walk (`SelectCards` with a walk):
+    /// what the chosen objects suffer (exile, sacrifice, keep) is the
+    /// resolving effect's, not the code's.
+    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
 }
 
 pub(crate) mod opening {
@@ -422,7 +427,7 @@ impl Game {
         };
         if !visible
             && self
-                .pending_public_entries()
+                .pending_public_objects()
                 .binary_search(&object)
                 .is_err()
         {
@@ -1264,7 +1269,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::ATTACH_ON_ENTRY;
+pub const MAX_DECISION_CODE: u8 = obligation::EACH_PLAYER_CHOOSES;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1867,6 +1872,7 @@ mod tests {
             .iter()
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
         assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
+        assert!(!codes.contains(&26), "26 keeps its retained exile meaning");
     }
 
     #[test]

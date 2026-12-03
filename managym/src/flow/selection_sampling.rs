@@ -415,7 +415,7 @@ impl Game {
         let Some(suspended) = &self.state.suspended_decision else {
             return Vec::new();
         };
-        let mut exposed = self.pending_public_entries();
+        let mut exposed = self.pending_public_objects();
         for decision in suspended.decisions() {
             if !self.shares_information(viewer, decision.player()) {
                 continue;
@@ -448,7 +448,7 @@ impl Game {
             exposed.extend(library.last().copied());
         }
         if let Some(suspended) = &self.state.suspended_decision {
-            exposed.extend(self.pending_public_entries());
+            exposed.extend(self.pending_public_objects());
             for decision in suspended.decisions() {
                 if self.shares_information(viewer, decision.player()) {
                     exposed.extend(decision.revealed_objects());
@@ -728,7 +728,7 @@ impl Game {
     /// Exact objects already known to this viewer must not be exchanged for a
     /// same-definition copy. Departed incarnations impose no current-zone slot.
     pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        let mut pinned = self.pending_public_entries();
+        let mut pinned = self.pending_public_objects();
         pinned.extend(self.known_captures(viewer));
         if self.state.suspended_decision.is_some() {
             pinned.extend(self.exposed_opponent_hand(viewer));
@@ -761,12 +761,20 @@ impl Game {
             })
     }
 
-    /// Prospective face-up battlefield entries are public even while their
-    /// move awaits replacement choices. Neither sampler may exchange their
-    /// exact objects.
-    pub(crate) fn pending_public_entries(&self) -> Vec<ObjectId> {
+    /// Objects outside public zones that every player sees while a resolution
+    /// waits: prospective face-up battlefield entries awaiting replacement
+    /// choices, and cards a pending decision has revealed to all
+    /// (`Decision::publicly_revealed`). Every viewer's projection and both
+    /// samplers read this one rule; neither sampler may exchange them.
+    pub(crate) fn pending_public_objects(&self) -> Vec<ObjectId> {
         let entries = self.pending_batches().flat_map(EventBatch::public_entries);
-        self.live_sorted(entries)
+        let revealed = self
+            .state
+            .suspended_decision
+            .iter()
+            .flat_map(|suspended| suspended.decisions())
+            .flat_map(|decision| decision.publicly_revealed().iter().copied());
+        self.live_sorted(entries.chain(revealed))
     }
 
     /// Every object a pending move holds, hidden or not: the authoritative

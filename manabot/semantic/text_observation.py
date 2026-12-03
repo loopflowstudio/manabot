@@ -265,6 +265,7 @@ _OBLIGATIONS = (
     "proliferate",
     "each player may",
     "attach as it enters",
+    "each player chooses",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

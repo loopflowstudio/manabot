@@ -6826,7 +6826,7 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
                 .opponent_cards
                 .iter()
                 .all(|card| card.id != game.state[entering].id.0 as i32));
-            assert!(game.pending_public_entries().is_empty());
+            assert!(game.pending_public_objects().is_empty());
             assert_eq!(game.pending_movers(), vec![entering]);
             assert!(!game.pinned_objects(owner).contains(&entering));
             assert!(!game.pinned_objects(viewer).contains(&entering));

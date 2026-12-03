@@ -1771,8 +1771,8 @@ impl Observation {
         let other = PlayerId(1 - agent_player.0);
         let perspectives = [agent_player, other];
         let top_access = game.library_top_access();
-        let public_entries = game.pending_public_entries();
-        let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
+        let public_objects = game.pending_public_objects();
+        let needs_dedup = !public_objects.is_empty() || game.state.suspended_decision.is_some();
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
@@ -1797,9 +1797,9 @@ impl Observation {
             }
         };
 
-        // A replacement question identifies prospective battlefield entrants
-        // publicly before their retained zone moves commit.
-        for object in public_entries {
+        // Prospective battlefield entrants and cards a pending decision
+        // revealed to all are public before their retained zone moves commit.
+        for object in public_objects {
             if let Some(zone) = game.state.zones.zone_of(object) {
                 add_object(object, zone);
             }
