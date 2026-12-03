@@ -168,28 +168,14 @@ leads with one chart: nats/card by arm, overall and per slice.
 
 ## Review targets
 
-Concept review of the built branch (`b18cfd5b0`, `scratch/concept-review.html`)
-found prior targets 1, 2, 4, 5 met; target 3 partly. It asks for no rerun and
-changes no reported number. Pass 11 must make true:
-1. **One join key (f1, headless choice 1a).** `HandTrajectoryRoot` is back to
-   its `main` shape (no `viewer`, no `step`, no `-1` sentinels). `seats()`
-   assigns roots to the seat whose steps contain `root.decision_index`;
-   `tag_roots`, `history_prefix` and `root_ends` join on `decision_index`
-   only. Passed over: 1b (`step: int | None`, always record `viewer`), which
-   keeps two keys. Reverses the earlier "root carries `step`" target because
-   readers ended up joining on `decision_index` once seats were merged.
-2. **One instant-rich fact (f2).** A `Config` validator sets
-   `instant_rich=True` when `policy == "planted"`; every reader uses that one
-   field; `mana_at_pass` is computed for every root and
-   `tag_roots` no longer takes an instant readout flag.
-3. **Guide states the finding (f4).** `docs/belief-and-memory.md` Track 2
-   item 2 links the report. The log's intervals against shuffled history
-   span zero on both learned producers. The planted hand-dependent control
-   shows a game-specific signal and reduces loss by 0.014 nats/card versus
-   keyframes overall. PR 3 keeps keyframes and defers the commit-board arm.
-4. Leak test, smoke-sized tests for the experiment, `scripts/public_api.py
-   check` and `tests/test_package_boundaries.py` pass; `tests/public_api.json`
-   unchanged.
+Concept review after pass 11 (`cedb7c8ce`, `scratch/concept-review.html`):
+all four pass-11 targets met (one `decision_index` join key; one
+`instant_rich` field set by the `Config` validator; guide item 2 states the
+finding and links the report; leak/smoke/public-API/boundary checks recorded
+against `d51eb5c22`). No reported number changed and no new target. The
+only open question (keep `LogSource`/`ChosenActionSource` in `manabot/`, 1a,
+as built; alternative 1b moves them into the experiment file) goes to
+ship review. The branch is ready for ship review.
 
 ## Docs written before implementation
 
@@ -230,6 +216,9 @@ changes no reported number. Pass 11 must make true:
   Review recommends keeping `LogSource`/`ChosenActionSource` in `manabot/`
   for PR 3 to retry (choice 2a over moving them into the experiment).
 - Review notes, no change asked: `none` keeps a `current_only` path (n1);
+  `Config.instant_rich` validator relies on `policy` being declared first
+  (n6, covered by a planted test); the stale `HistoryTokens.steps` comment
+  (n5) was corrected in the realign commit;
   "teacher" names the journal producer and `teacher.safetensors` is a recorded
   Etude input (n2); `play_journals` and `sensitivity_policy` build the
   producer differently, so unify before measuring planted hand sensitivity

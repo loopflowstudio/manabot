@@ -24,7 +24,7 @@ from manabot.policy.spans import ObservationSelection
 @dataclass(frozen=True)
 class HistoryTokens:
     values: Tensor
-    steps: Tensor  # Owning decision index for each token.
+    steps: Tensor  # Position of each token's step in the seat's step sequence.
 
 
 class TokenSource(Protocol):
