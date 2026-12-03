@@ -173,6 +173,31 @@ impl Game {
 }
 
 impl<'a> CoupledPayment<'a> {
+    /// Sacrificing a source may supply a missing graveyard card. The mana
+    /// profile alone cannot tell a card from a token or a redirected death.
+    /// Keep payment-local bindings distinct even if the board allows a swap.
+    pub(super) fn graveyard_source_reps(
+        &self,
+        sources: &[ManaSource],
+        include_simple_taps: bool,
+    ) -> Option<Vec<Option<usize>>> {
+        let graveyard = self.graveyard.as_ref()?;
+        self.game
+            .interchangeable_permanent_reps(sources.iter().map(|source| {
+                let candidate = source
+                    .abilities
+                    .iter()
+                    .any(|a| include_simple_taps || !a.automatic)
+                    && Some(source.object) != graveyard.source
+                    && Some(source.object) != graveyard.excluded
+                    && !self
+                        .reservations
+                        .iter()
+                        .any(|r| r.permanent == source.permanent);
+                candidate.then_some(source.permanent)
+            }))
+    }
+
     /// The coupled search tries its pure finish first. Once delve has no
     /// generic pip left, that finish is an ordinary mana payment if only
     /// fixed sources remain and tapping them cannot change their output.

@@ -589,6 +589,57 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 }
 
 #[test]
+fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() {
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 3), ("Forest", 36)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let [redirected, first, second] = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for permanent in [redirected, first, second] {
+        let object = game.permanent_object(permanent).unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("U"),
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+    }
+    game.apply_continuous(
+        None,
+        PAYER,
+        [game.affected_permanent(redirected).unwrap()],
+        Modification::ExileIfWouldDie,
+        EffectDuration::Indefinite,
+    );
+    put_forest_in_graveyard(&mut game);
+    put_forest_in_graveyard(&mut game);
+    // Only one Ogre can spend the blue mana. Its card must reach the graveyard.
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("UBB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(rider, 0)).unwrap();
+    assert_eq!(
+        game.mana_ability_actions(PAYER, true),
+        [activate(first, 0), activate(second, 0)]
+    );
+    let space = game.action_space().unwrap();
+    let index = game
+        .resolve_action_index(space, &activate(first, 0))
+        .unwrap();
+    assert_eq!(
+        game.resolve_action_index(space, &activate(second, 0)),
+        Some(index)
+    );
+    assert_eq!(
+        game.resolve_action_index(space, &activate(redirected, 0)),
+        None
+    );
+}
+
+#[test]
 fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
     for needs_hexproof in [false, true] {
         let mut game = payment_game(

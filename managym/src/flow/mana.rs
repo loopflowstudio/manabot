@@ -3997,8 +3997,14 @@ impl Game {
             .coupled
             .as_ref()
             .and_then(|coupled| coupled.independent_tap_pips(&pending_obligations));
-        let dedup = active_sources.next().is_some()
-            && (base.coupled.is_none() || independent_pips.is_some());
+        let multiple = active_sources.next().is_some();
+        let rules_reps = base
+            .coupled
+            .as_ref()
+            .filter(|_| multiple)
+            .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
+        let dedup = multiple
+            && (base.coupled.is_none() || independent_pips.is_some() || rules_reps.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
             let exact = || base.activation_payable(source_index, pos, &pool, &pending_obligations);
@@ -4020,8 +4026,7 @@ impl Game {
                 exact()
             }
         };
-        let mut cache =
-            dedup.then(|| SourceClassCache::<u64, u64>::new(base, &pending_obligations, &[]));
+        let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
         for (source_index, source) in base.sources.iter().enumerate() {
             if !source
@@ -4059,7 +4064,13 @@ impl Game {
                         }
                     })
             };
-            let feasible_mask = if let Some(cached) = cache.get(source_index, auto_mask) {
+            let key = (
+                auto_mask,
+                rules_reps
+                    .as_ref()
+                    .map(|reps| reps[source_index].unwrap_or(source_index)),
+            );
+            let feasible_mask = if let Some(cached) = cache.get(source_index, key) {
                 #[cfg(debug_assertions)]
                 for (pos, ability) in source.abilities.iter().enumerate() {
                     if !include_simple_taps && ability.automatic {
@@ -4081,7 +4092,7 @@ impl Game {
                         mask |= 1_u64 << pos;
                     }
                 }
-                cache.insert(source_index, auto_mask, mask);
+                cache.insert(source_index, key, mask);
                 mask
             };
             for (pos, ability) in source.abilities.iter().enumerate() {

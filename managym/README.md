@@ -925,7 +925,12 @@ and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
 mana and becomes the third graveyard card. When checking whether a mana
 source or color is legal on a board with this shortfall, the search tries
 an output that covers a missing pip first. Each offered choice still needs
-a complete payment. Executable payment plans keep their canonical order.
+a complete payment. When several Clones can make that payment, the engine
+checks one activation for copies that the rules and the remaining costs
+treat as interchangeable. Each physical source keeps its place in the
+offers or their aliases. Reserving one Clone for another cost or redirecting
+its death to exile keeps it separate. Executable payment plans keep their
+canonical order.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
