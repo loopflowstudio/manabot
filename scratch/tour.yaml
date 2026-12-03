@@ -1,0 +1,6 @@
+at: 60d69f4e247bcae7022a91316b20c37884b27bfe
+first:
+  - path: scratch/plan.md
+    why: Reproduced duplicate triggers and the resolution lifetime to revisit
+  - path: docs/engine.md
+    why: Intended timing of state trigger capture and placement

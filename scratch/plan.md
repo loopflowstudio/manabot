@@ -1,5 +1,35 @@
 # MTG-678: Fire state triggers whose source leaves and returns within one resolution (CR 603.8)
 
+## Pass 1 finding: keep a resolving state trigger's occurrence visible to matching
+
+The boundary-only design fails CR 603.8. `Game::resolve_top_of_stack` in
+`managym/src/flow/resolution.rs` pops triggered abilities before their first
+instruction. `Game::state_trigger_waiting` in `managym/src/flow/triggers.rs`
+checks only unplaced occurrences and the stack. At the first frame boundary,
+the condition can still hold while the resolving occurrence is absent from
+both. The resulting duplicate stays queued after the original resolves and
+clears the condition. Skipping the first instruction boundary would leave the
+same problem when the condition holds through a later instruction or batch.
+
+The temporary two-site patch reproduced the failure in the existing
+`m21::mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid` test.
+After the Tome exiles itself, the stack has two entries where the waiting
+Scry ability should be alone. The unignored
+`cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` test also
+leaves an extra trigger after the original draws a card. The Maro test and
+`mazemind_tome_state_trigger_is_not_held_by_another_trigger_of_the_tome` passed.
+The four focused tests ran in 0.24 s on the warm build. The patch was removed.
+
+Realign the design in `resolution.rs`, `decision.rs` and `triggers.rs` before
+trying these boundaries again. Preserve the exact resolving occurrence for
+matching until resolution ends, including through nested frames, choices and
+restore. A different source or grant remains eligible at the same boundaries.
+Check both existing failure witnesses and a trigger whose condition stays true
+through a committed event and a suspended choice of its own resolution.
+The assumption below that the current unplaced and stack lookup is sufficient,
+and the review target that permits only a guard in that code, need revisiting.
+Candidate benchmarks, the extension rebuild and passes 2–3 are deferred.
+
 ## User-visible outcome
 
 State-triggered abilities (CR 603.8) trigger as soon as the game state matches their condition at any committed event boundary inside a resolution or event batch, not only at the priority check afterward.
@@ -97,6 +127,17 @@ The next concept review checks these first:
 ## Passes
 
 ### Pass 1: Boundary + index guard on MTG-578
+
+The pass started at `60d69f4e247bcae7022a91316b20c37884b27bfe` after
+`lf sync MTG-578`. PR #718 was open, and the recorded Engine Budget reference
+was unchanged by the sync.
+
+The instrumented local release baseline ran `bench_steps` across 512 games
+and 117,146 steps. Its digest was `14376018159429316568`, with 188,684 trigger
+index builds and 2,775.5 steps/s over 42.21 s. Search seed 1 matched digest
+`10922039126271956452`, with 2,602,048 trigger index builds and 189.15 s total.
+The search run was stopped after 334 s on the shared host before seed 2
+reported. Use the paired Engine Budget job to assess timing and seeds 2–3.
 
 - `lf sync main` (if #718 merged) or `lf sync MTG-578`; rebuild the extension.
 - `settle_event_boundary` replacing `settle_day_night`; two callers; delete the `decision.rs:1696` duplicate.
