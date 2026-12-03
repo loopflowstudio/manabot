@@ -403,6 +403,94 @@ Candidate `bench_states` used `--features benchmark --layers actions,step,charac
 
 Across 195 checkpoint/layer rows, only Loot entered payment search, with maxima of five calls and three expanded states at every size. Karn's batch resolution examined 4, 8 and 16 trigger sources. The first size-four Behold process retired 113.87M instructions. The table uses its single repeat, which matched every work counter and the digest. Hall with only `step:resolve` selected measured 106.97M, 107.30M and 108.19M. The 36 full-shape receipts have SHA-256 `8c6223efc9eba11e5e37529f0a70bcbe4b1892e98f86b8e60285acd131060284` over newline-terminated `shape size digest` rows ordered by shape and numeric size.
 
+### Pass 14 engine profile
+
+The gate's uninstrumented release binaries still represent the current code.
+Wall times from the original `/usr/bin/time -l` runs were 4.55 s (base) and
+4.16 s (candidate) for steps, and 120.37 s and 213.80 s for search. The host
+was contended. Use the gate's +3.10% and +3.63% retired-instruction deltas
+to judge changes. Wall time does not establish a speed difference here.
+
+A single `cargo run --locked --release --features benchmark --example
+bench_states --manifest-path managym/Cargo.toml` invocation covered the
+12 FRA shapes above with `--sizes 4,8,16 --layers actions,step,characteristics`.
+All 195 rows matched the gate, including the action counts, work counters and
+witness digests. The combined run returned BLAKE3
+`bb37d1501b2488e37ee7041b26f970bfb56d9d003cc5466bdf6ee6e7f0c4f141`.
+
+The four binaries ran separately under macOS `sample` at 1 ms. The steps
+profiles contain 6,067 base and 3,823 candidate main-thread samples. Search
+has 214,979 base and 190,798 candidate samples. The base search capture
+reached its 480 s limit during seed 3. The other captures ran through exit.
+All four workloads completed. Both profiled binaries for each workload
+matched the timing runs' step digest or all three search score digests,
+action counts, simulation counts and cap hits recorded above.
+Inclusive sample shares locate work. Unequal host load and coverage prevent
+converting their differences into predicted instruction savings. Raw profiles
+and behavior receipts are in `/private/tmp/mtg543-samples-0nl_dif6/`.
+
+**Start with ordinary battlefield counts in the layer evaluator.** Search
+spent 3,279 samples (1.53%) under the base's `Eval::layer_value/count` and
+4,415 (2.31%) under the candidate's `Eval::value`. The candidate spent 1,572
+in the `selected_permanents` filter. Suki's power counts creatures you
+control. For this unqualified `Each(YouControl)` count, read the predicate
+directly and count `Eval::controlled` matches at the current layer. That
+removes the chosen-player lookup and the per-object scope, exclusion and
+mana-value checks for this shape. Reuse the exact `each_you_control` match
+from statics so qualified selectors still take their full path. Check Suki
+across zones, control changes and phasing, and Lost Order of Jarkeld's chosen
+player. Compare the curated search and the layer-rich `bench_search --layers`
+behavior receipts before and after. This slice concerns the branch's selector
+cost inside board evaluation.
+
+**Count matching graveyard cards directly for off-battlefield power.** In
+`bench_steps`, 35 of the 51 candidate samples in `off_battlefield_layer_value`
+descended into `effect_value_in`. The base spent 30 of its 52 samples there
+walking zone cards directly. Dragonfly Swarm's power is the curated example.
+Its simple count now constructs an empty resolution frame, collects matching
+object IDs and counts the vector. For the unqualified graveyard count
+(`Objects(ZoneMatching)`, no exclusion or extra filters), sum
+`count_graveyard_matching` over the selected owners with the off-battlefield
+asker. This should remove the frame and temporary selection from a power read.
+Keep the authored `EffectValue` and the in-progress layer view. Check Swarm's
+power in hand and on the battlefield before and after a graveyard change,
+Suki's all-zone power and Tarmogoyf's distinct-type count. Measure steps.
+
+**Collect public objects once per immutable observation or pin calculation.**
+Pending public objects appeared in 35/3,823 candidate step samples, against
+17/6,067 for the base's public-entry lookup. Of the candidate samples, 15
+came directly from `pinned_objects`, eight from `exposed_library` and seven
+from `exposed_opponent_hand`. Search showed 446 samples in the same public
+lookup (0.23%) versus 115 (0.05%) on base. Both `populate_cards` and `pinned_objects`
+already have the public list when they call a visibility reader that rebuilds
+it. Pass the list to those readers within the same calculation to remove
+repeat walks of the stack, decisions and pending batches. Keep the list local
+to the current position. Check the two viewers while Countersculpt is on the
+stack and after it leaves, Extrapolate, public piles and exact pins through
+both samplers. Compare observation row order and the Behold and Extrapolate
+stress receipts. Measure steps and search.
+
+**Borrow selectors in activation-cost queries.** Search recorded 418
+samples in `ObjectSelector` drop glue on the candidate and 27 on base.
+Of these, 341 candidate samples and zero base samples had an
+`ActivatedAbilityDefinition` method on the stack. `pays_with` takes
+ownership of `This` or `Grantor` solely to compare it with a cost. Borrow
+the selector and compare the payment kind first to remove temporary selector
+destruction in tap, sacrifice, exile and discard checks. Keep one authored
+payment list. Check simple mana taps, grantor taps, sacrifice-for-mana and
+self-discard activations, plus Loot's variable-mana receipts. Measure search.
+
+Run each slice separately against its parent. Keep it only when retired
+instructions improve on the targeted workload with matching step and search
+receipts, including every legal-action count, cap and score digest. Rerun
+the touched stress witnesses and debug checks. Preserve offer order, native
+trivial-choice skipping, observation capacities, layer dependencies and debug
+cache recomputation. Stop when both curated workloads are within 2% of the
+gate base, or reprofile if the remaining delta has no supported slice.
+Trigger matching/indexing occupied 23.55% of base search samples and 22.86%
+of candidate samples. Payment-model construction occupied 9.08% and 9.07%.
+Broader work on those existing costs belongs to `engine-performance`.
+
 ## Deferred findings
 
 - `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename): dropped at `ship-review`.

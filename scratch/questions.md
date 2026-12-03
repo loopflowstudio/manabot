@@ -170,3 +170,7 @@
 
 - Deleted `conformance/**/{*fra-complete*,evidence-fra-choices}.json`: branch-only receipts superseded by `fra-rules-examples`, never on main, referenced by nothing. Reversible from git.
 - `Decision::publicly_revealed` now returns `looked` for public `ChoosePile`/`PartitionPiles` (both piles revealed), not only the first pile; samplers pin them. Alternative: leave publicly separated piles unpinned.
+
+## Pass 14 engine measurement
+
+- Reused the four release binaries and their timing receipts from the card gate. The only change from its candidate `d2af7dfac` to `6110ce2ed` was in `scratch/plan.md`, and the merge base was still `c3205c05c`.
