@@ -1173,3 +1173,12 @@ even when two players share weights (`74dcac09c`). v11 still shares a catalog
 for players using the same model. Three directed scalar scope tests passed in
 46.17 s. The scalar simulator change sits outside the Etude training and
 frontier evaluator, whose smoke and endpoint jobs use `0ebc997d0`.
+
+The directed Rust VOW Trainee/Initiate and FDN Greatwurm cases both passed
+(0.224 s test time after the local debug build).
+The final implementation-scope receipt passed 263 Python tests in 70.874 s,
+with one CUDA skip. The repaired L4 setup supplies that CUDA check.
+
+After u10 replay and confirmed smoke cleanup, Etude admitted 50903 and
+50904 at `0ebc997d0` on separate L4s `mtg344-l4-0301699b36bf` and
+`mtg344-l4-afba19da0351`. No endpoint is scored until its checkpoint arrives.
