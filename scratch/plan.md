@@ -67,16 +67,10 @@ The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals neede
 Four transcripts cover six roster credits. Review the five proposed games
 covering the six players still at zero before working through the other
 selections. At the observed pace the remaining 35 selections represent about
-three to eight hours of review. Confirm the result of Pass 6 in Academy
-before scheduling the queue.
+three to eight hours of review. Ship-review can decide how to schedule the queue
+with the measured cost and the Academy result in hand.
 
-### Pass 6 — Compile, report, QA
-Use the four compiled logs under `.runs/pro-games/` and
-`content/pro_games/cards.json` in Academy Watch via MTG-666. The CLI, pinned
-parser and companion backend already accept all four logs. The pilot has
-been watched. Open the other three in the browser and verify their opening
-visibility, changes of turn, and final positions against their readable
-play-by-play. Record any display limits and update the docs.
+### Pass 6 — Complete: Academy Watch verified all three new logs with the sidecar. [Browser results and display limits](broadcast-review.md#verification)
 
 ## Done when
 
@@ -115,9 +109,9 @@ Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings
   sidecar, stepped through the 26 positions and compared the opening and finish
   with the video. The final board showed two Lotus Fields, Dromoka, the 1/1
   Shark, Xenagos and the 30/30 attacking Wurm. The browser reported no page
-  errors. Academy currently displays omitted library counts as zero. MTG-666
-  has the limitation, final log and card table paths. The raw log omits those
-  unknown counts. MTG-665 has `format_line` and its timestamp convention.
+  errors. At the time Academy displayed omitted library counts as zero. The
+  Pass 6 build leaves them blank. The raw log omits those unknown counts.
+  MTG-665 has `format_line` and its timestamp convention.
 - Two Sonnet calls cost $0.4081 at the CLI's reported rates. The $0.0741
   five-frame probe largely read the overlays and identified only the labeled
   Lotus Field on the final tabletop frame. The $0.3341 whole-chapter draft

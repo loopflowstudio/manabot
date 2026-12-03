@@ -69,10 +69,27 @@ All four transcripts validate, compile, and pass the pinned parser. The corpus
 has 77 states, 282 narrated plays and one marked camera gap. The new logs are
 71,098 bytes (Arena), 91,332 bytes (modern tabletop), and 45,435 bytes (classic).
 The pilot remains 105,636 bytes. The Academy companion checkout at `c015d6124`
-persisted all 77 positions with the current sidecar and recovered each
-winner, final turn and both life totals. Browser Watch for the three new logs
-is pending Pass 6. Gaps, editorial notes and unmodeled counters stay in the
-transcript and readable play-by-play.
+read all 77 log snapshots with the current sidecar and recovered each winner,
+final turn and both life totals.
+
+Pass 6 opened the three new logs through **History** in headless Chromium
+(1280 × 800) against Academy at `b673b27ee`, supplying `content/pro_games/cards.json`
+separately. Each timeline stop and displayed turn matched the transcript's
+board positions. The imported games appeared in History, with zero page or
+browser console errors.
+
+| Broadcast | Opening hands, in seat order | Watch positions | Finish, in seat order |
+|---|---|---:|---|
+| Kaldheim 2021 | 6 and 7 face up | 17 | Turn 14, 19–4, Huschenbeth wins. Ruin Crab and Goldspan Dragon on the board. |
+| Worlds 2026 | 7 and 5 face up | 19 | Turn 13, 20–15, Huschenbeth wins. Two attacking 12/12 Illusions and both Jaces visible. |
+| Worlds 2017 | 6 and 7 card backs, with one Mountain on the board | 14 | Turn 11, 20–1, Domínguez wins. Hazoret and Rogue Refiner on the board. |
+
+The classic log carries 15 snapshots. Its last two encode the same board and
+hands at 216s and 218s. Academy coalesces them into one terminal position and
+shows the recorded winner. Unrecorded library counts stayed blank. Gaps,
+editorial notes, and details such as Jensen's energy remain in the transcript
+and readable play-by-play. The opening and finish screenshots are under
+`.runs/pro-games/watch-qa/`.
 
 The 16 focused transcript and Torch-free checks passed. The public API
 snapshot matched. The repository-wide suite is left to CI.

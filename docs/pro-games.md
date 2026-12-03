@@ -38,6 +38,20 @@ uploads and playlists. Older and day-long broadcasts still need more indexing.
 Head-to-head games count toward both players' totals and once in the distinct
 count.
 
+### Watch a compiled game in Academy
+
+In an Academy build with Arena log support, open **History** (`/games`) and
+expand **Open a recorded game file**. Select a compiled `.arena.log` from
+`.runs/pro-games/`, choose `content/pro_games/cards.json` under **Arena card
+table (optional)**, and click **Open Arena log**. The card table supplies names
+and metadata for cards outside Arena's catalog.
+
+Use **Next** to step through the recorded board positions. Consecutive snapshots
+of the same position share a timeline stop. **Show both hands**
+reveals the hand identities recorded by the broadcast. Cards with unknown
+identities appear as card backs when the hand count is known. Read the linked
+play-by-play for actions between positions, camera gaps, and uncertainty notes.
+
 ### Transcribe a cataloged game
 
 ```bash
@@ -161,12 +175,9 @@ One table maps every integer card ID written into compiled Arena logs:
   Unseen cards are counted in their zone's `objectCount` and never given a
   placeholder card ID.
 
-When opening a compiled `.arena.log` in a viewer that displays cards outside
-Arena's catalog, pass `content/pro_games/cards.json` alongside the log so
-negative IDs resolve to card names and metadata. Both registered decklists
-stay in the transcript. The Arena `ConnectResp` carries the primary seat's
-list. Check the token printing against the effect that created it when several
-tokens share a name.
+Both registered decklists stay in the transcript. The Arena `ConnectResp`
+carries the primary seat's list. Check the token printing against the effect
+that created it when several tokens share a name.
 
 ### Transcript model (`transcripts/<game_id>.json`)
 

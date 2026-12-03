@@ -50,6 +50,10 @@ Pass 5 used Worlds 2017 final Game 2 as the classic sample after checking the
 2016 opener. Game 2 shows its first land drop and keeps the original review
 queue size when substituted for Game 1 from the same final. Review took
 about 5–13 minutes per admitted game with $0 in separate model calls. The
-Codex session has no itemized dollar receipt. Open the new logs in Academy
-before investing in the remaining queue. The next five candidates cover all
-six roster players still at zero. [Measurements and candidate games](broadcast-review.md)
+Codex session has no itemized dollar receipt. The next five candidates cover
+all six roster players still at zero. [Measurements and candidate games](broadcast-review.md)
+
+Pass 6 used the MTG-666 companion checkout at `b673b27ee`. The classic game's
+last two log snapshots differ only in timestamp and log sequence number.
+Keep both source snapshots and accept the viewer's single terminal stop for
+the unchanged board. [Browser verification](broadcast-review.md#verification)
