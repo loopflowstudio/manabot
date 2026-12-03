@@ -344,7 +344,7 @@ Slice 7 must make true:
 
 ### Slice 6 — done (`c6ec227f9` merge, `e37d813ec` witness, `0fa4e063a` R3/R4, evidence `145c3b2d2`): synced `origin/main` (`88a57c219`); night entry reads `ProspectiveEntry`; spent `Mana` leaves `owed`. See Build progress and Handoff Checks Record.
 
-### Slice 7 — next (sync, then ~20 min): F1 one payment router, F2 one "feeds delve" predicate, `NO_MANA` doc. Pure refactor; teaches nothing new about rules, closes the review. Targets above.
+### Slice 7 — done (`87920c930`): F1 one router (`advance_payment`; spend completion records waterbending and drops `Mana`), F2 `Game::sacrifice_feeds_graveyard`, `NO_MANA` doc. Pure refactor, no digest change. Checks: vow 135, tla 505, tdm 22, a_c 89, d_g 147; `flow::` 360; `rules_tests` 296; semantic conformance 20 unchanged; `cargo check -p managym --features python`; verify_plan `--base f4ed63744` passed (321 s). All five Review targets met. No planned pass remains.
 
 ---
 
