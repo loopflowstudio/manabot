@@ -249,9 +249,11 @@ pub(super) struct EvaluatedBoard<'a> {
     objects: &'a mut [Option<LayerObject>],
     owned_views: &'a mut [Option<Characteristics>],
     seeds: &'a [Option<Arc<SourceSeed>>],
-    /// Land-type overwrites active in layer 4, including when the battlefield
-    /// has no matching land yet. Entry consults them before a land exists.
-    pub land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
+    /// Whether a live static ability that can reach an entering permanent
+    /// removes abilities (a basic land type overwrite, CR 305.7, or an
+    /// ability loss), even when nothing on the battlefield matches yet. Entry
+    /// builds its prospective view only on such a board (CR 614.12).
+    pub removes_abilities: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
     pub reads: StateReads,
 }
@@ -635,6 +637,25 @@ impl SourcePlan {
             parts: Vec::new(),
             reads: ReadSet::default(),
         }
+    }
+
+    /// Whether this plan's `layer` part removes abilities from permanents a
+    /// new entrant could join: an ability loss or a basic land type
+    /// overwrite (CR 305.7) over a predicate scope.
+    fn removes_abilities_from_entering(&self, layer: Layer) -> bool {
+        !matches!(
+            self.scope,
+            StaticScope::This | StaticScope::Attached | StaticScope::SpellsYouControl(_)
+        ) && self.parts.iter().any(|(part_layer, operation)| {
+            *part_layer == layer
+                && matches!(
+                    operation,
+                    Operation::LandType(_)
+                        | Operation::Modify(
+                            Modification::LoseAllAbilities | Modification::LoseNonManaAbilities
+                        )
+                )
+        })
     }
 
     fn summarize(mut self) -> Self {
@@ -1096,7 +1117,7 @@ pub(super) fn evaluate_board(
     owned_views.clear();
     live.clear();
     nodes.clear();
-    let mut land_type_overwrites = Vec::new();
+    let mut removes_abilities = false;
     let mut reads = StateReads::default();
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
@@ -1276,22 +1297,17 @@ pub(super) fn evaluate_board(
                     let mut discovered_this_layer = false;
                     for &slot in &pass.selected {
                         let index = pass.pending[slot];
-                        if layer == Layer::Type {
+                        if !removes_abilities && matches!(layer, Layer::Type | Layer::Ability) {
+                            // Recorded as the effect applies: a layer-6 ability
+                            // loss can remove the printed static after its type
+                            // effect has already applied (CR 613.6).
                             if let Some(plan) = nodes[index].plan(seeds_slice) {
-                                // A layer-6 ability loss can remove the printed static
-                                // after its type effect has already applied (CR 613.6).
                                 let source = nodes[index].source(seeds_slice);
-                                if matches!(plan.parts.as_slice(), [(_, Operation::LandType(_))])
+                                removes_abilities = plan.removes_abilities_from_entering(layer)
                                     && plan
                                         .condition
                                         .as_ref()
-                                        .is_none_or(|c| eval.condition(c, source))
-                                {
-                                    if let StaticScope::All(predicate) = &plan.scope {
-                                        land_type_overwrites
-                                            .push((source.object, predicate.clone()));
-                                    }
-                                }
+                                        .is_none_or(|c| eval.condition(c, source));
                             }
                         }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
@@ -1400,7 +1416,7 @@ pub(super) fn evaluate_board(
         objects: objects.as_mut_slice(),
         owned_views: owned_views.as_mut_slice(),
         seeds: seeds_slice,
-        land_type_overwrites,
+        removes_abilities,
         command_static_sources,
         reads,
     })

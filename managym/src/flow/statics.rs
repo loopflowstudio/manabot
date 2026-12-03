@@ -144,7 +144,9 @@ pub(super) fn listed_keywords_found(
 }
 
 /// Whether one of `abilities` is a hexproof from a quality.
-pub(super) fn has_qualified_hexproof<'a>(abilities: impl IntoIterator<Item = &'a StaticAbility>) -> bool {
+pub(super) fn has_qualified_hexproof<'a>(
+    abilities: impl IntoIterator<Item = &'a StaticAbility>,
+) -> bool {
     abilities
         .into_iter()
         .any(|ability| matches!(ability, StaticAbility::HexproofFrom(_)))
@@ -477,7 +479,8 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
-    pub(super) land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
+    /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
+    pub(super) removes_abilities: bool,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -812,7 +815,7 @@ impl Game {
                 arithmetic,
                 restrictions,
                 static_sources,
-                land_type_overwrites: evaluated.land_type_overwrites,
+                removes_abilities: evaluated.removes_abilities,
                 objects,
                 play_rules,
             }

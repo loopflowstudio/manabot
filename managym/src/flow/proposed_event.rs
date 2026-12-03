@@ -873,8 +873,9 @@ pub(crate) enum BatchProgress {
 /// An object about to enter the battlefield, seen as it will exist there
 /// (CR 614.12): the face and controller its entry chose, its own static
 /// abilities and the continuous effects already in play. Every entry
-/// question (replacement filters, the defender of an attacking entry) reads
-/// this one view. The entry commits on a clone the first time a question
+/// question (its own replacements, other permanents' replacement filters, the
+/// defender of an attacking entry) reads this one view, built once per round
+/// of entry questions. The entry commits on a clone the first time a question
 /// needs it, so an entry nothing filters costs no clone; the view is the
 /// permanent `install_permanent` makes once the object enters.
 pub(crate) struct ProspectiveEntry<'a> {
@@ -886,18 +887,22 @@ pub(crate) struct ProspectiveEntry<'a> {
 }
 
 impl<'a> ProspectiveEntry<'a> {
-    pub(crate) fn new(
-        game: &'a Game,
-        object: ObjectId,
-        from: Option<ZoneType>,
-        entry: &'a ZoneEntry,
-    ) -> Self {
-        Self {
-            game,
-            object,
-            from,
-            entry,
-            entered: std::cell::OnceCell::new(),
+    /// The view of a proposed battlefield entry, if `event` is one.
+    pub(crate) fn of(game: &'a Game, event: &'a ProposedEvent) -> Option<Self> {
+        match event {
+            ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to: ZoneType::Battlefield,
+                entry,
+            } => Some(Self {
+                game,
+                object: *object_id,
+                from: *from,
+                entry,
+                entered: std::cell::OnceCell::new(),
+            }),
+            _ => None,
         }
     }
 
@@ -1095,7 +1100,9 @@ impl Game {
         effect_controller: Option<PlayerId>,
     ) -> Option<MemberQuestion> {
         loop {
-            let mut candidates = self.collect_replacements(&pending.event);
+            // Rebuilt each round: an applied replacement changes the entry.
+            let entering = ProspectiveEntry::of(self, &pending.event);
+            let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
             candidates.retain(|c| !pending.applied.contains(&c.identity));
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
@@ -1122,7 +1129,10 @@ impl Game {
                     entry.counters.change(kind, count);
                     continue;
                 }
-                if let Some(question) = self.entry_question(member, pending) {
+                if let Some(question) = entering
+                    .as_ref()
+                    .and_then(|entering| self.entry_question(member, entering))
+                {
                     return Some(question);
                 }
                 candidates.retain(|c| !matches!(c.effect, ReplacementEffect::EntersAsCopy { .. }));
@@ -1149,9 +1159,26 @@ impl Game {
                     .collect()
             };
             let decision = match eligible.as_slice() {
-                [] => self
-                    .meld_order_choice(pending, effect_controller)
-                    .or_else(|| self.enter_attacking_choice(binding, pending))?,
+                [] => match self.meld_order_choice(pending, effect_controller) {
+                    Some(decision) => decision,
+                    None => {
+                        let (player, defenders) =
+                            self.attacking_entry_defenders(binding, entering.as_ref()?)?;
+                        if defenders.len() > 1 {
+                            Decision::EnterAttacking {
+                                player,
+                                object: entering.as_ref()?.object,
+                                defenders,
+                            }
+                        } else {
+                            let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
+                                unreachable!("an attacking entry is a zone move");
+                            };
+                            entry.attack_target = defenders.first().copied();
+                            return None;
+                        }
+                    }
+                },
                 [candidate] => {
                     self.apply_replacement(pending, candidate);
                     continue;
@@ -1595,30 +1622,25 @@ impl Game {
         q.decision
     }
 
-    fn entry_question(&self, member: usize, pending: &PendingEvent) -> Option<MemberQuestion> {
-        let ProposedEvent::ZoneMove {
-            object_id: object,
-            from,
-            to: ZoneType::Battlefield,
-            entry,
-        } = &pending.event
-        else {
-            return None;
-        };
-        let object = *object;
+    fn entry_question(
+        &self,
+        member: usize,
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<MemberQuestion> {
+        let (object, entry) = (entering.object, entering.entry);
         if entry.chosen.is_some() {
             return None;
         }
-        let (kind, look_at_opponent_hand) = self
-            .printed_entry_replacements(&ProspectiveEntry::new(self, object, *from, entry))
-            .iter()
-            .find_map(|effect| match effect {
-                ReplacementEffect::AsEntersChoose {
-                    kind,
-                    look_at_opponent_hand,
-                } => Some((*kind, *look_at_opponent_hand)),
-                _ => None,
-            })?;
+        let (kind, look_at_opponent_hand) =
+            self.own_entry_replacements(entering)
+                .iter()
+                .find_map(|effect| match effect {
+                    ReplacementEffect::AsEntersChoose {
+                        kind,
+                        look_at_opponent_hand,
+                    } => Some((*kind, *look_at_opponent_hand)),
+                    _ => None,
+                })?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -1659,52 +1681,38 @@ impl Game {
 
     /// CR 508.4: a permanent put onto the battlefield attacking (a created
     /// token or a moved card) chooses its defender as it enters when multiple
-    /// defenders are legal, and defaults to the sole defender otherwise.
-    fn enter_attacking_choice(
+    /// defenders are legal, and takes the sole defender otherwise. Returns the
+    /// choosing player and the legal defenders of an entry still to choose.
+    fn attacking_entry_defenders(
         &self,
         binding: &EventBinding,
-        pending: &mut PendingEvent,
-    ) -> Option<Decision> {
-        let (
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<(PlayerId, Vec<super::combat::AttackTarget>)> {
+        if !matches!(
+            binding,
             EventBinding::Created { attacking: true }
-            | EventBinding::Moved {
-                attacking: true, ..
-            },
-            ProposedEvent::ZoneMove {
-                object_id,
-                from,
-                to: ZoneType::Battlefield,
-                entry,
-            },
-        ) = (binding, &mut pending.event)
-        else {
-            return None;
-        };
-        if entry.attack_target.is_some() || self.state.combat.is_none() {
+                | EventBinding::Moved {
+                    attacking: true,
+                    ..
+                }
+        ) || entering.entry.attack_target.is_some()
+            || self.state.combat.is_none()
+        {
             return None;
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
         // is never asked what it attacks.
-        if !ProspectiveEntry::new(self, *object_id, *from, entry)
+        if !entering
             .characteristics()
             .is_some_and(|view| view.types.is_creature())
         {
             return None;
         }
-        let player = self.entry_controller(*object_id, entry);
+        let player = self.entry_controller(entering.object, entering.entry);
         if player != self.active_player() {
             return None;
         }
-        let defenders: Vec<_> = self.attack_targets(player).collect();
-        if defenders.len() > 1 {
-            return Some(Decision::EnterAttacking {
-                player,
-                object: *object_id,
-                defenders,
-            });
-        }
-        entry.attack_target = defenders.first().copied();
-        None
+        Some((player, self.attack_targets(player).collect()))
     }
 
     /// CR 616.1c: copy replacements take priority over other entry terms.
@@ -1769,10 +1777,7 @@ impl Game {
         let pending = &mut batch.events[batch.cursor];
         pending.selected_copy = None;
         let ProposedEvent::ZoneMove {
-            object_id,
-            from,
-            entry,
-            ..
+            object_id, entry, ..
         } = &pending.event
         else {
             unreachable!("entry copy decision belongs to a zone move");
@@ -1789,8 +1794,10 @@ impl Game {
             exceptions,
             additional_counters,
             ..
-        } = self.printed_entry_replacements(&ProspectiveEntry::new(self, *object_id, *from, entry))
-            [replacement_index]
+        } = self
+            .battlefield_entry_face(*object_id, entry)
+            .expect("offered entry has a permanent face")
+            .replacement_effects[replacement_index]
             .clone()
         else {
             unreachable!("entry copy decision binds its replacement");
@@ -1852,22 +1859,24 @@ impl Game {
         });
     }
 
-    /// Own replacements of the face that would enter (CR 614.12). Setting a
-    /// land to a basic land type removes its printed abilities (CR 305.7).
-    /// Other permanents can still replace the same entry.
-    fn printed_entry_replacements(&self, entering: &ProspectiveEntry<'_>) -> &[ReplacementEffect] {
+    /// Own replacements of the face that would enter, as it would exist on
+    /// the battlefield (CR 614.12): a static ability that removes its
+    /// abilities (an ability loss, or a basic land type, CR 305.7) leaves it
+    /// none. Other permanents can still replace the same entry.
+    fn own_entry_replacements<'e>(
+        &'e self,
+        entering: &ProspectiveEntry<'_>,
+    ) -> &'e [ReplacementEffect] {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
-        if !face.replacement_effects.is_empty() && face.types.is_land() {
-            if self
-                .layer_board()
-                .land_type_overwrites
-                .iter()
-                .any(|(source, predicate)| entering.matches(predicate, *source))
-            {
-                return &[];
-            }
+        if !face.replacement_effects.is_empty()
+            && self.layer_board().removes_abilities
+            && entering
+                .characteristics()
+                .is_some_and(|view| view.abilities_lost)
+        {
+            return &[];
         }
         &face.replacement_effects
     }
@@ -2187,7 +2196,11 @@ impl Game {
         })
     }
 
-    fn collect_replacements(&self, event: &ProposedEvent) -> Vec<ReplacementCandidate> {
+    fn collect_replacements(
+        &self,
+        event: &ProposedEvent,
+        entering: Option<&ProspectiveEntry<'_>>,
+    ) -> Vec<ReplacementCandidate> {
         let _scan = self.board_scan();
         match event {
             ProposedEvent::ZoneMove {
@@ -2195,7 +2208,7 @@ impl Game {
                 from,
                 to,
                 entry,
-            } => self.zone_move_replacements(*object_id, *from, *to, entry),
+            } => self.zone_move_replacements(*object_id, *from, *to, entry, entering),
             ProposedEvent::LifeChange { player, delta }
                 if *delta > 0 && self.can_gain_life(*player) =>
             {
@@ -2256,9 +2269,8 @@ impl Game {
         from: Option<ZoneType>,
         to: ZoneType,
         entry: &ZoneEntry,
+        entering: Option<&ProspectiveEntry<'_>>,
     ) -> Vec<ReplacementCandidate> {
-        // One prospective view per entering object per discovery round.
-        let entering = ProspectiveEntry::new(self, object, from, entry);
         let mut candidates = match (from, to) {
             (Some(ZoneType::Battlefield), ZoneType::Graveyard) => {
                 let Ok(id) = self.lookup_current_permanent(object) else {
@@ -2274,7 +2286,9 @@ impl Game {
                 })
                 .collect()
             }
-            (_, ZoneType::Battlefield) => self.battlefield_entry_replacements(&entering),
+            (_, ZoneType::Battlefield) => {
+                self.battlefield_entry_replacements(entering.expect("battlefield entry view"))
+            }
             _ => Vec::new(),
         };
         if to != ZoneType::Exile {
@@ -2291,7 +2305,7 @@ impl Game {
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && entering.matches(predicate, source)
+                        && entering.is_some_and(|entering| entering.matches(predicate, source))
                 },
             ));
         }
@@ -2398,7 +2412,7 @@ impl Game {
         // a spell or reanimation controlled by someone other than its owner.
         let entering_controller = self.entry_controller(object, entry);
         let mut entries: Vec<_> = self
-            .printed_entry_replacements(entering)
+            .own_entry_replacements(entering)
             .iter()
             .enumerate()
             .filter_map(|(definition_index, effect)| {
