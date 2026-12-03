@@ -404,19 +404,7 @@ Replaces remaining per-card coverage passes. Keep all existing Scene fixtures
 as the acceptance suite (fixing the 6 post-`main`-merge fixture drifts in R1).
 
 - **R1 built in `9451a6f75`.** Packed native decisions and cached static printed programs. All six baseline failures resolved, scoring and gradients agree within FP32 tolerance, and local warm preparation plus forward fell 2.2–3.9×. [R1 evidence and cache scope](questions.md#scene-r1-card-bank-and-native-batches).
-- **R2. Exhaustive `DecisionView` + "text with blanks" projection (local, USD 0).**
-  Build one compile-time exhaustive `DecisionView` keyed on `(decision, action)`
-  in `managym/src/flow/` (shared-ready with Academy), and rewrite
-  `managym/src/scene/` around the 4 closed node kinds
-  (`Player` / `Object` / `Effect` / `Turn`) and 6 closed edge kinds
-  (`answers`, `source`, `affects`, `attached`, `attacks`, `blocks`). Delete
-  `PromptKind` (53), `OfferRole` (56), ~32 `EdgeRole`s, and the per-decision
-  functions in `offers.rs`/`replacements.rs`. Use lightweight `Effect` pile
-  nodes for multi-card offers, self-edges `to = holder` for unfocused offers,
-  and short live runtime text on holders for runtime-modified costs/budgets.
-  Done when all existing Scene fixtures (including Sublime Epiphany/Azula swap
-  and Katara `ActivationX`) plus 20 fresh Foundations seeds reach game over
-  with zero card-specific code in `managym/src/scene/`.
+- **R2 built in `7288d22b7`.** The exhaustive native decision view supplies four node kinds, six edge kinds, and one answer edge per legal slot. All directed fixtures and 20 Foundations games passed. [Bindings and verification](questions.md#scene-r2-decision-bindings).
 - **R3. Contextual span encoding + `offered` edges in per-block messages (local, USD 0).**
   Feed `offered` edges into every trunk block's edge-message layer with an
   `is_offered` bit and **separate degree normalization** (`1 / sqrt(in_degree_offered)`

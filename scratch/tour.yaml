@@ -1,17 +1,21 @@
-at: 9451a6f75a3bda0b09294916b8788c81135d7768
+at: 7288d22b7bba56e771af06c4b81342008db740fa
 first:
   - path: docs/engine.md
-    why: Describes retained decisions and how printed text is reused
+    why: Describes questions, answer edges, and the policy readout
+  - path: managym/src/flow/decision_view/mod.rs
+    why: Defines the viewer-safe decision, holder, span, and edges
+  - path: managym/src/flow/decision_view/choices.rs
+    why: Resolves published actions in the engine's decision context
   - path: managym/src/scene/packed.rs
-    why: Packs native decisions and their variable-length fields
-  - path: manabot/scene/rows.py
-    why: Retains immutable table slices with native action slots
+    why: Packs the graph and preserves native action slots
   - path: manabot/scene/input.py
-    why: Binds spans and visible definitions to program rows
+    why: Gathers edge spans, literals, and printed card text
   - path: manabot/backends/torch/scene_policy.py
-    why: Caches contextual states and rebuilds them for gradients
-  - path: tests/model/test_scene_programs.py
-    why: Checks batched gradients and cache invalidation
+    why: Scores each answer using its binding and endpoints
+  - path: tests/model/test_scene_modes.py
+    why: Witnesses swapped targets, hidden piles, and offer permutations
   - path: tests/model/test_scene_vector.py
-    why: Replays native actions from packed vector rows
+    why: Checks vector replay alignment and twenty Foundations games
+  - path: tests/semantic/test_manifest_two_roots.py
+    why: Compares the complete packed view across hidden worlds
 hide: []

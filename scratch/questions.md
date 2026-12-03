@@ -537,3 +537,29 @@ A separate same-weight FP32 comparison across six Azula and Sublime Epiphany
 positions found a maximum logit/value difference of 1.79e-7 and a maximum
 parameter-gradient difference of 1.91e-6 across the transformer, GRU and
 separate-GRU encoders. This checks deterministic scoring and gradients.
+
+## Scene R2 decision bindings
+
+The native viewer projection lives in `managym/src/flow/decision_view/`.
+It uses the published action list to bind an answer edge to each native slot.
+Announced targets reuse the selected text's span. Payments, drafts and
+proposed events carry their live terms on the holder. Scene packs those edges
+alongside the native chooser and action metadata the collector uses.
+
+R2 leaves Academy's current decision surface in place. Academy can consume
+the shared native view when its presentation is wired to it. The Torch
+trunk still passes messages on committed edges. It reads the offered edges
+in the action scorer. R3 adds them to the message kernel and changes the
+value readout. The earlier private Scene layout is rejected during checkpoint
+admission. New Scene checkpoints reopen through the same Torch backend.
+
+The Foundations coverage used two 60-card decks checked against the FDN
+constructed card pool. Seeds 60900–60919 stepped published choices through
+game over. The manifest determinization fixture compares the complete packed
+decision bytes for the uninformed viewer, and the TLA smoke checks native
+seat attribution, replay slot support and an Adam update.
+
+Verification for `7288d22b7` passed 19 focused Rust tests and 190 Python tests
+across Scene, TLA rollout/update, package boundaries, and the manifest roots.
+The unavailable MLX check skipped. The public API snapshot and changed-file
+lint checks passed.
