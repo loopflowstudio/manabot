@@ -63,6 +63,8 @@ impl Game {
                 return;
             };
             Some(source)
+        } else if duration == EffectDuration::UntilSourceCastFromExile {
+            source_object
         } else {
             None
         };
@@ -423,7 +425,9 @@ impl Game {
     /// as do effects lasting while their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
-            effect.affects_object(object) || effect.source_object == Some(object)
+            effect.affects_object(object)
+                || (effect.duration == EffectDuration::WhileYouControlSource
+                    && effect.source_object == Some(object))
         });
     }
 
@@ -435,8 +439,27 @@ impl Game {
         controller: PlayerId,
     ) {
         self.end_effects(|effect| {
-            effect.source_object == Some(object) && effect.controller != controller
+            effect.duration == EffectDuration::WhileYouControlSource
+                && effect.source_object == Some(object)
+                && effect.controller != controller
         });
+    }
+
+    pub(super) fn end_until_source_cast_from_exile(&mut self, source: ObjectId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::UntilSourceCastFromExile
+                && effect.source_object == Some(source)
+        });
+    }
+
+    /// An indefinite copy supersedes older copy effects for this appearance.
+    pub(super) fn supersede_copy_effects(&mut self, object: ObjectId) {
+        if self.state.effects.copy_on(object).is_some() {
+            self.end_effects(|effect| {
+                effect.affects_object(object)
+                    && matches!(effect.modification, Modification::Copy(_))
+            });
+        }
     }
 
     fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {

@@ -235,8 +235,10 @@ impl Game {
             observation,
             objects,
             opponent_hand: self
-                .exposed_opponent_hand(viewer)
-                .into_iter()
+                .visible_objects(viewer)
+                .opponent_hand()
+                .iter()
+                .copied()
                 .map(|object| self.observed_object_id(object).0 as i32)
                 .collect(),
             continuation,

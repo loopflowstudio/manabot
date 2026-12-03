@@ -8,6 +8,122 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // "Each player chooses" is one `EachPlayerChooses` walk over
+    // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
+    (Variant, "Effect::EachPlayerChoosesToExile", None),
+    (Structure, "/Effect::EachPlayerChoosesToExile", None),
+    (Variant, "Effect::EachPlayerKeepsCreatures", None),
+    (Structure, "/Effect::EachPlayerKeepsCreatures", None),
+    (Variant, "Effect::EachPlayerSacrifices", None),
+    (Structure, "/Effect::EachPlayerSacrifices", None),
+    (Text, "chosen to exile", None),
+    (Text, "exile choice", None),
+    (Text, "kept permanent", None),
+    (Text, "permanents each player sacrifices", None),
+    // A distinct-name search is `SelectCards { distinct_names }`; an
+    // opponent's split of revealed cards is `OpponentChoosesRevealed`.
+    (Variant, "Effect::SearchDistinctNames", None),
+    (Structure, "/Effect::SearchDistinctNames", None),
+    (Variant, "DistinctSearchEnd::OpponentSplits", None),
+    (Structure, "/DistinctSearchEnd::OpponentSplits", None),
+    (Variant, "DistinctSearchEnd::Hand", None),
+    (Field, "end", None),
+    (Text, "distinct name search", None),
+    (Text, "selected distinct names", None),
+    (Text, "revealed lands", Some("revealed cards")),
+    (Text, "graveyard choices remaining", None),
+    (
+        Text,
+        "hand choices remaining",
+        Some("revealed choices remaining"),
+    ),
+    // Resolution casts are one `MayCast` window; a cascade's bound is an
+    // ordinary spell mana value limit.
+    (Variant, "Effect::CopyAndCast", None),
+    (Structure, "/Effect::CopyAndCast", None),
+    (Variant, "Effect::Cascade", None),
+    (Variant, "Effect::CastFromHandFree", None),
+    (Structure, "/Effect::CastFromHandFree", None),
+    (Variant, "Effect::ExileUntilNonlandCastFree", None),
+    (Structure, "/Effect::ExileUntilNonlandCastFree", None),
+    (Variant, "Effect::ExileEachLibraryTopCastFree", None),
+    (Variant, "Effect::CastLibraryTopFree", None),
+    (Variant, "Effect::MayCastExiled", None),
+    (Structure, "/Effect::MayCastExiled", None),
+    (Variant, "Effect::CastFromGraveyard", None),
+    (Structure, "/Effect::CastFromGraveyard", None),
+    (Variant, "Effect::CastExiledWithSource", None),
+    (Structure, "/Effect::CastExiledWithSource", None),
+    (Field, "max_total_mana_value", None),
+    (Field, "below", None),
+    (
+        Field,
+        "exile_instants_and_sorceries",
+        Some("exile_instead_of_graveyard"),
+    ),
+    (
+        Text,
+        "cascade mana value limit",
+        Some("spell mana value limit"),
+    ),
+    (Variant, "LayerCount::ColorsAmong", None),
+    (Structure, "/LayerCount::ColorsAmong", None),
+    // Static amounts are `EffectValue`s read in their layer. Their leaves
+    // already have `EffectValue` rows, so every `LayerValue` name retires.
+    (Variant, "LayerValue::Fixed", None),
+    (Structure, "/LayerValue::Fixed", None),
+    (Variant, "LayerValue::Scaled", None),
+    (
+        Structure,
+        "/LayerValue::Scaled",
+        Some("/EffectValue::Scaled"),
+    ),
+    (Variant, "LayerValue::ManaValue", None),
+    (Variant, "LayerValue::GraveyardCardTypes", None),
+    (Structure, "/LayerValue::GraveyardCardTypes", None),
+    (Variant, "LayerValue::Count", None),
+    (Structure, "/LayerValue::Count", None),
+    (
+        Variant,
+        "LayerCount::CardsInHand",
+        Some("EffectValue::CardsInHand"),
+    ),
+    (Variant, "LayerCount::YouControl", None),
+    (Structure, "/LayerCount::YouControl", None),
+    (Variant, "AdditionalCost::RevealOr", None),
+    (Structure, "/AdditionalCost::RevealOr", None),
+    (Variant, "LayerCount::ChosenPlayerControls", None),
+    (Structure, "/LayerCount::ChosenPlayerControls", None),
+    (Variant, "StaticAbility::UseToughnessIfGreater", None),
+    (Structure, "/StaticAbility::UseToughnessIfGreater", None),
+    (Variant, "ToughnessUse::CombatDamage", None),
+    (Variant, "ToughnessUse::Station", None),
+    (Variant, "LayerCount::Graveyard", None),
+    (Structure, "/LayerCount::Graveyard", None),
+    (Variant, "LayerCount::Distinct", None),
+    (Structure, "/LayerCount::Distinct", None),
+    (Variant, "LayerCount::CreatureTypes", None),
+    (Structure, "/LayerCount::CreatureTypes", None),
+    (Variant, "LayerCount::SourceCounters", None),
+    (Structure, "/LayerCount::SourceCounters", None),
+    (Variant, "LayerCount::CountersOn", None),
+    (Structure, "/LayerCount::CountersOn", None),
+    (
+        Variant,
+        "ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (Variant, "EffectValue::DistinctManaValues", None),
+    (Variant, "StaticAbility::AttacksDespiteDefender", None),
+    (Structure, "/StaticAbility::AttacksDespiteDefender", None),
+    (Structure, "/EffectValue::DistinctManaValues", None),
+    (Variant, "EffectValue::Half", None),
+    (Structure, "/EffectValue::Half", None),
     (
         Variant,
         "ReplacementEffect::EntersAsCopyOfThis",
@@ -240,25 +356,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "controller_only", None),
     (Field, "if_cast", None),
     (Field, "recipient_by", None),
-    (Field, "opponent_picks", Some("picks")),
+    (Field, "opponent_picks", None),
+    (Field, "picks", None),
     (Field, "restricted", None),
     (Field, "spells", None),
-    (
-        Variant,
-        "Effect::EachPlayerSacrificesCreatures",
-        Some("Effect::EachPlayerSacrifices"),
-    ),
-    (
-        Text,
-        "creatures each player sacrifices",
-        Some("permanents each player sacrifices"),
-    ),
-    (Text, "kept creature", Some("kept permanent")),
-    (
-        Structure,
-        "/Effect::EachPlayerSacrificesCreatures",
-        Some("/Effect::EachPlayerSacrifices"),
-    ),
+    (Variant, "Effect::EachPlayerSacrificesCreatures", None),
+    (Text, "creatures each player sacrifices", None),
+    (Text, "kept creature", None),
+    (Structure, "/Effect::EachPlayerSacrificesCreatures", None),
     (Text, "attached at activation", None),
     (Text, "land choices remaining", None),
     (Text, "selected lands", None),
@@ -281,6 +386,50 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // Source, grantor and discard costs became `PaymentCost::Object`
+    // (`ObjectSelector` × `How`) and `PaymentCost::Discard` in `costs`.
+    (Field, "sacrifice_source", None),
+    (Field, "exile_source", None),
+    (Field, "return_source", None),
+    (Field, "discard_source", None),
+    (Field, "discard_card", None),
+    (Field, "exile_grantor", None),
+    (Field, "tap_grantor", None),
+    // Chosen tap, crew/saddle/station, counter, sacrifice and life
+    // activation costs became `PaymentCost` entries in `costs`.
+    (Field, "tap_cost", None),
+    (Field, "remove_counters", None),
+    (Field, "add_counters", None),
+    (Field, "life_cost", None),
+    (Field, "sacrifice", None),
+    (Field, "crew", None),
+    (Field, "saddle", None),
+    (Field, "station", None),
+    // {T} became `PaymentCost::Object { what: This, how: Tapped }`; the
+    // activation's loyalty symbol is `PaymentCost::Loyalty` (the printed
+    // `loyalty` field stays live).
+    (Field, "tap_source", None),
+    // Mandatory spell costs became `AdditionalCost::Pay` with a `PaymentCost`
+    // (an `AnyOf` for "or"); the mana alternative left `SacrificeCost`.
+    (Variant, "AdditionalCost::Sacrifice", None),
+    (Structure, "/AdditionalCost::Sacrifice", None),
+    (Variant, "AdditionalCost::PayLifeOrMana", None),
+    (Structure, "/AdditionalCost::PayLifeOrMana", None),
+    (Field, "life", None),
+    (Variant, "AdditionalCost::ForageOr", None),
+    (Structure, "/AdditionalCost::ForageOr", None),
+    (Variant, "AdditionalCost::RequiredWaterbend", None),
+    (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    (Variant, "AdditionalCost::Discard", None),
+    (Field, "or_mana", None),
+    // Player damage uses the committed noncombat-damage count in turn history.
+    (Variant, "Condition::WasDealtNoncombatDamageThisTurn", None),
+    (
+        Structure,
+        "/Condition::WasDealtNoncombatDamageThisTurn",
+        None,
+    ),
+    (Variant, "EffectValue::CreaturesDiedThisTurn", None),
     // One `EffectValue::TurnHistory { who, count: TurnCount }` reads every
     // per-player turn count.
     (Variant, "EffectValue::LifeGainedThisTurn", None),
@@ -322,6 +471,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Cat Beast", Some("Cat Beast Token")),
     (Text, "Dwarf Berserker", Some("Dwarf Berserker Token")),
     (Text, "Elf Warrior", Some("Elf Warrior Token")),
+    (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
 ];
@@ -919,7 +1069,7 @@ mod tests {
         let memory = "DecisionMemory::Priority";
         assert!(!PROGRAM_VOCABULARY.contains(&(Text as u16, name_value(old))));
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(memory))));
-        assert!(token_renames().any(|entry| entry == (Text, old, Some("kept permanent"))));
+        assert!(token_renames().any(|entry| entry == (Text, old, None)));
         assert!(token_renames().any(|entry| entry == (Variant, memory, None)));
 
         let records = record_names();

@@ -1,10 +1,11 @@
 //! Antiquities.
 use managym_state::{
-    ability::Effect,
+    ability::{Effect, PaymentCost},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
     },
     mana::ManaCost,
+    payment::How,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -21,8 +22,10 @@ fn feldons_cane() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                exile_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
                 effects: vec![Effect::ShuffleGraveyardIntoLibrary],
                 ..Default::default()
             }],

@@ -291,7 +291,7 @@ impl<'a> CoupledPayment<'a> {
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(test)]
         {
-            self.game.payment_cache.borrow_mut().coupled_searches += 1;
+            self.game.payment_cache.borrow_mut().coupled.searches += 1;
         }
         let mut fork = self.game.clone();
         fork.pending_choice = None;
@@ -601,13 +601,14 @@ impl CoupledSearch<'_, '_> {
                     .game
                     .payment_cache
                     .borrow_mut()
-                    .coupled_memo_hits += 1;
+                    .coupled
+                    .memo_hits += 1;
             }
             return None;
         }
         #[cfg(test)]
         {
-            self.payment.game.payment_cache.borrow_mut().coupled_states += 1;
+            self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
         let result = self.expand(game, obligations);
         if result.is_none() {

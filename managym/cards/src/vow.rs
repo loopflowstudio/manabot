@@ -2,18 +2,19 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, DayNight, Effect, EffectValue,
-        LinkedExile, ObjectProperty, ObjectSelector, Per, PlayWindow, PlayerSelector,
+        LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
         SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, EntryScope, GraveyardExileCost, Keyword, Keywords, PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
+        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -277,7 +278,7 @@ fn weaver_of_blossoms() -> CardDefinition {
         "73bf2a0a-b97d-4b90-abd6-d1755734ea15",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
             }],
@@ -291,7 +292,7 @@ fn weaver_of_blossoms() -> CardDefinition {
         },
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,
@@ -507,7 +508,7 @@ fn wolfkin_outcast() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             ..night_face(
                 "Wedding Crasher",
@@ -628,6 +629,8 @@ fn into_the_night() -> CardDefinition {
             spell_effects: vec![
                 Effect::SetDayNight(DayNight::Night),
                 Effect::SelectCards {
+                    distinct_names: false,
+                    may: false,
                     from: ObjectSelector::Zone(ZoneType::Hand),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -635,12 +638,10 @@ fn into_the_night() -> CardDefinition {
                     max: EffectValue::CardsInHand,
                     effects: vec![
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
-                        Effect::DrawCards {
-                            count: ObjectSelector::Moved.count(),
-                        },
-                        Effect::DrawCards { count: 1.into() },
+                        Effect::draw_cards(ObjectSelector::Moved.count()),
+                        Effect::draw_cards(1.into()),
                     ],
-                    if_declined: vec![Effect::DrawCards { count: 1.into() }],
+                    if_declined: vec![Effect::draw_cards(1.into())],
                 },
             ],
             text_box: text_box.into(),
@@ -658,6 +659,8 @@ fn howlpack_piper() -> CardDefinition {
     let piper = "This spell can't be countered.\n{1}{G}, {T}: You may put a creature card from your hand onto the battlefield. If it's a Wolf or Werewolf, untap this creature. Activate only as a sorcery.";
     let howler = "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
     let put_wolf = Effect::SelectCards {
+        distinct_names: false,
+        may: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::creature(),
         max_mana_value: None,
@@ -688,8 +691,8 @@ fn howlpack_piper() -> CardDefinition {
             statics: vec![StaticAbility::CantBeCountered],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{G}"),
-                tap_source: true,
-                sorcery_timing: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![put_wolf],
                 ..Default::default()
             }],
@@ -744,7 +747,7 @@ fn concealing_curtains() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{B}"),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::TransformSource],
                 ..Default::default()
             }],
@@ -768,9 +771,9 @@ fn concealing_curtains() -> CardDefinition {
                         predicate: CardPredicate::nonland(),
                         optional: true,
                     },
-                    Effect::if_you_do(vec![Effect::ForPlayer {
-                        player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                        effects: vec![Effect::DrawCards { count: 1.into() }],
+                    Effect::if_you_do(vec![Effect::DrawCards {
+                        who: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                        count: 1.into(),
                     }]),
                 ],
             }],
@@ -927,7 +930,7 @@ fn ballista_watcher() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into(), "Werewolf".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![ping()],
                 ..Default::default()
             }],
@@ -978,11 +981,13 @@ fn kessig_wolfrider() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
-                tap_source: true,
-                exile_from_graveyard: Some(GraveyardExileCost {
-                    predicate: CardPredicate::default(),
-                    count: 3,
-                }),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate::default(),
+                        count: 3,
+                    },
+                ],
                 effects: vec![Effect::create_tokens("token.wolf_3_2_r", 1)],
                 ..Default::default()
             }],
@@ -1011,8 +1016,8 @@ fn voltaic_visionary() -> CardDefinition {
                 effects: vec![Effect::TransformSource],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sorcery_timing: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::deal_damage(2, ObjectSelector::You),
                     Effect::exile_linked(
@@ -1203,7 +1208,7 @@ fn lightning_wolf() -> CardDefinition {
         scryfall_id: "7211e4c3-e940-41da-88e4-4630eab447a6",
         printed: PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 ..gains_until_end_of_turn("{1}{R}", Keyword::FirstStrike)
             }],
             ..creature(
@@ -1226,7 +1231,7 @@ fn snarling_wolf() -> CardDefinition {
         printed: PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{G}"),
-                once_each_turn: true,
+                restrictions: ActivationRestrictions::once_each_turn(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
@@ -1276,7 +1281,7 @@ fn runebound_wolf() -> CardDefinition {
         printed: PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{R}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(wolf_or_werewolf()).count(),
                     ObjectSelector::Target(TargetSpec::Opponent),

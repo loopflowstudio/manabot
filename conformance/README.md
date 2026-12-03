@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-vow-day-night.json`.
+  traces must match the per-case `trace_sha256` in `evidence-fra-rules-examples-vow.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,11 +19,12 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `vow-day-night` receipts use match-state hash version 41 and bind
-the VOW day/night catalog additions with the rules-example and FRA
-catalogs; the match-state hash binds day or night. The completed turn
-records its active seat, casts and player histories. The earlier
-`cr-effects-fra-history` receipts retain version 40, the
+The `fra-rules-examples-vow` receipts use match-state hash version 41 and
+bind the FRA rules examples and VOW day/night cards together. The hash binds
+day or night and the completed turn's active seat, casts and player histories.
+The separate `fra-rules-examples` and `vow-day-night` receipts retain their
+original evidence. The earlier `cr-effects-fra-history` receipts retain
+version 40, the
 `cr-effects-cast-counts` and `cr-effects-turn-history` receipts version 39,
 the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
 version 38 and the `cr-effects-announcement` receipts version 37. The

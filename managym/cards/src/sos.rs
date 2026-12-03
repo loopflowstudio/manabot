@@ -1,14 +1,16 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
         Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, TapCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -64,7 +66,7 @@ fn skycoach_waypoint() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::Target(TargetSpec::Creature),
@@ -452,7 +454,7 @@ fn vibrant_idea() -> PrintedCharacteristics {
         mana_cost: Some(ManaCost::parse("{4}{U}")),
         types: CardTypes::new([CardType::Sorcery]),
         text_box: text.into(),
-        spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+        spell_effects: vec![Effect::draw_cards(2.into())],
         ..Default::default()
     }
 }
@@ -533,7 +535,7 @@ fn careful_study() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: text.into(),
         spell_effects: vec![
-            Effect::DrawCards { count: 2.into() },
+            Effect::draw_cards(2.into()),
             Effect::Discard {
                 what: ObjectSelector::You,
                 count: 2,
@@ -590,7 +592,7 @@ fn elite_interceptor() -> CardDefinition {
                     vec![],
                 ],
             },
-            Effect::DrawCards { count: 1.into() },
+            Effect::draw_cards(1.into()),
         ],
         text_box: "You may tap or untap target creature.\nDraw a card.".into(),
         ..Default::default()
@@ -630,7 +632,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![
-                    Effect::DrawCards { count: 2.into() },
+                    Effect::draw_cards(2.into()),
                     Effect::Discard {
                         what: ObjectSelector::You,
                         count: 2,
@@ -716,6 +718,8 @@ fn vastlands_scavenger() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -991,10 +995,7 @@ fn tam_observant_sequencer() -> CardDefinition {
                     mana_cost: Some(ManaCost::parse("{G}{U}")),
                     types: CardTypes::new([CardType::Sorcery]),
                     text_box: spell_text.into(),
-                    spell_effects: vec![
-                        Effect::DrawCards { count: 1.into() },
-                        Effect::gain_life(1),
-                    ],
+                    spell_effects: vec![Effect::draw_cards(1.into()), Effect::gain_life(1)],
                     ..Default::default()
                 })
                 .into(),
@@ -1120,8 +1121,11 @@ fn sanar_unfinished_genius() -> CardDefinition {
             toughness: Some(4),
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
+                    ..Default::default()
+                },
                 effects: vec![Effect::create_tokens("token.treasure", 1)],
                 ..Default::default()
             }],
@@ -1133,9 +1137,7 @@ fn sanar_unfinished_genius() -> CardDefinition {
 
 fn joined_researchers() -> CardDefinition {
     let text = "First strike\nAt the beginning of each end step, if an opponent has more cards in hand than you, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
-    let draw = Effect::DrawCards {
-        count: EffectValue::Fixed(3),
-    };
+    let draw = Effect::draw_cards(EffectValue::Fixed(3));
     let spell = PrintedCharacteristics {
         name: "Secret Rendezvous".into(),
         mana_cost: Some(ManaCost::parse("{1}{W}{W}")),
@@ -1179,6 +1181,8 @@ fn joined_researchers() -> CardDefinition {
 fn harmonized_trio() -> CardDefinition {
     let text = "{T}, Tap two untapped creatures you control: This creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
     let put_on_top = Effect::SelectCards {
+        may: false,
+        distinct_names: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::default(),
         max_mana_value: None,
@@ -1195,7 +1199,7 @@ fn harmonized_trio() -> CardDefinition {
         mana_cost: Some(ManaCost::parse("{U}")),
         types: CardTypes::new([CardType::Instant]),
         text_box: "Draw three cards, then put two cards from your hand on top of your library in any order.".into(),
-        spell_effects: vec![Effect::DrawCards { count: EffectValue::Fixed(3) }, put_on_top.clone(), put_on_top],
+        spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(3)), put_on_top.clone(), put_on_top],
         ..Default::default()
     };
     CardDefinition {
@@ -1210,11 +1214,10 @@ fn harmonized_trio() -> CardDefinition {
             toughness: Some(1),
             text_box: text.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 2,
-                }),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::tap(CardPredicate::creature(), 2),
+                ],
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],

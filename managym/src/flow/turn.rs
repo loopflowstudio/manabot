@@ -196,6 +196,8 @@ pub struct PlayerTurnHistory {
     /// Applied noncombat damage, including damage when life totals cannot change.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub noncombat_damage_taken: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proliferated: bool,
 }
 
 impl PlayerTurnHistory {
@@ -218,6 +220,7 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
+            KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
             KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,

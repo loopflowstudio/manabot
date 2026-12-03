@@ -4400,6 +4400,11 @@
           "title": "Permanents Sacrificed",
           "type": "integer"
         },
+        "proliferated": {
+          "default": false,
+          "title": "Proliferated",
+          "type": "boolean"
+        },
         "scried": {
           "default": false,
           "title": "Scried",

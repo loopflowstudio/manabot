@@ -8,9 +8,11 @@ use crate::support::play::{
 use managym::flow::priority::MandatoryLoopWatch;
 use managym::flow::turn::StepKind;
 use managym::flow::zones::TransformCause;
+use managym::state::ability::PaymentCost;
 use managym::state::card::Keyword;
 use managym::state::effect::Modification;
 use managym::state::game_object::{ObjectId, PlayerId, Target};
+use managym::state::payment::How;
 use managym::state::permanent::CounterKind;
 use managym::state::zone::ZoneType;
 
@@ -1817,7 +1819,7 @@ fn attack_batch_mana_ability_counts_live_board_objects() {
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::AddMana {
                 mana: Mana::parse("G"),
                 amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
@@ -8520,7 +8522,7 @@ fn fiendish_panda_and_driver_choose_exact_graveyard_targets() {
     use crate::support::{
         game::move_from_library,
         inspect::{counters, offered_targets, zone_of},
-        play::{cast, cast_clone_as, command, pass_until, resolve_top},
+        play::{cast, cast_clone_as, choose_mode, command, pass_until, resolve_top},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -8570,7 +8572,8 @@ fn fiendish_panda_and_driver_choose_exact_graveyard_targets() {
             replacements.push(move_card(&mut s, dead_clone, ZoneType::Graveyard));
         }
         cast(&mut s, "Redirect Lightning");
-        command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        // Pay 5 life rather than {2}, announced before targets (CR 601.2b).
+        choose_mode(&mut s, 0);
         assert!(s.choose_target(trigger));
         resolve_top(&mut s);
         assert_eq!(
@@ -10095,7 +10098,7 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
 }
 
 #[test]
-fn keep_permanents_emits_keep_permanents_stage() {
+fn each_player_sacrifices_emits_each_player_chooses_stage() {
     use crate::support::play::pass_until;
     use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
     let mut s = five_color_setup(&["Deadly Brew", "Gray Ogre", "Hill Giant"]);
@@ -10106,7 +10109,7 @@ fn keep_permanents_emits_keep_permanents_stage() {
     cast(&mut s, "Deadly Brew");
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let ctx = s.game().decision_context(PlayerId(0)).unwrap();
-    assert_eq!(ctx.stage, "keep_permanents");
+    assert_eq!(ctx.stage, "each_player_chooses");
 }
 
 #[test]

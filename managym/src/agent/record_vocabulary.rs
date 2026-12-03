@@ -228,6 +228,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         add(TokenKind::Text, name);
     }
     add(TokenKind::Variant, "CostComponent::Discard");
+    add(TokenKind::Field, "additional_cost");
     // Variable loyalty costs are supported before a printed ability uses one.
     add(TokenKind::Variant, "LoyaltyCost::MinusX");
     // These modifications are record names. Their bodies also emit closing tokens.
@@ -243,6 +244,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");
     add(TokenKind::Variant, "DamageRecipientFilter::Any");
+    add(TokenKind::Variant, "KeywordAction::Proliferate");
     for name in [
         "PlayGrantExtension",
         "PlayerId",
@@ -261,7 +263,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     for (owner, variants) in [
         (
             "GameEvent",
-            &["Scried", "Surveilled", "LibrarySearched"][..],
+            &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
         ("SpellProfile", &["Omen", "BackFace"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
@@ -283,7 +285,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             &[
                 "None",
                 "ThisWay",
-                "Discard",
+                "Surveil",
                 "Countered",
                 "Destroyed",
                 "OwnSacrifices",
@@ -301,12 +303,31 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
-        // What a pending payment still owes.
-        ("CostComponent", &["Mana", "Life", "DiscardMatching"][..]),
+        // What a payment made during resolution still owes.
+        (
+            "CostComponent",
+            &[
+                "Mana",
+                "Life",
+                "AnyOf",
+                "Sacrifice",
+                "Remove",
+                "Exile",
+                "Behold",
+                "DiscardMatching",
+            ][..],
+        ),
         // What a payment's contributing objects did and paid for.
         (
             "How",
-            &["Tapped", "Sacrificed", "Exiled", "Discarded", "Returned"][..],
+            &[
+                "Tapped",
+                "Sacrificed",
+                "Exiled",
+                "Discarded",
+                "Returned",
+                "Beheld",
+            ][..],
         ),
         (
             "Toward",
@@ -322,6 +343,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Forage",
                 "Saddle",
                 "Station",
+                "GraveyardExile",
             ][..],
         ),
         (
@@ -512,6 +534,9 @@ mod tests {
             GameEvent::Scried {
                 player: PlayerId(0),
             },
+            GameEvent::Proliferated {
+                player: PlayerId(0),
+            },
             GameEvent::Surveilled {
                 player: PlayerId(0),
             },
@@ -522,6 +547,7 @@ mod tests {
         check(&[
             EventBinding::None,
             EventBinding::ThisWay,
+            EventBinding::Surveil,
             EventBinding::Milled,
             EventBinding::Destroyed,
             EventBinding::OwnSacrifices,
@@ -556,6 +582,8 @@ mod tests {
             flashback: true,
             from_prepared: true,
             x: 1,
+            additional_cost: Some(0),
+            hybrid: None,
             free: true,
             resolving: true,
         });

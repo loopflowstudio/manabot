@@ -181,6 +181,7 @@ pub enum SpendPredicate {
     /// Activating an ability of a source with this subtype.
     ActivateSubtype(String),
     CastCreatureSubtype(String),
+    CastSpell(CardPredicate),
     ActivateCreatureSubtype(String),
 }
 
@@ -192,6 +193,9 @@ impl SpendPredicate {
             }
             (Self::ActivateCreatureSubtype(name), SpendingContext::Activate { source, .. }) => {
                 source.creature && source.has_subtype(name)
+            }
+            (Self::CastSpell(predicate), SpendingContext::Cast { spell, .. }) => {
+                predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
             (Self::CastSubtype(name), SpendingContext::Cast { spell, .. }) => {
                 spell.0.has_subtype(name)
@@ -385,6 +389,12 @@ impl ManaRestriction {
         }
         for p in self.predicates() {
             match p {
+                SpendPredicate::CastSpell(predicate) => {
+                    let label = predicate.card_type.map_or("spell".to_string(), |kind| {
+                        format!("{} spells", format!("{kind:?}").to_lowercase())
+                    });
+                    parts.push(label);
+                }
                 SpendPredicate::CastCreatureSubtype(s) => {
                     parts.push(format!("{s} creature spells"))
                 }
@@ -732,6 +742,9 @@ pub struct ManaCost {
     /// Omission keeps frozen ordinary-cost manifests byte-for-byte stable.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hybrid: Vec<[Color; 2]>,
+    /// Each {2/color} symbol has mana value two, regardless of the announcement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monocolored_hybrid: Option<Arc<Vec<Color>>>,
     /// Number of {X} symbols. X is 0 outside the stack (CR 202.3e), so it
     /// adds nothing to `mana_value` until [`ManaCost::with_x`] fixes it.
     #[serde(skip_serializing_if = "crate::is_zero")]
@@ -778,9 +791,15 @@ impl ManaCost {
                         "B" => Color::Black,
                         "R" => Color::Red,
                         "G" => Color::Green,
+                        "C" => Color::Colorless,
                         _ => panic!("unsupported hybrid mana symbol: {symbol}"),
                     };
-                    out.hybrid.push([color(left), color(right)]);
+                    if left == "2" {
+                        Arc::make_mut(out.monocolored_hybrid.get_or_insert_with(Default::default))
+                            .push(color(right));
+                    } else {
+                        out.hybrid.push([color(left), color(right)]);
+                    }
                 } else {
                     let part = Self::parse(&symbol);
                     for (slot, amount) in out.cost.iter_mut().zip(part.cost) {
@@ -820,9 +839,56 @@ impl ManaCost {
             out.cost[i] = out.cost[i].saturating_add(other.cost[i]);
         }
         out.hybrid.extend_from_slice(&other.hybrid);
+        if let Some(other) = &other.monocolored_hybrid {
+            if let Some(pips) = &mut out.monocolored_hybrid {
+                Arc::make_mut(pips).extend_from_slice(other);
+            } else {
+                out.monocolored_hybrid = Some(other.clone());
+            }
+        }
         out.x = out.x.saturating_add(other.x);
         out.update_mana_value();
         out
+    }
+
+    pub fn monocolored_hybrid(&self) -> &[Color] {
+        self.monocolored_hybrid
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The two concrete obligations for a symbol in announcement order.
+    pub fn hybrid_options(&self, index: usize) -> Option<[(Color, u8); 2]> {
+        if let Some(&[first, second]) = self.hybrid.get(index) {
+            return Some([(first, 1), (second, 1)]);
+        }
+        self.monocolored_hybrid()
+            .get(index - self.hybrid.len())
+            .map(|&color| [(color, 1), (Color::Generic, 2)])
+    }
+
+    /// Replace the announced hybrid symbols with their chosen obligations.
+    pub fn with_announced_hybrid(mut self, count: usize, mana: [u8; 7]) -> Self {
+        let paired = count.min(self.hybrid.len());
+        self.hybrid.drain(..paired);
+        let consumed = count - paired;
+        if consumed > 0 {
+            if consumed == self.monocolored_hybrid().len() {
+                self.monocolored_hybrid = None;
+            } else {
+                Arc::make_mut(
+                    self.monocolored_hybrid
+                        .as_mut()
+                        .expect("announced hybrid symbols"),
+                )
+                .drain(..consumed);
+            }
+        }
+        for (slot, amount) in self.cost.iter_mut().zip(mana) {
+            *slot = slot.saturating_add(amount);
+        }
+        self.update_mana_value();
+        self
     }
 
     /// This cost less `reduction` (CR 118.7b, 118.7c): each colored symbol removes
@@ -970,8 +1036,13 @@ impl ManaCost {
             .cost
             .iter()
             .copied()
-            .sum::<u8>()
-            .saturating_add(self.hybrid.len() as u8);
+            .fold(0, u8::saturating_add)
+            .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
+            .saturating_add(
+                u8::try_from(self.monocolored_hybrid().len())
+                    .unwrap_or(u8::MAX)
+                    .saturating_mul(2),
+            );
     }
 
     /// Bitmask of `Color::bit` for every color in this mana cost (CR 202.2).
@@ -981,6 +1052,8 @@ impl ManaCost {
             .hybrid
             .iter()
             .flatten()
+            .chain(self.monocolored_hybrid())
+            .filter(|&&color| color != Color::Colorless)
             .fold(0u8, |mask, &color| mask | color.bit());
         for color in Color::COLORS {
             if self.cost[color as usize] > 0 {

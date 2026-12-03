@@ -123,10 +123,25 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    let mut before_proliferate = layout.clone();
+    truncate_columns(
+        &mut before_proliferate,
+        "player_turn_state",
+        turn_state::PROLIFERATED,
+    )?;
+    if writer_schema == schema(&before_proliferate) {
+        return Ok(before_proliferate);
+    }
+
     let mut saved = layout.clone();
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut saved, key, player::IS_DAY)?;
     }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "player_turn_state", turn_state::PROLIFERATED)?;
     if writer_schema == schema(&saved) {
         return Ok(saved);
     }

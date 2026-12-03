@@ -149,6 +149,8 @@ pub struct CardPredicate {
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacked_this_turn: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -342,6 +344,14 @@ impl CardPredicate {
         })
     }
 
+    /// Whether matching compares mana value, here or in an alternative.
+    pub fn reads_mana_value(&self) -> bool {
+        self.even_mana_value
+            || self.min_mana_value.is_some()
+            || self.max_mana_value.is_some()
+            || self.children().any(Self::reads_mana_value)
+    }
+
     /// Whether an object named `name` satisfies `named` (CR 201.2).
     pub fn accepts_name(&self, name: &str) -> bool {
         self.named
@@ -382,6 +392,7 @@ impl CardPredicate {
         self.matches(source, |p| {
             !p.with_counter
                 && !p.attacking
+                && !p.attacked_this_turn
                 && !p.tapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)

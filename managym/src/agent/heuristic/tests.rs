@@ -940,6 +940,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
         (Effect::Prepare { what: what.clone() }, 2),
         (
             Effect::Sacrifice {
+                who: crate::state::ability::PlayerSelector::You,
                 what,
                 optional: false,
             },

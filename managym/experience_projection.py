@@ -262,6 +262,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
         "scried": history.scried,
         "surveilled": history.surveilled,
+        "proliferated": history.proliferated,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "life_lost": history.life_lost,
@@ -529,6 +530,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
             "candidate_id": int(card.candidate_id),

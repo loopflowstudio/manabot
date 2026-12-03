@@ -34,6 +34,7 @@ class ManaCost(CaptureModel):
     cost: list[int]
     mana_value: int
     hybrid: list[list[int | str]] = []
+    monocolored_hybrid: list[int] = []
     spend_on_lesson: bool = False
     # Number of {X} symbols, omitted when zero; mana_value counts none of them.
     x: int = 0
@@ -76,7 +77,9 @@ class Definition(CaptureModel):
     keywords: Keywords
     power: int | None
     toughness: int | None
-    printed_loyalty: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    printed_loyalty: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     kicker: ManaCost | None
     ward: ManaCost | None
     # The life a ward costs ("Ward—Pay 7 life."); absent for any other ward.
