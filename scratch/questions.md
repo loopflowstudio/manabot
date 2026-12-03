@@ -1,0 +1,1 @@
+The confirmation uses the next 160 disjoint held-out pairs to match MTG-672's precision. One fixed training seed supports a claim about the matchup. The tactical evidence uses actual taps through the next own untap.
