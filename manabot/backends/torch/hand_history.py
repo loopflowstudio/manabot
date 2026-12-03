@@ -55,6 +55,45 @@ class KeyframeSource(nn.Module):
         )
 
 
+class ChosenActionSource(nn.Module):
+    """Read the opponent's chosen legal row and its focused card programs."""
+
+    def __init__(self, width: int, action_width: int) -> None:
+        super().__init__()
+        self.action = nn.Linear(action_width, width)
+        self.norm = nn.LayerNorm(width)
+
+    def required_definitions(self, steps: Sequence[HistoryStep]) -> list[np.ndarray]:
+        return [
+            np.asarray(step.action.definitions, dtype=np.int32)
+            for step in steps
+            if step.action is not None
+        ]
+
+    def forward(
+        self, steps: Sequence[HistoryStep], keyframes: Tensor, definitions: Tensor
+    ) -> HistoryTokens:
+        indices = [i for i, step in enumerate(steps) if step.action is not None]
+        slots = torch.as_tensor(indices, device=keyframes.device, dtype=torch.long)
+        if not indices:
+            return HistoryTokens(keyframes.new_empty((0, definitions.shape[-1])), slots)
+        choices = [step.action for step in steps if step.action is not None]
+        rows = [choice.features for choice in choices]
+        values = self.action(torch.as_tensor(np.stack(rows), device=keyframes.device))
+        focus = torch.as_tensor(
+            [key for choice in choices for key in choice.definitions],
+            device=keyframes.device,
+            dtype=torch.long,
+        )
+        owners = slots.new_tensor(
+            np.repeat(
+                np.arange(len(choices)), [len(choice.definitions) for choice in choices]
+            )
+        )
+        values = values.index_add(0, owners, definitions[focus])
+        return HistoryTokens(self.norm(values), slots)
+
+
 def positions(values: Tensor, width: int) -> Tensor:
     """Sinusoidal coordinates retain order for histories of arbitrary length."""
     scale = 10_000 ** (-torch.arange(0, width, 2, device=values.device) / width)

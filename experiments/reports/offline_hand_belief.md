@@ -53,11 +53,71 @@ resample games within each slice without a multiple-comparison correction.
 under the USD 10 experiment limit. RunPod returned HTTP 429 for its daily
 rate limit. Etude quoted a Colab L4 under the same USD 8 job limit. Colab
 refused allocation for launch `d8eb6461ea94` because of active sessions or
-capacity. Etude recorded no admitted run and USD 0.00 committed. The scored
-`w160l8` result and the board comparison await L4 capacity.
+capacity. Etude recorded no admitted run and USD 0.00 committed.
 
-2026-12-03. Relaunched the same job at `f1a3023a3a1c7219aba73d32cbe5991a7e96d0d7`
+2026-12-03. Ran the job at `f1a3023a3a1c7219aba73d32cbe5991a7e96d0d7`
 on a Vast RTX 5090 (on-demand `mtg213-vast5090-097`, USD 0.92/hour, quoted
-USD 3.90) because no L4 was available. Lium could not be quoted: Etude
-rejected its availability reply. The question, data and settings are
-unchanged.
+USD 3.90) because no L4 was available. Etude recorded approximately USD 0.86.
+Run `offline_hand_belief/offline_hand_belief@0` delivered `scores.json` and both
+journals before an undeclared logging clock marked the attempt failed. The
+complete scores use 9,362 training roots and 2,003 held-out roots from all
+728 games, with zero capacity overflows.
+
+## Frozen w160l8 result
+
+Exact multiset NLL per unknown card. Brackets give paired game-bootstrap 95%
+intervals for the log arm minus keyframes.
+
+| Slice | Cards | Physical | Reference | None | Keyframes | + Log | Log − keyframes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | 6,959 | 2.12855 | 1.97860 | 1.99374 | 1.97726 | 1.97189 | −0.00537 [−0.01076, +0.00052] |
+| Turns 1–3 | 770 | 1.68639 | 1.70085 | 1.77048 | 1.69339 | 1.68560 | −0.00779 [−0.01415, −0.00037] |
+| Turns 4–6 | 1,088 | 1.99075 | 1.93829 | 1.93921 | 1.92904 | 1.92427 | −0.00477 [−0.01447, +0.00481] |
+| Turns 7+ | 5,101 | 2.22468 | 2.02913 | 2.03908 | 2.03039 | 2.02527 | −0.00513 [−0.01175, +0.00175] |
+| Open-mana response | 1,179 | 2.11904 | 1.97158 | 1.98038 | 1.96292 | 1.95115 | −0.01177 [−0.02364, −0.00037] |
+| Suspicious combat | 163 | 2.30539 | 2.03370 | 2.04744 | 2.01288 | 2.00501 | −0.00787 [−0.03558, +0.01726] |
+| Missed land or screw | 1,270 | 2.27726 | 1.92493 | 1.94404 | 1.93541 | 1.92695 | −0.00846 [−0.01750, +0.00077] |
+| Explaining away | 2,518 | 2.15277 | 1.98374 | 1.98827 | 1.98499 | 1.98354 | −0.00145 [−0.01134, +0.00742] |
+
+Keyframes improve on the current frame by −0.01649 [−0.02224, −0.01076],
+and the keyframe shuffle contrast is +0.00034 [−0.00314, +0.00377]. The
+overall log interval contains zero and the predicted −0.010. The log
+shuffle contrast is −0.00225 [−0.00541, +0.00087]. On open-mana roots
+the comparison with keyframes favors the log, while the shuffled contrast
+is −0.00101 [−0.00923, +0.00695]. These results leave the game-specific
+log signal inconclusive. The interpretation depends on the following
+diagnostics. Hold the board decision for that comparison.
+
+## Follow-up diagnostics
+
+The frozen-policy intervention redraws the actor's residual hand once per
+held-out decision using the true starting deck and the other seat's native
+knowledge. It keeps the hand size, known cards and original actor-visible
+context. Decisions the sampler cannot preserve are counted as skipped.
+Compare semantic choices across the two hands, with a separate count for
+changes where both choices stayed legal. The four benchmark slices attach to
+the last opposing decision before each tagged viewer root. Recorded land
+plays, attacks and open-mana passes also get their own counts.
+
+The privileged ceiling keeps the viewer's keyframes and adds the opponent's
+private pre-action observations and chosen actions strictly before each root.
+The same model and held-out scoring harness read that input. The opponent's
+hand can appear directly in these observations, so this bounds the harness
+with privileged history and cannot attribute improvement to actions alone.
+
+The positive control modifies the heuristic to keep an Island and another
+untapped basic available while holding It'll Quench Ya! It can still play
+lands and cast Quench in response to an opposing stack. The plain heuristic
+is the weak-tell control. The prediction is that the planted policy produces
+a larger log gain on open-mana roots than the plain heuristic, with a log
+advantage over both keyframes and shuffled history. An interval spanning zero
+against either comparison leaves this control inconclusive.
+
+The second learned producer is the latest stored checkpoint of
+`l4_depth_stabilizers/w384l8-qk@40902`, raw update 200. Its run stopped at
+update 228. Use the same pool schedule, seeds, 600/128 split and 2,000 updates
+per arm as the frozen gate. I predict a higher open-mana pass rate, a larger
+choice-change fraction on actual redraws, and a larger log gain than for
+w160l8. If any direction reverses, that part of the prediction fails.
+Width, training age and both stabilizers differ between the checkpoints.
+The overall rental cap stays USD 10.

@@ -194,15 +194,15 @@ The next concept review passes when:
 ## Passes
 
 1. **History steps + log arms + smoke.** Built in `46125537e`, with the prediction committed in `b43c32eb1` and all 122 held-out smoke roots scored exactly across the three gate arms.
-2. **Gate run.** Quote and run the pinned `w160l8` L4 job in
-   `experiments/offline_hand_belief.py` under the USD 10 experiment cap.
-   Score `none`, `keyframes`, and `keyframes_plus_log` for 2,000 updates
-   per arm, then add the result to `experiments/reports/offline_hand_belief.md`.
-   Keep the returned journals for the board comparison.
-   The 2026-12-02 attempt was blocked on L4 admission. RunPod hit its daily
-   rate limit, and Colab refused launch `d8eb6461ea94`. Resume this pass when
-   capacity returns. Etude recorded no run and USD 0.00 committed.
-3. **Boards.** `BoardSource` + `ObjectEncoder` hook; scored run of the fourth
+2. **Gate run.** Vast run `offline_hand_belief/offline_hand_belief@0` scored
+   at `f1a3023a3`. The report gives the result and the journals are delivered.
+3. **Read the gate.** Reuse the 600/128 journals for frozen hand sensitivity
+   and the privileged ceiling. Play the paired plain and Quench-reserve CPU
+   controls and score the same diagnostics. Use the pinned QK-RMSNorm w384l8
+   u200 for the second learned producer, with matching pools, seeds, split
+   sizes and updates. Keep all rental charges under USD 10.
+4. **Boards.** If diagnostics support a game-specific public-history gain,
+   add `BoardSource` and its `ObjectEncoder` hook and score the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
    log). Finalize the report with the PR 3 recommendation; run
    `tests/belief/`, `test_public_api_contract.py`,

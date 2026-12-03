@@ -1,9 +1,11 @@
 """Compare own-decision keyframes and public groups on closed TLA replays."""
 
 import argparse
+from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
@@ -18,16 +20,24 @@ import torch
 from torch import Tensor
 
 from experiments.deck_belief import (
+    HeuristicSnapshotPolicy,
     play_and_record_closed_games,
     record_closed_games,
     training_pools,
 )
 from experiments.hand_belief import TURNS, encode_roots, paired_game_nll, turn_bucket
+from experiments.hand_sensitivity import (
+    Choose,
+    decision_tags,
+    measure_hand_sensitivity,
+)
+from experiments.planted_hand_tell import planted_choice
 from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_input, corpus_path
 from manabot.backends.torch.arrays import device_of, to_numpy
 from manabot.backends.torch.checkpoint import load_checkpoint
 from manabot.backends.torch.hand_history import (
+    ChosenActionSource,
     HandHistoryPredictor,
     KeyframeSource,
     LogSource,
@@ -61,9 +71,35 @@ from manabot.pools import PoolCorpus
 from manabot.recipes.tla_trophy_cohort import LARGE_40902
 import managym
 
-type Arm = Literal["none", "keyframes", "keyframes_plus_log"]
+type Arm = Literal["none", "keyframes", "keyframes_plus_log", "leak_ceiling"]
 type Device = Literal["cpu", "cuda", "mps"]
+type LearnedProducer = Literal["w160l8", "w384l8-qk"]
+type Producer = Literal["heuristic", "planted", "w160l8", "w384l8-qk"]
 ARMS: tuple[Arm, ...] = ("none", "keyframes", "keyframes_plus_log")
+VAST_GATE = "offline_hand_belief/offline_hand_belief@0"
+VAST_JOURNALS = tuple(
+    Input(
+        name=f"{split}.jsonl",
+        out=key,
+        key=key,
+        run=VAST_GATE,
+        sha256=digest,
+        size_bytes=size,
+    )
+    for split, size, digest in (
+        (
+            "train",
+            1_689_247,
+            "79daa2667865458ee19efa34bbc4dcb571093964c243594b3582a1ed1dd4d41d",
+        ),
+        (
+            "held_out",
+            360_448,
+            "d60583427348d8bbe0c27f325ebab15ea69d7590845427673a20b34f21d5d5ae",
+        ),
+    )
+    for key in (f"{split}/games.jsonl",)
+)
 SLICES = (
     "open_mana_response",
     "suspicious_combat",
@@ -73,12 +109,14 @@ SLICES = (
 
 
 class Config(StrictModel):
-    policy: Literal["heuristic", "w160l8"] = "w160l8"
+    policy: Producer = "w160l8"
     games: int = Field(default=600, ge=1)
     held_out_games: int = Field(default=128, ge=2)
     steps: int = Field(default=2_000, ge=1)
     device: Device = "cuda"
     arms: tuple[Arm, ...] = ARMS
+    hand_sensitivity: bool = False
+    reuse_vast_journals: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +132,7 @@ class Seat:
     game_key: str
     steps: tuple[HistoryStep, ...]
     roots: tuple[HandTrajectoryRoot, ...]
+    opponent_steps: tuple[HistoryStep, ...]
 
 
 class Contrast(TypedDict):
@@ -112,7 +151,7 @@ class ScoreRow(TypedDict):
 
 def seats(trajectories: Sequence[HandTrajectory]) -> list[Seat]:
     return [
-        Seat(game.game_key, steps, roots)
+        Seat(game.game_key, steps, roots, game.history[1 - viewer])
         for game in trajectories
         for viewer, steps in enumerate(game.history)
         if (roots := tuple(root for root in game.roots if root.viewer == viewer))
@@ -120,7 +159,7 @@ def seats(trajectories: Sequence[HandTrajectory]) -> list[Seat]:
 
 
 def read_journals(
-    path: Path, space: ObservationSpace, seed: int
+    path: Path, space: ObservationSpace, seed: int, *, capture_choices: bool = False
 ) -> list[HandTrajectory]:
     _, games = JournalCursor().read_new_games(path)
     rng = np.random.default_rng(seed)
@@ -135,6 +174,7 @@ def read_journals(
                 rng=rng,
                 skip_trivial=skip_trivial,
                 capture_history=True,
+                capture_choices=capture_choices,
             )
         )
         is not None
@@ -276,17 +316,47 @@ def make_history_model(
     width = encoder.config.hidden_dim
     keyframes = KeyframeSource(width)
     with torch.random.fork_rng(devices=[]):
-        sources = (
-            (LogSource(width), keyframes)
-            if arm == "keyframes_plus_log"
-            else (keyframes,)
-        )
-    return HandHistoryPredictor(encoder, sources).to(device)
+        if arm == "keyframes_plus_log":
+            return_sources = (LogSource(width), keyframes)
+        elif arm == "leak_ceiling":
+            return_sources = (
+                ChosenActionSource(width, space.shapes["actions"][-1]),
+                keyframes,
+            )
+        else:
+            return_sources = (keyframes,)
+    return HandHistoryPredictor(encoder, return_sources).to(device)
 
 
-def root_ends(tokens: Tensor, roots: Sequence[HandTrajectoryRoot]) -> Tensor:
-    steps = torch.as_tensor([root.step for root in roots], device=tokens.device)
-    return torch.searchsorted(tokens, steps, right=True)
+def history_prefix(
+    seat: Seat, roots: Sequence[HandTrajectoryRoot], arm: Arm
+) -> Sequence[HistoryStep]:
+    if arm == "none":
+        return [seat.steps[root.step] for root in roots]
+    own = seat.steps[: roots[-1].step + 1]
+    if arm != "leak_ceiling":
+        return own
+    # The viewer chooses at every scored root. Only earlier opposing choices
+    # enter the ceiling, and the current viewer keyframe stays in every arm.
+    limit = bisect_left(
+        seat.opponent_steps,
+        roots[-1].decision_index,
+        key=lambda step: step.decision_index,
+    )
+    return sorted(
+        [*(replace(step, action=None) for step in own), *seat.opponent_steps[:limit]],
+        key=lambda step: step.decision_index,
+    )
+
+
+def root_ends(
+    tokens: Tensor, roots: Sequence[HandTrajectoryRoot], history: Sequence[HistoryStep]
+) -> Tensor:
+    steps = {step.decision_index: i for i, step in enumerate(history)}
+    root_steps = torch.as_tensor(
+        [steps[root.decision_index] for root in roots], device=tokens.device
+    )
+    return torch.searchsorted(tokens, root_steps, right=True)
 
 
 def fit_history(
@@ -324,19 +394,11 @@ def fit_history(
             total_cards += cards
         optimizer.zero_grad(set_to_none=True)
         for seat, roots, batch, cards in batches:
-            steps_to_encode = (
-                [seat.steps[root.step] for root in roots]
-                if current_only
-                else seat.steps[: roots[-1].step + 1]
-            )
+            steps_to_encode = history_prefix(seat, roots, arm)
             tokens, catalog = model.tokenize(
                 steps_to_encode, batch.inputs.definition_ids
             )
-            ends = (
-                torch.arange(1, len(roots) + 1, device=device)
-                if current_only
-                else root_ends(tokens.steps, roots)
-            )
+            ends = root_ends(tokens.steps, roots, steps_to_encode)
             context = model.contexts(tokens.values, ends, current_only=current_only)
             rows = torch.as_tensor(batch.row_indices, device=device)
             ids = torch.as_tensor(batch.inputs.definition_ids, device=device)
@@ -388,18 +450,10 @@ def score_history(
     roots = []
     for seat in held:
         roots.extend(seat.roots)
-        steps = (
-            [seat.steps[root.step] for root in seat.roots]
-            if current_only
-            else seat.steps[: seat.roots[-1].step + 1]
-        )
+        steps = history_prefix(seat, seat.roots, arm)
         inputs = HandInputs.batch([root.conditions for root in seat.roots])
         tokens, catalog = model.tokenize(steps, inputs.definition_ids)
-        ends = (
-            torch.arange(1, len(steps) + 1, device=device)
-            if current_only
-            else root_ends(tokens.steps, seat.roots)
-        )
+        ends = root_ends(tokens.steps, seat.roots, steps)
         contexts = model.contexts(tokens.values, ends, current_only=current_only)
         readouts.extend(
             Readout(tokens.values[:end], context)
@@ -470,6 +524,17 @@ def score_tables(
             if prev != "none":
                 pairs.append((arm, prev))
             prev = arm
+    if "leak_ceiling" in scores:
+        pairs.extend(
+            ("leak_ceiling", base)
+            for base in (
+                "none",
+                "keyframes",
+                "keyframes_plus_log",
+                "leak_ceiling_shuffled",
+            )
+            if base in scores
+        )
     names = list(scores)
     for label in ("all", *TURNS, *SLICES):
         blocks: dict[str, np.ndarray] = {}
@@ -510,7 +575,15 @@ def score_tables(
     return table
 
 
-def teacher_input() -> Input:
+def teacher_input(producer: LearnedProducer = "w160l8") -> Input:
+    if producer == "w384l8-qk":
+        return Input(
+            name="teacher.safetensors",
+            key="l4_depth_stabilizers/w384l8-qk@40902/out/policies/00000200-raw.safetensors",
+            uri="r2://manabot/jobs/l4_depth_stabilizers/w384l8-qk@40902/out/policies/00000200-raw.safetensors",
+            sha256="add99b79e5e4c5c0e4d73d77e0f1090f24c80b4b69c7a9a1add2c3d79b7bca65",
+            size_bytes=106_188_458,
+        )
     artifact = LARGE_40902.player(2000).checkpoint.artifact
     return Input(
         name="teacher.safetensors",
@@ -519,6 +592,57 @@ def teacher_input() -> Input:
         sha256=artifact.sha256,
         size_bytes=artifact.size_bytes,
     )
+
+
+@contextmanager
+def teacher_policy(
+    producer: LearnedProducer, teacher: Path | None, device: Device
+) -> Iterator[Choose]:
+    if teacher is None:
+        artifact = teacher_input(producer)
+        teacher = materialize_artifact(
+            StoredArtifact(
+                uri=artifact.uri, sha256=artifact.sha256, bytes=artifact.size_bytes
+            )
+        )
+    agent, space = load_checkpoint(
+        str(teacher), bucketed_shapes=True, live_tokens=device == "cuda"
+    )
+    agent.to(device)
+    precision = resolve_eval_precision(device, agent.config)
+    with (
+        forward_precision(precision, device_of(agent)),
+        agent.inference_scope() as scope,
+    ):
+
+        def act(observations: Sequence[managym.Observation]) -> list[int]:
+            return (
+                scope.infer(encode_policy_batch(space, observations))
+                .logits.argmax(axis=1)
+                .tolist()
+            )
+
+        yield act
+
+
+@contextmanager
+def sensitivity_policy(
+    producer: Producer, teacher: Path | None, device: Device
+) -> Iterator[Choose]:
+    if producer in ("w160l8", "w384l8-qk"):
+        with teacher_policy(producer, teacher, device) as act:
+            yield act
+        return
+
+    def heuristic_choice(obs: managym.Observation) -> int:
+        # Use identical fresh heuristic state on both sides of each intervention.
+        choose = managym.Heuristic(max_actions=64).select_action
+        return planted_choice(obs, choose) if producer == "planted" else choose(obs)
+
+    def act(observations: Sequence[managym.Observation]) -> list[int]:
+        return [heuristic_choice(obs) for obs in observations]
+
+    yield act
 
 
 def play_journals(
@@ -545,36 +669,37 @@ def play_journals(
             )
             for split, pools, count, split_seed in splits
         }
-    if teacher is None:
-        artifact = teacher_input()
-        teacher = materialize_artifact(
-            StoredArtifact(
-                uri=artifact.uri, sha256=artifact.sha256, bytes=artifact.size_bytes
-            )
-        )
-    agent, space = load_checkpoint(
-        str(teacher), bucketed_shapes=True, live_tokens=config.device == "cuda"
-    )
-    agent.to(config.device)
-    precision = resolve_eval_precision(config.device, agent.config)
-    with (
-        forward_precision(precision, device_of(agent)),
-        agent.inference_scope() as scope,
-    ):
+    if config.policy == "planted":
+        heuristic = HeuristicSnapshotPolicy()
 
-        def act(observations: Sequence[managym.Observation]) -> list[int]:
-            return (
-                scope.infer(encode_policy_batch(space, observations))
-                .logits.argmax(axis=1)
-                .tolist()
-            )
+        def act_planted(observations: Sequence[managym.Observation]) -> list[int]:
+            (obs,) = observations
+            return [
+                planted_choice(
+                    obs, heuristic.heuristics[obs.agent.player_index].select_action
+                )
+            ]
 
         return {
             split: record_closed_games(
                 pools,
                 out / split / "games.jsonl",
+                act_planted,
+                "planted",
+                num_games=count,
+                seed=split_seed,
+                batch_size=1,
+                reset_policy=heuristic.reset,
+            )
+            for split, pools, count, split_seed in splits
+        }
+    with teacher_policy(config.policy, teacher, config.device) as act:
+        return {
+            split: record_closed_games(
+                pools,
+                out / split / "games.jsonl",
                 act,
-                "w160l8",
+                config.policy,
                 num_games=count,
                 seed=split_seed,
             )
@@ -600,11 +725,17 @@ def benchmark(
         journals = out
     space = ObservationSpace(OBSERVATION)
     data = [
-        read_journals(journals / split, space, seed + offset)
+        read_journals(
+            journals / split,
+            space,
+            seed + offset,
+            capture_choices="leak_ceiling" in config.arms,
+        )
         for offset, split in enumerate(("train", "held_out"))
     ]
     train, held = (seats(trajectories) for trajectories in data)
-    roots = [root for seat in held for root in tag_roots(seat)]
+    tagged_seats = [tag_roots(seat) for seat in held]
+    roots = [root for tagged in tagged_seats for root in tagged]
     train_roots = [root for seat in train for root in seat.roots]
     overflows = [sum(game.capacity_overflows for game in split) for split in data]
     print(
@@ -616,6 +747,31 @@ def benchmark(
     donors = history_donors(roots, np.random.default_rng(seed + 2))
     if not donors:
         raise ValueError("held-out journals supplied no admissible hand roots")
+
+    sensitivity = []
+    if config.hand_sensitivity:
+        tags: dict[str, dict[int, set[str]]] = defaultdict(dict)
+        for seat, tagged in zip(held, tagged_seats, strict=True):
+            tags[seat.game_key].update(
+                decision_tags(
+                    [entry.root.decision_index for entry in tagged],
+                    [step.decision_index for step in seat.opponent_steps],
+                    {entry.root.decision_index: entry.slices for entry in tagged},
+                )
+            )
+        print("Measuring held-out hand sensitivity", flush=True)
+        with sensitivity_policy(config.policy, teacher, config.device) as act:
+            sensitivity = measure_hand_sensitivity(
+                journals / "held_out", act, tags, SLICES, seed + 4
+            )
+        print("Semantic argmax changes under hand redraw")
+        for row in sensitivity:
+            admitted = row["admitted"]
+            print(
+                f"{row['slice']:<24} {row['changed_choice']:>6}/{admitted:<6}"
+                f" decisions, {row['attempted']} attempted",
+                flush=True,
+            )
 
     scores = {
         "physical": [
@@ -646,7 +802,7 @@ def benchmark(
     timings["reference"] = perf_counter() - arm_start
     del optimizer, reference
 
-    for arm in ARMS:
+    for arm in (*ARMS, "leak_ceiling"):
         if arm != "none" and arm not in config.arms:
             continue
         print(f"Fitting {arm} for {config.steps} steps", flush=True)
@@ -696,6 +852,7 @@ def benchmark(
             "training_loss": losses,
             "arm_seconds": timings,
             "scores": table,
+            "hand_sensitivity": sensitivity,
             "seconds": perf_counter() - started,
         },
     )
@@ -706,31 +863,58 @@ def benchmark(
 def train(config: Config) -> None:
     with track(config=config) as run:
         teacher = (
-            run.input("teacher.safetensors") if config.policy == "w160l8" else None
+            run.input("teacher.safetensors")
+            if config.policy in ("w160l8", "w384l8-qk")
+            else None
         )
         table = benchmark(
-            config, run.input("pools.json"), run.out, run.seed, teacher=teacher
+            config,
+            run.input("pools.json"),
+            run.out,
+            run.seed,
+            journals=run.out if config.reuse_vast_journals else None,
+            teacher=teacher,
         )
-        run.log_table("hand_history", table)
+        run.log_table("hand_history", table, updates=config.steps)
 
 
-def training_jobs(revision: str) -> list[TrainingJob]:
+def training_jobs(
+    revision: str,
+    comparison: Literal["gate", "w160l8-diagnostics", "w384l8-qk"] = "gate",
+) -> list[TrainingJob]:
+    if comparison == "w160l8-diagnostics":
+        config = Config(
+            arms=("leak_ceiling",), hand_sensitivity=True, reuse_vast_journals=True
+        )
+        teacher = teacher_input("w160l8")
+        inputs = (corpus_input(), teacher, *VAST_JOURNALS)
+        hours, cap = Decimal("2"), Decimal("2.90")
+    elif comparison == "w384l8-qk":
+        config = Config(
+            policy="w384l8-qk", arms=(*ARMS, "leak_ceiling"), hand_sensitivity=True
+        )
+        inputs = (corpus_input(), teacher_input("w384l8-qk"))
+        hours, cap = Decimal("3"), Decimal("4")
+    else:
+        config = Config()
+        inputs = (corpus_input(), teacher_input())
+        hours, cap = Decimal("4"), Decimal("8")
     return [
         TrainingJob(
-            name="offline_hand_belief",
+            name="offline_hand_belief" if comparison == "gate" else comparison,
             train=train,
-            config=Config(),
+            config=config,
             smoke=Config(
                 policy="heuristic", games=2, held_out_games=2, steps=1, device="cpu"
             ),
             repo=str(ROOT),
             revision=revision,
             seeds=(0,),
-            inputs=(corpus_input(), teacher_input()),
+            inputs=inputs,
             setup=machine_setup(" --extra artifacts"),
             extras=("artifacts",),
-            max_hours=Decimal("4"),
-            max_usd=Decimal("8"),
+            max_hours=hours,
+            max_usd=cap,
             max_attempts=1,
         )
     ]
@@ -739,7 +923,11 @@ def training_jobs(revision: str) -> list[TrainingJob]:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     (run := parser.add_subparsers(dest="command", required=True).add_parser("run"))
-    run.add_argument("--policy", choices=("heuristic", "w160l8"), default="heuristic")
+    run.add_argument(
+        "--policy",
+        choices=("heuristic", "planted", "w160l8", "w384l8-qk"),
+        default="heuristic",
+    )
     run.add_argument("--games", type=int, default=24)
     run.add_argument("--held-out-games", type=int, default=8)
     run.add_argument("--steps", type=int, default=40)
@@ -747,7 +935,8 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--journals", type=Path)
-    run.add_argument("--arms", choices=ARMS, nargs="+", default=ARMS)
+    run.add_argument("--hand-sensitivity", action="store_true")
+    run.add_argument("--arms", choices=(*ARMS, "leak_ceiling"), nargs="+", default=ARMS)
     args = parser.parse_args(argv)
     path = corpus_path()
     if args.journals is None and not path.is_file():
@@ -761,6 +950,7 @@ def main(argv: list[str] | None = None) -> None:
         steps=args.steps,
         device=args.device,
         arms=tuple(args.arms),
+        hand_sensitivity=args.hand_sensitivity,
     )
     benchmark(config, path, args.out, args.seed, journals=args.journals)
 

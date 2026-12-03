@@ -195,6 +195,20 @@ uv run etude launch experiments/offline_hand_belief.py --revision COMMIT \
   `--arms keyframes_plus_log_plus_boards`) on the exact same recorded games
   and roots.
 
+Run the hand-redraw diagnostic and private-history ceiling against existing
+journals with `--hand-sensitivity` and `--arms leak_ceiling`. The ceiling can
+read the opponent's earlier private observations and chosen actions. It uses
+the same held-out roots, multiset likelihood and shuffled control as the
+viewer-safe arms. `--policy planted` generates a separate heuristic control
+that reserves two basics including an Island while holding It'll Quench Ya!
+Pair it with `--policy heuristic` using the same seed and split sizes.
+
+Etude's `--comparison w160l8-diagnostics` uses the delivered gate journals by
+digest. `--comparison w384l8-qk` generates new journals with the pinned
+QK-RMSNorm checkpoint and scores all three viewer-safe arms and the ceiling.
+Quote either job in the same `offline_hand_belief` experiment to check it
+against the shared spending limit.
+
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's

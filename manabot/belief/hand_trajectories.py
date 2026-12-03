@@ -17,7 +17,7 @@ from manabot.env.memory_store import (
     RetainedMemory,
 )
 from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.spans import ObservationSelection, RowSpans, batch_layout
 import managym
 from managym.enums import ZoneEnum
 from managym.recording import GameInputs
@@ -35,10 +35,18 @@ class HandTrajectoryRoot:
 
 
 @dataclass(frozen=True, slots=True)
+class RecordedChoice:
+    features: np.ndarray
+    definitions: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class HistoryStep:
     observation: ObservationSelection
     delta: PublicGroups
     turn: int
+    decision_index: int
+    action: RecordedChoice | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +66,7 @@ def extract_hand_trajectory(
     roots_per_seat: int = 8,
     skip_trivial: bool = True,
     capture_history: bool = False,
+    capture_choices: bool = False,
 ) -> HandTrajectory | None:
     """Sample roots across a complete game and retain viewer rows before labels."""
     if roots_per_seat < 1:
@@ -75,7 +84,7 @@ def extract_hand_trajectory(
         else None
     )
     try:
-        for index, env, obs, _ in replay_closed_game(
+        for index, env, obs, action in replay_closed_game(
             game,
             skip_trivial=skip_trivial,
             decision_memory=bool(
@@ -120,8 +129,51 @@ def extract_hand_trajectory(
                     )
                 except managym.ObservationCapacity:
                     return HandTrajectory(game_key, (), capacity_overflows + 1)
+                choice = None
+                if capture_choices:
+                    selected = obs.action_space.actions[action]
+                    focus = selected.focus
+                    objects = {
+                        obj.id: obj.registry_key
+                        for obj in (
+                            *obs.agent_cards,
+                            *obs.opponent_cards,
+                            *obs.agent_permanents,
+                            *obs.opponent_permanents,
+                        )
+                        if obj.id in focus
+                    }
+                    objects.update(
+                        (card.candidate_id, card.registry_key)
+                        for card in obs.agent_sideboard
+                        if card.candidate_id in focus
+                    )
+                    objects.update(
+                        (stack.stack_object_id, stack.source_card_registry_key or 0)
+                        for stack in obs.stack_objects
+                        if stack.stack_object_id in focus
+                    )
+                    actions = RowSpans.from_table(
+                        batch.tables()["actions"],
+                        batch_layout(space.layout).records["actions"],
+                        space.shapes["actions"],
+                        1,
+                    )
+                    choice = RecordedChoice(
+                        actions.features()[action].copy(),
+                        (
+                            *[objects.get(key, 0) for key in focus],
+                            selected.name_definition or 0,
+                        ),
+                    )
                 history[viewer].append(
-                    HistoryStep(observation, delta, int(obs.turn.turn_number))
+                    HistoryStep(
+                        observation,
+                        delta,
+                        int(obs.turn.turn_number),
+                        index,
+                        choice,
+                    )
                 )
                 cursors[viewer] = delta.cursor
             if not pick:
