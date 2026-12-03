@@ -21793,5 +21793,17 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Syncopate": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{U}",
+    "name": "Syncopate",
+    "oracle_text": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   }
 }

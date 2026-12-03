@@ -2515,7 +2515,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         Modal { modes } => format!("Choose one — {}",modes.iter().enumerate().map(|(i,m)| format!("({}) {}",i+1,effects_description_in(triggering, m))).collect::<Vec<_>>().join("; ")),
-        CounterUnlessPays { cost } => format!("Counter the spell unless its controller pays {}",payment_description(cost)),
+        CounterUnlessPays { cost, exile } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes } => {

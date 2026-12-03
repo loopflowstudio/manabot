@@ -1230,6 +1230,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::CounterUnlessPays {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            exile: true,
         },
         Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {

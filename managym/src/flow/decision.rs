@@ -3286,11 +3286,13 @@ impl Game {
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
-                        suspended.frame.batch = Some(self.counter_spells(
-                            [object_id],
-                            suspended.frame.source(),
-                            ZoneType::Graveyard,
-                        ));
+                        let to = if payment.exiles_countered {
+                            ZoneType::Exile
+                        } else {
+                            ZoneType::Graveyard
+                        };
+                        suspended.frame.batch =
+                            Some(self.counter_spells([object_id], suspended.frame.source(), to));
                     }
                     Some(Target::StackAbility(id)) => {
                         self.counter_ability(id, suspended.frame.source())

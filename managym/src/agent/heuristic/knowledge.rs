@@ -347,7 +347,7 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost } => {
+                Effect::CounterUnlessPays { cost, .. } => {
                     self.polarity.include(Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = cost.mana().map_or(0, |cost| i32::from(cost.mana_value));

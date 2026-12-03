@@ -1214,6 +1214,7 @@ impl<'a> ReferenceCensus<'a> {
             entry,
             spends,
             counters_on_decline,
+            exiles_countered: _,
         } = progress;
         self.mark_opt_object(*entry);
         for component in owed {

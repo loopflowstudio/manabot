@@ -3487,7 +3487,7 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost } => {
+            Effect::CounterUnlessPays { cost, exile } => {
                 // CounterUnlessPays serves both chosen-target spells (It'll
                 // Quench Ya!) and ward's triggering spell or ability. No
                 // triggered ability with an optional spell target may use it,
@@ -3499,13 +3499,15 @@ impl Game {
                     .or_else(|| frame.context.filter(|_| frame.targets.is_empty()))?;
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
+                let x = u8::try_from(frame.x.max(0)).unwrap_or(u8::MAX);
                 let mut payment = PaymentProgress::new(
                     spell_controller,
-                    CostComponent::resolving(cost),
+                    CostComponent::resolving(&cost.with_x(x)),
                     Vec::new(),
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
+                payment.exiles_countered = *exile;
                 Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {

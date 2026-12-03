@@ -7566,6 +7566,7 @@ fn icy_reception() -> CardDefinition {
                         requirement: TargetRequirement::one(target),
                         effects: vec![Effect::CounterUnlessPays {
                             cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+                            exile: false,
                         }],
                     }],
                     vec![Effect::until_end_of_turn(
@@ -8567,6 +8568,7 @@ fn theorix_charm() -> CardDefinition {
                         }),
                         effects: vec![Effect::CounterUnlessPays {
                             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                            exile: false,
                         }],
                     }],
                     vec![Effect::until_end_of_turn(

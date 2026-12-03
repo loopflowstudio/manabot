@@ -5446,6 +5446,7 @@ fn itll_quench_ya() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                exile: false,
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::Spell)],
             text_box: text_box.into(),

@@ -118,7 +118,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 _ => None,
             }
         }
-        [Effect::CounterUnlessPays { cost }]
+        [Effect::CounterUnlessPays { cost, exile: false }]
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {

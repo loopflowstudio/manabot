@@ -60,7 +60,7 @@ impl Ability {
             condition: TriggerCondition::BecomesTargeted {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::CounterUnlessPays { cost }],
+            effects: vec![Effect::CounterUnlessPays { cost, exile: false }],
         }
     }
 
@@ -1644,6 +1644,17 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost with each mana {X} at `x`, the value announced for X
+    /// (CR 107.3a): "unless its controller pays {X}" owes that much generic.
+    pub fn with_x(&self, x: u8) -> Self {
+        match self {
+            Self::Mana(cost) if cost.x > 0 => Self::Mana(cost.with_x(x)),
+            Self::All(parts) => Self::All(parts.iter().map(|part| part.with_x(x)).collect()),
+            Self::AnyOf(parts) => Self::AnyOf(parts.iter().map(|part| part.with_x(x)).collect()),
+            other => other.clone(),
+        }
+    }
+
     /// Pay by doing `how` to the ability's own source.
     pub const fn source(how: How) -> Self {
         Self::Object {
@@ -2923,8 +2934,13 @@ pub enum Effect {
     /// use it.
     /// Reports no target spec of its own — targeting is declared on the
     /// card (`PrintedCharacteristics::targeting`) when a choice is required.
+    /// An {X} in `cost` is the value announced for X (CR 107.3a).
     CounterUnlessPays {
         cost: PaymentCost,
+        /// "If that spell is countered this way, exile it instead of
+        /// putting it into its owner's graveyard." (Syncopate)
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exile: bool,
     },
     /// Allies at Last: all chosen targets except the last each deal damage
     /// equal to their power to the last target. Targeting is declared on
