@@ -16,9 +16,10 @@ use crate::{
         game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{CostComponent, Operation, Payment, PaymentProgress},
+        trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
-        ability::{Effect, LibraryEnd, PaymentCost},
+        ability::{Effect, LibraryEnd, PaymentCost, TriggerRule},
         card::SpellProfile,
         game_object::{ObjectId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -27,6 +28,7 @@ use crate::{
     },
 };
 use serde::Serialize;
+use std::collections::HashMap;
 
 fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
     #[derive(Serialize)]
@@ -350,6 +352,67 @@ impl Projection<'_> {
         })
     }
 
+    fn pending_trigger(
+        &mut self,
+        trigger: &PendingTrigger,
+        rule: TriggerRule<'_>,
+    ) -> Result<usize, AgentError> {
+        let row = self.announced_ability(
+            trigger.controller,
+            Some(self.game.pending_trigger_definition(trigger)),
+            program(&rule.shown(trigger.final_modes()))?,
+            trigger.x,
+        );
+        self.object_arrow(row, trigger.source_object(), ArrowRole::Source);
+        Ok(row)
+    }
+
+    fn trigger_placement(
+        &mut self,
+        placement: &TriggerPlacement,
+        kind: ActionSpaceKind,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let game = self.game;
+        let rule = |trigger| {
+            game.pending_trigger_rule(trigger)
+                .ok_or_else(|| AgentError("missing Scene trigger rule".into()))
+        };
+        let mut waiting = HashMap::new();
+        for trigger in placement
+            .remaining
+            .iter()
+            .filter(|t| placement.in_current_group(t))
+        {
+            let row = self.pending_trigger(trigger, rule(trigger)?)?;
+            waiting.insert(trigger.id, row);
+        }
+        if let Some(trigger) = &placement.placing {
+            let rule = rule(trigger)?;
+            let row = self.pending_trigger(trigger, rule)?;
+            self.scene.about = Some(row);
+            if kind == ActionSpaceKind::Modal {
+                let modes = rule
+                    .modes()
+                    .ok_or_else(|| AgentError("missing Scene trigger modes".into()))?;
+                return self.modes(actions, &modes.modes);
+            }
+            let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+            self.bind(row, &text, &trigger.targets, &trigger.target_req_indices)?;
+            return self.choose_target(actions, &text, trigger.requirement_index);
+        }
+        self.scene.prompt_kind = PromptKind::OrderTriggers.word();
+        self.offers(actions, |_, action| {
+            let Action::ChooseTrigger { trigger_id, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let row = waiting.get(trigger_id).copied().ok_or_else(|| {
+                AgentError("Scene offer names a trigger outside the group".into())
+            })?;
+            Ok((vec![OfferRole::PlaceTrigger.bare()], vec![row]))
+        })
+    }
+
     pub(super) fn decision(
         &mut self,
         kind: ActionSpaceKind,
@@ -644,12 +707,10 @@ impl Projection<'_> {
                 _ => return Err(AgentError("unsupported suspended Scene decision".into())),
             }
         }
-        let placing = game
-            .state
-            .trigger_placement
-            .as_ref()
-            .and_then(|p| p.placing.as_ref());
-        match (game.pending_choice.as_ref(), placing) {
+        match (
+            game.pending_choice.as_ref(),
+            game.state.trigger_placement.as_deref(),
+        ) {
             (
                 Some(PendingChoice::AnnounceX {
                     player,
@@ -756,31 +817,7 @@ impl Projection<'_> {
                 self.bind(source, &text, &t.chosen, &t.target_req_indices)?;
                 self.choose_target(actions, &text, t.requirement)
             }
-            (None, Some(t)) => {
-                let rule = game
-                    .pending_trigger_rule(t)
-                    .ok_or_else(|| AgentError("missing Scene trigger rule".into()))?;
-                let source = self.announced_ability(
-                    t.controller,
-                    Some(game.pending_trigger_definition(t)),
-                    program(&rule.shown(t.final_modes()))?,
-                    0,
-                );
-                self.object_arrow(source, t.source_object(), ArrowRole::Source);
-                self.scene.about = Some(source);
-                if kind == ActionSpaceKind::Modal {
-                    return self.modes(
-                        actions,
-                        &rule
-                            .modes()
-                            .ok_or_else(|| AgentError("missing Scene trigger modes".into()))?
-                            .modes,
-                    );
-                }
-                let text = Instructions::new(rule.effects, &t.chosen_modes);
-                self.bind(source, &text, &t.targets, &t.target_req_indices)?;
-                self.choose_target(actions, &text, t.requirement_index)
-            }
+            (None, Some(placement)) => self.trigger_placement(placement, kind, actions),
             (None, None)
                 if matches!(
                     kind,

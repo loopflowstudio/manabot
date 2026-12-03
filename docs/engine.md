@@ -2213,6 +2213,12 @@ requires a card to be taken, Scene offers the remaining cards for bottom
 placement and marks the order chosen so far. The other player sees none
 of those private library choices.
 
+When several triggers from the same placement group are waiting, Scene gives
+each occurrence its own row with its instructions and a link to its visible
+source. Each order offer places one occurrence next. If that trigger asks for
+a mode or target, the prompt points to it while the others still wait. The
+first placed trigger sits below the next one on the stack.
+
 When Azula, Cunning Usurper enters, the targeted opponent chooses a nontoken
 creature they control to exile and then a nonland card from their graveyard.
 Each prompt identifies the zone, its player and the player who may cast the

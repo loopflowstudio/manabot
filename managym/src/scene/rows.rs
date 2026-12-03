@@ -94,7 +94,8 @@ words!(PromptKind {
     Crew,
     Saddle,
     LookAndSelect,
-    OrderLibrary
+    OrderLibrary,
+    OrderTriggers
 });
 words!(OfferRole {
     Cast,
@@ -131,7 +132,8 @@ words!(OfferRole {
     OnceEachTurn,
     FirstPile,
     SecondPile,
-    OrderCard
+    OrderCard,
+    PlaceTrigger
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

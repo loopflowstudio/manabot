@@ -15,7 +15,7 @@ use crate::state::{
 };
 
 /// Stable occurrence identity; never a strategic ordering preference.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct TriggerId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
