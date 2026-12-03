@@ -975,6 +975,9 @@ vis.man_o_war	a25 dmr ema j21 mh1 vis vma
 vis.prosperity	6ed tla vis
 vow.alluring_suitor	dbl vow
 vow.anje_maid_of_dishonor	dbl vow
+vow.ascendant_packleader	dbl vow
+vow.avabruck_caretaker	dbl vow
+vow.ballista_watcher	dbl vow
 vow.belligerent_guest	dbl vow
 vow.blood_fountain	dbl vow
 vow.blood_hypnotist	dbl vow
@@ -986,40 +989,69 @@ vow.bloodtithe_harvester	dbl inr vow
 vow.bloodvial_purveyor	dbl vow
 vow.bloody_betrayal	dbl vow
 vow.ceremonial_knife	dbl vow
+vow.child_of_the_pack	dbl vow
 vow.circle_of_confinement	dbl vow
+vow.concealing_curtains	dbl vow
+vow.desperate_farmer	dbl inr vow
 vow.dominating_vampire	dbl vow
 vow.edgar_charmed_groom	dbl vow
 vow.falkenrath_celebrants	dbl vow
 vow.falkenrath_forebear	dbl vow
+vow.fearful_villager	dbl vow
+vow.flourishing_hunter	dbl j22 vow
 vow.gift_of_fangs	dbl vow
 vow.gluttonous_guest	dbl inr vow
 vow.grisly_ritual	dbl vow
 vow.halana_and_alena_partners	dbl vow
 vow.henrika_domnathi	dbl vow
+vow.hookhand_mariner	dbl vow
+vow.howling_moon	dbl vow
+vow.howlpack_piper	dbl vow
+vow.hungry_ridgewolf	dbl inr vow
+vow.ill_tempered_loner	dbl vow
+vow.infestation_expert	dbl vow
 vow.innocent_traveler	dbl vow
+vow.into_the_night	dbl vow
+vow.kessig_wolfrider	dbl vow
 vow.lacerate_flesh	dbl vow
+vow.lambholt_raconteur	dbl vow
+vow.lightning_wolf	dbl vow
 vow.markov_purifier	dbl vow
 vow.markov_retribution	dbl vow
 vow.markov_waltzer	dbl inr vow
+vow.oakshade_stalker	dbl vow
 vow.odric_blood_cursed	dbl vow
 vow.old_rutstein	dbl vow
 vow.olivia_crimson_bride	dbl vow
 vow.olivias_attendants	dbl vow
+vow.packsong_pup	dbl j22 vow
+vow.panicked_bystander	dbl vow
 vow.pointed_discussion	dbl vow
+vow.ragged_recluse	dbl vow
 vow.restless_bloodseeker	dbl inr vow
+vow.runebound_wolf	dbl inr vow
 vow.runo_stromkirk	dbl vow
 vow.sanguine_statuette	dbl vow
 vow.skulking_killer	dbl vow
+vow.snarling_wolf	dbl mid vow
+vow.sporeback_wolf	dbl j22 vow
 vow.syphon_essence	dbl vow
+vow.ulvenwald_oddity	dbl vow
 vow.undying_malice	dbl vow
 vow.vampire_slayer	dbl vow
 vow.vampires_kiss	dbl vow
 vow.vampires_vengeance	dbl vow
+vow.volatile_arsonist	dbl vow
 vow.voldaren_bloodcaster	dbl inr vow
 vow.voldaren_epicure	dbl inr vow
 vow.voldaren_estate	dbl vow
+vow.voltaic_visionary	dbl vow
+vow.weary_prisoner	dbl vow
+vow.weaver_of_blossoms	dbl vow
 vow.wedding_invitation	dbl vow
 vow.welcoming_vampire	dbl vow
+vow.wolf_strike	dbl vow
+vow.wolfkin_outcast	dbl vow
 war.bolt_bend	war
 war.finale_of_revelation	war
 war.liliana_dreadhorde_general	fdn rvr war
