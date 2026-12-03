@@ -1,0 +1,32 @@
+<h1>QA: MTG-681 checkpoint admission</h1>
+<p>Run against a freshly rebuilt release extension. The extension on disk predated the merge from <code>main</code>, which brought engine changes.</p>
+
+<h2>1. Acceptance check on the original files</h2>
+<p>I ran the plan's acceptance script on the four checkpoints fetched from R2. It covers admission, inspection, Torch loading and a live observation.</p>
+<pre>OK mtg681-champion-u800.safetensors        retired 111  renamed 9   value [-0.1795]
+OK mtg677-aligned.safetensors              retired 115  renamed 52  value [0.1863]
+OK mtg677-w384.safetensors                 retired 1512 renamed 46  value [-0.8987]
+OK mtg677-value-050@40902.safetensors      retired 98   renamed 10  value [0.5646]</pre>
+
+<h2>2. Academy opponent listing</h2>
+<p>I linked the four files into one <code>MANABOT_RUNS_DIR</code> and started <code>managym academy</code>. <code>GET /api/opponents</code> lists all seven entries as <code>available: true</code> with no reason. They are the hosted TLA Trophies u1000, Heuristic, Greedy and the four checkpoints.</p>
+
+<h2>3. Playing against the checkpoints in a browser</h2>
+<p>I opened <code>/?opponent=&lt;sha256&gt;</code>, which arrives preset to that checkpoint, and pressed Start game. I clicked offers in headless Chromium for 15–18 decisions. The page logged no errors and the server logged no errors.</p>
+<h3>Champion (u800), turn 10</h3>
+<p>It plays lands, casts Compassionate Healer and Invasion Reinforcements, and attacks with its Allies.</p>
+<img src="champion-game.png" alt="Academy game against the champion at turn 10" width="900">
+<h3>MTG-677 w384 ceiling checkpoint, turn 11</h3>
+<p>This is the checkpoint that had the fold collision. It plays a coherent game: three attackers deal 6 damage.</p>
+<img src="w384-game.png" alt="Academy game against the w384 checkpoint at turn 11" width="900">
+
+<h2>4. Offline suites</h2>
+<p><code>tests/model/test_checkpoint_binding.py</code> and <code>test_pinned_pilot.py</code> passed 21 of 21 with the rebuilt extension.</p>
+
+<h2>Outcome</h2>
+<ul>
+<li><strong>Works:</strong> all four stranded checkpoints admit, list, load and play in Academy on the current engine.</li>
+<li><strong>Fixed:</strong> nothing in code. The QA note now records how to reach these checkpoints and that a stale extension must be rebuilt after a merge.</li>
+<li><strong>Not reached:</strong> games were not played to completion. They were cut off after about 80 polling steps. The Rust ledger suite was not rerun here because pass 2 ran it and CI runs it.</li>
+<li><strong>Still wrong:</strong> nothing found.</li>
+</ul>
