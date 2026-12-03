@@ -91,6 +91,36 @@ cards.
     which is Slice 3's `CostStep`; doing it here would leave picks in two
     places after the component leaves `owed`.
 
+- **Slice 3a (M2 core + F2 + F3) — done** in `b4955add0` (synced MTG-676 at
+  `fe619c490` first): `Payment.stage: CostStage::{ManaAbilities, Costs}`;
+  chosen discards now reserve like sacrifices and graveyard exiles, and all
+  three happen in one event when 601.2g ends: at completion, or when delve
+  picks a card a chosen cost will put into the graveyard
+  (`FrameCompletion::CostStep { payment, delve }` replaced `DiscardPayment`).
+  Delve credit for those arrivals lives in `cost_obligations` (one owner;
+  survives the coupled fork, which clears `pending_choice`). Affordability:
+  `can_pay_priced_spell` is one walk (discard/sacrifice arrivals, forage by
+  exile on a fork without three cards, forage Food via sacrifice
+  feasibility); `can_forage` deleted. Witnesses:
+  `tdm::teval_thrill_discards_hill_giant_then_delves_it`,
+  `afr::deadly_dispute_delves_the_creature_it_sacrifices`,
+  `blb::feed_the_cycle_forages_a_food_token_and_delves_another_card`.
+  Updated to CR: Deadly Dispute/Archon's Glory delve offers now include the
+  sacrificed card; PRTR discard receipt names the chosen hand card.
+  All card roots, engine lib (649), `rules_tests`, `interchangeable` green.
+  - *Design change:* no explicit 601.2g window decision. Choices stay where
+    they were offered; the transitions they choose wait for 601.2g to end
+    (deferred commit), so no new branching and tap-then-sacrifice keeps
+    working. Recorded in `scratch/questions.md`.
+  - *Finding:* `tla::waterbending_lesson_tap_stays_named…` (from main) failed
+    since Slice 2's M3 change; renamed to
+    `a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost`.
+  - *Finding:* no nontoken Food card is registered, so the planned Feed the
+    Cycle nontoken-Food test became the Deadly Dispute sacrifice-then-delve
+    witness plus the Food-token negative.
+  - Two `EXECUTION_TEXT` names appended ("resume payment after its costs",
+    "delve"): run `tests/model/test_pinned_pilot.py` in Slice 5.
+
 ## Review findings (concept review of the replan, 2026-12-03)
 
 - **F1 - choices live on the stack entry from 601.2a:** Fix here, Slice 1
@@ -222,33 +252,33 @@ cards.
 
 ### Slice 2 — done (`d0e88b59d`); see Build progress. F6 (`selected` picks, `reserved_graveyard_picks`, delete `reserved_graveyard_exiles`) moves into Slice 3.
 
-### Slice 3 — CR 601.2g mana window before CR 601.2h real-transition cost payment, shared by search & live play (~45–50 min)
-- **Mechanism:** M2 + F2 (replace `can_pay_priced_spell`'s remaining early returns while preserving MTG-676's sacrifice checks) + F3 (`PaymentStep`).
-- **Work:**
-  1. Add `mana_window_open: bool` to `Payment` (`flow/payment.rs`).
-  2. Generalize `FrameCompletion::DiscardPayment` -> `FrameCompletion::CostStep` (`flow/decision.rs`, `flow/payment.rs`) so `Sacrifice`, `Discard`, `Forage`, and `ExileFromGraveyard` commit their actual `EventBatch` immediately in 601.2h (running replacement effects and queuing triggers rather than deferring to `announced_cost_batch`).
-  3. Extend `CoupledSearch` (`flow/mana/coupled.rs`) and `CoupledMemoKey` to drive the exact CR 601.2a -> 601.2g (`mana_window_open == true`) -> 601.2h (`mana_window_open == false`, legal cost-component ordering) state machine, with candidate symmetry folding by `(definition_id, predicate_match)` and zero-clone bypass to `PaymentModel` on uncoupled boards.
-  4. Wire `play.rs::payable_spell_branch`, `can_pay_priced_spell`, `action.rs::priority_activate_ability_actions`, `payment_action_space`, and `compute_announced_mana_actions` to share that single feasibility/execution authority:
-     - While `mana_window_open == true`, allow legal mana abilities (601.2g) before any 601.2h cost; closing into 601.2h forbids further explicit/coupled mana abilities while keeping commutative invariant fixed taps ergonomic under `Auto`/`skip_trivial`.
-     - Inside 601.2h, allow interacting components (tap-then-sacrifice for waterbend/convoke/improvise + sacrifice; sacrifice/discard-then-delve) to execute in any legal order verified by the shared solver.
-  5. Add/update all reproductions:
-     - `Teval + Mountain + Thrill + Hill Giant` (`eld.rs` / `tdm.rs`) -> casts!
-     - `Feed the Cycle + Teval + Swamp + nontoken Food` (plus token Food negative & `ExileIfWouldDie` negative) (`blb.rs`) -> casts only for nontoken unredirected Food!
-     - `Thrill + Gray Ogre exiling discarded card` (`coupled_boards.rs`) -> must NOT cast!
-     - `Kessig Wolfrider + ready Clone copying Sculpture Treasure + 2 GY cards` (`vow.rs`, once MTG-577 is synced) -> offered & activates!
-     - Tap-then-sacrifice waterbend/convoke + sacrifice witness (`coupled_boards.rs`) + verify `iko.rs::fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it` and `fiend_artisan_cannot_spend_its_only_sacrifice_for_mana`.
-     - Reconcile pre-601.2g tests in `coupled_boards.rs` (`coupled_help_tap_enables_the_mana_for_a_colored_pip`, `coupled_convoke_keeps_delve_for_a_later_sacrifice`) which previously activated a mana ability *after* a 601.2h help tap in violation of CR 601.2g.
-- **Also F6 (from Slice 2):** in-flight graveyard/sacrifice picks live as `selected: Vec<ObjectId>` on `Forage` / `ExileFromGraveyard` / `Sacrifice`, read through one `Game::reserved_graveyard_picks`; the final pick commits the batch via `CostStep`, so `PaymentReceipt` holds only committed payments.
-- **Obsolete symbols deleted:**
-  - `reserved_graveyard_exiles` (receipt-held reservations, F6)
-  - `FrameCompletion::DiscardPayment` (replaced by `FrameCompletion::CostStep`)
-  - `Game::can_forage` ad-hoc mana-only check in `payment.rs`
-  - `Game::can_pay_activation_graveyard_exile` pre-mana count check in `payment.rs` (once MTG-577 is synced)
-  - Deferred-sacrifice filtering in `announced_cost_batch` (keep only trailing `Source(Sacrificed)` / source costs paid at completion)
-- **Changed surfaces:** Native (`flow/payment.rs`, `flow/play.rs`, `flow/action.rs`, `flow/decision.rs`, `flow/mana.rs`, `flow/mana/coupled.rs`, `flow/mana/help.rs`, `flow/mana/profile.rs`); no new v11 columns or observation tokens.
-- **Tests:**
-  - Card roots: `cargo test -p managym-cards --test a_c blb:: --test d_g eld:: --test h_l iko:: --test tdm --test tla --test s_z tsp::` (plus `--test vow` once MTG-577 is synced)
-  - Engine/rules: `cargo test -p managym-engine --lib flow::mana::tests` and `cargo test --test rules_tests cr_601_casting cr_602_activated_abilities structured_offers`
+### Slice 3a — done (`b4955add0`); see Build progress.
+
+### Slice 3b — finish M2: graveyard picks after mana, help taps close 601.2g, coupled 601.2a fork (~45 min)
+- **F6:** in-flight graveyard picks as `selected: Vec<ObjectId>` on `Forage` /
+  `ExileFromGraveyard` (and `Sacrifice`), read through one
+  `Game::reserved_graveyard_picks`; delete `reserved_graveyard_exiles` and
+  the receipt reservations, so `PaymentReceipt` holds committed payments only.
+- **Graveyard exile after mana:** `ExileFromGraveyard`/forage-exile
+  availability must count cards a 601.2g mana ability puts into the
+  graveyard (Kessig Wolfrider + ready `Clone` copying `token.sculpture_treasure`
+  + 2 graveyard cards in `vow.rs`). Today their picks precede the Mana step;
+  either move the pick after mana abilities or count the mana sacrifice's
+  arrival. MTG-577 is synced (`d351e71a3`); `can_pay_activation_graveyard_exile`
+  no longer exists by that name, so find the current pre-mana count first.
+- **Close 601.2g on 601.2h actions:** a delve of an existing card or a
+  convoke/improvise/waterbend tap is a 601.2h payment; after it (and after a
+  `CostStep`) offer only commuting fixed taps. Reconcile
+  `coupled_boards.rs` `coupled_help_tap_enables_the_mana_for_a_colored_pip`
+  and `coupled_convoke_keeps_delve_for_a_later_sacrifice` (CR order).
+  Negative witness: Thrill + a graveyard-exiling mana ability cannot exile the
+  discarded card (find or define the mana ability's card).
+- **CoupledSearch:** absorb `payable_spell_cost`'s 601.2a pricing fork;
+  count chosen arrivals for stateful-delve candidates exactly instead of the
+  current "graveyard candidates bypass the coupled filter while an arrival is
+  offered" shortcut (`delve_payment_objects`).
+- **Tests:** `--test a_c --test d_g --test h_l --test tdm --test tla --test s_z --test vow`,
+  `managym-engine --lib flow::mana`, `rules_tests cr_601 cr_602`.
 
 ### Slice 4 — CR 616.1c–d entering face in `member_question` + CR 614.12 prospective ability-removal/counter-grant + citation/comment cleanup (~35–45 min)
 - **Prerequisite:** MTG-577 (`cfd9b86243742625f0a5b369e23298662f045f06`: `day_night.rs`, `vow.rs`) synced into checkout.
