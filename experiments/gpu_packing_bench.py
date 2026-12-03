@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Literal
+from typing import Any, Literal
 
 from etude.jobs import TrainingJob
 from etude.report import Report
@@ -318,9 +318,9 @@ def _slot_worker(
     threads: int,
     device: Literal["cpu", "cuda"],
     seed: int,
-    barrier: mp.synchronize.Barrier,
-    all_done: mp.synchronize.Event,
-    result_queue: mp.Queue,
+    barrier: Any,
+    all_done: Any,
+    result_queue: Any,
 ) -> None:
     os.environ["OMP_NUM_THREADS"] = str(threads)
     os.environ["MKL_NUM_THREADS"] = str(threads)
