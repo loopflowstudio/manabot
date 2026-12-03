@@ -635,6 +635,12 @@ at 32 and 64 remain unverified for the fixture limits recorded above.
 ### Slice 7 — Concept-review fixes — DONE (`107a227c7`, `EntersTapped` fold in the next commit)
 F1 player Auras lead the enchanted player's support row with an "enchanting <player>" mark (view.ts/BoardCard; docs in Rust, types.ts, 5 schemas); F3 heuristic reads observed subtypes via `SubtypeSet`; F4 cut the unreachable 508.1d branch; F2 folded into `StaticAbility::EntersTapped { under: EntersUnder, predicate }` with pinned pilot unchanged (only `OpponentsEnterTapped` retired). Finding: none changes later passes.
 
+### Slice 11 — Ship-review fixes (direction in `scratch/ship-review-direction.md`)
+- **CR 303.4f enchant-player entry:** `Decision::AttachOnEntry` offers legal players (with the enchant restriction, protection and hexproof-irrelevant rules of 303.4f) as well as permanents when an Aura with enchant player is put onto the battlefield without being cast. Encode player candidates through the existing action/focus path without widening observation columns; Academy shows the choice; directed test with a catalog card (e.g. Sinner's Judgment returned or put onto the battlefield by an effect), both seats, cold-restore of a recorded Command.
+- **Can't-attack-alone badge:** add `CantAttackAlone` to Academy's `PermanentRestriction` projection (permanent_details.rs, protocol schemas patched by hand, types.ts, badge UI) with schema and view tests.
+- **'enchanting' mark in a browser:** open Academy on a real board with Sinner's Judgment enchanting the opponent; screenshot and confirm the mark, and fix layout if wrong.
+- Out of scope here: grouped attack drafting (filed as a separate Academy Task covering can't-attack-alone and must-attack).
+
 ## Review targets
 
 All met. The concept review at `6d79e0b14` (`scratch/concept-review.html`) confirmed the four Slice 7 targets (player-Aura board mark with `view.test.ts:280`, heuristic `SubtypeSet` block refusal, `completes_requirement` removed, one `EntersTapped { under: EntersUnder, predicate }` with the pinned pilot unchanged) and raised no new finding. No further pass is planned; remaining work is the card-perf and ship-review steps.
