@@ -3,10 +3,8 @@
 execute_game runs in Etude's owning game process with supplied GamePlayers.
 The standalone game_worker entry builds scalar/search players for local CPU
 inspection. The game algorithm and disclosure checks are shared; there is no
-inference service or model process here. Ordinary games journal native
-commitments through their capture before execution; constructed scenarios
-retain their acknowledged Command trace because a seed and decks cannot
-recreate their root.
+inference service or model process here. Games journal native commitments
+through their capture before execution.
 """
 
 from __future__ import annotations
@@ -80,7 +78,7 @@ class _InChildPlayers:
         checkpoint_path: str | None,
     ) -> tuple[Any, ObservationSpace | None]:
         if registration.player_spec["kind"] in CODE_PLAYER_KINDS:
-            return build_code_player(registration, seed=seed), None
+            return build_code_player(registration.player_spec, seed=seed), None
         if self._backend is None:
             if self._backend_factory is None:
                 raise ValueError(
@@ -247,29 +245,25 @@ def execute_game(
         send(("identities", game["runtime_identities"]))
         with perf.span("native_reset_and_encoding"):
             memory = space.config
-            if "scenario_root" not in game:
-                capture_path = Path(
-                    game.get("capture_path", Path(temporary.name) / "journal.jsonl")
-                )
+            capture_path = Path(
+                game.get("capture_path", Path(temporary.name) / "journal.jsonl")
+            )
 
-                def capture_context() -> dict[str, object]:
-                    return {"evaluation": deepcopy(evaluation_metadata(game))}
+            def capture_context() -> dict[str, object]:
+                return {"evaluation": deepcopy(evaluation_metadata(game))}
 
-                capture = ScalarCapture(
-                    game["deal_seed"],
-                    journal_path=capture_path,
-                    context={"source_kind": "evaluation"},
-                    context_provider=capture_context,
-                    failure_directory=capture_path.parent,
-                    # The journal must replay the log the players observe.
-                    decision_memory=memory.max_decision_records > 0,
-                    decision_memory_include_own=memory.decision_memory_include_own,
-                )
-                capture.frozen_context = capture_context()
+            capture = ScalarCapture(
+                game["deal_seed"],
+                journal_path=capture_path,
+                context={"source_kind": "evaluation"},
+                context_provider=capture_context,
+                failure_directory=capture_path.parent,
+                # The journal must replay the log the players observe.
+                decision_memory=memory.max_decision_records > 0,
+                decision_memory_include_own=memory.decision_memory_include_own,
+            )
+            capture.frozen_context = capture_context()
             env, obs = replay_environment(game, space, capture=capture)
-        if capture is None:
-            game["initial_state_digest"] = env._engine.state_digest()
-            send(("initial", game["initial_state_digest"]))
         for seat, player_id in enumerate(game["seat_players"]):
             player = built[player_id][0]
             if in_child.starts_game(player):
@@ -340,17 +334,12 @@ def execute_game(
                         )
                     ),
                 )
-            # Scenarios use the parent's acknowledged Command journal. Ordinary
-            # games fsync their capture journal immediately before native execution.
             command = command_for_offer(frame, offer)
             decision = dict(
                 evidence, command=command, command_sha256=canonical_sha256(command)
             )
-            if capture is None:
-                decision["pre_state_digest"] = pre_digest
             game["pending_decision"] = decision
-            with perf.span("command_durable_acknowledgement"):
-                send(("pending", decision))
+            send(("pending", decision))
             native_started = time.monotonic()
             if local_players:
                 for player in local_players:
@@ -372,8 +361,6 @@ def execute_game(
                 )
             perf.record("native_step_and_encoding", native_started)
             perf.count("native_step_calls")
-            if capture is None:
-                decision["post_state_digest"] = env._engine.state_digest()
             game.pop("pending_decision", None)
             game["decisions"].append(decision)
             decision_counts[player_id] += 1
@@ -420,19 +407,18 @@ def execute_game(
         )
     record = None
     if env is not None:
-        if capture is not None:
-            # Capture the settled metadata in the cutoff report and close journal.
-            capture.frozen_context = None
+        assert capture is not None
+        # Capture the settled metadata in the cutoff report and close journal.
+        capture.frozen_context = None
         if env.obs_space.config.action_overflow == "first-legal":
-            game["policy_action_cutoff"] = env._capture.policy_action_report()
+            game["policy_action_cutoff"] = capture.policy_action_report()
         env.close(reason=game["termination_reason"])
-        if capture is not None:
-            # The journal includes a rejected/pending call; viewing never executes it.
-            record = (
-                read_record(capture_path)
-                if game.get("pending_decision")
-                else capture.snapshot()
-            )
+        # The journal includes a rejected/pending call; viewing never executes it.
+        record = (
+            read_record(capture_path)
+            if game.get("pending_decision")
+            else capture.snapshot()
+        )
     temporary.cleanup()
     game["worker_performance"] = perf.snapshot()
     if record is None:
@@ -456,22 +442,13 @@ def game_worker(
     def backend_factory() -> SimulationBackend:
         return local_cpu_backend(backend_name)
 
-    def send(event: tuple[str, Any]) -> None:
-        connection.send(event)
-        if (
-            event[0] == "pending"
-            and "scenario_root" in game
-            and connection.recv() != "retained"
-        ):
-            raise RuntimeError("pre-command evidence was not retained")
-
     try:
         execute_game(
             game,
             registrations,
             checkpoint_paths,
             max_commands,
-            send,
+            connection.send,
             backend_factory=backend_factory,
             deadline=time.monotonic() + max(0, deadline_unix - time.time()),
         )

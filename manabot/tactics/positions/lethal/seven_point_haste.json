@@ -1,0 +1,30 @@
+{
+  "name": "seven_point_haste",
+  "category": "lethal",
+  "note": "Cast a haste threat to add the missing power on this turn.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Mountain": 37, "Treetop Freedom Fighters": 1},
+    "villain": {"Plains": 39, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Treetop Freedom Fighters"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Cat-Owl"}, {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "tapped": true, "counters": {"plus_one_plus_one": 1}}],
+      "life": 7
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Treetop Freedom Fighters"},
+    {"kind": "attack", "card": "Treetop Freedom Fighters"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

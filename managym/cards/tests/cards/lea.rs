@@ -21,6 +21,37 @@ use managym::{
     },
 };
 
+#[test]
+fn dark_ritual_adds_three_black_mana_on_resolution() {
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Dark Ritual"]);
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Dark Ritual");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("BBB")
+    );
+}
+
+#[test]
+fn swords_to_plowshares_gives_the_creatures_controller_its_last_known_power() {
+    let mut s = five_color_setup(&["Swords to Plowshares", "Giant Growth", "Gray Ogre"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, target);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    cast(&mut s, "Swords to Plowshares");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.assert_life(0, 20);
+    s.assert_life(1, 25);
+}
+
 /// CR 121.1 — Resolving a draw spell moves cards from library to hand.
 #[test]
 fn ancestral_recall_draws_three() {

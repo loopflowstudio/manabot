@@ -1,5 +1,25 @@
 //! Tests for cards filed in `src/mrd.rs`, in card order.
 
+#[test]
+fn seething_song_turns_three_mana_into_five_red() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Seething Song"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Seething Song");
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("RRRRR")
+    );
+}
+
 /// Gilded Lotus adds three mana of one chosen color: alone it casts a spell
 /// with two pips of one color, and never one that needs three colors.
 #[test]

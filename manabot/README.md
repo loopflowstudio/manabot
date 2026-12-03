@@ -911,10 +911,13 @@ world. The cross-package contracts are in the
    `deck_worlds.py` materializes closed-decklist branches and pools flat Monte
    Carlo scores.
 4. **`manabot.semantic`**: semantic-program projection and production encoders
-5. **`manabot.verify`**: competency scenarios, behavioral probes, and the
-   run-provenance store
-6. **`manabot.infra`**: shared configuration, runtime setup, provenance and profiling
-7. **`manabot.belief`**: canonical world distributions, viewer history,
+5. **`manabot.verify`**: micro-format behavioral probes, LLM game runner, and
+   the run-provenance store
+6. **`manabot.tactics`**: verified tactical competency suite, admission
+   pipeline, and checkpoint scoring (Torch-free except the score worker,
+   which opens checkpoints with the chosen backend; internal, not published API)
+7. **`manabot.infra`**: shared configuration, runtime setup, provenance and profiling
+8. **`manabot.belief`**: canonical world distributions, viewer history,
    exact-world inference, and the `ManabotPlayer` lifecycle
 
 Belief input is opt-in: schema-bound checkpoints load through the ordinary
@@ -994,9 +997,16 @@ check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
-For versioned S1–S5 tactical diagnostics through ordinary checkpoint players,
-see [checkpoint scenario scoring](../docs/evaluation.md#checkpoint-scenarios). Each retained
-custom-deck root requires its exact checkpoint setup binding.
+The tactics suite scores 115 win-or-lose positions with closed decklists against
+a refuting villain across eleven categories. Each position has a proof against
+every legal reply. In ten categories, any unseen opponent cards are basic lands
+whose identities the solver is never shown. On `playing_around`, one strategy
+must force a win across the hidden hands derived from the position's deck and
+`villain_hidden_cards` count. Admission probes each card in the format absent
+from the deck and rejects a card that breaks the win while a trap can beat it.
+Use `--subset tla` for the 91 TLA-legal positions, including all
+ten `playing_around` puzzles. Use `--subset tla-launch` to reproduce the frozen
+40-position calibration roster. [Tactics suite](../docs/evaluation.md#tactics-suite)
 
 For capacity configuration, component counts, versioned architecture receipts and
 bounded CPU calibration, see [capacity accounting](model/agent.md#capacity-identity-and-accounting)

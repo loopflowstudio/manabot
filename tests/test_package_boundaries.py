@@ -252,12 +252,17 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.eval.tla_control",
+    "manabot.env.offers",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
-    "manabot.eval.tla_control",
+    *(
+        f"manabot.tactics.{path.stem}"
+        for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
+        if path.stem != "__init__"
+    ),
     "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
-    "manabot.verify.scenarios",
 )
 
 
@@ -570,8 +575,8 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
-    "manabot/verify/checkpoint_scenarios.py": {"main"},
-    "manabot/verify/competency.py": {"_scenario_worker", "_micro_worker", "main"},
+    "manabot/tactics/run.py": {"score_worker"},
+    "manabot/verify/competency.py": {"_micro_worker"},
     "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
@@ -617,7 +622,7 @@ def test_only_composition_roots_choose_a_backend() -> None:
 
 
 def test_mixed_cli_does_not_make_library_functions_backend_roots() -> None:
-    path = "manabot/verify/competency.py"
+    path = "manabot/verify/decision_profile.py"
     assert (
         _backend_violations(
             path, "def main():\n    from manabot.backends import resolve\n"

@@ -1,0 +1,88 @@
+{
+  "name": "pump_the_attacker_that_survives_burn",
+  "category": "playing_around",
+  "note": "Give Cunning Maneuver to Glider Kids. Firebending Lesson cannot kill them in response, but can kill the First-Time Flyer before it gets the bonus.",
+  "decks": {
+    "hero": {
+      "Cunning Maneuver": 1,
+      "First-Time Flyer": 1,
+      "Glider Kids": 1,
+      "Mountain": 37
+    },
+    "villain": {
+      "Firebending Lesson": 1,
+      "Mountain": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "hand": [
+        "Cunning Maneuver"
+      ],
+      "battlefield": [
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "First-Time Flyer"
+        }
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {
+          "name": "Mountain"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Cunning Maneuver"
+    },
+    {
+      "kind": "target",
+      "card": "Glider Kids",
+      "side": "hero"
+    },
+    {
+      "kind": "attack",
+      "card": "First-Time Flyer"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Cunning Maneuver"
+      },
+      {
+        "kind": "target",
+        "card": "First-Time Flyer",
+        "side": "hero"
+      }
+    ]
+  ],
+  "win_by": 1,
+  "allow_prefixes": [
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ]
+}

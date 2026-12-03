@@ -1075,6 +1075,8 @@ output on the local Etude track before recording an Etude `Input` locator.
 
 Etude preserves a checkpoint's source suffix. Worker tests wait for a registered
 checkpoint through the SDK, rather than assuming the file ends in `.pt`.
+Portable policy exports write `global_step: 0`. Identify a retained export's
+training update by Etude's checkpoint clock or its recorded export name.
 
 Training row tables belong under the metric run's `artifacts/`, named by their
 content digest, with `.partial` staging before atomic rename. Etude's tracker

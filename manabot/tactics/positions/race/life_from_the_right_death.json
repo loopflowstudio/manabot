@@ -1,0 +1,54 @@
+{
+  "name": "life_from_the_right_death",
+  "category": "race",
+  "note": "Destroy the Cavalry and sacrifice the Animals to Deadly Precision. Their life gain keeps the Inspector from ending the race while the Kids attack twice.",
+  "decks": {
+    "hero": {"Curious Farm Animals": 1, "Deadly Precision": 1, "Glider Kids": 1, "Swamp": 37},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Deadly Precision"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Curious Farm Animals"},
+        {"name": "Swamp"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true, "counters": {"plus_one_plus_one": 2}}
+      ]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "cast", "card": "Deadly Precision"},
+    {"kind": "target", "side": "villain", "card": "Rough Rhino Cavalry"},
+    {"kind": "select", "card": "Curious Farm Animals"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Swamp"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Deadly Precision"},
+      {"kind": "target", "card": "Rough Rhino Cavalry", "side": "villain"},
+      {"kind": "select", "card": "Glider Kids"}
+    ],
+    [
+      {"kind": "cast", "card": "Deadly Precision"},
+      {"kind": "target", "card": "Callous Inspector", "side": "villain"}
+    ]
+  ],
+  "win_by": 3
+}

@@ -20,7 +20,7 @@ Training-time monitoring that calls this machinery is in
 - [Continuing an evaluation](#continuing-an-evaluation)
 - [Performance evidence and calibration](#performance-evidence-and-calibration)
 - [Card data](#card-data)
-- [Checkpoint scenarios](#checkpoint-scenarios)
+- [Tactics suite](#tactics-suite)
 - [Frozen-policy attacks](#frozen-policy-attacks)
 - [Open direction](#open-direction)
 - [Ownership](#ownership)
@@ -141,10 +141,14 @@ stays visible and why search players sit in their own compute class, is the
 A win rate can rise while a specific skill is missing, so two bounded probes
 sit beside it:
 
-- **[Checkpoint scenarios](#checkpoint-scenarios)** score retained tactical
-  positions S1–S5, such as holding a counterspell for the bomb or waiting a
-  turn to wipe more creatures. They are local behaviors against a scripted
-  continuation, not strength, and must not be pooled with it.
+- **[Tactics suite](#tactics-suite)** scores admitted win-or-lose tactical
+  positions across eleven skill categories (lethal, race, alpha strike,
+  blocking, combat tricks, holding up, threat assessment, sequencing, mana,
+  stack, and multi-world playing around),
+  each verified by a two-sided proof against every legal opponent reply. It
+  provides fast training feedback and competency diagnosis, not a substitute for
+  paired tournaments on release decisions, and must not be pooled with full-game
+  ratings.
 - **[Frozen-policy attacks](#frozen-policy-attacks)** train an attacker against
   a frozen checkpoint under a declared budget and prediction. A failed attack
   never certifies equilibrium; the result is a lower bound on exploitability
@@ -904,32 +908,473 @@ clean. The `Card evaluation scale proof` workflow runs
 `manabot.eval.cards verify --games 1024` on CPU as an engineering proof.
 Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/manabot/blob/a74f31828/docs/card-evaluation.md).
 
-## Checkpoint scenarios
+## Tactics suite
 
-Score retained tactical positions S1–S5 with the ordinary checkpoint player,
-without training:
+The tactics suite (`manabot.tactics`) gives a CPU competency readout on
+115 win-or-lose tactical positions across eleven categories, with at least
+ten positions in each. Every admitted position has a two-sided proof. In the ten
+single-world categories, any unseen villain cards are basic lands whose identities
+the solver is never shown. The right play forces a game win by the deadline
+against every legal villain reply, and each trap has a villain strategy that
+prevents a timely hero win. On `playing_around`, one strategy forces a win by
+the deadline across every hidden hand derived from the authored deck. Each trap
+can win with at least one hand known and loses against the hidden-hand belief.
+Admission checks whether any single format card absent from the deck breaks
+the winning line and gives a trap a win.
+
+| Category | Skill tested |
+| --- | --- |
+| `lethal` | Find exact lethal through blockers, removal, evasion, or pump |
+| `race` | Decide when to attack or hold back by counting both clocks |
+| `alpha_strike` | Commit all-in only when the crackback is not lethal |
+| `blocking` | Double blocks, chump allocation, and surviving to win the crackback |
+| `combat_tricks` | Trick timing before blocks, after blocks, or in response |
+| `holding_up` | Keep mana open for a visible threat when tapping out loses |
+| `threat_assessment` | Choose which creature or target decides the game |
+| `sequencing` | Land, spell, trigger, and attack order (prowess, landfall, ETB) |
+| `mana` | Which lands to tap, exact colored mana, holding a color |
+| `stack` | Respond on the stack, order triggers, sacrifice in response |
+| `playing_around` | Force a win across possible hidden hands, including flash blockers, removal, combat tricks, and a sweeper |
+
+Three scopes are available through `--subset`:
+
+- **Full suite (`--subset all`, default):** all admitted positions across the
+  broader `managym` card catalog.
+- **TLA positions (`--subset tla`):** every admitted position whose decks are
+  legal *Avatar: The Last Airbender* (TLA) set Limited decks. It currently
+  contains 91 positions, including all ten `playing_around` positions, and
+  grows as TLA positions are admitted.
+- **Launch roster (`--subset tla-launch`):** the frozen 40 single-world
+  TLA positions of the win-or-lose calibration. Their keys stay recorded in
+  `manabot/tactics/admitted.json` under `tla_launch`.
+
+Use the suite for fast training feedback and competency diagnosis, not as a
+substitute for paired tournaments on release and promotion decisions. The
+earlier fixed-villain, six-family suite failed calibration. The 40-position
+win-or-lose launch has its own held-out comparison.
+[Earlier calibration](../experiments/reports/tactics_calibration.md),
+[Win-or-lose calibration](../experiments/reports/tactics_win_or_lose_calibration.md).
+
+### Score a checkpoint
 
 ```sh
-uv run python -m manabot.verify.checkpoint_scenarios --checkpoints checkpoints.json --out .runs/tactics-001
-uv run python -m manabot.verify.checkpoint_scenarios --out .runs/tactics-001 --report-only
+uv run python -m manabot.tactics score \
+  --checkpoint path/to/policy.safetensors \
+  --out .runs/tactics
 ```
 
-`checkpoints.json` maps scenario names (`s1_counter_the_bomb`,
-`s2_hold_the_wipe`, `s3_bolt_the_threat`, `s4_race_vs_block`,
-`s5_hold_up_quench`) to checkpoint paths; omitted scenarios are unsupported.
-Each checkpoint must bind that scenario's exact deck pair from
-`manabot.verify.scenarios.SCENARIOS`, so an Allies/Lessons checkpoint cannot
-score them; a mismatch is a failed admission, not a tactical loss. Belief
-checkpoints are unsupported because injected roots lack prior history. The
-runner uses CPU, one thread, deterministic actions, `--seed 2` and
-`--max-steps 1000` by default, and updates no weights.
+Select `tla` for a checkpoint trained on TLA decks, or `tla-launch` to
+evaluate the same positions used in the 40-position launch calibration.
 
-Each premise is revalidated first (failure: unsupported). A score requires the
-reference behavior and its resolved effect; technical failures record no
-score. These are local behaviors against a scripted continuation, not
-strength, and must not be pooled. `results.json` and `traces.jsonl.gz` retain premises, attempts, digests
-and Commands; `--report-only` regenerates the report by replay without
-weights. Tests: `tests/verify/test_checkpoint_scenarios.py`.
+```sh
+uv run python -m manabot.tactics score \
+  --checkpoint path/to/tla-policy.safetensors \
+  --subset tla \
+  --out .runs/tactics-tla
+```
+
+The command prints and writes `report.md` (header, category table, difficulty
+band table, and one row per position) and action-level `results.json` under
+`--out`. Excerpt from scoring the retained `w160l8` checkpoint at update 2000:
+
+```markdown
+# Tactics suite
+
+Fast training feedback and competency diagnosis. Use paired tournaments for release and promotion decisions.
+
+Outside `playing_around`, any unseen villain cards are basic lands whose identities the solver is never shown.
+
+91 positions · subset `tla` · suite `<sha256>`
+
+Solver `checkpoint:path/to/policy.safetensors` · closed decklists · refuting villain · CPU (torch)
+Checkpoint SHA-256 `<sha256>`
+
+| Category | Solved | Rate |
+| --- | ---: | ---: |
+| alpha_strike | 5/10 | 50.0% |
+| blocking | 8/8 | 100.0% |
+| ... | ... | ... |
+| playing_around | 3/10 | 30.0% |
+| **Overall** | **39/91** | **42.9%** |
+
+...
+
+| Position | Category | Band | Rate | Lost hand |
+| --- | --- | --- | ---: | --- |
+| lethal/burn_the_blocker | lethal | beyond_heuristic | 100.0% | — |
+| playing_around/pay_for_the_counter | playing_around | heuristic_solvable | 0.0% | Island; It'll Quench Ya! |
+```
+
+Pass `--solver random`, `--solver heuristic`, `--solver flat_mc`, or
+`--solver checkpoint:<path>` in place of `--checkpoint` to score a built-in
+baseline with the same command. `random` plays 32 seeded trials per position
+and reports solved trials over all trials; the other solvers play once.
+`flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
+per decision under `UniformDeckBelief`) and is far slower than the others.
+`--workers` defaults to `4` CPU `ChildProcess` workers. Each takes the next
+unscored position when it finishes one, loads a checkpoint and enters one
+inference scope on it once, and chooses greedily by argmax over legal actions. `--backend {torch,mlx}` (default
+`torch`) chooses the float32 CPU backend that opens checkpoints; the report
+header names it after `CPU`.
+
+- **Refuting villain and conversion.** The checkpoint plays hero greedily
+  against a villain that never gives the game away. On single-world
+  positions, each villain reply is chosen from the current state alone:
+  1. When hero has no forced win by `win_by`, villain plays a proved
+     refutation.
+  2. When hero still has a forced win, villain plays the first reply under
+     which a hero that only attacks and passes fails to win by `win_by`, so
+     hero must answer the threat; if no reply does, it plays the native
+     heuristic's choice.
+
+  The authored `win` line never chooses a villain move: admission does not
+  require its villain replies to threaten, and some decline an attack or a
+  block.
+  A position counts as solved only when hero actually wins the game by
+  `win_by`, so a checkpoint is credited only for lines that force the win and
+  convert after the key move. A hero that never casts or activates anything
+  loses `holding_up/keep_rings_for_the_manland` and
+  `holding_up/make_the_bolt_wait_for_the_pump` on turn 2, and loses
+  `combat_tricks/leave_two_for_the_double_hit` to a block.
+- **Playing around hidden hands (`playing_around`).** Scoring carries all
+  possible hands of size `villain_hidden_cards` together as one belief, starting from
+  identical hero views. The suite uses the authored deck to derive the hands,
+  and the solver observes the position with closed decklists. Whenever worlds
+  share the same canonical hero view, the solver is
+  called once and its chosen action index is applied to every world in that
+  belief. The checkpoint reads native `recent_events`. Event batch boundaries
+  can reveal that the opponent had a priority stop, so the win and allowed
+  prefixes must work even without those batches. Scoring and the search for
+  trap refutations and unintended wins include them. If no information-set
+  strategy wins from the current belief, villain plays the
+  proved belief refutation — concealing the hidden card whenever concealing
+  refutes hero's play; otherwise each world uses its single-world refuting
+  reply. Worlds then partition by canonical hero view, and any singleton world
+  continues on the single-world loop. A trial counts as solved only when hero
+  wins by `win_by` in every world, and still counts as one trial in category,
+  band, and overall aggregates. When a scored subset includes positions with
+  hidden cards, `report.md` adds the `Lost hand` column naming every world where
+  the solver missed the deadline, including blank hands. Subsets with no
+  hidden-hand positions, such as `tla-launch`, keep the four-column table.
+  Each trial in `results.json` lists its `lost_hands` and
+  keeps the action line of the first lost world (or the first world when
+  solved).
+- **Setup and determinism.** Every position runs under
+  `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
+  deck admission checked once per position. Because each deck's cards beyond
+  the injected setup and the hidden-hand reserve are copies of one basic land
+  type, draws are deterministic and each position runs on its
+  single proved deal seed (forked per world after `prelude` on
+  `playing_around`). Repeated runs write byte-identical `results.json` and
+  `report.md`, including the chosen action line(s) per position.
+- **Failures and exclusions.** Card/deck admission failures, capacity failures,
+  non-finite legal logits, or a score-time villain search exceeding the admission node budget mark that
+  position `failed` rather than a tactical miss, exclude it from category and
+  band means, list it in the report header, and exit non-zero. Belief and
+  decision-memory checkpoints are reported as unsupported because injected
+  positions clear prior history. Any position missing from
+  `manabot/tactics/admitted.json` or carrying a stale digest is refused.
+
+### Author and validate positions
+
+Every checked-in position lives at
+`manabot/tactics/positions/<category>/<name>.json`. The `score` command requires
+a current admission recorded by `validate --admit`.
+The [candidate catalog](../manabot/tactics/CATALOG.md) records proposed lines,
+traps, and their card requirements.
+
+```sh
+uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_blocker.json
+```
+
+For one path, the command emits a JSON object with the position, verdict,
+reasons, validation evidence, and derived band. For multiple paths it emits an
+array. For example, a candidate that passes its two-sided proofs but is solved
+too often by random play returns:
+
+```json
+{
+  "decision": "modify",
+  "reasons": [
+    {"code": "too_easy", "rate": {"solved": 11, "trials": 32}}
+  ]
+}
+```
+
+Run `validate` with one or more position paths, or with no paths to check the
+entire suite. Pass `--attempt N` and `--max-attempts M` (default `1` and `3`)
+from an iterative authoring loop. Both modes run the same validation checks.
+Add `--admit` to save accepted positions from their suite paths. The command
+writes their digests, proved deal seed and node count, solver counts, and
+derived bands to `manabot/tactics/admitted.json`.
+The command exits non-zero if any position receives `modify` or `abandon`.
+
+A complete position JSON records the category, decks, setup, reference winning
+line, trap lines, and `win_by` deadline (see
+[`burn_the_blocker.json`](../manabot/tactics/positions/lethal/burn_the_blocker.json)):
+
+```json
+{
+  "name": "burn_the_blocker",
+  "category": "lethal",
+  "note": "Use the targeted mode of Iroh's Demonstration to clear the flying blocker and grow First-Time Flyer to lethal power.",
+  "decks": {
+    "hero": {"Mountain": 38, "First-Time Flyer": 1, "Iroh's Demonstration": 1},
+    "villain": {"Island": 38, "First-Time Flyer": 1, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [{"name": "First-Time Flyer"}, {"name": "Water Tribe Rallier", "damage": 1, "tapped": true, "counters": {"plus_one_plus_one": 1}}]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "target", "side": "villain", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}, {"kind": "mode", "mode": 0}]
+  ],
+  "win_by": 1
+}
+```
+
+A `playing_around` position adds `villain_hidden_cards`, the number of hidden cards to
+deal at the tested decision. The suite derives every distinct hand of that size
+from `decks.villain` after accounting for villain's setup cards. Keep
+`setup.villain.hand` empty.
+
+```json
+{
+  "name": "pay_for_the_counter",
+  "category": "playing_around",
+  "note": "Cast Lightning Strike first with two Mountains up to pay for It'll Quench Ya! instead of spending mana on Iroh's Demonstration first.",
+  "decks": {
+    "hero": {"Iroh's Demonstration": 1, "Lightning Strike": 1, "Mountain": 38},
+    "villain": {"Island": 38, "It'll Quench Ya!": 1, "Otter-Penguin": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration", "Lightning Strike"],
+      "battlefield": [
+        {"name": "Mountain"}, {"name": "Mountain"},
+        {"name": "Mountain"}, {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Island"}, {"name": "Island"}, {"name": "Otter-Penguin"}
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Lightning Strike"},
+    {"kind": "target", "side": "villain", "player": true}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}]
+  ],
+  "win_by": 1
+}
+```
+
+```sh
+uv run python -m manabot.tactics validate manabot/tactics/positions/playing_around/pay_for_the_counter.json
+```
+
+When accepted, the JSON output reports `"decision": "accept"` with the forced
+win across both worlds and, per trap in `validation.proof`, a hand in which the
+trap wins (`["Island"]`) alongside the refuting hand (`["It'll Quench Ya!"]`)
+and its refuting action line.
+
+- **Rebuilding from spec.** Each run resets with the deal seed, keeps opening
+  hands, injects hands, battlefield and life at seat 0's turn-1 main priority
+  through `scenario_*`, applies `tapped`, `damage` and `counters` in a second
+  `edit_game_state` batch, and replays `prelude` up to the tested hero
+  decision. Phase, turn, stack, mana pool, graveyard and library order cannot
+  be injected directly; positions reach later steps through `prelude`. On
+  `playing_around`, the builder reserves copies for every possible hand on the
+  bottom of villain's library. It runs `prelude` once, starting with villain's
+  hand empty, and then forks one world per hand and deals those hidden cards
+  alongside any cards drawn during the prelude.
+- **Hidden cards and deck construction.**
+  - **Single-world categories.** Keep `setup.villain.hand` empty
+    (`hidden_villain_card` otherwise) and omit `villain_hidden_cards`.
+    Any unseen villain cards are basic lands whose identities the solver is
+    never shown.
+  - **`playing_around`.** Keep `setup.villain.hand` empty
+    (`hidden_villain_card` otherwise) and supply `villain_hidden_cards`. The
+    deck must yield at least two distinct hands (`build_error` otherwise).
+    The reserve holds up to `villain_hidden_cards` copies of each card left
+    after setup. Unheld alternates sit on the bottom of villain's library,
+    so positions must not shuffle or search that library within `win_by`. The category tests
+    strict dominance across possible hands (one strategy wins against every
+    hand). Belief-weighted expected-value trade-offs and explicitly revealed
+    opponent hand cards are out of scope.
+  - **Decks and libraries:** either deck's cards beyond the setup cards (and
+    any hidden-hand reserve) must be copies of a single
+    basic land type (`nonuniform_library`). Decks must contain at least 40
+    cards from the engine catalog. `--subset tla` and the frozen launch roster
+    require legal TLA set Limited decks. Choose card interactions with
+    deterministic outcomes through the deadline; the proof branches on player
+    decisions in the admitted deal.
+- **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
+  `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
+  `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
+  with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
+  `scry`, `select`, `discard`, `trigger`, or `target_ability`. For
+  `trigger`, `card` names the visible source of a pending trigger. For
+  `target_ability`, supply the ability controller's `side` and the visible
+  source's `card`. Use an optional zero-based `index` when several offers
+  match, such as multiple abilities from one source. On single-world
+  positions, choices follow the native chooser, so a line can include both
+  seats, such as the villain block between the hero's attack and combat trick;
+  traps and allowed prefixes end with a hero choice. On `playing_around`, the
+  tested window (`win[:tactic_steps]`, every `allow_prefixes` entry, and every
+  trap) must be hero-only choices before villain splits the belief, while the
+  rest of `win` (`win[tactic_steps:]`) replays in the first derived world and
+  may include both seats. The first hand uses the most numerous remaining cards
+  first, with ties broken by card name. Matching zero or multiple legal actions
+  without a valid disambiguator is a validation error naming the choice and
+  offered actions.
+- **`win_by`.** The last turn on which a hero game win counts; play and search
+  stop after it. Non-terminal board predicates are not accepted; every puzzle
+  is stated as forcing a game win or losing to a refutation.
+- **Two-sided admission checks.** `validate` takes the first eligible deal seed
+  in order (skipping deals where opening-hand forced pass skipping crosses
+  hero's turn-1 main priority). On single-world categories it runs an
+  AND-OR search to `win_by` where hero nodes succeed if at least one legal
+  action forces a win and villain nodes succeed only if every legal reply
+  (blocks, activations, priority passes) still loses. On `playing_around` it
+  runs an information-set belief search over worlds grouped by canonical hero
+  view (viewer-visible state and offered actions equal up to entity-id
+  renaming, so raw `card.id` differences across turns do not split beliefs):
+  hero must pick one action index for every world sharing a hero view, and
+  every resulting villain reply and hero-view partition must win. The win and
+  allowed-prefix proofs leave out `recent_events` because trivial-decision
+  skipping can let the event batches reveal whether villain had a castable card.
+  1. **Tested window (`playing_around`):** `win[:tactic_steps]`, every
+     `allow_prefixes` entry, and every trap must replay as hero-only choices
+     with equal canonical hero views, including events, across all worlds
+     (`worlds_distinguishable` otherwise).
+  2. **Win proof:** on single-world positions, the root is a forced win
+     by `win_by` against every legal villain reply, `win` replays to a terminal
+     win, and every hero choice in `win` preserves the forced win. On
+     `playing_around`, every step of `win[:tactic_steps]` preserves a forced
+     information-set win across all worlds (`win_failed` otherwise), and the
+     rest of `win` replays to a win in the first derived world without relying on a
+     cooperative villain reply.
+  3. **Allowed prefixes:** each entry in `allow_prefixes` is an alternative
+     solution and must keep the forced win (information-set win on
+     `playing_around`) after each of its hero choices (`prefix_loses`
+     otherwise), so a cooperative villain reply in the prefix cannot rescue a
+     losing hero move.
+  4. **Trap proof:** on single-world positions, after each trap in
+     `traps`, the two-sided search must find a villain refutation strategy
+     under which no hero continuation wins by the deadline (`trap_wins`
+     otherwise). On `playing_around`, a trap must win in at least one world with
+     the hand known (`trap_never_wins` otherwise). It must also lose against the
+     belief adversary with events in the hero view (`trap_wins` otherwise).
+     A trap can win with any one hand known and still fail when the hand is
+     hidden. Validation shows the refutation line, the hand from that line,
+     and a hand in which the trap wins when known.
+  5. **Cook check:** on single-world positions, an unlisted choice at a
+     tested hero decision on the reference or allowed prefixes that still
+     forces a win is an `unintended_line`; `tactic_steps` counts hero choices,
+     and an unauthored villain reply leaves the continuation to the solver. On
+     `playing_around`, the check walks the full hero prefix tree through
+     `tactic_steps` over the belief and flags any unlisted move with a forced
+     information-set win, including events in the hero view, as `unintended_line`.
+     The two-sided proof shares a budget of 200,000 nodes by default and one
+     transposition table keyed by the native state digest. Belief results also use the hero view and
+     the worlds of their member states.
+     Exceeding the budget reports `adversary_incomplete`. The test suite
+     re-runs the authored-deck proof for every admission.
+  6. **Unlisted format cards.** During `validate` on `playing_around`,
+     for each card outside villain's authored deck, replace one library basic
+     with that card and derive the wider belief at the same hand size. Use
+     TLA Limited for TLA positions and world Limited for the broader catalog.
+     If the tested win prefix stops forcing a win and a trap wins with a
+     hand containing the candidate known, report `trap_favored_by_unlisted_card`
+     with the card, hand, and winning trap line. Each candidate gets its own
+     node budget. The probe covers one substitution at a time. The forced-win
+     proof and checkpoint scores use the authored deck.
+  7. **Ladder:** against the scoring villain (belief-synchronized on
+     `playing_around`), `random` over 32 solver seeds must solve ≤ 0.20
+     (`too_easy` otherwise). The native `heuristic` plays once and is recorded
+     without gating: a solve derives band `heuristic_solvable`, a miss
+     `beyond_heuristic`. Flat MC is not part of admission.
+- **Verdicts and identity.** `review` returns `accept`, `modify` (`trap_wins`,
+  `trap_never_wins`, `trap_favored_by_unlisted_card`, `prefix_loses`, `too_easy`,
+  `unintended_line`, `adversary_incomplete`), or `abandon` (`build_error`, `hidden_villain_card`,
+  `nonuniform_library`, `worlds_distinguishable`, `illegal_choice`,
+  `ambiguous_choice`, `win_failed`, `ladder_failed`, or any failure at
+  `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
+  include the deal seed and native action line (and the relevant villain hand
+  on `playing_around`). The suite's identity hashes every canonical position
+  file with `managym.world_identity()["card_digest"]`; `villain_hidden_cards` is
+  omitted when unset, so single-world admissions and the `tla-launch`
+  identity keep their digests unchanged. The proof quantifies over all legal
+  villain replies, but the recorded ladder and the scoring villain's fallback
+  use the native heuristic, so a heuristic change calls for re-running
+  `validate --admit`.
+
+### Calibrate against held-out tournaments
+
+```sh
+uv run python -m manabot.tactics calibrate \
+  --checkpoints checkpoints.json \
+  --subset tla-launch \
+  --out .runs/tactics-cal
+```
+
+`checkpoints.json` is a JSON list of
+`{"label", "group", "update", "checkpoint", "held_out_win_rate"}` entries.
+Use win rates between 0 and 1 and resolve relative checkpoint paths from the
+JSON file's directory. Labels must be unique. Each model group needs unique
+updates, including update 0 and at least one later update.
+
+`calibrate` loads the admissions once (filtered by `--subset`, default `all`)
+and scores each checkpoint with the same CPU scorer and villain as `score`.
+One pool of `--workers` children (default four) scores every checkpoint in
+cohort order, and `--backend` works as for `score`. It writes `results.json` with checkpoint
+digests and action-level scores and `report.md` with the comparison. Spearman
+rank correlation uses average ranks for ties and is computed within each group.
+A group passes at ρ ≥ 0.8 when update 0 scores strictly below every later
+update. A ρ < 0.6 or an update 0 that ties or beats a later score refutes the
+prediction. A constant series has an undefined correlation. A technical failure
+on even one position makes the checkpoint's group incomplete. The command
+writes the failure details and exits non-zero.
+
+### Policy × category heat matrix
+
+Compare multiple policies side by side across every category on one worker pool:
+
+```sh
+uv run python -m manabot.tactics matrix \
+  --solver random --solver heuristic \
+  --checkpoints checkpoints.json \
+  --subset all \
+  --out .runs/tactics-matrix
+```
+
+Pass any mix of repeatable `--solver <spec>` entries (`random`, `heuristic`,
+`flat_mc`, `checkpoint:<path>`, or `<label>=<solver>`) and an optional
+`--checkpoints <cohort.json>` file. The command writes `report.md` (policies as
+rows, overall and every category as columns), `results.json`, and a
+self-contained `matrix.html` heat map with a rows/columns transpose toggle and
+per-cell position drill-down (including `Lost hand` on `playing_around`
+positions).
 
 ## Frozen-policy attacks
 
@@ -1142,8 +1587,8 @@ requires the table must check this status and can reject the evaluation without
 relabeling verified games. It never retries or rewrites the played game.
 A worker death or deadline still leaves unfinished verification unavailable;
 a hung callback shares that supervised deadline. Tables are mode 0600 and are not attached to Academy viewer records.
-Ordinary canonical game records support these hooks; legacy traces and
-constructed scenario roots retain their existing verification reader.
+Canonical game records support these hooks. Legacy Command traces from
+ordinary games retain their verification reader.
 
 Per-game callbacks run in the bounded replay child, so expensive Python analysis
 counts toward its replay deadline. Final `finish` aggregation runs once in the
@@ -1156,8 +1601,8 @@ A failed game's `failures/*.jsonl` file is a settled capture snapshot. A pending
 call is retained as unknown and is never attempted while viewing it. Diagnose
 it with `uv run --no-project python -m managym.replay <file>` on the recorded
 runtime (or explicitly allow a changed runtime for diagnostic replay). Old
-Command traces and event journals remain readable; constructed scenario roots
-continue to use Command traces.
+Command traces and event journals from ordinary games remain readable. Traces
+from the retired S1–S5 checkpoint scenarios require their recording build.
 
 An audit-view dictionary has the retained Command-trace shape and carries its
 canonical `record`; it is a derived view for reports, not another stored

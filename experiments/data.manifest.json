@@ -48878,6 +48878,18 @@
    "sha256": "b2b8d2c76e3273c4772f3b18fb0cd6d8b092cabcbb37ca5f1a24b23f19a091bc",
    "bytes": 907072
   },
+  "experiments/data/mtg535/tactics-calibration/checkpoints.json": {
+   "sha256": "2ff2e5ebb473edcf932af1cf0df9ae3a61804cd74aeef0447b86afbb5b438ad7",
+   "bytes": 2829
+  },
+  "experiments/data/mtg535/tactics-calibration/results.json": {
+   "sha256": "f8b76ed662cc7a42b8081f0f79fbea0034b6418979170c05f8d55151346349b2",
+   "bytes": 4696533
+  },
+  "experiments/data/mtg535/tactics-win-or-lose-calibration/results.json": {
+   "sha256": "39c060741085574bd16527716d6650cbbaecd392812df26c6b0e551daf191cca",
+   "bytes": 1704160
+  },
   "experiments/data/mtg540/corpus-v1/corpus.json": {
    "sha256": "2517d92e05d0eb0be481cbcf0449cff6238e44aa5c0c46f73acd246f6c2a15a5",
    "bytes": 192685986

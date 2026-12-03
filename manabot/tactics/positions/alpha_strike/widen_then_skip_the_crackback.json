@@ -1,0 +1,50 @@
+{
+  "name": "widen_then_skip_the_crackback",
+  "category": "alpha_strike",
+  "note": "Use the Protestors to send a newly cast Ally in both attacks, but leave one Plains for Empty City Ruse. Casting Suki first uses all three lands and leaves a lethal menace attack.",
+  "decks": {
+    "hero": {"Empty City Ruse": 1, "Momo, Friendly Flier": 1, "Plains": 36, "Suki, Courageous Rescuer": 1, "Wartime Protestors": 1},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Empty City Ruse", "Momo, Friendly Flier", "Suki, Courageous Rescuer"],
+      "battlefield": [
+        {"name": "Wartime Protestors"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 9,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Momo, Friendly Flier"},
+    {"kind": "cast", "card": "Empty City Ruse"},
+    {"kind": "attack", "card": "Momo, Friendly Flier"},
+    {"kind": "attack", "card": "Wartime Protestors"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "cast", "card": "Suki, Courageous Rescuer"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Suki, Courageous Rescuer"},
+    {"kind": "attack", "card": "Momo, Friendly Flier"},
+    {"kind": "attack", "card": "Wartime Protestors"},
+    {"kind": "decline"},
+    {"kind": "decline"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Empty City Ruse"}]
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Suki, Courageous Rescuer"}]
+  ],
+  "win_by": 3
+}

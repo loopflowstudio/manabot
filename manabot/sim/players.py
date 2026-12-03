@@ -8,12 +8,12 @@ Torch. Search and checkpoint players are built by `guidance`.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from manabot.env.env import Env
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
-from manabot.sim.registration import PlayerRegistration
 import managym
 from managym.bots import FlatSearchPolicy
 
@@ -23,7 +23,7 @@ CODE_PLAYER_KINDS = frozenset({"demo_search", "heuristic", "random", "scripted_g
 class DemoSearchPlayer:
     """Run the exact demo policy, including its forced-offer seed behavior."""
 
-    def __init__(self, spec: dict[str, Any], seed: int) -> None:
+    def __init__(self, spec: Mapping[str, Any], seed: int) -> None:
         self.policy = FlatSearchPolicy(
             sims=spec["sims"],
             rollouts_per_world=spec["rollouts_per_world"],
@@ -40,12 +40,11 @@ CodePlayer = (
 )
 
 
-def build_code_player(registration: PlayerRegistration, *, seed: int) -> CodePlayer:
-    """Build a code player; `seed` drives the random anchor and demo search."""
-    spec = registration.player_spec
+def build_code_player(spec: Mapping[str, Any], *, seed: int) -> CodePlayer:
+    """Build a code player from its spec. Random and demo search use the seed."""
     kind = spec["kind"]
     if kind == "demo_search":
-        return DemoSearchPlayer(dict(spec), seed)
+        return DemoSearchPlayer(spec, seed)
     if kind == "heuristic":
         require_heuristic_version(spec.get("version"))
         if "max_actions" in spec or "action_overflow" in spec:

@@ -126,7 +126,7 @@ or loss only: shaped rewards bought nothing over it
 Two players meet on the same seeded deal four times, swapping decks and seats,
 and only finished, replay-verified games count. Uncertainty resamples whole
 deals. A rule-based `heuristic` bot and frozen checkpoints anchor the scale,
-ratings are fit across the whole population, and tactical scenarios and
+ratings are fit across the whole population, and a verified tactics suite and
 bounded attacks probe what a win rate hides ([evaluation](docs/evaluation.md)).
 
 Most runs are exploratory. A result cited as a finding commits its question,
@@ -453,7 +453,7 @@ know and where the code lives.
 | [engine.md](docs/engine.md) | The rules engine: one decision, forced choices, who chooses, observations, forks, replay, cards as programs, decks, worlds |
 | [observation-and-model.md](docs/observation-and-model.md) | What the policy sees, how it scores legal actions and estimates value, the policy input layout |
 | [learning.md](docs/learning.md) | How a manabot learns: play, batch boundaries, credit assignment, filtering, the loss, reading a run, down to the code |
-| [evaluation.md](docs/evaluation.md) | One deal, what counts, anchors and ratings, scenarios, frozen-policy attacks, LLM players, shared inference, card data |
+| [evaluation.md](docs/evaluation.md) | One deal, what counts, anchors and ratings, verified tactics, frozen-policy attacks, LLM players, shared inference, card data |
 | [experiments.md](docs/experiments.md) | How a question becomes a report: the claim rules, a worked example, failures worth reading, declaring a comparison |
 | [training-loop.md](docs/training-loop.md) | Training loops: the damped policy and PPO updates we maintain, the pieces they are made of, and a complete self-play loop to copy |
 | [training.md](docs/training.md) | Running training: recipes, remote training, monitoring, numerical health, recovery, game failures |

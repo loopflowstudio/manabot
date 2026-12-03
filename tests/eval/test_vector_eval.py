@@ -569,11 +569,9 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     seeds: list[int] = []
     build_code_player = agent_module.build_code_player
 
-    def open_code(
-        registration: agent_module.PlayerRegistration, *, seed: int
-    ) -> agent_module.CodePlayer:
+    def open_code(spec: dict[str, Any], *, seed: int) -> agent_module.CodePlayer:
         seeds.append(seed)
-        return build_code_player(registration, seed=seed)
+        return build_code_player(spec, seed=seed)
 
     monkeypatch.setattr(agent_module, "build_code_player", open_code)
     policies = PolicyCache(

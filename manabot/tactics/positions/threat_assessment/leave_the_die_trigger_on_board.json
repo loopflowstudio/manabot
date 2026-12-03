@@ -1,0 +1,38 @@
+{
+  "name": "leave_the_die_trigger_on_board",
+  "category": "threat_assessment",
+  "note": "Put the Aura on the countered Inspector. Neutralizing a smaller creature leaves the menace attack lethal.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Path to Redemption": 1, "Plains": 38},
+    "villain": {"Callous Inspector": 1, "Curious Farm Animals": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Path to Redemption"],
+      "battlefield": [{"name": "Glider Kids"}, {"name": "Plains"}, {"name": "Plains"}]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [{"name": "Callous Inspector", "counters": {"plus_one_plus_one": 2}}, {"name": "Curious Farm Animals"}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Path to Redemption"},
+    {"kind": "target", "side": "villain", "card": "Callous Inspector"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Path to Redemption"}, {"kind": "target", "side": "villain", "card": "Curious Farm Animals"}]
+  ],
+  "win_by": 3
+}

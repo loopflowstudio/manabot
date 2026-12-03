@@ -1,0 +1,53 @@
+{
+  "name": "waterbend_with_the_clue_not_the_attacker",
+  "category": "mana",
+  "note": "Use the Clue and the summoning-sick Fortune Teller to finish paying for Katara's pump. Tapping an established attacker gives up three damage.",
+  "decks": {
+    "hero": {"Forecasting Fortune Teller": 1, "Glider Kids": 1, "Island": 37, "Katara, Water Tribe's Hope": 1},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Forecasting Fortune Teller"],
+      "battlefield": [
+        {"name": "Katara, Water Tribe's Hope"},
+        {"name": "Glider Kids"},
+        {"name": "Island"},
+        {"name": "Island"},
+        {"name": "Island"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Forecasting Fortune Teller"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "activate", "card": "Katara, Water Tribe's Hope"},
+    {"kind": "mode", "mode": 3}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pay", "card": "Clue Token"},
+    {"kind": "pay", "card": "Forecasting Fortune Teller"},
+    {"kind": "pay"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Katara, Water Tribe's Hope"},
+    {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pay", "card": "Forecasting Fortune Teller"}],
+    [{"kind": "pay", "card": "Forecasting Fortune Teller"}]
+  ],
+  "traps": [
+    [{"kind": "pay", "card": "Glider Kids"}],
+    [{"kind": "pay", "card": "Katara, Water Tribe's Hope"}]
+  ],
+  "win_by": 1
+}

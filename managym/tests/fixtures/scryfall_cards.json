@@ -18681,5 +18681,113 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Creature — Werewolf"
+  },
+  "Dark Ritual": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Dark Ritual",
+    "oracle_text": "Add {B}{B}{B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Diminish": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Diminish",
+    "oracle_text": "Target creature has base power and toughness 1/1 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Goblin Bombardment": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Goblin Bombardment",
+    "oracle_text": "Sacrifice a creature: This enchantment deals 1 damage to any target.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Goblin Sharpshooter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Goblin Sharpshooter",
+    "oracle_text": "This creature doesn't untap during your untap step.\nWhenever a creature dies, untap this creature.\n{T}: This creature deals 1 damage to any target.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin"
+  },
+  "Rancor": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{G}",
+    "name": "Rancor",
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+0 and has trample.\nWhen this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Rishadan Port": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Rishadan Port",
+    "oracle_text": "{T}: Add {C}.\n{1}, {T}: Tap target land.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Seething Song": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Seething Song",
+    "oracle_text": "Add {R}{R}{R}{R}{R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Stifle": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Stifle",
+    "oracle_text": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Swords to Plowshares": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Swords to Plowshares",
+    "oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   }
 }
