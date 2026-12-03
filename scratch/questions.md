@@ -92,3 +92,10 @@ Pass 8 choices, each reversible:
   the full bulk download.
 - N5: `WasCreated` is a trigger wrapper (like `WasCast`) over the entry
   trigger: the entering object has no origin zone and is a token.
+
+Pass 9 choices, each reversible:
+
+- N4: the prospective view clones the game and commits the entry there
+  (only for an attacking entry during combat, so the clone is rare). Other
+  entry replacements still read `entry_matches_predicate` (printed face plus
+  entry choices); moving them onto the clone view is outside this Task.
