@@ -46,3 +46,6 @@
 - Slice 10 tests a single remembered threshold per batch. Interleaved
   controller, type or count changes evict the answer and use the ordinary
   evaluator. The four Comber boards measure how much reuse this retains.
+- Compress keeps the 32-bit enchanted seat in the attachment enum so the
+  permanent row retains its measured size and both host kinds keep their
+  recorded identities.

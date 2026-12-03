@@ -1,21 +1,25 @@
-at: 1039d82ab19bf46f540b57444bfd6a051acab8b6
+at: 8a248787135805ea007642d30ff5acf4cef372df
 first:
   - path: scratch/plan.md
-    why: Card cohort, rules decisions and measured costs
+    why: Card cohort, handoff checks and measured performance
   - path: managym/cards/src/vow.rs
-    why: The playable cards and both disturb faces
+    why: Disturb adds its cost to an ordinary creature face
   - path: managym/state/src/game_object.rs
-    why: Attachment identity for permanents and players
-  - path: managym/src/flow/cast_permission.rs
-    why: Disturb offers from the graveyard
+    why: Exact permanent or player enchanted by an Aura
+  - path: managym/src/flow/play.rs
+    why: Which permissions allow each face to be cast
   - path: managym/src/flow/proposed_event.rs
-    why: Back-face entry and attachment rules
+    why: Transformed entry and attachment legality
+  - path: managym/src/flow/combat_actions.rs
+    why: Legal choices for the last undeclared attacker
   - path: academy/ui/src/lib/board/view.ts
-    why: Where Academy places player Auras
-  - path: managym/examples/bench_states.rs
-    why: Five constructed boards reach the measured decisions
+    why: Player Auras appear beside the enchanted player
   - path: managym/src/flow/layers.rs
-    why: One cached threshold per batch and shared creature recipients
+    why: Haunting copies share thresholds and recipients within one batch
+  - path: managym/examples/bench_states.rs
+    why: Five boards exercise the measured decisions
   - path: managym/cards/tests/cards/vow.rs
-    why: Playable interactions and interleaved controllers at the threshold
-hide: []
+    why: Playable interactions across both faces and both seats
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated opening positions after the catalog expanded

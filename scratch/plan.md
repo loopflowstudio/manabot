@@ -688,3 +688,23 @@ tests. Two rules tests were skipped. The extended Haunting threshold and
 timestamp test passed directly in 0.04 s, both payment-cache tests in 0.013 s
 and all four debug `bench_states` self-tests in 3.40 s (excluding builds).
 `cargo check -p managym-cards` passed in 10.78 s.
+
+### Final compress handoff
+
+Tested source commit `8a2487871`. All 13 disturb front faces use the VOW
+creature constructor. The attachment enum exposes its two host kinds
+directly to the observation and continuation projections. Combat checks for
+a required partner on the last declaration. The heuristic tests the source
+for the specific subtype named by protection.
+
+- `cargo check -p managym-cards` passed.
+- One two-job debug nextest build ran the VOW and conformance test roots,
+  the catalog's `scryfall::` tests, engine `state_edit` tests, and the
+  directed attachment-reference and Vampire-protection tests. All 217
+  selected tests passed.
+- Rebuilt and atomically installed the CPython 3.13 dev extension. Its
+  catalog digest matched the frozen VOW conformance receipt
+  (`8f9bbddca98c7ca449781c3539e9db2b7f7f8167f9f124a66bb4d4fe5a4c9acd`).
+- Against that extension, 14 selected text-observation tests passed
+  (`label or every_observed_field`), and all 44 input-scale and
+  game-state-edit tests passed.
