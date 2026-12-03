@@ -191,11 +191,11 @@ class SceneNodes[A]:
     text_node: A
     node_kind: A
     prompt_kind: A
+    node_count: A
     node_cards: A
     # One matrix per native column set, with its destinations in the shared sequence.
     value_nodes: tuple[A, ...]
     node_values: tuple[A, ...]
-    about: int | None
     edge_source: A
     edge_target: A
     edge_text: A
@@ -242,9 +242,7 @@ def prepare_nodes[A](
             text = tuple(nodes[edge.source].programs[0])
             edge_text.append(ranges.reference(text, edge.span))
         elif edge.amount is not None:
-            edge_text.append(
-                ranges.reference(((TOKEN_KINDS["integer"], edge.amount),))
-            )
+            edge_text.append(ranges.reference(((TOKEN_KINDS["integer"], edge.amount),)))
         else:
             edge_text.append(0)
     offer_text: list[int] = []
@@ -275,6 +273,8 @@ def prepare_nodes[A](
         text_node=indices(text_node),
         node_kind=indices([vocabulary.words[kind] for kind in node_kinds]),
         prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
+        # Each native node currently denotes one occurrence.
+        node_count=array(np.ones(len(nodes), dtype=np.float32)),
         node_cards=indices(
             [
                 0 if node.definition is None else vocabulary.cards[node.definition]
@@ -283,7 +283,6 @@ def prepare_nodes[A](
         ),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
         node_values=tuple(values),
-        about=scene.about,
         edge_source=indices([a.source for a in edges]),
         edge_target=indices([a.target for a in edges]),
         edge_text=indices(edge_text),

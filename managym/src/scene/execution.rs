@@ -147,7 +147,7 @@ impl Projection<'_> {
             self.event_prompt(frame)?;
             self.prompt_edges.push((EdgeRole::Resolves, node));
         } else {
-            self.scene.about = Some(node);
+            self.prompt_edges.push((EdgeRole::About, node));
         }
         Ok(())
     }

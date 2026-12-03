@@ -52,7 +52,7 @@ pub(crate) fn check_execution_choice(
         assert!(matching.next().is_none());
         edge
     };
-    let about = scene.about.unwrap();
+    let about = link(prompt, EdgeRole::About).target;
     let (node, proposed) = if matches!(case, "counter_cause" | "token_count") {
         (
             link(prompt, EdgeRole::Resolves).target,

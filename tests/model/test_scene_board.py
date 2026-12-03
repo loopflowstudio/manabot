@@ -1,5 +1,6 @@
-from dataclasses import fields
+from dataclasses import fields, replace
 
+import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -9,7 +10,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, resolve, word
+from tests.fixtures.scene_nodes import about, columns, enable_messages, resolve, word
 
 
 def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() -> None:
@@ -69,9 +70,7 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
             choose(env, "Pass priority")
         scene = observe(env)
         assert scene.prompt_kind == word("PromptKind", declaring)
-        assert scene.about is not None and scene.nodes[scene.about].kind == word(
-            "NodeKind", "Permanent"
-        )
+        assert scene.nodes[about(scene)].kind == word("NodeKind", "Permanent")
         (act,) = [
             offer
             for offer in scene.offers
@@ -147,11 +146,24 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         )
 
 
-def test_pacifism_attaches_to_the_selected_creature() -> None:
+@pytest.fixture(scope="module")
+def local_policy() -> ScenePolicy:
+    # Isolate a single message step: global attention could also carry identity.
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.manual_seed(609)
+        policy = ScenePolicy(32, 4, depth=1).eval()
+        enable_messages(policy)
+        policy.blocks[0].output.weight.zero_()
+        return policy
+
+
+def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -> None:
     creatures = ("Gray Ogre", "Hill Giant")
     env = priority_root(("Pacifism",), ("Plains",) * 2, opponent=creatures)
     names = definition_names(env)
     choose(env, "(Pacifism)")
+    positions = []
+    endpoints = []
     for creature in creatures:
         branch = env.clone_env()
         choose(branch, f"({creature})")
@@ -160,9 +172,22 @@ def test_pacifism_attaches_to_the_selected_creature() -> None:
         (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "AttachedTo")]
         assert names[scene.nodes[link.source].definition] == "Pacifism"
         assert names[scene.nodes[link.target].definition] == creature
+        positions.append(scene)
+        endpoints.append((link.source, link.target))
+
+    (aura, first), (same_aura, second) = endpoints
+    assert aura == same_aura and first != second
+    pair = local_policy.prepare_many(positions)
+    programs = local_policy.encode_programs(pair[0].programs)
+    torch.testing.assert_close(*(local_policy.encode_nodes(s, programs) for s in pair))
+    left, right = local_policy.attend_nodes(pair, programs)
+    for node in (aura, first, second):
+        assert not torch.allclose(left[node], right[node])
 
 
-def test_banishing_light_holds_the_exiled_card_until_it_leaves() -> None:
+def test_banishing_light_holds_the_exiled_card_until_it_leaves(
+    local_policy: ScenePolicy,
+) -> None:
     env = priority_root(
         ("Banishing Light", "Disenchant"), ("Plains",) * 5, opponent=("Gray Ogre",)
     )
@@ -176,12 +201,36 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves() -> None:
     assert names[scene.nodes[link.source].definition] == "Banishing Light"
     assert names[scene.nodes[link.target].definition] == "Gray Ogre"
     assert columns(scene, link.target)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+    position = local_policy.prepare(scene)
+    cards = position.node_cards.clone()
+    cards[link.target] = 0
+    programs = local_policy.encode_programs(position.programs)
+    intact, blank = local_policy.attend_nodes(
+        [position, replace(position, node_cards=cards)], programs
+    )
+    assert not torch.allclose(intact[link.source], blank[link.source])
+
     choose(env, "(Disenchant)")
     choose(env, "(Banishing Light)")
     resolve(env)
     scene = observe(env)
     assert not any(e.role == word("EdgeRole", "Holds") for e in scene.edges)
     assert any(
-        node.kind == word("NodeKind", "Permanent") and names[node.definition] == "Gray Ogre"
+        node.kind == word("NodeKind", "Permanent")
+        and names[node.definition] == "Gray Ogre"
         for node in scene.nodes
     )
+
+
+def test_ty_lee_sustains_the_untap_effect_on_its_selected_creature() -> None:
+    card = "Ty Lee, Chi Blocker"
+    env = priority_root((card,), ("Island",) * 3, opponent=("Hill Giant",))
+    choose(env, f"({card})")
+    resolve(env)
+    choose(env, "(Hill Giant)")
+    resolve(env)
+    scene = observe(env)
+    names = definition_names(env)
+    (link,) = [e for e in scene.edges if e.role == word("EdgeRole", "Sustains")]
+    assert names[scene.nodes[link.source].definition] == card
+    assert names[scene.nodes[link.target].definition] == "Hill Giant"

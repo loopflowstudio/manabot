@@ -7,7 +7,7 @@ from manabot.semantic.text_observation import capture_text_decision, submit_resp
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import columns
+from tests.fixtures.scene_nodes import about, columns
 
 
 def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
@@ -28,8 +28,7 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     scene = observe(env)
     assert [columns(scene, i)["is_viewer"] for i in range(2)] == [1, 0]
     assert [columns(scene, i)["payer"] for i in range(2)] == [1, 0]
-    assert scene.about is not None
-    assert scene.nodes[scene.about].definition is not None
+    assert scene.nodes[about(scene)].definition is not None
     assert all(
         value != managym.catalog_token_value("purpose")
         for program in (

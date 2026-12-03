@@ -2053,6 +2053,26 @@ zone.
   reads "not a card", which is what a viewer can tell. The match-state hash
   likewise records a token's or copy's characteristics with `is_token` set.
 
+## Experimental Scene graph
+
+At a decision, Scene gives each visible game object and the prompt a node.
+An edge joins exact occurrences. Two copies of the same printing can have
+different attachments, held cards, or targets. A prompt's `About` edge
+points to its subject. A modal spell's target edge carries the span of the
+instruction that consumes that target.
+
+An attached permanent points to its host with `AttachedTo`. Banishing Light
+points to the visible card it holds in exile with `Holds` until the link ends.
+A continuous effect with a live source that sustains it, such as Ty Lee's
+untap restriction, links that source to the affected permanent with
+`Sustains`. Concealed cards have no object join.
+
+The Scene policy exchanges messages in both directions in every trunk
+block, after attention and before the feedforward layer. Each message reads
+both current endpoint states and the edge's role, instruction and operand.
+The two output projections start at zero. A newly initialized policy begins
+using these relations as the output weights learn.
+
 ## Resolution contracts
 
 Three boundaries inside a transition have fixed contracts.

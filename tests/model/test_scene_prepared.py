@@ -11,12 +11,14 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import columns, read_priority, resolve, word
+from tests.fixtures.scene_nodes import about, columns, read_priority, resolve, word
 
 
 def spells(scene: _Scene) -> list[int]:
     return [
-        i for i, node in enumerate(scene.nodes) if node.kind == word("NodeKind", "Spell")
+        i
+        for i, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "Spell")
     ]
 
 
@@ -62,7 +64,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     for _ in range(2):
         scene = observe(env)
         copy, original = spells(scene)
-        assert scene.about == copy
+        assert about(scene) == copy
         (link,) = [a for a in scene.edges if a.role == word("EdgeRole", "PreparedBy")]
         assert scene.nodes[link.target].definition == kept_printing
         assert [columns(scene, i)["stack_depth"] for i in (copy, original)] == [1, 2]
@@ -72,7 +74,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         choose(env, "Pass priority")
     scene = observe(env)
     (original,) = spells(scene)
-    assert scene.about == original and columns(scene, original)["from_prepared"]
+    assert about(scene) == original and columns(scene, original)["from_prepared"]
     resolve(env)
     viewer = env.current_agent_index()
     assert viewer is not None
@@ -92,17 +94,15 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
     cast = choose(env, "(Vicious Verse)")
     body = before.offers[cast].operands[0].program
     choosing = observe(env)
-    assert choosing.about is not None and choosing.nodes[choosing.about].programs == [
-        body
-    ]
-    assert columns(choosing, choosing.about)["from_prepared"]
+    assert choosing.nodes[about(choosing)].programs == [body]
+    assert columns(choosing, about(choosing))["from_prepared"]
     assert choosing.nodes[-1].programs == [body]
     target = choose(env, "Target Opponent")
     pay(env)
     stacked = observe(env)
-    (edge,) = stacked.edges
+    (edge,) = [e for e in stacked.edges if e.role == word("EdgeRole", "Target")]
     assert (
-        edge.source == stacked.about
+        edge.source == about(stacked)
         and stacked.nodes[edge.source].programs[0][slice(*edge.span)] == body
     )
     assert edge.target == choosing.offers[target].focus[0]
@@ -151,7 +151,7 @@ def copy_pair() -> tuple[_Scene, _Scene]:
         assert "(Counterspell)" in choices(branch)[0]
         scene = observe(branch)
         top, copy = spells(scene)
-        assert scene.about == top and columns(scene, top)["is_copy"] == 0
+        assert about(scene) == top and columns(scene, top)["is_copy"] == 0
         assert (
             columns(scene, copy)["is_copy"]
             and not columns(scene, copy)["from_prepared"]

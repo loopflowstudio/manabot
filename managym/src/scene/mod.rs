@@ -63,7 +63,6 @@ struct Offer {
 pub struct Scene {
     nodes: Vec<Node>,
     prompt_kind: Word,
-    about: Option<usize>,
     edges: Vec<Edge>,
     offers: Vec<Offer>,
 }
@@ -440,7 +439,6 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         prompt_edges: Vec::new(),
         scene: Scene {
             nodes: vec![],
-            about: None,
             prompt_kind: PromptKind::Priority.word(),
             edges: vec![],
             offers: vec![],
@@ -455,7 +453,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         phase: turn.current_phase_kind() as i32 + 1,
         step: game.visible_step() as i32 + 1,
         step_after_passes: if view.scene.prompt_kind == PromptKind::Priority.word()
-            && view.scene.about.is_none()
+            && game.state.stack_objects.is_empty()
         {
             game.step_after_passes() as i32 + 1
         } else {

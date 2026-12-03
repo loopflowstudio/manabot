@@ -49,7 +49,8 @@ impl Projection<'_> {
             })
             .ok_or_else(|| AgentError("combat damage assignments already complete".into()))?;
         self.scene.prompt_kind = PromptKind::AssignCombatDamage.word();
-        self.scene.about = Some(self.card(split.attacker)?);
+        self.prompt_edges
+            .push((EdgeRole::About, self.card(split.attacker)?));
         let blocker = self.card(split.blocker)?;
         let number = |n| vec![(TokenKind::Integer as u16, n)];
         self.prompt_program = number(split.remaining);

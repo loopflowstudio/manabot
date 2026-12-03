@@ -10,7 +10,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, word
+from tests.fixtures.scene_nodes import about, columns, enable_messages, word
 
 
 def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
@@ -89,7 +89,7 @@ def test_regrower_preserves_each_blockers_assigned_damage(
 
         scene = observe(branch)
         scenes.append(scene)
-        source = scene.about
+        source = about(scene)
         assert (
             source is not None
             and names[scene.nodes[source].definition] == "Elvish Regrower"
@@ -113,13 +113,14 @@ def test_regrower_preserves_each_blockers_assigned_damage(
         branches.append((branch, actions[1], shares))
 
     # All four remaining offers are identical across the two branches. Only
-    # the source-to-recipient amounts distinguish their boards before attention.
+    # the source-to-recipient amounts distinguish their boards in the trunk.
     with torch.random.fork_rng(devices=[]), torch.no_grad():
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4).eval()
+        enable_messages(policy)
         left, right = policy.prepare_many(scenes)
         programs = policy.encode_programs(left.programs)
-        left_nodes, right_nodes = (policy.encode_nodes(p, programs) for p in (left, right))
+        left_nodes, right_nodes = policy.attend_nodes([left, right], programs)
         for name in order:
             assert not torch.equal(
                 left_nodes[blockers[name]], right_nodes[blockers[name]]
@@ -153,7 +154,7 @@ def test_trample_remainder_reaches_the_defender() -> None:
     assert scene.nodes[defender].kind == word("NodeKind", "Player")
     assert columns(scene, defender)["is_viewer"] == 0
     assert any(
-        a.source == scene.about
+        a.source == about(scene)
         and a.target == defender
         and a.role == word("EdgeRole", "Attacks")
         for a in scene.edges
@@ -177,12 +178,10 @@ def test_second_attacker_sees_first_attackers_split() -> None:
     assert attacker is not None
     names = definition_names(env)
     first = observe(env)
-    assert first.about is not None
-    name = names[first.nodes[first.about].definition]
+    name = names[first.nodes[about(first)].definition]
     env.step(damage_offers(first, power[name], minimum=1)[1])
     second = observe(env)
-    assert second.about is not None
-    other = names[second.nodes[second.about].definition]
+    other = names[second.nodes[about(second)].definition]
     assert other != name
     (previous,) = [
         i

@@ -24,6 +24,7 @@ macro_rules! words {
     };
 }
 words!(EdgeRole {
+    About,
     Target,
     Watches,
     Remembers,

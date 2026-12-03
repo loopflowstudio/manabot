@@ -9,12 +9,11 @@ from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import columns, resolve, word
+from tests.fixtures.scene_nodes import about, columns, resolve, word
 
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
-    assert scene.about is not None
-    return scene.nodes[scene.about].programs
+    return scene.nodes[about(scene)].programs
 
 
 @pytest.fixture(scope="module")
@@ -46,11 +45,8 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         front.operands[0].role == omen.operands[0].role == word("OfferRole", "CastFree")
     )
     assert decline.operands[0].role == word("OfferRole", "Decline")
-    assert front.focus == omen.focus == [scene.about] and not decline.focus
-    assert (
-        scene.about is not None
-        and columns(scene, scene.about)["zone"] == int(managym.ZoneEnum.EXILE) + 1
-    )
+    assert front.focus == omen.focus == [about(scene)] and not decline.focus
+    assert columns(scene, about(scene))["zone"] == int(managym.ZoneEnum.EXILE) + 1
     assert front.operands[0].program != omen.operands[0].program
     position = policy.prepare(scene)
     logits, _ = policy(position)
@@ -128,11 +124,11 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     paying = observe(env)
     assert paying.prompt_kind == word("PromptKind", "PayMana")
     assert programs_about(paying) == texts
-    assert paying.about is not None and columns(paying, paying.about)["x"] == 2
+    assert columns(paying, about(paying))["x"] == 2
     pay(env)
     stacked = observe(env)
     assert programs_about(stacked) == texts
-    assert stacked.about is not None and columns(stacked, stacked.about)["x"] == 2
+    assert columns(stacked, about(stacked))["x"] == 2
     resolve(env)
     after = env.observation_for_player(actor)
     assert any(
@@ -177,11 +173,10 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
     stacked = observe(env)
     assert programs_about(stacked) == [body, inset]
     for view in (paying, stacked):
-        (edge,) = view.edges
-        assert (
-            view.nodes[edge.source].programs[0][slice(*edge.span)] == body
-            and edge.source == view.about
-        )
+        (edge,) = [e for e in view.edges if e.role == word("EdgeRole", "Target")]
+        assert view.nodes[edge.source].programs[0][
+            slice(*edge.span)
+        ] == body and edge.source == about(view)
         assert (
             view.nodes[edge.target].definition
             == target.nodes[target.offers[0].focus[0]].definition
@@ -232,12 +227,10 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     assert gradient[policy.vocabulary.cards[back_id]].norm() > 0
     env.step(position.actions[back.action])
     paying = observe(env)
-    assert paying.about is not None and paying.nodes[paying.about].definition == back_id
+    assert paying.nodes[about(paying)].definition == back_id
     pay(env)
     stacked = observe(env)
-    assert (
-        stacked.about is not None and stacked.nodes[stacked.about].definition == back_id
-    )
+    assert stacked.nodes[about(stacked)].definition == back_id
     resolve(env)
     actor = env.current_agent_index()
     assert actor is not None

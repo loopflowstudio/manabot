@@ -20,14 +20,16 @@ from manabot.verify.scene_modes import (
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_nodes import columns, word
+from tests.fixtures.scene_nodes import about, columns, enable_messages, word
 
 
 @pytest.fixture(scope="module")
 def policy() -> ScenePolicy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        return ScenePolicy(32, 4).eval()
+        model = ScenePolicy(32, 4).eval()
+        enable_messages(model)
+        return model
 
 
 @pytest.mark.parametrize("spell", [AZULA, EPIPHANY], ids=lambda spell: spell.name)
@@ -49,12 +51,12 @@ def test_swapping_targets_exchanges_their_printed_instructions(
             assert scene.nodes[-1].programs == [bullets[i]]
             assert columns(scene, -1)["operand"] == 0
             if i:
-                (edge,) = scene.edges
-                assert (
-                    scene.nodes[edge.source].programs[0][slice(*edge.span)]
-                    == bullets[0][1:-1]
-                    and edge.source == scene.about
-                )
+                (edge,) = [
+                    e for e in scene.edges if e.role == word("EdgeRole", "Target")
+                ]
+                assert scene.nodes[edge.source].programs[0][
+                    slice(*edge.span)
+                ] == bullets[0][1:-1] and edge.source == about(scene)
             logits, _ = policy(policy.prepare(scene))
             index = choose(branch, f"({name})")
             assert scene.offers[index].action == index and torch.isfinite(logits[index])
@@ -62,18 +64,25 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         assert any("Counterspell" in label for label in choices(branch))
         assert "Pass priority" in choices(branch)
         scene = observe(branch)
+        bindings = [a for a in scene.edges if a.role == word("EdgeRole", "Target")]
         assert [
-            scene.nodes[a.source].programs[0][slice(*a.span)] for a in scene.edges
+            scene.nodes[a.source].programs[0][slice(*a.span)] for a in bindings
         ] == [b[1:-1] for b in bullets]
-        assert [a.operand for a in scene.edges] == [0, 0]
+        assert [a.operand for a in bindings] == [0, 0]
         ends.append(policy.prepare(scene))
 
     left, right = ends
-    torch.testing.assert_close(left.edge_target, right.edge_target.flip(0))
-    source = left.edge_source[0]
-    assert source == left.edge_source[1]
-    nodes = [policy.encode_nodes(p, policy.encode_programs(p.programs)) for p in ends]
-    for node in [source, *left.edge_target]:
+    role = policy.vocabulary.words[word("EdgeRole", "Target")]
+    targets = left.edge_target[left.edge_role == role]
+    torch.testing.assert_close(
+        targets, right.edge_target[right.edge_role == role].flip(0)
+    )
+    first, second = left.edge_source[left.edge_role == role]
+    assert first == second
+    nodes = [
+        policy.attend_nodes([p], policy.encode_programs(p.programs))[0] for p in ends
+    ]
+    for node in [first, *targets]:
         assert not torch.allclose(nodes[0][node], nodes[1][node], atol=1e-7, rtol=0)
     permuted = shuffle_scene(left, seed=609)
     logits, value = policy(left)
@@ -87,7 +96,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     for p in ends:
         programs = policy.encode_programs(p.programs)
         blank = replace(p, edge_text=torch.full_like(p.edge_text, 0))
-        controls.append(policy.encode_nodes(blank, programs))
+        controls.append(policy.attend_nodes([blank], programs)[0])
     torch.testing.assert_close(*controls)
 
 
@@ -137,7 +146,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
 def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
     env = priority_root(("Opt", "Consider"), ("Island", "Island"))
     scene = observe(env)
-    assert scene.about is None
+    assert not any(e.role == word("EdgeRole", "About") for e in scene.edges)
     for spell in ("Opt", "Consider"):
         cast = choose(env, f"({spell})")
         (card,) = scene.offers[cast].focus
@@ -146,9 +155,8 @@ def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
         pay(env)
         assert "Pass priority" in choices(env)
         scene = observe(env)
-        assert scene.about is not None
-        assert scene.nodes[scene.about].definition == definition
-        assert scene.nodes[scene.about].kind == word("NodeKind", "Spell")
+        assert scene.nodes[about(scene)].definition == definition
+        assert scene.nodes[about(scene)].kind == word("NodeKind", "Spell")
         assert columns(scene, -1)["step_after_passes"] == 0
 
 
@@ -181,9 +189,11 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     choose(paired, "Target ")
     choose(paired, "(Forest)")
     view = observe(paired)
-    assert [view.nodes[a.source].programs[0][slice(*a.span)] for a in view.edges] == [
-        b[1:-1] for b in bullets
-    ]
+    assert [
+        view.nodes[a.source].programs[0][slice(*a.span)]
+        for a in view.edges
+        if a.span is not None
+    ] == [b[1:-1] for b in bullets]
 
     games: list[SceneInput[Tensor]] = []
     for pump in (False, True):
@@ -236,14 +246,14 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     def capture(module: torch.nn.Module, args: tuple[Tensor, ...]) -> None:
         args[0].register_hook(gradients.append)
 
-    with policy.attention[0].register_forward_pre_hook(capture):
+    with policy.blocks[0].register_forward_pre_hook(capture):
         scores, predicted = policy(right)
         torch.autograd.grad(
             scores[0] - scores[-1], policy.words.weight, retain_graph=True
         )
         torch.autograd.grad(predicted, policy.words.weight)
     assert len(gradients) == 2
-    assert all(g[0, lower].norm().item() > 0 for g in gradients)
+    assert all(g[lower].norm().item() > 0 for g in gradients)
 
     # Give both occurrences identical text; the two full evaluations now agree.
     controls = []
@@ -277,8 +287,7 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
         hidden = []
         for _ in range(5):
             owner_scene = observe(branch)
-            assert owner_scene.about is not None
-            face = owner_scene.nodes[owner_scene.about].definition
+            face = owner_scene.nodes[about(owner_scene)].definition
             assert face is not None
             if face_up is None and "Put Curator of Destinies" in choices(branch)[0]:
                 face_up = face

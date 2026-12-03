@@ -248,7 +248,9 @@ impl Projection<'_> {
                 return Err(AgentError("unnormalized Scene replacement event".into()));
             }
         };
-        self.scene.about = recipient;
+        if let Some(target) = recipient {
+            self.prompt_edges.push((EdgeRole::About, target));
+        }
         self.prompt_program.push(event.word());
         self.prompt_program.extend(terms);
         if let Some(node) = source.and_then(|object| self.replacement_object(object)) {

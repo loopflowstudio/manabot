@@ -9,7 +9,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, resolve, word
+from tests.fixtures.scene_nodes import about, columns, resolve, word
 
 
 def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
@@ -24,12 +24,11 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     scene = observe(env)
     names = definition_names(env)
     assert scene.prompt_kind == word("PromptKind", "Modes")
-    assert scene.about is not None
-    spell = scene.nodes[scene.about]
+    spell = scene.nodes[about(scene)]
     assert (
         spell.definition is not None and names[spell.definition] == "Uncharted Voyage"
     )
-    assert columns(scene, scene.about)["viewer_controls"] == 0
+    assert columns(scene, about(scene))["viewer_controls"] == 0
     (instructions,) = spell.programs
     assert (
         TOKEN_KINDS["variant"],
@@ -38,7 +37,7 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
     bindings = [
         edge
         for edge in scene.edges
-        if edge.source == scene.about and edge.role == word("EdgeRole", "Target")
+        if edge.source == about(scene) and edge.role == word("EdgeRole", "Target")
     ]
     (target,) = {edge.target for edge in bindings}
     assert len(bindings) == len(scene.offers) == 2

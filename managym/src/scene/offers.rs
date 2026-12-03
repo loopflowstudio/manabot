@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, nodes::Spell, program, Ability, Instructions,
-    NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
+    inset_word, instructions::effect_program, nodes::Spell, program, Ability, EdgeRole,
+    Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -80,7 +80,7 @@ impl Projection<'_> {
             cast.profile,
             &face.spell_effects_for_modes(chosen),
         )?;
-        self.scene.about = Some(node);
+        self.prompt_edges.push((EdgeRole::About, node));
         Ok(node)
     }
 
@@ -130,7 +130,7 @@ impl Projection<'_> {
                 ..
             } => {
                 let node = self.announced_ability(player, None, program(&ability.effects)?);
-                self.scene.about = Some(node);
+                self.prompt_edges.push((EdgeRole::About, node));
                 self.bind(
                     node,
                     &Instructions::whole(&ability.effects),
@@ -276,7 +276,8 @@ impl Projection<'_> {
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
-                    self.scene.about = Some(self.card(*object)?);
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.card(*object)?));
                     self.prompt_program = program(&(Effect::Cascade, below))?;
                     return self.offers(actions, |view, action| match action {
                         Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
@@ -293,7 +294,8 @@ impl Projection<'_> {
                     ..
                 } => {
                     self.scene.prompt_kind = PromptKind::Partition.word();
-                    self.scene.about = Some(self.card(looked[*next])?);
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.card(looked[*next])?));
                     return self.offers(actions, |view, a| {
                         let Action::ChooseMode { mode, .. } = a else {
                             return Err(unsupported(a));
@@ -410,7 +412,7 @@ impl Projection<'_> {
                     Some(game.pending_trigger_definition(t)),
                     program(&rule.shown(t.final_modes()))?,
                 );
-                self.scene.about = Some(source);
+                self.prompt_edges.push((EdgeRole::About, source));
                 if kind == ActionSpaceKind::Modal {
                     return self.modes(
                         actions,
@@ -434,7 +436,8 @@ impl Projection<'_> {
                 else {
                     return Err(AgentError("Scene combat prompt has no declarer".into()));
                 };
-                self.scene.about = Some(self.target(Target::Permanent(creature)));
+                let creature = self.target(Target::Permanent(creature));
+                self.prompt_edges.push((EdgeRole::About, creature));
                 self.scene.prompt_kind = if kind == ActionSpaceKind::DeclareAttacker {
                     PromptKind::DeclareAttacker
                 } else {
@@ -465,11 +468,10 @@ impl Projection<'_> {
             }
             (None, None) if kind == ActionSpaceKind::Priority => {
                 self.scene.prompt_kind = PromptKind::Priority.word();
-                self.scene.about = game
-                    .state
-                    .stack_objects
-                    .last()
-                    .map(|item| self.targets[&item.as_target()]);
+                if let Some(item) = game.state.stack_objects.last() {
+                    self.prompt_edges
+                        .push((EdgeRole::About, self.targets[&item.as_target()]));
+                }
                 self.offers(actions, |view, a| match a {
                     Action::PassPriority { .. } => Ok((vec![OfferRole::Pass.bare()], vec![])),
                     Action::CastSpell {
