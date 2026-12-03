@@ -148,3 +148,10 @@ I used the engine's damage assignment walk to recover the source and recipient
 of each amount at the pending split. The saved list counts discretionary
 choices across *all* attackers and skips forced amounts. Scene reads each
 arrow's amount as the same integer program used by the offers, including zero.
+
+## Opening hands
+
+I put each remembered library depth and printing together on its owner's player
+row. The engine already records viewer-specific library facts independently of
+card identity. That lets the chooser remember the bottom order through turn one
+without identifying a hidden object or adding an opening-hand row.

@@ -1,5 +1,17 @@
-at: 7723b370838a1eda140ed91ecc69dfb1de03b6ac
+at: 48e7e595d252ec402c29d4d5d639048d39948db2
 first:
+  - path: docs/engine-python.md
+    why: Opening choices and private library order through turn one
+  - path: managym/src/flow/opening.rs
+    why: Shared meaning of each opening action
+  - path: managym/src/scene/rows.rs
+    why: Opening prompts, offers and public player counts
+  - path: managym/src/scene/mod.rs
+    why: Pairs each known library depth with its printing
+  - path: managym/src/scene/offers.rs
+    why: Connects each opening choice to its native action
+  - path: tests/model/test_scene_opening.py
+    why: Plays swapped private placements through first priority
   - path: managym/README.md
     why: What each combat damage offer tells the attacker
   - path: managym/src/flow/combat_actions.rs
@@ -28,8 +40,6 @@ first:
     why: Builds matched native choices and trains each seed
   - path: managym/src/scene/instructions.rs
     why: Locates consuming spans inside effective spell and ability text
-  - path: managym/src/scene/mod.rs
-    why: Joins target arrows to those source spans
   - path: manabot/backends/torch/scene_policy.py
     why: Pools contextual spans and scores the batched board
   - path: tests/model/test_scene_programs.py
@@ -42,10 +52,6 @@ first:
     why: Carries each lifelink source into its own gain
   - path: managym/src/scene/replacements.rs
     why: Binds the proposed event, visible subject and offered rules
-  - path: managym/src/scene/rows.rs
-    why: Learned words for event kinds, sources and replacement rules
-  - path: managym/src/scene/offers.rs
-    why: Dispatches published decisions and decodes other offers
   - path: tests/model/test_scene_replacements.py
     why: Plays each replacement order through its outcome
   - path: managym/tests/rules/cr_614_replacement.rs
