@@ -69,7 +69,7 @@ Keep Runeclaw Bear · #142</pre>
 </ul>
 
 <h3>Engine Budget</h3>
-<p>The published FRA sync at <code>d99a1c7fd</code> was measured against the committed reference <code>5535060bb</code>, rebuilt on the same runner. The Lost Days repair only changes test code. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47008982943/job/143921872067">Engine Budget run</a></p>
+<p>The published FRA sync at <code>d99a1c7fd</code> was measured against the committed reference <code>5535060bb</code>, rebuilt on the same runner. The subsequent Lost Days and policy focus repairs only change test code. <a href="https://github.com/loopflowstudio/manabot/actions/runs/47008982943/job/143921872067">Engine Budget run</a></p>
 <table>
   <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
   <tbody>
@@ -78,7 +78,7 @@ Keep Runeclaw Bear · #142</pre>
     <tr><td>Slowest reply</td><td>1.371 s</td><td>1.397 s</td><td>+1.8%</td></tr>
   </tbody>
 </table>
-<p>All three stayed within the 10% budget. Both sides played the same 117,146 headless steps with the same digest. The three search digests, score digests, decision counts, action counts and simulation counts also matched. With 8,640, 7,360 and 6,784 simulations by seed, mean time per simulation was 2.97 to 2.97 ms, 2.09 to 2.10 ms and 2.04 to 2.08 ms. The small timing changes are within the spread between repeated samples of each side.</p>
+<p>All three stayed within the 10% budget. Both sides played the same 117,146 headless steps with the same digest. The three search digests, score digests, decision counts, action counts and simulation counts also matched. With 8,640, 7,360 and 6,784 simulations by seed, mean time per simulation was 2.97 to 2.97 ms, 2.09 to 2.10 ms and 2.04 to 2.08 ms. The small timing changes are within the variation observed across the repeated samples.</p>
 <p>Before the sync, the paired run against <code>b612847b7</code> measured 41,173 to 39,446 steps/s, 50.654 to 54.207 seconds total and 1.352 to 1.458 seconds for the slowest reply. Within that run the digests and simulation counts agreed by seed, while total search time rose 6.0%, 8.0% and 7.4%. The FRA reference and its candidate have different trajectories and digests from that earlier pair. Authored state and content hashes also changed with v40 and the catalog merge. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46999255304/job/143887218842">Pre-FRA budget run</a></p>
 <p>On the search path, cast offers reuse checked prohibitions and combat reuses layered reads. The completed turn is shared through <code>Arc</code>. It allocates once at the turn boundary, and shared cast lists copy on write. Hidden-hand sampling also checks viewer knowledge. The paired runs measure the combined effect for the headless engine and Search-64.</p>
 
@@ -111,7 +111,7 @@ Keep Runeclaw Bear · #142</pre>
 <h2>6. Questions and recorded choices</h2>
 
 <ol>
-  <li><strong>Repair the CI, sync and written-copy findings?</strong> (a) Fix all, as directed. The sync, written-cost repair and convergence are in the branch. The Lost Days witness now follows the caster’s order offers before checking the same five receipts and the 512-fact bound. The targeted reproduction passes with that repair.</li>
+  <li><strong>Repair the CI, sync and written-copy findings?</strong> (a) Fix all, as directed. The sync, written-cost repair and convergence are in the branch. The Lost Days witness now follows the caster’s order offers before checking the same five receipts and the 512-fact bound. The targeted reproduction passes with that repair. A separate model witness now uses deterministic focus weights so the expanded catalog’s seeded initialization cannot hide a correct gather. Both repairs pass locally.</li>
   <li><strong>File the mechanic proposals or QA findings?</strong> (a) Leave them unfiled, as directed. (b) Name a group to revisit later.</li>
   <li><strong>Keep the copy and library vocabulary?</strong> (a) Keep the accepted names and FRA’s compact turn-count form. (b) Revisit a specific spelling before a model learns it. The review kept <code>SpellTargetQuantifier::Any</code> to match FRA.</li>
   <li><strong>Ship Academy and recording with the rules examples?</strong> (a) Ship one PR, as directed. (b) Split that work. The existing direction selects (a).</li>

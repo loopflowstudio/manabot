@@ -1,4 +1,4 @@
-at: 54df2a24a97c322d51f7284c0aa7ef818b3c3c20
+at: 4a2e5c407dcf8cb18e9d800d86cb05d899c1d9a2
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
@@ -96,6 +96,8 @@ first:
     why: Check crew timing and same-name contributors
   - path: tests/semantic/test_text_observation.py
     why: Recover exact subjects and reproduce retained frame hashes
+  - path: tests/model/test_agent.py
+    why: Check policy focus with deterministic projection weights
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their eligible names
   - path: tests/env/test_observation_batch_archive.py

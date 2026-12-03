@@ -1017,3 +1017,10 @@ same runner. It recorded 38,575 to 38,321 steps/s, 54.928 to 55.206 s total
 Search-64, and 1.371 to 1.397 s for the slowest reply. All headless and
 search digests matched the FRA baseline. Per-seed counts and score digests
 agreed, and the timing differences were within repeated-sample variation.
+
+The published model check also failed at
+`test_focus_object_incorporation`. The expanded catalog changes the seeded
+initialization, and the test's action projection clipped both samples to zero.
+The failure reproduced locally. Commit `4a2e5c407` gives the witness a
+deterministic projection of the first focus slot and checks its exact value
+and absent-focus behavior. The focused check passed with that repair.
