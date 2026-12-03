@@ -157,3 +157,8 @@ Engine-measure fixture choices
 
 - To price Olivia's grants separately from her board, leave every Aura attached and omit only the granted state triggers. Measure both the native game step and the step returning an observation.
 - For Forebear, keep the graveyard size fixed by replacing extra copies with Gray Ogres. For Estate, keep both mana abilities and give the Blood activation the exact price for the initial Vampire count. The cast measurement ends at its payment decision.
+
+Entry profiling pass
+
+- The replacement and defender questions use the same layer evaluator at different times. Authority counts the existing battlefield. Krothuss needs the creature type on arrival so its eighth Airship can attack a chosen defender. The proposed permanent occupies one temporary layer slot and the game keeps the original zones.
+- Measure the unchanged Ogre operation with the same macOS instruction counter around each of the three release forks. The permanent test asserts the tapped arrivals and the ordering offers outside the timed operation.

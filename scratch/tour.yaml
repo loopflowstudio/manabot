@@ -1,7 +1,9 @@
-at: b125171b23650c4b88c95651ce605e69fa0b7853
+at: 0d261e9c0b5d774042556434f078e6618704aca3
 first:
   - path: scratch/plan.md
     why: cohort audit, primitives and slice findings
+  - path: managym/README.md
+    why: entry replacement timing and attacking defenders
   - path: managym/state/src/ability.rs
     why: new triggers, conditions, values and selectors
   - path: managym/state/src/card.rs
@@ -20,13 +22,21 @@ first:
     why: transform, damage-recipient, granted state triggers
   - path: managym/src/flow/resolution.rs
     why: enter attacking, reveal binding, counter removal
+  - path: managym/src/flow/proposed_event.rs
+    why: entry replacement and defender questions
+  - path: managym/src/flow/zones.rs
+    why: projected and committed permanent construction
   - path: managym/src/flow/layers.rs
-    why: AttachedMatches condition
+    why: entry characteristics against the battlefield at each choice
   - path: managym/src/flow/statics.rs
   - path: managym/src/agent/ability_description.rs
     why: text for the new variants
   - path: managym/cards/tests/cards/vow.rs
     why: directed card tests
+  - path: managym/cards/tests/cards/kld.rs
+    why: Authority at the eighth Airship threshold
+  - path: managym/examples/bench_states.rs
+    why: Ogre batch and VOW stress workloads
   - path: managym/cards/tests/cards/observability.rs
 hide:
   - path: managym/academy/fixtures/
