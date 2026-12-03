@@ -297,3 +297,10 @@ stage. The Scene check takes the published native offer directly.
 The prompt carries the counter kind and remaining count. Each native
 selection offers one counter of that kind and points to its recipient.
 The creature rows show completed placements through their counter badges.
+
+## Scry
+
+I reused the ordered edge for both drafts and bound it to the destination's
+`LibraryEnd` word. Scene reports ranks in draw order at both ends, so a new
+bottom pick sits above any earlier bottom picks. The existing viewer card
+walk supplies the inspected rows through the final pick.

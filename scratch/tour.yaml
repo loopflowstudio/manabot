@@ -1,41 +1,17 @@
-at: 3f99513a18451718df301dd95796b448cd80ce00
+at: 2d84e3e0523551184c67fe02e1c70e531f0b0643
 first:
   - path: docs/engine.md
-    why: Describes the Scene graph and Crashing Wave's prompt
+    why: Explains the inspection, draft and final placement
   - path: managym/src/scene/nodes.rs
-    why: Declares learned nodes, edges, and offer operands
+    why: Defines the Scry prompt word
   - path: managym/src/scene/offers.rs
-    why: Projects legal offers and their resolved operands
-  - path: managym/src/flow/retarget.rs
-    why: Owns the subject and atomic target assignment
-  - path: managym/src/scene/mod.rs
-    why: Binds target amounts to the slots that own them
-  - path: managym/src/scene/instructions.rs
-    why: Finds the consuming instruction from the effective program
-  - path: managym/src/scene/execution.rs
-    why: Links the work that resumes after retargeting
-  - path: manabot/scene/input.py
-    why: Reads instruction spans and amounts through shared programs
-  - path: manabot/backends/torch/scene_policy.py
-    why: Exchanges instruction-conditioned messages in every trunk block
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Checks event identity, visibility, and trigger renumbering
-  - path: tests/model/test_scene_counter_distribution.py
-    why: Scores each recipient and commits three stun counters
-  - path: tests/model/test_scene_target_shares.py
-    why: Checks unequal allocations through copying, retargeting, and resolution
-  - path: tests/model/test_scene_retarget.py
-    why: Scores both Invoker activations and resolves pending copies
-  - path: tests/model/test_scene_trigger_order.py
-    why: Scores and resolves both Ashroot Animist trigger orders
-  - path: tests/model/test_scene_surveil.py
-    why: Scores both destinations and orders the kept cards
-  - path: tests/model/test_scene_optional_payments.py
-    why: Links Ward and exercises alternative payments through resolution
-  - path: tests/model/test_scene_board.py
-    why: Checks the standing board links and their effect
-  - path: tests/model/test_scene_programs.py
-    why: Checks batched parity and gradients along both directions
+    why: Projects inspected cards, ranked drafts and legal placements
+  - path: managym/src/flow/decision.rs
+    why: Commits the draft after the final placement
+  - path: managym/cards/tests/cards/tla.rs
+    why: Verifies Gather’s exact library order and privacy
+  - path: tests/model/test_scene_scry.py
+    why: Scores Gather’s offers and checks Bumi’s private draft
   - path: scratch/plan.md
-    why: Records verification and the next scry pass
+    why: Records verification and the next Learn pass
 hide: []
