@@ -2,12 +2,14 @@
 
 import json
 from pathlib import Path
+from typing import Literal
 
 from etude.train.read import read
 import pytest
 
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.eval.training_corpus import UnknownCoverage, training_corpus
@@ -16,6 +18,7 @@ from manabot.infra.identity import file_sha256
 from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.checkpoint import write_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
+from manabot.scene.rows import SceneSpace
 from manabot.training.corpus import log_corpus_outcomes, log_corpus_setup
 from manabot.training.decks import UniformDecks, deck_cards
 from manabot.training.loops.self_play import CLOCKS, self_play
@@ -186,14 +189,29 @@ def test_logged_empty_outcomes_are_distinct_from_missing_evidence(
         training_corpus(data, 2)
 
 
-def test_mixed_disclosure_reads_as_a_share_of_the_games(tmp_path: Path) -> None:
+@pytest.mark.parametrize("family", ["v11", "scene"])
+def test_mixed_disclosure_reads_as_a_share_of_the_games(
+    tmp_path: Path, family: Literal["v11", "scene"]
+) -> None:
     source = UniformDecks(
         decks=tuple(
             Deck({name: 10}, {"Forest": 1}) for name in ("Plains", "Mountain", "Island")
         ),
         decklists="mixed",
     )
-    space = ObservationSpace()
+    if family == "scene":
+        scene_space = SceneSpace()
+        space: ObservationSpace | SceneSpace = scene_space
+        agent: ActorCritic | ScenePolicy = ScenePolicy(
+            16, 2, depth=1, space=scene_space
+        )
+    else:
+        v11_space = ObservationSpace()
+        space = v11_space
+        agent = ActorCritic(
+            v11_space,
+            ModelConfig(hidden_dim=8, num_attention_heads=2, world=WORLD_SETUP),
+        )
     collector = open_collector(
         space,
         Match(source.match_config()),
@@ -204,9 +222,6 @@ def test_mixed_disclosure_reads_as_a_share_of_the_games(tmp_path: Path) -> None:
         games_per_stream=2,
         deck_source=source,
         numerics=CollectionSession(device="cpu", seed=17402, precision="float32"),
-    )
-    agent = ActorCritic(
-        space, ModelConfig(hidden_dim=8, num_attention_heads=2, world=WORLD_SETUP)
     )
     try:
         with recording(
@@ -220,6 +235,10 @@ def test_mixed_disclosure_reads_as_a_share_of_the_games(tmp_path: Path) -> None:
     finally:
         close_collector(collector)
     corpus = training_corpus(read(tmp_path, "mixed", run.name), 1)
+    expected_input = ("scene", None) if family == "scene" else (None, 11)
+    assert corpus.sql(
+        "select policy_input, policy_input_version from runs"
+    ).fetchall() == [expected_input]
     (games,) = corpus.sql("select sum(games) from corpus").fetchone()
     shares = corpus.sql(SHARE).fetchall()
     disclosure = {
