@@ -196,16 +196,15 @@ def search_source_identity() -> str:
 class Root:
     """Worlds and nonnegative weights in sample order, actions in offer order.
 
-    Optional seeds have shape [worlds, actions] and bind the independent policy
-    draws to existing receipts. Otherwise the root seed generates them.
+    Seeds have shape [worlds, actions] and bind the independent policy draws
+    to the sampler's world and original offer order.
     """
 
     viewer: int
     worlds: Sequence[managym.Env | managym.GameSnapshot]
     weights: Sequence[float]
     actions: Sequence[int]
-    seed: int
-    rollout_seeds: Sequence[Sequence[int]] | None = None
+    rollout_seeds: Sequence[Sequence[int]]
 
 
 @dataclass(frozen=True)
@@ -308,9 +307,7 @@ def rollout_values(
                 "rollouts require a chooser, worlds, normalized weights and actions"
             )
         seeds = root.rollout_seeds
-        if seeds is not None and (
-            len(seeds) != shape[0] or any(len(row) != shape[1] for row in seeds)
-        ):
+        if len(seeds) != shape[0] or any(len(row) != shape[1] for row in seeds):
             raise ValueError("rollout seeds must align with worlds and actions")
         start = len(choices)
         for row, source in enumerate(root.worlds):
@@ -330,8 +327,7 @@ def rollout_values(
                 )
                 choices.append(action)
                 viewers.append(root.viewer)
-                entropy = (root.seed, row, action) if seeds is None else seeds[row][col]
-                rngs.append(np.random.default_rng(entropy))
+                rngs.append(np.random.default_rng(seeds[row][col]))
         weights_by_root.append(weights)
         spans.append(slice(start, len(choices)))
 
@@ -508,6 +504,18 @@ def physical_search_worlds(
         )
 
 
+def sample_search_target(target: FloatArray, *, seed: int) -> int:
+    """Draw from the same uniform variate for every stage of a decision."""
+    draw = np.random.default_rng(seed ^ 0xABCDEF).random()
+    supported = np.flatnonzero(target > 0)
+    # The cumulative sum can end just below one by roundoff.
+    at = min(
+        int(np.searchsorted(np.cumsum(target[supported]), draw, side="right")),
+        len(supported) - 1,
+    )
+    return int(supported[at])
+
+
 def search_decision_stages(
     runner: PolicyRunner,
     env: managym.Env,
@@ -579,8 +587,6 @@ def search_decision_stages(
     samples = physical_search_worlds(
         env, frame, viewer_hash, viewer=viewer, seed=seed, check=check
     )
-    # Use the same final action draw across stages so stages differ by evidence.
-    draw = np.random.default_rng(seed ^ 0xABCDEF).random()
     evidence: list[dict[str, int | float | bool]] = []
     sums = np.zeros(len(actions), dtype=np.float64)
     completed = 0
@@ -615,7 +621,6 @@ def search_decision_stages(
                         worlds,
                         [1 / len(worlds)] * len(worlds),
                         actions,
-                        seed,
                         branch_seeds,
                     )
                 ],
@@ -673,17 +678,11 @@ def search_decision_stages(
             "searched_actions": searched,
             "rollouts": evidence,
         }
-        # Guard against a cumulative sum ending just below 1 by roundoff.
-        supported = np.flatnonzero(target > 0)
-        at = min(
-            int(np.searchsorted(np.cumsum(target[supported]), draw, side="right")),
-            len(supported) - 1,
-        )
         receipt_sha256 = _digest(receipt)
         check()
         completed = total
         yield SearchDecision(
-            action=int(supported[at]),
+            action=sample_search_target(target, seed=seed),
             probabilities=target.tolist(),
             value=root_value,
             value_semantic="signed_outcome",

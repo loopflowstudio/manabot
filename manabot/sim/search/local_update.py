@@ -118,6 +118,8 @@ class LocalUpdateTeacher:
         sampler: SamplerArtifact | None = None,
         hand_sampler: SearchHandSampler | None = None,
     ) -> None:
+        if config.prior_floor:
+            raise ValueError("a prior floor requires a pooled local-update seat")
         self.likelihood = FrozenPolicyLikelihood(
             checkpoint, expected_sha256=sha256, backend=backend
         )
@@ -455,7 +457,6 @@ class LocalUpdateTeacher:
                 worlds,
                 [1 / world_count] * world_count,
                 supported_actions,
-                seed,
                 branch_seeds,
             )
             (result,) = rollout_values(

@@ -46,9 +46,7 @@ from manabot.sim.registration import (
     SearchSemantics,
     etude_compute_class,
 )
-from manabot.sim.search.local_update import local_search_source_sha256
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
-from manabot.sim.search.sampling import PhysicalDistribution, PhysicalHandSampler
 import managym
 
 
@@ -285,8 +283,6 @@ def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
 @dataclass(frozen=True)
 class SearchSeat:
     config: LocalSearchConfig
-    prior_floor: float
-    hands: PhysicalHandSampler
     policy: ResidentPolicy
 
 
@@ -421,8 +417,6 @@ def checkpoint_sampler(
             )
         search = SearchSeat(
             LocalSearchConfig.model_validate(registration.player_spec["config"]),
-            registration.player_spec["prior_floor"],
-            PhysicalHandSampler(PhysicalDistribution()),
             forward,
         )
     return Sampler(
@@ -484,7 +478,8 @@ def scalar_players(
 
 @lru_cache(maxsize=1)
 def pooled_search_source_sha256() -> str:
-    return canonical_sha256((arena_source_sha256(), local_search_source_sha256()))
+    search_source = Path(managym.__file__).with_name("search.py")
+    return canonical_sha256((arena_source_sha256(), file_sha256(search_source)))
 
 
 def registration(
@@ -525,7 +520,6 @@ def registration(
         player_spec = {
             "kind": "local_update",
             "config": config.model_dump(),
-            "prior_floor": player.config.get("prior_floor", 0.01),
             "implementation_source_sha256": pooled_search_source_sha256(),
         }
         search_semantics = SearchSemantics(

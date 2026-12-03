@@ -2,7 +2,7 @@
 
 The recording uses Academy's physical draw and neural rollout loop. Offline
 scores slice the same depth/world/action cube. Playing strength uses Etude's
-four-leg replay-checked arena and the arena's compatible physical prior.
+four-leg replay-checked arena with the same physical draw.
 """
 
 from __future__ import annotations
@@ -79,8 +79,8 @@ TURNS = (3, 6, 9)
 WORLD_GRID = (8, 16, 32, 64, 128, 256, 512)
 DEPTH_GRID = (6, 12, 20, 40)
 FLOOR_GRID = (0.0, 0.003, 0.01, 0.03)
-ALPHA_GRID = (0.0, 0.02, 0.1)
-BETA_GRID = (0.25, 0.5, 1.0)
+ALPHA_GRID = (0.0, 0.002, 0.02, 0.1)
+BETA_GRID = (0.01, 0.02, 0.25, 0.5, 1.0)
 GPU_DEALS = 12
 GPU_SLOTS = 8
 GPU_CHECKPOINT = CheckpointRef(
@@ -304,7 +304,6 @@ def record_position(
         [sample.snapshot for sample in samples],
         [1 / worlds] * worlds,
         actions,
-        position.seed,
         [sample.branch_seeds for sample in samples],
     )
     first_forward, initial_forward_seconds = len(session.rows), session.seconds
@@ -497,6 +496,7 @@ def seatings(
         config = LocalSearchConfig(
             worlds=arm.worlds,
             depth=arm.depth,
+            prior_floor=arm.prior_floor,
             alpha=arm.alpha,
             beta=arm.beta,
             decision_seconds=120,
@@ -507,7 +507,6 @@ def seatings(
                 "name": name,
                 "config": {
                     "local_update": config.model_dump(mode="json"),
-                    "prior_floor": arm.prior_floor,
                 },
             }
         )

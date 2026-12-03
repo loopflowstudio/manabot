@@ -2,19 +2,25 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import islice
 from time import monotonic
 
 from etude.errors import RetryRequested
 import numpy as np
 
-from manabot.belief.state import ViewerHistory
 from manabot.eval.agents import ForwardError, SearchSeat, checked_logits, prepare_batch
 from manabot.policy.admission import Spec
-from manabot.sim.search.local_update import local_world_count, sample_local_target
-from manabot.sim.search.sampling import materialize_hand_world
+from manabot.sim.search.local_update import local_world_count
 import managym
-from managym.decision import Observation
-from managym.search import FloatArray, Root, regularized_update, rollout_values
+from managym.decision import DecisionFrame
+from managym.search import (
+    FloatArray,
+    Root,
+    physical_search_worlds,
+    regularized_update,
+    rollout_values,
+    sample_search_target,
+)
 
 
 @dataclass(frozen=True)
@@ -45,29 +51,32 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
 
     check()
     engine = snapshot.restore()
-    viewer = snapshot.acting_player
-    assert viewer is not None
-    observation = Observation.from_json(engine.semantic_observation_json(viewer))
-    hands = request.seat.hands
-    prepared = hands.prepare(engine, ViewerHistory.from_observation(observation))
+    frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
+    viewer = frame.actor
     count = local_world_count(request.seat.config, request.seed)
-    batch = hands.sample(prepared, count=count, seed=request.seed, check=check)
-    rng = np.random.default_rng(request.seed ^ 0x345ABC)
-    worlds: list[managym.GameSnapshot] = []
-    branch_seeds: list[list[int]] = []
-    for hand in batch.hands:
-        check()
-        seed = int(rng.integers(0, 2**63))
-        world = materialize_hand_world(
-            engine, observation, prepared.constraints_json, hand, seed
+    samples = list(
+        islice(
+            physical_search_worlds(
+                engine,
+                frame,
+                engine.semantic_viewer_state_hash(viewer),
+                viewer=viewer,
+                seed=request.seed,
+                check=check,
+            ),
+            count,
         )
-        worlds.append(world.snapshot())
-        # Reserve each offer's seed even if that offer falls below the floor.
-        seeds = rng.integers(0, 2**63, size=len(request.prior))
-        branch_seeds.append([int(seeds[action]) for action in request.actions])
+    )
     check()
     return Root(
-        viewer, worlds, [1 / count] * count, request.actions, request.seed, branch_seeds
+        viewer,
+        [sample.snapshot for sample in samples],
+        [1 / count] * count,
+        request.actions,
+        [
+            [sample.branch_seeds[action] for action in request.actions]
+            for sample in samples
+        ],
     )
 
 
@@ -120,5 +129,5 @@ def search_actions(
         target = regularized_update(
             request.prior, values, reference, alpha=config.alpha, beta=config.beta
         )
-        chosen.append(sample_local_target(target, request.seed))
+        chosen.append(sample_search_target(target, seed=request.seed))
     return chosen

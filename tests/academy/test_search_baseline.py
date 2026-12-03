@@ -9,12 +9,17 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import inference
 from manabot.backends.inference import mlx_available
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
-from manabot.sim.policy_provider import BaselineFactory, BaselineSession
+from manabot.sim.policy_provider import (
+    BaselineFactory,
+    BaselineSession,
+    baseline_device,
+)
 import managym
 from managym.academy import server
 from managym.academy.opponent import set_policy_registry
@@ -22,6 +27,22 @@ from managym.academy.watch import WatchRequest, create_watch, inspect_watch, ste
 from managym.bots import passive_policy
 from managym.policy import PolicyRegistry, PolicySpec
 from managym.search import SearchConfig
+
+
+def test_baseline_uses_cpu_when_mlx_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
+    monkeypatch.setattr(
+        inference, "device_available", lambda target: target in {"cpu", "mps"}
+    )
+    assert baseline_device() == "cpu"
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
+    assert baseline_device() == "cpu"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mps")
+    assert baseline_device() == "mps"
 
 
 def write_search_checkpoint(path: Path, *, hidden_dim: int = 8) -> None:

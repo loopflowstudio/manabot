@@ -21,3 +21,9 @@ From concept review 2 (2026-12-03 03:26), headless defaults taken for pass 4:
 14. **`prior_floor` is a `LocalSearchConfig` field** (default 0, omitted when 0). Becomes hard to change once a rental records registrations — confirm at ship-review.
 15. **Apple Silicon without MLX uses CPU, not MPS;** MLX joins `play-runtime` under the darwin-arm64 marker.
 16. **Publish with strength pending** behind admission Task `2fb07f` if it has not landed by ship time.
+
+Pass 4 choices from the rescore and implementation:
+
+17. **Show Quick (16×12) and Thorough (128×12)** at alpha 0.02 and beta 1. Both matched the deep target's mode at every sampled position and use the regularization frozen for strength evaluation. The 64-world arm remains a GPU finalist.
+18. **Use the registered Etude compute class to identify pooled seats.** Default-zero floor settings serialize exactly as they did before. Arena action draws share Academy's sampler, and the audited teacher keeps its historical draw stream.
+19. **Share complete-offer encoding between raw choice and offer analysis.** A single widened action capacity per analysis batch preserves the next choosers' legal offers.

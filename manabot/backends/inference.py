@@ -60,7 +60,10 @@ def cuda_total_memory_bytes() -> int:
 
 
 def select_device(
-    device: EvalTarget | None = None, *, etude_device: str | None = None
+    device: EvalTarget | None = None,
+    *,
+    etude_device: str | None = None,
+    preferred: tuple[EvalTarget, ...] = EVAL_DEVICES,
 ) -> EvalTarget:
     """Use the requested device, the environment override, or the first available."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
@@ -71,9 +74,10 @@ def select_device(
         source = "ETUDE_EVAL_DEVICE"
         requested = etude_device or os.environ.get(source)
         if not requested:
-            return next(target for target in EVAL_DEVICES if device_available(target))
+            return next(target for target in preferred if device_available(target))
         if requested == "metal":
-            requested = "mlx" if mlx_available() else "mps"
+            metal_fallback = "mps" if "mps" in preferred else "cpu"
+            requested = "mlx" if mlx_available() else metal_fallback
         elif requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"

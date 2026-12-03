@@ -34,7 +34,7 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
     ]
     actions = list(range(engine.action_count()))
     seeds = [[100 * row + action for action in actions] for row in range(len(worlds))]
-    root = Root(viewer, worlds, [0.25] * len(worlds), actions, 5, seeds)
+    root = Root(viewer, worlds, [0.25] * len(worlds), actions, seeds)
     layout = managym.ObservationLayout()
     [scalar_threads] = rollout_values(
         [root], uniform, layout, depth=6, threads=1, check=lambda: None
@@ -90,7 +90,7 @@ def test_weighted_deck_worlds_share_a_frontier_and_leave_the_root_intact() -> No
     worlds = hypothesized_worlds(engine, batch, fmt, seed=7).worlds
     assert len(worlds) == 2
     weights = [world.sample.weight for world in worlds]
-    root = Root(viewer, [world.engine for world in worlds], weights, [0], 11)
+    root = Root(viewer, [world.engine for world in worlds], weights, [0], [[11], [12]])
     rows: list[int] = []
 
     def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
@@ -132,7 +132,6 @@ def test_physical_rollout_prefix_matches_a_smaller_pruned_search() -> None:
             [world.snapshot for world in worlds],
             [1 / count] * count,
             offers,
-            17,
             [[world.branch_seeds[action] for action in offers] for world in worlds],
         )
         [result] = rollout_values(

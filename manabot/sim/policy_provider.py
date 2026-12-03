@@ -40,11 +40,11 @@ from managym.policy import (
     PolicyDecision,
     PolicyDescriptor,
     PolicyDetail,
-    PolicyEvaluation,
     PolicySession,
     PolicySpec,
     PolicyView,
     ValueEstimate,
+    encode_policy_observations,
 )
 from managym.search import policy_probabilities
 
@@ -77,10 +77,15 @@ def runner_identity(
 
 
 def checkpoint_runner(summary: CheckpointSummary) -> str:
-    device = select_device()
+    device = baseline_device()
     if summary.model_config is None:
         return runner_identity(device)
     return runner_identity(device, resolve_eval_precision(device, summary.model_config))
+
+
+def baseline_device() -> EvalTarget:
+    """Use MLX or CUDA for interactive inference, with CPU as the fallback."""
+    return select_device(preferred=("cuda", "mlx", "cpu"))
 
 
 def _deck_name(deck: managym.Deck) -> str:
@@ -240,7 +245,7 @@ class BaselineSession:
         self.spec = spec
         self._rng = random.Random(seed)
         checkpoint = resolve("torch").read_policy(spec.artifact)
-        device = select_device()
+        device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
         self.runner_identity = runner_identity(device, precision)
         self.evaluator: PolicyEvaluator | None = load_evaluator(
@@ -251,8 +256,13 @@ class BaselineSession:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        evaluation = self.read(view)
-        probabilities = evaluation.probabilities
+        layout = self.observation_layout()
+        assert self.evaluator is not None
+        batch = encode_policy_observations([view.observation], layout)
+        logits, values = self.evaluate(batch)
+        (prior,) = policy_probabilities(logits, [len(view.choices)])
+        probabilities = tuple(float(p) for p in prior)
+        semantic = self.evaluator.policy.value_semantic or "undeclared critic units"
         action = (
             max(range(len(view.choices)), key=probabilities.__getitem__)
             if self.spec.config.get("deterministic", False)
@@ -261,7 +271,10 @@ class BaselineSession:
             )[0]
         )
         return PolicyDecision(
-            view.choices[action], view.binding, probabilities, evaluation.value
+            view.choices[action],
+            view.binding,
+            probabilities,
+            ValueEstimate(float(values[0]), view.seat, semantic),
         )
 
     def observation_layout(self) -> managym.ObservationLayout:
@@ -282,27 +295,6 @@ class BaselineSession:
             # A regressed scalar may overshoot its signed outcome targets.
             values = values.clip(-1, 1)
         return logits, values
-
-    def read(self, view: PolicyView) -> PolicyEvaluation:
-        layout = self.observation_layout()
-        assert self.evaluator is not None
-        count = len(view.choices)
-        if count > layout.limits.actions:
-            capacities = layout.limits.as_dict()
-            capacities["actions"] = count
-            layout = managym.ObservationLayout(
-                limits=managym.ObservationLimits(**capacities),
-                focus_objects=layout.focus_objects,
-                policy_history=layout.policy_history,
-            )
-        batch = managym.encode_observation_batch([view.observation], layout)
-        logits, values = self.evaluate(batch)
-        (probabilities,) = policy_probabilities(logits, [count])
-        semantic = self.evaluator.policy.value_semantic or "undeclared critic units"
-        return PolicyEvaluation(
-            tuple(float(p) for p in probabilities),
-            ValueEstimate(float(values[0]), view.seat, semantic),
-        )
 
     def close(self) -> None:
         if self.evaluator is not None:
@@ -480,7 +472,7 @@ class HostedPolicy:
         return PolicyDescriptor(
             name=name,
             provider="manabot",
-            runner=runner_identity(select_device()),
+            runner=runner_identity(baseline_device()),
             artifacts={"actor": sha},
             config={"hosted_id": str(self.entry["id"])},
             group="Hosted default" if self.is_default else "Hosted",

@@ -46,7 +46,11 @@ from manabot.sim.frames import (
 )
 from manabot.sim.performance import EvalPerformance
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
-from manabot.sim.registration import PlayerRegistration, require_open_decklists
+from manabot.sim.registration import (
+    ETUDE_COMPUTE_CLASSES,
+    PlayerRegistration,
+    require_open_decklists,
+)
 from manabot.sim.replay import replay_environment
 from manabot.sim.supervision import failure_record, is_game_error
 import managym
@@ -128,7 +132,7 @@ def resolve_game_match(
             registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
             or (
                 registration.player_spec["kind"] == "local_update"
-                and "prior_floor" in registration.player_spec
+                and registration.compute_class_id in ETUDE_COMPUTE_CLASSES
             )
         )
         and (space := spaces[registration.player_id]) is not None

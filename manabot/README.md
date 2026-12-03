@@ -425,7 +425,10 @@ import numpy as np
 from managym.search import Root, regularized_update, rollout_values
 
 # worlds: snapshots or materialized Env branches; weights: normalized world weights
-root = Root(viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions, seed=42)
+root = Root(
+    viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions,
+    rollout_seeds=branch_seeds,  # One seed per world and searched action.
+)
 [result] = rollout_values([root], evaluate_batch, layout, depth=12, threads=8, check=check)
 # result.values has shape [len(worlds), len(searched_actions)]; result.pooled == weights @ result.values
 restricted_base = np.zeros_like(base_probs)

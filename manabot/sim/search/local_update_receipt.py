@@ -33,6 +33,9 @@ class LocalSearchConfig(BaseModel):
     depth: int = Field(default=2, ge=1)
     full_probability: float = Field(default=1, ge=0, le=1)
     cheap_worlds: int = Field(default=1, ge=1)
+    prior_floor: float = Field(
+        default=0, ge=0, le=1, exclude_if=lambda floor: floor == 0
+    )
     alpha: float = Field(default=0.02, ge=0)
     beta: float = Field(default=1.0, gt=0)
     decision_seconds: float = Field(default=1, gt=0)

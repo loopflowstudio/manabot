@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import random
 import sys
-from typing import Protocol, TypeAlias
+from typing import Protocol, TypeAlias, runtime_checkable
 import uuid
 
 import numpy as np
@@ -153,12 +153,6 @@ class PolicyDecision:
     value: ValueEstimate | None = None
 
 
-@dataclass(frozen=True)
-class PolicyEvaluation:
-    probabilities: tuple[float, ...]
-    value: ValueEstimate
-
-
 class PolicySession(Protocol):
     """Per-seat policy instance.
 
@@ -176,11 +170,27 @@ class PolicySession(Protocol):
     def close(self) -> None: ...
 
 
+@runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
     def observation_layout(self) -> managym.ObservationLayout: ...
     def evaluate(
         self, batch: managym.ObservationBatch
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
+
+
+def encode_policy_observations(
+    observations: Sequence[managym.Observation], layout: managym.ObservationLayout
+) -> managym.ObservationBatch:
+    """Encode complete offers, widening the action axis when a chooser needs it."""
+    count = max(len(obs.action_space.actions) for obs in observations)
+    if count > layout.limits.actions:
+        capacities = layout.limits.as_dict() | {"actions": count}
+        layout = managym.ObservationLayout(
+            limits=managym.ObservationLimits(**capacities),
+            focus_objects=layout.focus_objects,
+            policy_history=layout.policy_history,
+        )
+    return managym.encode_observation_batch(observations, layout)
 
 
 class Policy(Protocol):

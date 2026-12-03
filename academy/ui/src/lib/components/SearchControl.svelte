@@ -21,12 +21,10 @@
     decision_seconds: number;
   }
 
-  // Mirror-search v2 uniform-hand settings (experiments/reports/search-mirror.md):
-  // depth 20, alpha 0.02, beta 0.01 across 4 / 8 / 16 worlds.
+  // Hosted Academy policy measurements in experiments/reports/search_sweep.md.
   const PRESETS: readonly SearchPreset[] = [
-    { id: 'quick', label: 'Quick (4 worlds · depth 20)', worlds: 4, depth: 20, alpha: 0.02, beta: 0.01, decision_seconds: 30 },
-    { id: 'standard', label: 'Standard (8 worlds · depth 20)', worlds: 8, depth: 20, alpha: 0.02, beta: 0.01, decision_seconds: 30 },
-    { id: 'strong', label: 'Strong (16 worlds · depth 20)', worlds: 16, depth: 20, alpha: 0.02, beta: 0.01, decision_seconds: 30 },
+    { id: 'quick', label: 'Quick (16 worlds · depth 12)', worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
+    { id: 'thorough', label: 'Thorough (128 worlds · depth 12)', worlds: 128, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
   ];
 
   let customMode = $state(false);
@@ -119,6 +117,6 @@
         </label>
       </div>
     {/if}
-    <p class="type-caption text-ink-2">Uniform belief (physical deal) · α = {value.alpha} · β = {value.beta} · {value.decision_seconds} s per decision. A timeout keeps the decision for explicit retry.</p>
+    <p class="type-caption text-ink-2">Uniform belief (physical deal) · α = {value.alpha} · β = {value.beta} · {value.decision_seconds} s per decision. A timeout uses the finished probe or offers a retry.</p>
   {/if}
 </fieldset>

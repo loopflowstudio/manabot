@@ -2024,11 +2024,12 @@ Search-capable policies can use the shared composition below.
 
 #### Search
 
-Choose a registered policy, then change its **Search** control from **None
-(raw policy)** to **Search**. This works for the opponent in Play and
-for either Watch seat. Its configuration includes the exact budget; details retain the magnetic
-mirror update algorithm and recorded identities. While a decision is pending, the board shows
-its search budget and elapsed waiting time. Reload preserves the configuration.
+Choose a registered policy, then select **Quick** (16 worlds) or **Thorough**
+(128 worlds) in its **Search** control. Both presets use depth 12, alpha 0.02,
+beta 1 and a 30-second ceiling. **Custom** lets you set the worlds and depth.
+The control works for the Play opponent and either Watch seat. While a decision
+is pending, the board shows its search budget and elapsed waiting time. Reload
+preserves the configuration. [Hosted policy measurements](../experiments/reports/search_sweep.md)
 
 | Setting | Default | Range |
 |---|---|---|
@@ -2046,7 +2047,7 @@ including foretold slots and rejection against retained selection commitments;
 it is distinct from the historical `physical-compatible-hand/v1` sampler.
 
 At the root, search evaluates the base policy once. It keeps the highest-prior
-action and prunes other actions below the prior floor. If one action remains,
+action and prunes other actions below the 0.01 prior floor. If one action remains,
 search plays it immediately with zero rollouts. Otherwise, every sampled world is
 tried under each searched root action in parallel through `managym.VectorEnv`,
 with one batched policy-and-value forward per ply. Both rollout seats use that
@@ -2060,13 +2061,12 @@ belief. The update also uses a uniform action reference for regularization; this
 is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
-When `worlds` exceeds the initial probe stage, search completes a fast probe
-stage first and then refines with the remaining worlds. Each stage yields a
-complete `SearchDecision`. If the decision ceiling expires **after** the probe
-stage finishes, search returns the last completed stage's decision (reporting
-the completed world count). If it expires **before** the first stage finishes,
-no bot action commits: the pending decision remains on the board with **Retry
-search**. Only an explicit retry tries it again; reconnecting or changing
+When the budget exceeds 16 worlds, search completes a 16-world probe first and
+then refines with the remaining worlds. Academy shows the last completed stage
+and its world count when the decision settles. If the ceiling expires **after**
+the probe finishes, Academy uses the probe. If it expires **before** the first
+stage finishes, the pending decision remains on the board with **Retry search**.
+Only an explicit retry tries it again; reconnecting or changing
 priority stops does not. The retry checks the match and revision. Other search
 failures report their reason without substituting another policy.
 
@@ -2076,10 +2076,12 @@ evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
 on the current view alone. Recurrent and action-only policies still play and
 Watch, with search unavailable and a reason. Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
-or raw-policy fallback. Manabot's baseline provider loads on the best available
-device and precision (`MLX bf16` on Apple Silicon, `CUDA bf16` on aligned CUDA
-models, or `CPU float32`; `MANABOT_EVAL_DEVICE` overrides) and records that
-backend and precision in its runner identity.
+or raw-policy fallback. The locked `./scripts/play` environment includes MLX
+on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
+when available on other hosts, with CPU float32 as the automatic fallback. The
+hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
+backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
+explicitly. The runner identity records the backend and precision.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact

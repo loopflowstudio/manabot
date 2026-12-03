@@ -668,19 +668,21 @@ from etude.eval.records import checkpoint_player
 searcher = checkpoint_player(ref).model_copy(
     update={
         "config": {
-            "local_update": {"worlds": 16, "depth": 12, "decision_seconds": 5},
-            "prior_floor": 0.01,
+            "local_update": {
+                "worlds": 16, "depth": 12, "decision_seconds": 5, "prior_floor": 0.01,
+            },
         }
     }
 )
 ```
 
-The paired arena uses compact compatible-prior search over open decklists.
-The checkpoint must have a signed-outcome critic and take observation-only
-inputs. A prior floor leaving one offer commits it without materializing
-worlds. Otherwise each decision uses its configured world allocation. The
-arena records the search settings in the player registration and keeps the
-committed action and its state digest in the game record.
+The paired arena draws physical worlds from open decklists with the same
+sampler as Academy. The checkpoint must have a signed-outcome critic and take
+observation-only inputs. The optional prior floor defaults to zero. If it leaves
+one offer, search commits that offer without drawing worlds. Otherwise each
+decision uses its configured world allocation. The arena records the search
+settings in the player registration and keeps the committed action and its
+state digest in the game record.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a

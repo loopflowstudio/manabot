@@ -49,7 +49,7 @@ from manabot.sim.replay import read_trace, replay_failure, replay_game
 import managym
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
-from managym.search import Evaluate, RolloutValues, Root
+from managym.search import Evaluate, PhysicalSearchWorld, RolloutValues, Root
 
 
 @pytest.fixture
@@ -238,7 +238,12 @@ def test_local_update_pools_waiting_paired_legs(
     searcher = pilot.model_copy(
         update={
             "config": {
-                "local_update": {"worlds": 2, "depth": 2, "decision_seconds": 30}
+                "local_update": {
+                    "worlds": 2,
+                    "depth": 2,
+                    "decision_seconds": 30,
+                    "prior_floor": 0.01,
+                }
             }
         }
     )
@@ -250,6 +255,15 @@ def test_local_update_pools_waiting_paired_legs(
     calls: list[int] = []
     pooled_frontiers: list[int] = []
     rollout = search_seat.rollout_values
+    physical_search_worlds = search_seat.physical_search_worlds
+    world_draws: list[int] = []
+
+    def count_worlds(*args: Any, **kwargs: Any) -> Iterator[PhysicalSearchWorld]:
+        for world in physical_search_worlds(*args, **kwargs):
+            world_draws.append(world.seed)
+            yield world
+
+    monkeypatch.setattr(search_seat, "physical_search_worlds", count_worlds)
 
     def count_roots(
         roots: Sequence[Root],
@@ -304,6 +318,8 @@ def test_local_update_pools_waiting_paired_legs(
                     if reg["player_id"] == "candidate"
                 )
                 assert candidate["player_spec"]["kind"] == "local_update"
+                assert candidate["player_spec"]["config"]["prior_floor"] == 0.01
+                assert "prior_floor" not in candidate["player_spec"]
                 receipt, _ = replay_game(game)
                 assert receipt.passed
             games_by_match[match.key] = [
@@ -314,6 +330,7 @@ def test_local_update_pools_waiting_paired_legs(
         evidence[slots] = games_by_match
     assert evidence[1] == evidence[8]
     assert pooled_frontiers and max(pooled_frontiers) > 2
+    assert world_draws
     assert policies.loads == 1
 
 

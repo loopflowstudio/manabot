@@ -190,17 +190,11 @@ class PlayerRegistration(StrictModel):
                     "config",
                     "implementation_source_sha256",
                 }
-                if "prior_floor" in self.player_spec:
-                    required.add("prior_floor")
-                    floor = self.player_spec["prior_floor"]
-                    if (
-                        type(floor) not in (int, float)
-                        or not 0 <= floor <= 1
-                        or config.sampling != "compatible_prior"
-                        or config.rollout_evidence != "compact"
-                        or self.compute_class_id not in ETUDE_COMPUTE_CLASSES
-                    ):
-                        raise ValueError("invalid pooled local-update configuration")
+                if self.compute_class_id in ETUDE_COMPUTE_CLASSES and (
+                    config.sampling != "compatible_prior"
+                    or config.rollout_evidence != "compact"
+                ):
+                    raise ValueError("invalid pooled local-update configuration")
                 if config.sampling == "learned":
                     required.add("sampler")
                     sampler = SamplerArtifact.model_validate(

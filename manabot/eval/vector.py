@@ -421,7 +421,9 @@ def choose_search_round(
         try:
             root = prepare_search(request, snapshot)
         except BaseException as error:
-            if not (is_game_error(error) or isinstance(error, TimeoutError)):
+            if not (
+                is_game_error(error) or isinstance(error, (SearchError, TimeoutError))
+            ):
                 raise
             decision_errors[slot] = error
         else:
@@ -539,7 +541,7 @@ def step_round[M: Match](
                 (base,) = policy_probabilities(
                     logits[row : row + 1], [int(prepared.legal[row].sum())]
                 )
-                prior, actions = restrict_prior(base, seat.search.prior_floor)
+                prior, actions = restrict_prior(base, seat.search.config.prior_floor)
                 if len(actions) == 1:
                     chosen[slot] = (actions[0], monotonic() - began)
                     continue

@@ -436,12 +436,11 @@ At each of the seat's deliberate decisions (automation is skipped) the runner
 is called on the walk's observation and Env, its `BotDecision` kept as a
 `DecisionAnnotation` plus the value semantic, its sampled action discarded.
 The walk checks each step's actor and action description, not whole boards.
-Each offer's estimate after it is read through the session's history-free
-`evaluate` at the next decision on a clone: the seat's own value when it
-chooses next, else the opponent's negated, in a world `determinize`d from the
-seat's perspective. Closed decklists cannot be re-dealt, so those estimates
-are absent. A manabot value belongs to the chooser, so no value is read from
-a seat that is not choosing.
+Analysis steps each offer on a clone. One history-free `evaluate(batch)`
+call reads the next choosers' observations together. Opponent estimates use a
+world `determinize`d from the analysed seat's view and are converted back to
+that seat's perspective. With closed decklists, opponent estimates are absent.
+Terminal offers take the actual game result from the clone.
 
 A runner error or divergence stops the analysis with its reason; saved
 decisions stay. A `running` row whose process is gone reads as stopped.

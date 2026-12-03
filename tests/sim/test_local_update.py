@@ -1,6 +1,7 @@
 """Analytic mixing, exact branch replay and current-world collection proofs."""
 
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,15 @@ from managym._managym import AgentError
 from managym.decision import Observation
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
 from managym.search import regularized_update
+
+
+def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
+    config = LocalSearchConfig(prior_floor=0)
+    assert sha256(config.receipt_config_json().encode()).hexdigest() == (
+        "dd02531499e43fdda64beb96a76194ae7c630a9da047343fef5964dbbc021a72"
+    )
+    assert "prior_floor" not in config.model_dump()
+    assert LocalSearchConfig(prior_floor=0.01).model_dump()["prior_floor"] == 0.01
 
 
 def small_match() -> MatchConfig:

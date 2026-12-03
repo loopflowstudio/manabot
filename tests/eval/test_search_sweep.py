@@ -67,5 +67,6 @@ def test_finalists_share_deals_and_checkpoint_with_distinct_match_keys() -> None
             search, base = panel.players
             assert search.checkpoint == base.checkpoint == GPU_CHECKPOINT
             assert search.config["local_update"]["worlds"] == arm.worlds
-            assert search.config["prior_floor"] == arm.prior_floor
+            assert search.config["local_update"]["prior_floor"] == arm.prior_floor
+            assert set(search.config) == {"local_update"}
             assert not base.config
