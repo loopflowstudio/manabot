@@ -1,3 +1,4 @@
 # Direction from ship-review (2026-12-03)
 
 - Jack Heart: "can we update the card-plan skill to suggest looiking at all of htem" — after asking why card planning only looked at Phase. Done in 7245d74b3: `card-batch` and `concept-review` now name Phase, Forge and XMage together with entry points in each.
+- Ship-review decisions (Jack Heart, 2026-12-03), verbatim: "(1) CI fails on four real problems: Fix here (2) scratch/ is tracked in the PR: Drop (3) Reshape TargetSpec into one target clause over a set of zones: File Task (4) The land-type check uses a debug assertion: Drop (5) Countering only an ability that is the first target; Academy history doesn't name exploit or training: Drop". TargetSpec filed as Task 8a4f26 (coverage Wave). Question 3 (CounterAbility retired with no successor) was not answered; as built.

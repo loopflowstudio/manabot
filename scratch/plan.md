@@ -254,6 +254,14 @@ The review compared the retained `fc16e59d4` base with a fresh locked, default-f
 
 The measured gain applies to wide training declarations. Both curated workloads still cost slightly more than base. Separate 12-second CPU profiles of the opening search workload recorded 28,824 samples on base and 28,700 on candidate. `firing_triggers` accounted for 0.87% and 0.84% of sampled cycles, respectively. Shared board evaluation accounted for 19.2% and 17.5%. Together with the earlier step profiles and the six stress boards, these measurements leave no further card-specific optimization supported by this pass. Shared board evaluation remains an `engine-performance` follow-up.
 
+### Slice 9 — ship-review: fix CI failures on PR #726 (Fix here)
+
+Ship-review decision (2026-12-03): "CI fails on four real problems: Fix here". CI run 47147221123 failed:
+1. Integration evaluation-long, `tests/eval/test_card_evaluation.py::test_tiny_checkpoint_match_captures_verified_native_facts`: debug panic `runtime program tokens outside the policy vocabulary: (1, 0x230ea790), (1, 0x47144d73)` at `managym/src/cards/tokens.rs:354`. Find which new runtime tokens (likely exploit/training/counter-removal/turn-history or the serde-skipped event provenance) are missing from `managym/src/agent/record_vocabulary.rs` and register them; add a test that would have caught it.
+2. Rust Tests `checked_in_schema_is_generated_from_rust_projection_authority` (`tests/canonical_replay_tests.rs:186`) and Protocol v1 Conformance `checked_in_schema_is_generated_from_the_rust_authority` (`tests/experience_protocol_tests.rs:150`): patch `protocol/*.schema.json` to match what `schemars` derives.
+3. Integration model `tests/env/test_observation_batch_archive.py:49,181`: tests pin `proliferated` as the last `player_turn_state` column; update for the appended `plus_one_counters_put_on_creatures`.
+Run each failing test locally (debug for Rust), then push. Leave `scratch/` tracked (finding dropped).
+
 ## Review targets
 
 Met at `63b0ae67b` (realign pass 3). The concept review after Slice 6 raised one Fix-here finding: the silent `false` arm for `SharesNoLandTypeWithYourLands`. Slice 7 (`65fae756e`) replaced it with a `debug_assert!` that names `Game::captured_selection_predicate`, and added a should-panic test. The Hiveheart Shaman debug tests still pass. The five earlier targets are unchanged: one `Effect::Counter`, a shared `select_one_or_lki`, no `you_control_land_type`, and no `PlayerId(0)` reflexive controller. A `verify_plan.py` receipt exists at `227e7a25f`. All 48 cards were defined and tested at that review. Slice 8 follows from the subsequent performance profile. The ship-review items are the assertion-over-(a)/(b) choice and the `Effect::Counter` name, both recorded above, plus the deferred findings below.
