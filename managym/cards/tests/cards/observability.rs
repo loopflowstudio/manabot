@@ -690,7 +690,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 11] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
     let TurnState {
         player_controls: _,
         active_player: _,

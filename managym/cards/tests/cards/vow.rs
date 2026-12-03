@@ -5857,9 +5857,12 @@ fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
     }
     assert_eq!(s.game().characteristics(at_player).pt(), (1, 2));
     assert_eq!(s.game().characteristics(at_ajani).pt(), (2, 2));
+    // CR 511.3: creatures stay attacking through the end of combat step.
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 19);
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 2);
+    assert_eq!(s.game().characteristics(at_player).pt(), (1, 2));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(
         s.game().characteristics(at_player).pt(),
         (2, 2),
