@@ -738,6 +738,39 @@ fn known_decklist_skips_tokens_spell_copies_and_hidden_cards() {
 }
 
 #[test]
+fn known_decklist_excludes_a_token_copy_shuffled_into_the_library() {
+    const DRAGON: &str = "Ran and Shaw";
+    let deck = Deck::new(counts(&[("Island", 29), (DRAGON, 1)]), counts(&[]));
+    let mut game = game(&[("Island", 29), (DRAGON, 1)], &[]);
+    let original = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .map(|&card| game.state.object_of(card))
+        .find(|&object| game.state[object].name == DRAGON)
+        .unwrap();
+    let original = game.move_object(original, ZoneType::Graveyard);
+    let values = default_content_pack().copiable_values(&game.state[original]);
+    let token = game.prepare_token_copy(&values, OWNER, &[]);
+    let token = game.move_object(token, ZoneType::Battlefield);
+    assert_eq!(main(&game), counts(&[(DRAGON, 1)]));
+
+    let token = game.move_object_with_entry(
+        token,
+        ZoneType::Library,
+        ZoneEntry {
+            shuffle_library: Some(false),
+            ..ZoneEntry::default()
+        },
+    );
+    assert_eq!(game.state.zones.zone_of(token), Some(ZoneType::Library));
+    assert!(game.finish_state_based_batch());
+    assert_eq!(game.state.zones.zone_of(token), None);
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[(DRAGON, 1)]));
+    game.hypothesize_decklist(&known, &deck, 1).unwrap();
+}
+
+#[test]
 fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
     let mut game = game(&[("Island", 29), ("Clone", 1)], &[]);
     let top = game.library_from_top(VIEWER).next().unwrap();
