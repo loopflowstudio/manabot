@@ -430,6 +430,31 @@ as MTG-543's current receipt. The wider
 text-observation run hit its five-minute timeout in a long-game
 decision-memory test. Engine Budget timing remains with CI.
 
+## Ship-review decision pass 1
+
+One more build pass is warranted. The publication pass refreshed the
+semantic-kernel receipt and five Academy opening fixtures. The published
+head's Academy contracts run then found a stale live/headless parity
+receipt at revision zero and a terminal authority receipt whose only
+differences are content and state digests. The same run records 174 commands
+and the same terminal winner as the FRA receipt.
+
+Record a new authority and parity pair for the composed catalog alongside
+the frozen FRA originals. Update the active receipt paths in
+`conformance/authored_match_receipt.py` and `conformance/authored_match_parity.py`,
+their bound digest constants and exact presentation expectations where
+needed. Use the generators in `conformance/README.md`. Run
+`tests/academy/test_authored_match_authority.py` and
+`tests/academy/test_authored_match_parity.py` to verify the same strategic
+commands, terminal outcome, viewer projections and stale rejection. Refresh
+the reading order and republish after the evidence checks pass.
+
+Ship review corrected the Allies at Last token witness. The remaining
+shared CI failures are documented in `scratch/ship-review.page.html`.
+Engine Budget passed for `af6fcf626`, with matching step and search digests,
+−6.17% steps/s, +6.05% search total and +6.30% worst reply relative to the
+recorded reference. Keep the refactor's design.
+
 ## Deferred findings
 
 - `TargetShare` vs `TargetDivision` may be one idea (one card each;

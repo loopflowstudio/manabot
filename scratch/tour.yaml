@@ -1,43 +1,43 @@
-at: 8f75ad77c
+at: bd51a02d4897a73e7dfacf0ff2af23fd3f8678ff
 first:
   - path: docs/engine.md
-    why: Card author examples and rules for available bindings
+    why: Card-author examples and the rules for available bindings
   - path: managym/state/src/ability.rs
-    why: Value algebra and exhaustive binding requirements
+    why: Composed values, selectors, and their binding requirements
   - path: managym/state/src/card.rs
-    why: Composed values in continuous effects and spell discounts
+    why: Shared values in continuous effects and spell discounts
+  - path: managym/cards/src/eld.rs
+    why: The Great Henge and Fabled Passage in composed form
+  - path: managym/cards/src/mid.rs
+    why: Search Party Captain prices declared attackers
   - path: managym/src/flow/value.rs
-    why: Shared evaluation; player values read players_for_selector
+    why: Shared arithmetic, aggregation, and binding checks
   - path: managym/src/flow/resolution.rs
-    why: One player selector for values and effects; frame reads; LKI for moves
+    why: Resolution reads and last known information for departures
+  - path: managym/src/flow/layers.rs
+    why: Continuous effects read the intermediate board
   - path: managym/src/flow/play.rs
-    why: Both spell discount forms bind their source
+    why: Spell discounts bind the source that grants them
   - path: managym/src/flow/proposed_event.rs
-    why: Damage replacement amounts bind their source
+    why: Damage replacement binds its own source
   - path: managym/src/flow/statics.rs
     why: Condition checks declare the bindings they supply
-  - path: managym/src/flow/layers.rs
-    why: Intermediate board reads and dependency tracking
-  - path: managym/cards/src/fdn.rs
-    why: Morbid uses the shared creature-death quantity
-  - path: managym/cards/src/fra.rs
-    why: Bloodline Recollector uses that quantity; Threshold is a shared helper
   - path: managym/src/agent/ability_description.rs
-    why: Composed values preserve grouping and Morbid wording
+    why: Composed quantities and comparisons render in prose
   - path: managym/src/cards/token_renames.rs
-    why: Dispositions for the retired program tokens
+    why: Retired program tokens and stored policy bindings
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog audit catches unavailable reads and unclassified slots
-  - path: managym/tests/rules/cr_614_replacement.rs
-    why: Damage replacement rejects reads requiring a resolution frame
+    why: Catalog audit checks bindings and reports unclassified slots
   - path: managym/src/flow/resolution_tests.rs
-    why: Binding, pricing, and sacrificed-token witnesses
+    why: Pricing, delayed timing, and sacrificed-token tests
   - path: managym/src/agent/ability_description/value_tests.rs
-    why: Every numeric value form reaches tokens and descriptions
+    why: Tests connect numeric value forms to tokens and descriptions
   - path: managym/cards/tests/cards/observability.rs
-    why: Printed program tokens and Station stack text
+    why: Card program tokens and Station stack text
+  - path: tests/semantic/test_static_ability_tokens.py
+    why: The composed discount token reaches Python
   - path: conformance/README.md
-    why: Seeded replay evidence for the composed catalog
+    why: Replay evidence for the composed catalog
 hide:
   - path: managym/academy/fixtures/
-    why: Regenerated digests and frame identities from existing commands
+    why: Original commands with regenerated digests and frame identities

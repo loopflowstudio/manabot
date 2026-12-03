@@ -131,3 +131,26 @@
   current turn's attacker count.
 - Refresh Academy from MTG-543's opening Commands and re-record the composed
   values evidence with the combined catalog. Keep MTG-543's frozen receipts.
+
+## MTG-622 ship-review, decision pass 1
+
+- Iterate for the authored-match evidence. The publication pass reproduced
+  semantic-kernel outcomes and the five Academy opening decision kinds.
+  Academy contracts then exposed two other live consumers of frozen evidence.
+  The terminal match still uses 174 commands and has the same winner.
+  Keep the FRA receipts and add a composed-catalog pair.
+- Keep the two target-share reads and the dedicated graveyard query. Revisit
+  the first with an end-to-end division trace if requested and the second
+  when another card needs a player aggregate.
+- Keep the existing `ContextRead` traversal. A concrete retention gap would
+  justify touching observation and trigger callers together.
+- The Teval hang is tracked in MTG-671 with reproductions on both engines.
+  Keep the pre-existing generic life-loss wording outside this refactor.
+  No additional Task cleared the bar.
+- The published head's Engine Budget passed against the recorded reference.
+  Use its paired artifact for timing. The earlier Pass 4 sample remains
+  historical evidence of matching trajectories.
+- Leave the shared CI repairs with MTG-543. The exact parent has the same
+  eight failing Rust cases and diagnostics, the protocol schema failure,
+  three observation archive layout failures and three simulator failures.
+  The extra CPU gradient tolerance failure can be retried in CI.
