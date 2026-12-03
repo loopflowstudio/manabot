@@ -388,60 +388,30 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 ## Passes
 
-- Pass 1 is committed as `ea38aa709`. Shared value evaluation powers The Great Henge, Banner of Kinship and Sanguine Indulgence. Thirteen focused debug tests passed, covering arithmetic, selection, layer dependencies, cost pricing and token dispositions. The test build temporarily supplied `count: 1` in two inherited `SacrificeCost` fixtures in `flow/mana/tests/manual_payment.rs`. The fixture edits were restored after the build.
+All implementation passes are done; details are in git.
 
-- Pass 2 is committed as `559ead373`. Card programs and their consumers use the 16-value algebra, with 29 retired variants classified and filtering on selectors. Seventeen focused engine tests and 23 directed card tests passed, including White Lotus Tile with a noncreature Kindred permanent, Station with a departed payer, and Nine-Lives Familiar. The two inherited payment fixtures now declare `count: 1`. Full suites, pinned pilot, and Engine Budget remain deferred.
+- Pass 1 `ea38aa709`: shared `ValueEnv` evaluator.
+- Pass 2 `559ead373`: card programs on the composed algebra; 29 variants retired.
+- Pass 2b `b10a3a05f`: comparisons, spell discounts, continuous P/T composed.
+- Pass 3 `8c71ac6b6`: exhaustive value witnesses and token dispositions.
+- Pass 4 `a36fa4398`: full debug nextest 2,780 passed; release step/search
+  digests matched `7420322e6` (timing deferred to CI: host load 47–171;
+  samples in `.cache/engine-budget/mtg-622-pass4/`).
+- Pass 5 `dfba864e0`, `ae39ea3a7`: `ValueNeeds` binding checks, LKI `Moved`
+  population, `floor_at`; pinned pilot and public API unchanged.
+- Pass 6 `858bff671`, `4cb3edfae`, `6da1b07ce`: final acceptance after syncing
+  `450b455dd`; new conformance receipt (same 14 cases, 3,055 commands,
+  outcomes unchanged) and Academy fixtures replayed to the same decisions.
+  MTG-543 Pass 12a (`b853e9083`) owns the `LayerValue`/`LayerCount` deletion.
+- Pass 7 `62abc7a95`: closed both Pass 6 review findings. Damage replacement
+  amounts bind their source, static and intervening-if checks use
+  `ValueNeeds`, and the catalog audit reports unclassified value slots by JSON
+  pointer. The only such slot was Nine-Lives Familiar's `Move.with_counter`, and
+  the audit now checks its bindings. Ten focused debug tests and the debug
+  cards crate check passed.
 
-- Pass 2b is committed as `b10a3a05f`. Comparisons, spell discounts, and continuous P/T use the shared evaluator. Off-battlefield CDAs bind the affected printing and same-layer conditions follow their dependency on earlier type changes. The pass classified retired program tokens, including the former layer fields and aliases. Thirty-three focused debug tests passed with an unoptimized test build. The final entry-copy ownership filter passed the library check.
-
-- Pass 3 is committed as `8c71ac6b6`. Exhaustive witnesses pair serialized values with their descriptions, which preserve nesting and explain the set aggregates. The audit found dispositions for 54 removed variants and closing tokens across three stack revisions, plus five orphaned fields. The six new witnesses, four retirement tests, nine description tests and 97 card observability tests passed in an unoptimized debug build. Maze’s End witnesses its dedicated ten-name threshold, and the attack-description assertion follows the inherited wording. The rebuilt CPython 3.13 extension passed the pinned pilot and public API checks against the existing fixtures.
-
-- Pass 4 (validation, `a36fa4398` + notes `bea50d3a3`). Full unoptimized
-  debug nextest (`ci` profile, 2 threads): 2,780 passed. The catalog guard's
-  retired `SourceCountersAtLeast` match became a typed `Compare` check
-  (`a36fa4398`); the six timeouts and three `bench_states` self-tests passed on
-  optimized debug rerun. Remaining failures are not this Task's:
-  `search_state_contract` ×2 and `match_fixtures` hit MTG-543's fixture drift
-  (120/13/572 → 120/16/574; MTG-543 Pass 12 refresh), and the frozen v6
-  inventory's 14 trace assertions fail because the content digest moved
-  (`077ed2545` → `7fbec7fa9`, `ContentPack::content_digest` hashes card
-  definitions) — review with MTG-543's versioned conformance refresh. Release
-  C/R/R/C pair against `7420322e6`: every step and search digest matched;
-  search wall time +18.6% but search CPU −1.1% under load average 47–171, so
-  the timing gate is deferred to the CI runner. Samples in
-  `.cache/engine-budget/mtg-622-pass4/`.
-
-- Pass 5 (`dfba864e0`, `ae39ea3a7`). `ValueNeeds` checks authored and evaluated bindings, spell discounts and `ActiveIf` read their source, deaths compose through `PlayerQuantity`, filtered `Moved` reads share the property population, and the lower clamp is `floor_at`. All 137 focused Rust cases passed across the initial run and targeted reruns. The follow-ups also passed Alacrian Jaguar's saddled trigger, Koh's inherited Morbid description and all four token retirement tests. The rebuilt CPython 3.13 debug extension passed the pinned pilot without changes to its fixture and matched the published API snapshot. Full debug and timing checks remain for CI.
-
-### Pass 6 — Final acceptance
-
-After syncing `450b455dd`, checked the 15 value variants, the catalog's value
-bindings and token dispositions, and the passing heavy-match fixture and
-search-state contract. Corrected the Zookeeper example and dropped a stale
-catalog audit branch in `858bff671`. The rebuilt CPython 3.13 extension passed
-the pinned pilot and public API checks against the existing fixtures.
-
-The combined catalog needed a new conformance receipt (`4cb3edfae`). The
-same 14 seeded cases exercised 3,055 commands and kept their command counts
-and terminal outcomes. Their trace and final-state hashes bind the new
-catalog digest. All 39 focused debug checks passed, including the refreshed
-inventory and a frozen replay. Live Academy fixtures replayed the existing
-commands to the same decision kinds (`6da1b07ce`). All eight targeted
-navigation and Learn checks passed. Full debug suites and Engine Budget
-timing remain for CI.
-
-Stack coordination is settled: MTG-543's plan at `450b455dd` records its
-Pass 12a (`b853e9083`, in this branch's history) as the `LayerValue`/
-`LayerCount` deletion, so neither Task builds the merge again.
-
-- Pass 7 (`62abc7a95`). Damage replacement amounts bind their source, and
-  static and intervening-if checks use `ValueNeeds`. The catalog audit reports
-  unclassified composed values by JSON pointer and found one existing slot:
-  the count in Nine-Lives Familiar's `Move.with_counter` tuple. The guard now
-  checks the bindings of that tuple entry. Ten focused debug tests passed,
-  including the catalog audit, Tomik, Fated Firepower, Nine-Lives Familiar,
-  and rejection of `X` in damage replacements. The debug cards crate check
-  passed. Full suites and Engine Budget timing remain for CI.
+**Next: ship-review.** CI runs what remains: the full debug Rust suite and
+Engine Budget timing on one runner.
 
 ## Deferred findings
 
