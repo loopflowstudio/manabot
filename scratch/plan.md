@@ -318,20 +318,7 @@ cards.
 
 ### Slice 4 — done (`93e27c3c9`): entering face at CR 616.1d in `member_question`; see Build progress.
 
-### Slice 5 — Conformance, Academy/Python/LLM parity & card-batch handoff checks (~30–40 min)
-- **Work:**
-  1. Check `conformance_tests`, Academy opening/navigation fixtures (`tests/academy/`), and `tests/model/test_pinned_pilot.py`. Re-record mutable evidence only where the CR 601.2a / 601.2g–h rules correction genuinely changes an intermediate state digest, stating the exact cause (never masking a regression).
-  2. Run `managym/cards/tests/cards/observability.rs` (`every_effect_variant_reaches_the_learning_tokens`), rebuild and atomically install the native extension, and run all required Python admission, text-observation, record-coverage, and card-batch handoff checks (`docs/development.md#card-batch-handoff-checks`):
-     ```bash
-     (cd managym && cargo test --test conformance_tests)
-     (cd managym && cargo test -p managym-cards --test catalog scryfall::)
-     (cd managym && cargo test -p managym-engine --lib state_edit)
-     (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)')
-     uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-     uv run --extra dev pytest tests/model/test_input_scales.py -q
-     uv run --extra dev pytest tests/model/test_record_coverage.py tests/model/test_pinned_pilot.py -q
-     ```
-  3. Record exact command results and the tested commit in `scratch/plan.md`.
+### Slice 5 — done (`c5aa85042`, `b603d80de`): conformance evidence, Academy demo digests and pinned pilot re-recorded for the CR 601.2a cast order; see Handoff Checks Record.
 
 ---
 
@@ -350,4 +337,22 @@ cards.
 
 ## Handoff Checks Record
 
-*(To be populated with tested commit and pass results by `card-implement` / `compress` on Slice 5.)*
+Tested commit `b603d80de` (2026-12-03), extension rebuilt from it and installed.
+
+**Cause of every re-recorded digest:** the spell moves to the stack at CR 601.2a. In a field-by-field diff of the 14 regenerated semantic-kernel traces against base `87905b30c`, commands, action spaces, outcomes and per-game event totals are identical. Each `CastSpell` step's event boundary now includes the hand-to-stack move, which used to land at payment completion. Mid-cast state hashes, 48 pending-choice digests and the final hashes (from stack object allocation order) change with it. The authored-match receipt keeps its 174 commands and identical prompt, offer and event family counts. Its semantic events move between decisions, and the Academy demo labels all replayed unchanged. The pinned pilot replayed the same game. Decision 16, a mana payment with the creature spell now on the stack, moved by 3.7e-5 with an unchanged rank.
+
+| Check | Result |
+|---|---|
+| `cargo test --test semantic_conformance_tests` | 20 passed (14 frozen cases re-recorded as `evidence-cast-order.json`) |
+| `cargo test --test conformance_tests` | 3 passed |
+| `cargo test -p managym-cards --test catalog scryfall::` | 10 passed |
+| `cargo test -p managym-engine --lib state_edit` | 23 passed |
+| nextest observability `every_effect_variant_reaches_the_learning_tokens` | 1 passed |
+| `cargo check -p managym --features python` | ok |
+| `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` | 14 passed |
+| `pytest tests/model/test_input_scales.py test_record_coverage.py test_pinned_pilot.py` | 18 passed, pinned pilot re-recorded (`b603d80de`), then 1 passed |
+| `pytest tests/academy/test_authored_match_authority.py test_authored_match_parity.py` | passed after `*-cast-order.json` receipts (`RUL5_PARITY_OK commands=174`) |
+| `pytest tests/academy/test_learn_evidence.py test_choice_navigation.py test_learn_setup.py` | 30 passed after `refresh_academy_fixtures.py` |
+| `scripts/verify_plan.py run` (whole branch, base `87905b30c`) | passed, 430 s (Python 288 passed) |
+
+Deferred to CI: the full Rust suite in debug, Engine Budget (keyword-granting anthems now append `entry_ability_changes` on each board rebuild), Academy UI e2e.
