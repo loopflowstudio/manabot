@@ -1,19 +1,23 @@
-at: 1a08e6a4c7adeffcefebfeb239913600cb755bcb
+at: 35516101dfca6f887a536f7b94f1cf0eae67efd2
 first:
   - path: managym/README.md
-    why: Mana choices and the Wolfrider example
+    why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
     why: Rules scope and measurements across board sizes
   - path: managym/src/flow/play.rs
     why: Move and price the announced spell
   - path: managym/src/flow/payment.rs
     why: Ordered costs and their receipts
+  - path: managym/src/flow/mana/help.rs
+    why: Delve offers and graveyard arrival credit
   - path: managym/src/flow/mana/coupled.rs
-    why: Full payment witnesses and individual source feasibility
+    why: Payment witnesses and fixed mana source checks
   - path: managym/src/flow/mana.rs
     why: Source offers and automatic payment consumers
   - path: managym/src/flow/proposed_event.rs
     why: Order entry replacements before choosing the face
+  - path: managym/cards/tests/cards/blb.rs
+    why: Food choices, graveyard destinations, and paid receipts
   - path: managym/cards/tests/cards/vow.rs
     why: Wolfrider payments and replacement choices through native play
   - path: managym/examples/bench_states.rs

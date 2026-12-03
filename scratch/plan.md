@@ -412,6 +412,28 @@ Both release `bench_states` commands above reproduced all 68 per-operation witne
 
 Debug checks passed with two build jobs. The two Wolfrider tests took 4.46 s, the 27 payment and layer checks took 61.39 s, the five `bench_states` and `bench_layers` self-tests took 54.58 s, and `cargo check -p managym-cards` took 7.23 s. Times include builds. The pass verifier against `c640713e2` passed in 341.578 s at `1a08e6a4c` (2,385 Rust tests and 218 Python tests).
 
+#### Feed the Cycle payment, Slice 9
+
+Pass base `c535fcafe`, implementation `35516101d`. With Teval, one Swamp, N nontoken Foods and N graveyard cards, reserving the final Food now checks the remaining cost directly. Opening delve takes one exact exile on this board. The engine still checks each card separately when a payment rule can distinguish it.
+
+| Native operation | Base instructions, millions (4 / 8 / 16) | Slice 9 instructions, millions (4 / 8 / 16) |
+|---|---:|---:|
+| Cast Feed to the forage choice | 1.395 / 2.721 / 7.019 | 1.362 / 2.508 / 5.759 |
+| Choose the first Food and open delve | 0.678 / 1.445 / 4.165 | 0.497 / 0.829 / 1.719 |
+
+The Food choice rebuilt the layer board **1 / 1 / 1** times (base **4 / 8 / 16**). Casting still took **17 / 25 / 41** rebuilds. The per-operation instruction probe counted just the native step on a fork. All seven sized recipes retained their combined digests and all 68 per-operation witness digests. The nine Feed checkpoint observations, continuations and captures matched byte-for-byte (SHA-256 `2165e67ed8621994f2b2f3adb0998c2991d4641d8578564d0bb7291954fe0ed3`). A separate comparison stepped every offered Food and each subsequent delve choice, including the sacrificed Food. All 102 records of actions, resulting states and next offers matched (SHA-256 `e2d775de37bd4b84241bbbffff0f5844412f900caa95c8e7f12bb1b0c2ac9817`).
+
+The Feed card test covers an owned Food, an opponent-owned Food under the payer's control, and a Food redirected to exile. Only the first supplies its own delve card. The layer-dependent improvise test offers a Forest for delve while withholding the graveyard creature that keeps an untapped helper an artifact. After the helper pays its pip, the creature is offered too.
+
+| Default-feature release workload | Base instructions | Slice 9 instructions | Base / Slice 9 wall |
+|---|---:|---:|---:|
+| 512 games, 116,980 steps | 36,270,618,222 | 36,618,274,634 (+0.96%) | 2.94 / 3.03 s |
+| Three search seeds, 40 decisions each | 686,678,075,315 | 696,659,963,867 (+1.45%) | 44.05 / 51.59 s |
+
+Both runs retained their step and score digests, action counts, simulation counts and zero cap hits. A second build restored the original order of the fixed-source board checks. It used 36,627,120,739 instructions for steps and 696,477,609,083 for search with the same behavior. That experiment was discarded. The speedup is specific to Feed payment; the cause of the additional curated search and step work remains open.
+
+Debug checks passed with two build jobs. The three Feed tests took 50.96 s, the 24 coupled-board tests took 89.89 s, the 14 layer-cache and fixed-source payment tests took 56.80 s, and the five benchmark example self-tests took 81.89 s. Times include builds. The cards crate check passed in 0.08 s. The verifier against `c535fcafe` passed at `35516101d` in 246.376 s (2,386 Rust tests and 218 Python tests).
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -435,15 +457,9 @@ Debug checks passed with two build jobs. The two Wolfrider tests took 4.46 s, th
 
 ### Slice 7 — done (`87920c930`): F1 one router (`advance_payment`; spend completion records waterbending and drops `Mana`), F2 `Game::sacrifice_feeds_graveyard`, `NO_MANA` doc. Pure refactor, no digest change. Checks: vow 135, tla 505, tdm 22, a_c 89, d_g 147; `flow::` 360; `rules_tests` 296; semantic conformance 20 unchanged; `cargo check -p managym --features python`; verify_plan `--base f4ed63744` passed (321 s). All five Review targets met. No planned pass remains.
 
-### Slice 8 — done (`1a08e6a4c`). Wolfrider source and color checks try missing pips first. See the measured results above. Slice 9 is next.
+### Slice 8 — done (`1a08e6a4c`). Wolfrider source and color checks try missing pips first. See the measured results above.
 
-### Slice 9 — Price Feed's one Food and its delve choices once where equivalent
-
-**Hypothesis.** Choosing one Food currently reserves it, then examines the other Foods as candidates for a remaining sacrifice count of zero. Once the Food is selected, the delve enumerator also forks for each graveyard card on the Teval board. Teval's unconditional delve permission cannot itself change a remaining mana source when an unrelated graveyard card is exiled. The measured Food pick costs 0.67M, 1.44M and 4.15M instructions across the three sizes.
-
-**Deletion.** For the final sacrifice, check the rest of the payment directly with the existing reservation and arrival credit. Drop construction and partitioning of the unused candidate list. At the delve offer, use one affordability check for the remaining pips when the board's payment rules prove that the particular exile cannot affect them. Reuse the shared payment arithmetic and keep an object-specific fork for graveyard readers, triggered mana, replacements and source dependencies. Count the Food's arrival once and only if its card will reach the payer's graveyard.
-
-**Focused check.** Rerun `feed-delve` at 4/8/16. Look for the final Food choice to lose its per-candidate scans of the other Foods and for the number of board rebuilds while opening delve to cease tracking graveyard size on the independent board. Compare instructions for both cast and Food pick, the full ordered offers and the resulting state after each pick. Retain the checks for a Food token with another graveyard card, redirected Food, tapped versus untapped Foods, graveyard-reading mana and a delve exile that changes an artifact's type.
+### Slice 9 — done (`35516101d`). Reserve the final sacrifice directly and share the exact delve proof on fixed-source boards. See the Feed measurements above.
 
 ### Slice 10 — Borrow the mana cost when delve grants no arrival credit
 
@@ -451,7 +467,7 @@ Debug checks passed with two build jobs. The two Wolfrider tests took 4.46 s, th
 
 **Deletion.** Pass the priced cost by reference through `can_pay_priced_spell`, `payable_with_help_and_life`, `announced_obligations` and `cost_obligations` when it has no generic reduction. Materialize a reduced cost only for a positive credit. Keep the division between potential discards, proposed sacrifices and already chosen arrivals so no card pays twice.
 
-**Focused check.** Repeat the four-decision prefix against the unmodified candidate. Require the same score digest and lower instructions. Confirm the full candidate search and step digests, both normal S2 boards' zero coupled searches, and the positive and negative Teval/Thrill, Feed, flashback, Bargain and sacrifice checks. The remaining matched-search difference needs fresh attribution after this slice.
+**Focused check.** Repeat the four-decision prefix against the unmodified candidate. Require the same score digest and lower instructions. Confirm the full candidate search and step digests, both normal S2 boards' zero coupled searches, and the positive and negative Teval/Thrill, Feed, flashback, Bargain and sacrifice checks. Use `35516101d` as the new engine baseline and retain the comparison to the pre-Slice 9 search. The additional 1.45% full-search work in Slice 9 and the remaining matched-prefix difference need separate attribution after this slice.
 
 For all three slices, keep the native action order and skipping, observation capacities, replay and fork behavior. Scope any feasibility reuse to the payment and its current state. Keep the debug comparisons to exact search. Re-run both release examples without benchmark features and the seven sized recipes after implementation. Where work counters feed a diagnostic digest, compare full offers and resulting states independently before accepting a changed witness digest.
 

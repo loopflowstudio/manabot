@@ -29,3 +29,5 @@
 - For engine-measure, the recorded 768-simulation search prefix is the control for isolating branch overhead. It keeps the score digest and native configuration fixed. CPU profiles used the running main thread after macOS `sample` produced no report. Temporary diagnostic binaries supply attribution only.
 
 - Slice 8 changes search order only for the Boolean check after a particular mana source or color. Priority enumeration retains the canonical first witness recorded by the benchmark. This preserves the per-query witness digest and concentrates the saving on opening and stepping the payment, where the profile found repeated sacrifices.
+
+- Slice 9 keeps the canonical payment search for casting and uses the first graveyard card as the representative only for a Boolean delve offer on independent fixed-source boards. This retains an executable proof on the actual board, preserves witness order, and lets debug builds compare every other card against its own exile.
