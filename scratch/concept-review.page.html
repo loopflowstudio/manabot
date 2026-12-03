@@ -1,42 +1,20 @@
-<h1>Concept review 6 — pro-game corpus with a position per play (MTG-539)</h1>
+<h1>Concept review 7 — pro-game corpus with card state on plays (MTG-539)</h1>
 
-<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>e82763d04</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, and what a person sees stepping through a game in Academy. Pass 11 changed what a step is (one per entry instead of one per look), so I reviewed from the watched step back to the record, not Pass 11's diff.</p>
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>0b52d423d</code>: catalog, card table, registered lists, the committed <code>turn | play | look</code> timeline, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>report</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, the Markdown play-by-play and the Academy walk. Pass 12 changed what a play and a look can say about a card, so I reviewed how a card's state is written, checked, reported and read, not Pass 12's diff.</p>
 
-<p><strong>Verdict:</strong> review 5's four fixes were built and hold. A turn is its own entry, a look holds only what was seen, the log has a position after every play, <code>report</code> prints what a look does not confirm, and the ending is a named set. The Task's stated success (Arena logs, watched in Academy, for games covering all ten players) is met. One mismatch is left and Pass 11 is what exposed it: a step is now a play, but a play can only move a card or change a life total. Everything else that happens to a card (it taps, untaps, attacks, grows) is still recorded only on looks, so between looks the watched board shows the last look's card state under the next plays. Two smaller findings come from the same change.</p>
+<p><strong>Verdict:</strong> review 6's three fixes were built and hold. A play carries card state, a turn entry forgets the old turn, the moves were audited and print under each play; the stale-tap count went from 148 states to zero and the Goblin Army shows all thirteen sizes. The Task's stated success (Arena logs for games covering all ten players, watched in Academy) is met. Nothing left is a wrong model. Four small things remain where the record has one idea in two spellings or the reader's surface lags the record; each is tens of lines, and none changes the log format the sibling Tasks read. Whether they are built here or handed to the 30-game Task is question 1.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Someone opens Worlds 2026 semifinal G4 (Drake–Schütz) in Academy and steps play by play beside the Markdown.</p>
+<p>A reviewer transcribes a combat turn of Worlds 2026 semifinal G4 (Drake–Schütz), admits it, reads the Markdown and steps it in Academy.</p>
 
 <ol>
-  <li><strong>What works.</strong> 133 states, 112 stops. A land drop is one step; the turn and active player change on their own step. This is the gain review 5 asked for.</li>
-  <li><strong>What the board says about the Goblin Army.</strong> The narration grows it on 13 plays. The record's size for it at each of those steps (probe over <code>positions()</code>, not committed):
-<pre>at_s  entry  record   narration
-2852  play   2/2      Bothersome Noisemaker amasses Goblins, making the Army 3/3.
-2887  play   2/2      The 3/3 Army kills the other Elf in combat and survives.
-2891  look   3/3
-2910  play   3/3      ... making the Army 4/4.
-2924  play   3/3      ... making the Army 5/5.
-2944  play   3/3      ... making the Army 6/6.
-2966  look   6/6
-...
-3076  look   10/10
-3082  play   10/10    ... making the Army 11/11.
-3090  play   10/10    ... making the Army 12/12.
-3127  play   10/10    ... making the Army 13/13.
-3139  play   10/10    Schütz attacks with Bothersome Noisemaker and the 13/13 Goblin Army.
-3157  play   10/10    The Army kills Llanowar Elves. ...
-3162  look   13/13</pre>
-  Before Pass 11 only the look rows were written to the log, and each was right. Now the play rows are steps too, and they show a size the reviewer knew was out of date.</li>
-  <li><strong>Tapped lands across turns.</strong> In Phyrexia QF G5 a look on turn 1 (5047 s) sees Steuer's Breeding Pool tapped. The turn 3 entry (5060 s) and his next three plays are each a step with Breeding Pool still tapped, on his own turn, because nothing has looked at it since. Counting states where the active player's permanent is tapped only on the word of a look from an earlier turn: 127 of 879 across five games (65 of 103 in Kaldheim). The count is crude (a permanent re-tapped this turn before any look is counted too), but the cause is exact: <code>positions()</code> clears phase and step at a turn entry and nothing else.</li>
-  <li><strong>A failure.</strong> The same game, 2852 s. The move sits on the wrong play:
-<pre>"text": "Bothersome Noisemaker amasses Goblins, making the Army 3/3.",
-"moves": [{"to_zone": [1, "Hand"]}]
-
-"text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
-"moves": [{"card": "Llanowar Elves", "from_zone": [2, "Battlefield"], "to_zone": [2, "Hand"], "concealed": true}]</pre>
-  The amass step draws a card; the draw step bounces the Elf that Into the Flood Maw (the play before both) returned. In Kaldheim upper final G1, "Huschenbeth draws Soaring Thought-Thief" at 319 s also draws Ruin Crab and Agadeem's Awakening, four seconds before he casts the Into the Story that draws them; the Into the Story play has no moves. "Huschenbeth draws Fabled Passage" at 359 s carries five draws. "Thieves' Guild Enforcer mills 2 cards" carries five mills and the next two mill plays carry none. While the log was written per look, the moves between two looks were one bag and this could not be seen. <code>validate</code> and the erasure report cannot see it now either: the totals between looks are right.</li>
-  <li><strong>Recovery.</strong> Good for the move: cut it from one play, paste it on the other, <code>admit</code>. For card state, the only recovery is another look after the play, and writing one means counting cards (finding 3).</li>
+  <li><strong>Normal path.</strong> The attack play at 2610 s sets <code>attacking</code> and <code>tapped</code> on three creatures by name; the damage play at 2616 s takes Schütz from 19 to 12. Each is its own step and the board matches the narration. This is what review 6 asked for.</li>
+  <li><strong>After combat.</strong> At 2619 s "Drake casts a third Llanowar Elves after combat." Nothing has told the record combat ended, so the three creatures are still marked attacking on that step and on the counterspell at 2624 s. Only a turn entry or an explicit <code>"attacking": false</code> ends an attack. Nine plays in three games (Neon Dynasty 5, Worlds SF 3, Kaldheim 1) are steps of this kind.</li>
+  <li><strong>The look at 2638 s.</strong> It lists Drake's battlefield by name to confirm the cards, and sets the Army's size through <code>cards</code>. Listing the zone also replaces every card object in it, so every recorded attribute of Drake's permanents goes back to its default without the look saying so. Here that happens to end the stale attack; it also drops four recorded taps across this look and the one at 2891 s.</li>
+  <li><strong>Reading it back.</strong> The Markdown prints the move under 2619 s. It prints nothing under the attack play, because card states are not printed: the one place a reviewer could see "still attacking" or "tapped" beside the narration does not show it.</li>
+  <li><strong>Checking it.</strong> <code>report</code> says 72 of 101 plays in this game could be erased unnoticed. Fifteen of those set card state only, and nothing can ever notice those: a look that disagrees with a play's card state overwrites it by design.</li>
+  <li><strong>Recovery.</strong> A wrong move still fails at the next look with the VOD second. A wrong card state never fails; the next look that mentions the card corrects it silently. That is the intended trade (the look is what was seen), but then the report should not count it as a failed check.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -44,138 +22,117 @@
 <table>
   <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
   <tbody>
-    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> from <code>Catalog.games()</code>; the transcript's path</td><td>yes</td><td></td></tr>
-    <tr><td>Where to watch it; why it was picked</td><td><code>CatalogGame.sources</code>, <code>Chatter</code>, <code>Selection.reason</code></td><td>yes</td><td></td></tr>
-    <tr><td>A turn starting</td><td><code>Turn</code> entry</td><td>yes</td><td>Fixed in Pass 11. 133 turn entries; headings and the log's turn come from them.</td></tr>
-    <tr><td>Something seen on screen</td><td><code>Look</code>: life, zones, phase, step</td><td>yes</td><td>Fixed in Pass 11. 133 looks, none empty.</td></tr>
-    <tr><td>A step when watching</td><td>one Arena state per timeline entry from the first look on</td><td>yes</td><td>879 states, 727 stops.</td></tr>
-    <tr><td>Something that happened and moved a card or a life total</td><td><code>Play.moves</code>, <code>Play.life_change</code></td><td>partly</td><td>The shape is right. A play's moves are not always that play's (walk, step 4). Finding 2.</td></tr>
-    <tr><td>Something that happened to a card that stayed where it was: tapped, attacked, grew, flipped</td><td>nothing on <code>Play</code>; a later <code>Look</code>'s <code>details</code></td><td><strong>no</strong></td><td>An action with no owner in the code. The play says it in <code>text</code>; the position learns it at the next look, if there is one. Finding 1.</td></tr>
-    <tr><td>"Lands untap; combat is over" at a new turn</td><td>nothing; tapped and attacking carry until a look overwrites them</td><td><strong>no</strong></td><td>The record keeps asserting what a look saw after the game has moved past it. Finding 1.</td></tr>
-    <tr><td>"That Army is 13/13 now"</td><td><code>details: {"6": {"card": "thob/4", "power": 13, ...}}</code></td><td>no</td><td>A concept the code has and the person never sees: the card's place in a derived list. 155 keys in nine games; no command prints the list. Finding 3.</td></tr>
-    <tr><td>How well the plays are confirmed</td><td><code>report</code>: plays whose erasure <code>validate</code> does not notice</td><td>yes</td><td>125 of 507. It measures presence, not placement (finding 2).</td></tr>
-    <tr><td>A cut in the footage</td><td><code>Look.gap_before</code></td><td>yes</td><td></td></tr>
-    <tr><td>A card on camera; a card Arena has and Scryfall does not</td><td>name or <code>set/number</code>; <code>cards.json</code>; <code>Card.arena_source</code></td><td>yes</td><td></td></tr>
-    <tr><td>How the game ended</td><td><code>Ending.how</code> literal; <code>ARENA_RESULT_REASONS</code></td><td>yes</td><td>Fixed in Pass 11.</td></tr>
-    <tr><td>(nothing)</td><td><code>Play.kind</code> (12 values), <code>Play.seat</code></td><td>no</td><td>Written on all 641 plays, read by nothing in <code>manabot/pro_games/</code>. Harmless; noted in review 5 and left.</td></tr>
-    <tr><td>Reading what happened while watching</td><td>the Markdown, beside Academy</td><td>no</td><td>Deferred to MTG-666 in review 3; unchanged.</td></tr>
-    <tr><td>About five games for each of ten players</td><td>nine games; 30 queued</td><td>no</td><td>Scope, decided in review 4: the queue is its own Task.</td></tr>
+    <tr><td>A game someone played on camera, where to watch it, what they registered</td><td><code>Catalog</code>, <code>GameSource</code>, <code>decks.json</code>, game id from event/round/players</td><td>yes</td><td></td></tr>
+    <tr><td>A card, by the name on it</td><td><code>cards.json</code> keyed by the id in the log; <code>CardReference</code></td><td>yes</td><td></td></tr>
+    <tr><td>A turn begins</td><td><code>Turn</code> entry; <code>start_turn</code> forgets taps and attacks</td><td>yes</td><td></td></tr>
+    <tr><td>A player does something: a card moves, life changes</td><td><code>Play.moves</code>, <code>Play.life_change</code>; checked by the next look</td><td>yes</td><td></td></tr>
+    <tr><td>"This card looks like this now" (tapped, attacking, 3/3, back face)</td><td><code>CardState</code> on <code>Play.cards</code> and <code>Look.cards</code>, <em>and</em> attributes inline on <code>ZoneLook.cards</code></td><td><strong>no</strong></td><td>One idea, two spellings in a look. 148 attribute values use <code>Look.cards</code>; one look (Worlds 2017, 109 s) uses the inline form.</td></tr>
+    <tr><td>"These are the cards I can see in this zone"</td><td><code>ZoneLook.cards</code> replaces the zone's objects</td><td><strong>no</strong></td><td>One name for two ideas: confirming which cards are there, and forgetting everything recorded about them.</td></tr>
+    <tr><td>Combat is over</td><td>nothing; <code>attacking</code> lasts until the turn entry or an explicit clear</td><td><strong>no</strong></td><td>An action with no owner. Nine post-combat steps show attackers.</td></tr>
+    <tr><td>"Did a look confirm this play?"</td><td><code>unchecked_plays</code>: erase moves, card states and life together</td><td><strong>no</strong></td><td>Counts 62 state-only plays that no look can confirm or reject. 234/587 reads as 40% unverified; the checkable part is 172/525.</td></tr>
+    <tr><td>The play-by-play I read beside the video</td><td><code>readable.py</code>: text, then moves</td><td>partly</td><td>Card states are not printed; 62 plays change the board and show nothing under their text.</td></tr>
+    <tr><td>What kind of action it was, and whose</td><td><code>Play.kind</code> (12 names), <code>Play.seat</code></td><td>no reader</td><td>Carried from review 6; see finding 5.</td></tr>
+    <tr><td>Watching the game</td><td><code>compile</code> → <code>managym.arena_log</code> → Academy (MTG-666)</td><td>yes</td><td>Narration and one-choice opening stay deferred to MTG-666.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: a play is a step, but only a look can say what happened to a card</h2>
+<h2>Biggest mismatch: a look has three ways to change what is known about a card</h2>
 
-<p>Review 5 said "phase/step/tapped/attacking still come only from looks and carry forward" and counted that as unchanged behaviour. It was unchanged in the code and changed in the log: carrying a look's card state forward was invisible while only looks were written, and is now shown under every play until the next look. Pass 11 applied its rule, a position after every play, to card moves and life totals and not to card state.</p>
+<p>The person's idea is one sentence: "I saw this card like this." The record gives a look three effects, two of them spelled and one silent.</p>
 
-<lf-file path="manabot/pro_games/positions.py" lines="106-145"></lf-file>
+<lf-file path="manabot/pro_games/schema.py" lines="200-240"></lf-file>
 
-<p>The turn entry clears phase and step, which are facts a look saw about the old turn. Tapped and attacking are the same kind of fact and are kept. And <code>Play</code> has nowhere to put a change to a card that does not move:</p>
+<p><code>ZoneLook.cards</code> is a list of <code>ObservedCard</code>, the same type the derived position holds, so it accepts every attribute. <code>check_zone</code> then takes the look's list as the zone's new objects:</p>
 
-<lf-file path="manabot/pro_games/schema.py" lines="274-295"></lf-file>
+<lf-file path="manabot/pro_games/positions.py" lines="78-100"></lf-file>
+
+<p>From the committed transcripts (one look each):</p>
+
+<pre>worlds-2017 final G2, 109 s — attributes inline in the listing
+  {"seat": 1, "kind": "Battlefield", "cards": [{"card": "Mountain"}, …,
+    {"card": "Kari Zev, Skyship Raider", "power": 1, "toughness": 3, "attacking": false, "tapped": true}, …]}
+
+worlds-2026 SF G4, 2638 s — listing confirms names, state goes through cards
+  "zones": [{"seat": 2, "kind": "Battlefield", "cards": [{"card": "Forest"}, …, {"card": "Mightform Harmonizer"}]}],
+  "cards": [{"zone": [1, "Battlefield"], "card": "thob/4", "power": 1, "toughness": 1, "tapped": false, "attacking": false}]</pre>
+
+<p>Only five of 133 looks list a battlefield, which is why the reset has cost four taps and nothing worse. The 30 queued games will be written by reviewers reading the docs, where "list the visible cards" does not say "and restate every size".</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Built</strong></p>
-    <pre>play        text, evidence, moves, life_change
-look        life, counts, cards, and
-            details {index: card state}
-turn        number, active seat; clears phase/step
-
-card state  set by a look, by position in a
-            derived list; shown unchanged under
-            every later play and turn until
-            another look names that index
-
-Army        10/10 on screen for six steps whose
-            text says 11/11, 12/12, 13/13
-Breeding    tapped through its owner's next
-Pool        turn entry and three plays</pre>
+    <p><strong>As built.</strong></p>
+    <ul>
+      <li><code>ZoneLook.cards: tuple[ObservedCard, …]</code> — names plus any attribute.</li>
+      <li>A listing replaces the zone's objects; unstated attributes reset.</li>
+      <li><code>Look.cards: tuple[CardState, …]</code> — the same attributes, by name.</li>
+      <li><code>CardState</code> inherits <code>ObservedCard</code>, so the authored record and the derived position share a class and need a custom serializer to tell "unset" from "default".</li>
+    </ul>
   </slot>
   <slot name="after">
-    <p><strong>Proposed</strong></p>
-    <pre>play        text, evidence, moves, life_change,
-            cards [card state by name]
-look        life, counts, cards, and
-            details [card state by name]
-turn        number, active seat; clears phase/step,
-            the active seat's tapped (to unknown)
-            and everyone's attacking
-
-card state  one type, addressed by zone + card
-            (+ nth among copies); a play sets it,
-            a look checks and sets it; a turn
-            forgets what no longer holds
-
-Army        {"card": "thob/4", "power": 13,
-             "toughness": 13} on the amass play
-Breeding    not claimed tapped once Steuer's
-Pool        next turn starts</pre>
+    <p><strong>Proposed (not built).</strong></p>
+    <ul>
+      <li><code>ZoneLook.cards: tuple[CardReference, …]</code> — which cards are there, nothing else.</li>
+      <li>A listing keeps what is recorded about each copy it matches (by resolved printing, in order); copies it adds start blank; a look with <code>gap_before</code> still starts from the new frame.</li>
+      <li><code>CardState</code> is the only way anything is said about a card, on a play or a look.</li>
+      <li><code>ObservedCard</code> becomes the derived position's object only. Migration: the two inline cards at Worlds 2017 109 s move to <code>cards</code>.</li>
+    </ul>
   </slot>
 </lf-component>
 
-<p>Traced through:</p>
-<ul>
-  <li><strong>Types.</strong> One record for "this card, in this zone, is seen like this": the fields <code>ObservedCard</code> has now plus the zone address and an optional <code>nth</code> for the second of two identical copies. <code>ZoneLook.details</code> becomes a list of them instead of a dict keyed by index; <code>Play</code> gains the same list. No second type.</li>
-  <li><strong>positions().</strong> A play applies its moves, then sets its card states through the same function a look's details use today (<code>check_zone</code>, lines 99–102). A turn entry sets <code>tapped</code> to <code>None</code> on the active seat's battlefield and <code>attacking</code> to false everywhere. <code>ArenaObject.tapped</code> is already <code>bool | None</code> and the writer omits <code>isTapped</code> for <code>None</code>.</li>
-  <li><strong>Forget, not untap.</strong> The turn entry does not claim the lands untapped; it stops claiming they are tapped. A permanent that does not untap is seen tapped at the next look, as now. This keeps the record free of game rules beyond "a new turn started", which it already states.</li>
-  <li><strong>validate.</strong> A look that sets a state a play already set to a different value is not an error (the look is what was seen); a detail naming a card not in the zone still is.</li>
-  <li><strong>Conversion.</strong> The 155 detail keys rewrite mechanically (the name is already in each value; <code>nth</code> where the zone holds copies). Card states on plays are review work: where the text already says it ("making the Army 13/13", "plays Breeding Pool tapped") the value is in hand; the Schütz game needs about 13.</li>
-</ul>
-
-<p>Counterexamples kept:</p>
-<ul>
-  <li><em>Two identical creatures, one attacks.</em> Name alone cannot say which; <code>nth</code> can, and it is counted among copies of that card in that zone, which a reviewer can see on the frame. It still shifts when an earlier copy leaves. Same failure as today's index, far rarer, and loud when the count runs out.</li>
-  <li><em>A reviewer does not record every tap.</em> Then the card is unknown-tapped after its owner's next turn starts and shows untapped in Academy. Lossy and not wrong; today it is wrong.</li>
-  <li><em>Attacking across a turn.</em> Zero states carry it today, because reviewers wrote <code>"attacking": false</code> into a look after each combat (Kaldheim 343 s has three). Those looks stay valid and stop being necessary.</li>
-  <li><em>Is this the rules replay the record was designed to avoid?</em> No card rules are applied. The reviewer states the card's new state; the code stores it.</li>
-</ul>
+<p><em>Counterexamples kept.</em> A listing where a copy left and an identical one arrived unseen keeps the old copy's state: wrong, but the same limit <code>identity.py</code> already reports for indistinguishable copies, and the reviewer can state the new one. An opening look that wants ten tapped lands writes ten <code>cards</code> rows instead of inline flags: longer, one spelling. <em>Passed over:</em> keep both and document the reset (the trap stays for 30 more games); make a listing forget on purpose and delete <code>Look.cards</code> (forces every battlefield look to restate every size, which is what review 6 removed).</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. A play can say what it did to a card that stayed put, and a turn entry forgets what a look saw about the old turn" recommendation="Fix here">
-  <p>This work: it is Pass 11's own rule, a position after every play, not yet applied to card state, on the surface the Task's success is judged by. The turn-entry half is about ten lines and fixes the 127 states with no review cost. The play half needs the reviewer to copy sizes and taps from text they already wrote. <em>Passed over:</em> (b) the turn-entry half only: tapped stops lying, the Army stays stale between looks. (c) Add a look after each such play: today's mechanism, a look per amass, with index arithmetic. (d) Leave as built and say in the doc that card state between looks is the last look's: honest, and the watched board contradicts the narration beside it.</p>
+<lf-component name="decision" id="f1" title="1. A zone listing names cards; card state has one spelling" recommendation="Fix here">
+  <p>The before/after above. Schema, <code>check_zone</code>, one transcript, the docs paragraph. Roughly 40 lines. Reversible until the 30-game queue is written in it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Put each move on the play that makes it" recommendation="Fix here">
-  <p>This work: a data correction in games already admitted, exposed by Pass 11. Confirmed by reading: Kaldheim upper final G1 at 319, 325, 333–340 and 359 s; Worlds 2026 SF G4 at 2852 and 3067 s (and the plays one before each). A crude name-in-text check flags 25 of 494 named moves, most of them false (tokens, "the Elf"); unnamed moves cannot be checked that way at all, so the real count needs a read of each game's Markdown beside its moves. No validator can own this without card rules. The cheap aid: <code>readable.py</code> prints each play's moves under its text ("→ Ruin Crab: library to hand"), so a misplaced move is visible where the reviewer already reads. <em>Passed over:</em> a name-in-text rule in <code>validate</code> (wrong four times in five).</p>
+<lf-component name="decision" id="f2" title="2. The erasure report counts only what a look can check" recommendation="Fix here">
+  <p>Every state-only play is "unnoticed" by construction: 62 of 62. Report them apart so the figure means something and falls when looks are added.</p>
+  <lf-file path="manabot/pro_games/__main__.py" lines="113-122"></lf-file>
+  <pre>as built   Erasure unnoticed: 234/587 plays with position changes
+proposed   Unconfirmed moves or life: 172/525 plays · card state only (never checked): 62 plays</pre>
+  <p>Erasing a play's card states together with its moves stays (a state naming an erased arrival would otherwise fail and count as a check). <em>Passed over:</em> make a look that contradicts a play's card state an error. A tap or size can change off camera between a play and a look, so that check would reject true transcripts.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Address a card's state by its name, not its place in a derived list" recommendation="Fix here">
-  <p>Folded into finding 1's type. Today a reviewer writing <code>"6": {"card": "thob/4", ...}</code> must know the Army is seventh in a list built from every arrival and departure so far, and no command prints that list. Pass 11's notes record that removing the insertion indexes "changed display order, so the retained detail keys were adjusted". The check on the name catches a wrong key loudly, so this is awkwardness, not silent error. If finding 1 is declined, the smaller fix is a <code>position &lt;game_id&gt; --at &lt;s&gt;</code> command that prints the derived zones.</p>
-  <lf-file path="manabot/pro_games/schema.py" lines="210-219"></lf-file>
+<lf-component name="decision" id="f3" title="3. The Markdown prints card states under a play, as it prints moves" recommendation="Fix here">
+  <p>Review 6 printed moves "so misplacement is visible where reviewers read". The same holds for the 141 plays that now set taps, attacks, faces and sizes; 62 of them show nothing under their text.</p>
+  <lf-file path="manabot/pro_games/readable.py" lines="88-94"></lf-file>
+  <pre>proposed
+- 43:30 Drake attacks with both Elves and Mightform Harmonizer. (both)
+  - Llanowar Elves (1st): tapped, attacking
+  - Mightform Harmonizer: tapped, attacking</pre>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Carried: narration inside Academy; the appearance index; the 30-game queue" recommendation="File Task">
-  <p>Unchanged and already in the plan's deferred findings. Per-play steps make the first more wanted: a step now corresponds to one line of the Markdown, and the line is in another window. It stays with MTG-666. The 30 queued games should be written after findings 1–3, not before, so they are not converted twice.</p>
+<lf-component name="decision" id="f4" title="4. Attackers stay marked after combat: clear them on nine plays" recommendation="Fix here">
+  <p>With finding 3 the stale flag is visible in the Markdown; the fix is an explicit <code>"attacking": false</code> on the last combat play of nine turns in three games. No rule added.</p>
+  <p><em>Passed over:</em> a <code>damage</code> play ends all attacks. It would give <code>Play.kind</code> its first reader, but combats here are narrated as several damage plays (one per blocker, first strike), so the first would clear attackers the next still describes. Also passed over: clear when a look's phase leaves combat (phase is recorded on a minority of looks).</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Play.kind and Play.seat have no reader" recommendation="Drop">
-  <p>641 plays carry both; nothing reads either. They cost a reviewer a few seconds per play and would cost a migration to remove. If finding 2's Markdown line is built, <code>seat</code> gets a reader there. Left as is.</p>
+<lf-component name="decision" id="f5" title="5. Play.kind and Play.seat still have no reader" recommendation="Drop">
+  <p>641 plays carry a kind from twelve names and a seat; no code reads either (finding 4 deliberately does not start). They cost a reviewer a choice per play and tell the 30-game Task a vocabulary matters. Left as review 6 left it; deleting is a mechanical rewrite best done once, with the first reader's needs known. Named so ship-review can choose otherwise.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Carried unchanged: narration in Academy, appearance index, 30-game queue, real-log reader, accuracy set" recommendation="File Task">
+  <p>All five are in the plan's Deferred findings with what each takes. Nothing in Pass 12 changes them. Findings 1 and 3 are worth landing before the 30-game Task starts, so its transcripts are written once.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Card state between looks">
-  <p>1. Between looks the watched board keeps the last look's taps and sizes under later plays and turns (Army 10/10 while the text says 13/13; 127 of 879 states with a stale tap).</p>
-  <button data-value="a">(a) Plays carry card state; turn entries forget stale taps and attacks (recommended)</button>
-  <button data-value="b">(b) Turn entries forget only</button>
-  <button data-value="c">(c) Leave as built; document it</button>
+<div data-choice="q1" data-label="1. Where findings 1–4 are built">
+  <p>1. Findings 1–4 are about 100 lines and nine data edits, and do not change the compiled log except for the nine post-combat steps and the four dropped taps.</p>
+  <button data-value="a">(a) Build them here, then land (recommended: the 30 games get written in the final record)</button>
+  <button data-value="b">(b) Land now; hand them to the 30-game Task as its first step</button>
 </div>
 
-<div data-choice="q2" data-label="2. Misplaced moves">
-  <p>2. Some plays carry another play's moves (confirmed in two games; the others unread for this).</p>
-  <button data-value="a">(a) Read all nine, fix, and print moves under each play in the Markdown (recommended)</button>
-  <button data-value="b">(b) Fix the two confirmed games only</button>
-  <button data-value="c">(c) Leave; the per-look totals are right</button>
+<div data-choice="q2" data-label="2. What a zone listing does to recorded state">
+  <p>2. Finding 1.</p>
+  <button data-value="a">(a) Names only; matched copies keep their state (recommended)</button>
+  <button data-value="b">(b) Keep both spellings; document that a listing resets</button>
 </div>
 
-<div data-choice="q3" data-label="3. Land now or after these">
-  <p>3. The Task's stated success is met at <code>e82763d04</code>. Findings 1–3 are about whether what is watched is true step by step.</p>
-  <button data-value="a">(a) Fix 1–3 on the nine games, then land (recommended)</button>
-  <button data-value="b">(b) Land now; findings 1–3 open the 30-game Task</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything else">
-  <p>4. Anything the review read wrongly?</p>
-  <textarea></textarea>
+<div data-choice="q3" data-label="3. Play.kind and Play.seat">
+  <p>3. Finding 5.</p>
+  <button data-value="a">(a) Leave until something reads them (recommended)</button>
+  <button data-value="b">(b) Delete both now</button>
 </div>
