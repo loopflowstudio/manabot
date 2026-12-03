@@ -416,3 +416,9 @@ Resolution spending keeps the same subject as the payment prompt. When turning
 a creature face up, the completion names the change and its source points to
 the existing permanent row. The board's viewer entitlement supplies the
 revealed printing while the permanent still has face-down characteristics.
+
+## Foretell
+
+The spending prompt points directly to the selected hand card. The native
+exile permission supplies the terms of the later cast, so the new offer role
+only describes paying to foretell.

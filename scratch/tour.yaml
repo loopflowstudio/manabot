@@ -1,15 +1,11 @@
-at: 442aa9cbf1323bb4d8e7cd64189bc75a4acc0d5e
+at: 69e6597802fa5282d7d7d57d86398d8a3f8e5b84
 first:
   - path: docs/engine.md
-    why: Explains when the printing becomes public
+    why: Describes when each player sees the printing
   - path: managym/src/scene/offers.rs
-    why: Projects the offer and retains its subject while spending
-  - path: managym/src/flow/action.rs
-    why: Shares the price used for legality and payment
-  - path: managym/src/scene/execution.rs
-    why: Names the pending change on the payment subject
+    why: Projects the native price and links spending to the card
   - path: managym/src/scene/nodes.rs
-    why: Registers the offer and completion words
-  - path: tests/model/test_scene_manifest_dread.py
-    why: Scores both spends and checks reveal and object identity
+    why: Registers the Foretell offer word
+  - path: tests/model/test_scene_board.py
+    why: Plays both prices through private exile and public casting
 hide: []
