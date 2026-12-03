@@ -88,7 +88,7 @@ def test_a_dead_manifests_granted_trigger_renders_without_its_printing() -> None
         )
         # The departed face-down source has neither a live link nor a printing.
         assert "source unavailable or expired object;" in stack
-        assert "a face-down permanent — delayed ability: Return this card" in stack
+        assert "a face-down permanent — When this dies: Return this card" in stack
         assert selected[1] not in stack
         assert "no current link" not in decision.text
         lines.append(stack.replace("controller You", "controller Opponent"))

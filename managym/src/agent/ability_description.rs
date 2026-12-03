@@ -170,6 +170,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::WasCast { condition } => {
             format!("{} (if this was cast)", condition_description(condition, attached))
         }
+        TriggerCondition::WasCreated { condition } => {
+            format!("{} (if it was created)", condition_description(condition, attached))
+        }
         TriggerCondition::OnceEachTurn { condition } => {
             format!("{} (once each turn)", condition_description(condition, attached))
         }
@@ -271,6 +274,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 }
                 AttackSize::WithGreaterPower => {
                     format!("{prefix} {attack} with another creature with greater power")
+                }
+                AttackSize::Exact(n) => {
+                    format!("{prefix} {attack} with exactly {n} attackers")
                 }
             }
         }
@@ -468,9 +474,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 DamageKind::Noncombat => "noncombat ",
             };
             let to = match to {
-                DamageRecipientFilter::Player(who) => actor_noun(*who),
-                DamageRecipientFilter::This => "this permanent",
-                DamageRecipientFilter::Any => "a player or permanent",
+                DamageRecipientFilter::Player(who) => actor_noun(*who).to_string(),
+                DamageRecipientFilter::This => "this permanent".to_string(),
+                DamageRecipientFilter::Any => "a player or permanent".to_string(),
+                DamageRecipientFilter::Permanent(recipient) => {
+                    subject_description(recipient, attached)
+                }
             };
             format!(
                 "Whenever {} deals {kind}damage to {to}",
@@ -1077,6 +1086,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ChosenColor => "of the chosen color",
                 SourceRelation::ChosenSubtype => "of the chosen type",
                 SourceRelation::ChosenName => "with the chosen name",
+                SourceRelation::ExiledWithSourceName => {
+                    "with the same name as a card exiled with this"
+                }
             }
             .into(),
         );
@@ -1432,6 +1444,7 @@ fn move_description(
     to: ZoneType,
     tapped: bool,
     transformed: bool,
+    attacking: bool,
     under: Option<&PlayerSelector>,
     with_counter: Option<&EntryCounters>,
     linked: Option<LinkedExile>,
@@ -1453,6 +1466,13 @@ fn move_description(
             }
             if transformed {
                 text.push_str(" transformed");
+            }
+            if attacking {
+                text.push_str(if tapped {
+                    " and attacking"
+                } else {
+                    " attacking"
+                });
             }
             if let Some(entry) = with_counter {
                 let kind = counter_description(entry.kind);
@@ -1550,6 +1570,11 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 selector_description(triggering, of)
             )
         }
+        EffectValue::DistinctKeywords { of, listed } => format!(
+            "the number of abilities from among {} found among {}",
+            keywords_description(listed),
+            selector_description(triggering, of)
+        ),
         EffectValue::Objects {
             of,
             predicate,
@@ -2135,7 +2160,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
-        CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
+        CreateTokenCopy { of, count, exceptions, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped_and_attacking),
         BecomeCopy { what, of, exceptions, retain_ability, duration } => {
             let model = selector_description(triggering, of);
             let mut text = match what {
@@ -2158,11 +2183,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
+        Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
-                let mut text = move_description(triggering, what, *to, *tapped, *transformed, under.as_ref(), with_counter.as_ref(), *linked);
+                let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
                 if let Some(kind) = add_type {
                     let article = if matches!(kind, CardType::Artifact | CardType::Enchantment | CardType::Instant) { "an" } else { "a" };
                     let card_type = card_type(*kind);
@@ -2175,7 +2200,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
-        RemoveAllCounters { from } => format!("Remove all counters from {}", selector_description(triggering, from)),
+        RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
+        RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),
         RemoveCounters { up_to, chosen: None, from } => format!("Remove up to {up_to} counters from {}", selector_description(triggering, from)),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),
@@ -2202,7 +2228,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => format!(
-            "Choose {}–{} {}{}{}{} for this clause: {}",
+            "Choose {}–{} {}{}{}{}{} for this clause: {}",
             requirement.min,
             if requirement.max_x {
                 "X".to_string()
@@ -2216,6 +2242,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 ""
             },
             relation_description(requirement.relation),
+            requirement
+                .max_mana_value
+                .as_ref()
+                .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
+                .unwrap_or_default(),
             requirement
                 .division
                 .as_ref()
@@ -2475,12 +2506,18 @@ fn copy_description(
     of: &ObjectSelector,
     count: &EffectValue,
     exceptions: &[CopyException<EffectValue>],
+    tapped_and_attacking: bool,
 ) -> String {
+    let entry = if tapped_and_attacking {
+        "tapped and attacking "
+    } else {
+        ""
+    };
     let tokens = if *count == EffectValue::Fixed(1) {
-        "a token that's a copy".into()
+        format!("a {entry}token that's a copy")
     } else {
         format!(
-            "{} tokens that are copies",
+            "{} {entry}tokens that are copies",
             value_description(triggering, count)
         )
     };
@@ -3176,6 +3213,7 @@ mod tests {
                     to: ZoneType::Battlefield,
                     tapped: false,
                     transformed: false,
+                    attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
                     add_type: None,

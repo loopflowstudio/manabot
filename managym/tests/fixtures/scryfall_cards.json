@@ -20384,5 +20384,694 @@
       "B",
       "R"
     ]
+  },
+  "Falkenrath Forebear": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Falkenrath Forebear",
+    "oracle_text": "Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token.\n{B}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Restless Bloodseeker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Restless Bloodseeker",
+    "oracle_text": "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nSacrifice two Blood tokens: Transform this creature. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodsoaked Reveler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "name": "Bloodsoaked Reveler",
+    "oracle_text": "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{4}{B}: Each opponent loses 2 life and you gain 2 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Olivia, Crimson Bride": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{4}{B}{R}",
+    "name": "Olivia, Crimson Bride",
+    "oracle_text": "Flying, haste\nWhenever Olivia attacks, return target creature card from your graveyard to the battlefield tapped and attacking. It gains \"When you don't control a legendary Vampire, exile this creature.\"",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Noble"
+  },
+  "Runo Stromkirk": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{1}{U}{B}",
+    "name": "Runo Stromkirk",
+    "oracle_text": "Flying\nWhen Runo enters, put up to one target creature card from your graveyard on top of your library.\nAt the beginning of your upkeep, look at the top card of your library. You may reveal that card. If a creature card with mana value 6 or greater is revealed this way, transform Runo.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Cleric"
+  },
+  "Krothuss, Lord of the Deep": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Krothuss, Lord of the Deep",
+    "oracle_text": "Flying\nWhenever Krothuss attacks, create a tapped and attacking token that's a copy of another target attacking creature. If that creature is a Kraken, Leviathan, Octopus, or Serpent, create two of those tokens instead.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Kraken Horror"
+  },
+  "Alluring Suitor": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Alluring Suitor",
+    "oracle_text": "When you attack with exactly two creatures, transform this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Deadly Dancer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "name": "Deadly Dancer",
+    "oracle_text": "Trample\nWhen this creature transforms into Deadly Dancer, add {R}{R}. Until end of turn, you don't lose this mana as steps and phases end.\n{R}{R}: This creature and another target creature each get +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Vampire Slayer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Vampire Slayer",
+    "oracle_text": "Whenever this creature deals damage to a Vampire, destroy that creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Dominating Vampire": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Dominating Vampire",
+    "oracle_text": "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Gift of Fangs": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{B}",
+    "name": "Gift of Fangs",
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2 as long as it's a Vampire. Otherwise, it gets -2/-2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Circle of Confinement": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Circle of Confinement",
+    "oracle_text": "When this enchantment enters, exile target creature an opponent controls with mana value 3 or less until this enchantment leaves the battlefield.\nWhenever an opponent casts a Vampire spell with the same name as a card exiled with this enchantment, you gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Odric, Blood-Cursed": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{W}",
+    "name": "Odric, Blood-Cursed",
+    "oracle_text": "When Odric enters, create X Blood tokens, where X is the number of abilities from among flying, first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance found among creatures you control. (Count each ability only once.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire Soldier"
+  },
+  "Edgar, Charmed Groom": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{W}{B}",
+    "name": "Edgar, Charmed Groom",
+    "oracle_text": "Other Vampires you control get +1/+1.\nWhen Edgar dies, return it to the battlefield transformed under its owner's control.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Noble"
+  },
+  "Edgar Markov's Coffin": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "name": "Edgar Markov's Coffin",
+    "oracle_text": "At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov's Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "Syphon Essence": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Syphon Essence",
+    "oracle_text": "Counter target creature or planeswalker spell. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Blood Fountain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Blood Fountain",
+    "oracle_text": "When this artifact enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{3}{B}, {T}, Sacrifice this artifact: Return up to two target creature cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Bloodcrazed Socialite": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Bloodcrazed Socialite",
+    "oracle_text": "Menace\nWhen this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever this creature attacks, you may sacrifice a Blood token. If you do, it gets +2/+2 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodvial Purveyor": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Trample"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Bloodvial Purveyor",
+    "oracle_text": "Flying, trample\nWhenever an opponent casts a spell, that player creates a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever this creature attacks, it gets +1/+0 until end of turn for each Blood token defending player controls.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Creature — Vampire"
+  },
+  "Gluttonous Guest": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Gluttonous Guest",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Blood token, you gain 1 life.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Vampire"
+  },
+  "Grisly Ritual": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{B}",
+    "name": "Grisly Ritual",
+    "oracle_text": "Destroy target creature or planeswalker. Create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Pointed Discussion": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Pointed Discussion",
+    "oracle_text": "You draw two cards, lose 2 life, then create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Vampire's Kiss": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Vampire's Kiss",
+    "oracle_text": "Target player loses 2 life and you gain 2 life. Create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Voldaren Bloodcaster": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Voldaren Bloodcaster",
+    "oracle_text": "Flying\nWhenever this creature or another nontoken creature you control dies, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you create a Blood token, if you control five or more Blood tokens, transform this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire Wizard"
+  },
+  "Bloodbat Summoner": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Bloodbat Summoner",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, up to one target Blood token you control becomes a 2/2 black Bat creature with flying and haste in addition to its other types.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Wizard"
+  },
+  "Belligerent Guest": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Belligerent Guest",
+    "oracle_text": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever this creature deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Vampire"
+  },
+  "Blood Hypnotist": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Blood Hypnotist",
+    "oracle_text": "This creature can't block.\nWhenever you sacrifice one or more Blood tokens, target creature can't block this turn. This ability triggers only once each turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Blood Petal Celebrant": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Blood Petal Celebrant",
+    "oracle_text": "This creature has first strike as long as it's attacking.\nWhen this creature dies, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloody Betrayal": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Bloody Betrayal",
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Falkenrath Celebrants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Falkenrath Celebrants",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, create two Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Vampire"
+  },
+  "Lacerate Flesh": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}",
+    "name": "Lacerate Flesh",
+    "oracle_text": "Lacerate Flesh deals 4 damage to target creature. Create a number of Blood tokens equal to the amount of excess damage dealt to that creature this way. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Olivia's Attendants": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Olivia's Attendants",
+    "oracle_text": "Menace\nWhenever this creature deals damage, create that many Blood tokens. (They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{2}{R}: This creature deals 1 damage to any target.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Vampire"
+  },
+  "Sanguine Statuette": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Sanguine Statuette",
+    "oracle_text": "When this artifact enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Blood token, you may have this artifact become a 3/3 Vampire artifact creature with haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Vampires' Vengeance": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Vampires' Vengeance",
+    "oracle_text": "Vampires' Vengeance deals 2 damage to each non-Vampire creature. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Voldaren Epicure": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Voldaren Epicure",
+    "oracle_text": "When this creature enters, it deals 1 damage to each opponent. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Vampire"
+  },
+  "Anje, Maid of Dishonor": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{R}",
+    "name": "Anje, Maid of Dishonor",
+    "oracle_text": "Whenever Anje and/or one or more other Vampires you control enter, create a Blood token. This ability triggers only once each turn. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{2}, Sacrifice another creature or a Blood token: Each opponent loses 2 life and you gain 2 life.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Bloodtithe Harvester": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Bloodtithe Harvester",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{T}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Vampire"
+  },
+  "Old Rutstein": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{G}",
+    "name": "Old Rutstein",
+    "oracle_text": "When Old Rutstein enters and at the beginning of your upkeep, mill a card. If a land card is milled this way, create a Treasure token. If a creature card is milled this way, create a 1/1 green Insect creature token. If a noncreature, nonland card is milled this way, create a Blood token.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Peasant"
+  },
+  "Blood Servitor": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Blood Servitor",
+    "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Construct"
+  },
+  "Ceremonial Knife": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}",
+    "name": "Ceremonial Knife",
+    "oracle_text": "Equipped creature gets +1/+0 and has \"Whenever this creature deals combat damage, create a Blood token.\" (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Voldaren Estate": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Voldaren Estate",
+    "oracle_text": "{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Spend this mana only to cast a Vampire spell.\n{5}, {T}: Create a Blood token. This ability costs {1} less to activate for each Vampire you control. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Welcoming Vampire": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Welcoming Vampire",
+    "oracle_text": "Flying\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Bloodsworn Squire": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Bloodsworn Squire",
+    "oracle_text": "{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. Then if there are four or more creature cards in your graveyard, transform this creature. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Soldier"
+  },
+  "Bloodsworn Knight": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "name": "Bloodsworn Knight",
+    "oracle_text": "Bloodsworn Knight's power and toughness are each equal to the number of creature cards in your graveyard.\n{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Vampire Knight"
+  },
+  "Henrika Domnathi": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Henrika Domnathi",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, choose one that hasn't been chosen —\n• Each player sacrifices a creature of their choice.\n• You draw a card and you lose 1 life.\n• Transform Henrika.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Henrika, Infernal Seer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Deathtouch",
+      "Lifelink"
+    ],
+    "name": "Henrika, Infernal Seer",
+    "oracle_text": "Flying, deathtouch, lifelink\n{1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire"
+  },
+  "Innocent Traveler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Innocent Traveler",
+    "oracle_text": "At the beginning of your upkeep, any opponent may sacrifice a creature of their choice. If no one does, transform this creature.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human"
+  },
+  "Malicious Invader": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "name": "Malicious Invader",
+    "oracle_text": "Flying\nThis creature gets +2/+0 as long as an opponent controls a Human.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Skulking Killer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}",
+    "name": "Skulking Killer",
+    "oracle_text": "When this creature enters, target creature an opponent controls gets -2/-2 until end of turn if that opponent controls no other creatures.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Vampire Assassin"
+  },
+  "Markov Retribution": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Markov Retribution",
+    "oracle_text": "Choose one or both —\n• Creatures you control get +1/+0 until end of turn.\n• Target Vampire you control deals damage equal to its power to another target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Markov Purifier": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{1}{W}{B}",
+    "name": "Markov Purifier",
+    "oracle_text": "Lifelink\nAt the beginning of your end step, if you gained life this turn, you may pay {2}. If you do, draw a card.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire Cleric"
+  },
+  "Markov Waltzer": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}{W}",
+    "name": "Markov Waltzer",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, up to two target creatures you control each get +1/+0 until end of turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Wedding Invitation": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Wedding Invitation",
+    "oracle_text": "When this artifact enters, draw a card.\n{T}, Sacrifice this artifact: Target creature can't be blocked this turn. If it's a Vampire, it also gains lifelink until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }

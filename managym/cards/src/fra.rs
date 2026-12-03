@@ -1069,7 +1069,7 @@ fn planeswalker_land(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            text_box: format!("This land enters tapped unless you control a planeswalker.\n{{T}}: Add {{{first}}} or {{{second}}}."),
+            text_box: format!("This land enters tapped unless you control a planeswalker.\n{{T}}: Add {{{first}}} or {{{second}}}.").into(),
             ..Default::default()
         },
         ..Default::default()
@@ -3486,6 +3486,7 @@ fn face_yourself() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+                tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3633,6 +3634,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     face_down: false,
                     library_end: None,
                     transformed: false,
+                    attacking: false,
                     under: None,
                     add_type: None,
                     linked: None,
@@ -6157,6 +6159,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,
+            attacking: false,
             transformed: false,
             under: None,
             with_counter: Some(CounterKind::Finality.into()),
@@ -7657,6 +7660,7 @@ fn sphinx_of_false_conclusions() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Triggering,
                         exceptions: vec![],
+                        tapped_and_attacking: false,
                     }],
                 },
             ],

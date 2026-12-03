@@ -1021,6 +1021,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::Creature),
             exceptions: vec![CopyException::Nonlegendary],
+            tapped_and_attacking: false,
         },
         Effect::BecomeCopy {
             what: ObjectSelector::This,
@@ -1056,6 +1057,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
+            kind: Some(CounterKind::Bloodline),
         },
         Effect::RemoveCounters {
             from: ObjectSelector::Target(target()),
@@ -1438,6 +1440,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
     match condition {
         TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
+        TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
         TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
@@ -1533,6 +1536,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::WasCast {
             condition: enters(),
         },
+        TriggerCondition::WasCreated {
+            condition: enters(),
+        },
         TriggerCondition::Casts {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
@@ -1606,6 +1612,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
+        },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Any,
+            source: this(),
+            to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(CardPredicate {
+                subtype: Some("Vampire".into()),
+                ..Default::default()
+            }))),
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::IsDealtDamage {
@@ -2822,6 +2836,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackSize::AloneAtDefender,
         AttackSize::AtLeast(2),
         AttackSize::WithGreaterPower,
+        AttackSize::Exact(2),
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
@@ -2833,6 +2848,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(match attackers {
             AttackSize::AtLeast(_) => "AttackSize::AtLeast".to_string(),
+            AttackSize::Exact(_) => "AttackSize::Exact".to_string(),
             _ => format!("AttackSize::{attackers:?}"),
         });
     }
@@ -3086,6 +3102,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             to: ZoneType::Battlefield,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: Some(player),
             with_counter: None,
             add_type: None,
