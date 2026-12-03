@@ -1,41 +1,39 @@
-at: 1d364628d56a489ca019c44d041e53cb37b4a0b8
+at: 9e835d5b87e5feab8017a4c23b3c24d8d4b7425c
 first:
   - path: docs/engine.md
-    why: State trigger capture and priority timing
-  - path: conformance/README.md
-    why: Current replay evidence and retained receipts
-  - path: managym/state/src/ability.rs
-    why: Shared classification of state conditions
+    why: When a state trigger fires and reaches priority
   - path: managym/cards/src/uds.rs
-    why: Emperor Crocodile's printed state trigger
+    why: Emperor Crocodile's printed condition and sacrifice
+  - path: managym/state/src/ability.rs
+    why: Shared classification for printed and granted conditions
   - path: managym/src/flow/game.rs
-    why: Holds the resolving occurrence across choices and restores
-  - path: managym/src/state/hash.rs
-    why: Hashes the resolving occurrence only when present
-  - path: managym/src/flow/resolution.rs
-    why: Registers the popped occurrence before executing its effects
-  - path: managym/src/flow/stabilization.rs
-    why: Clears the occurrence before pre-priority collection
+    why: The resolving occurrence held across choices
   - path: managym/src/flow/triggers.rs
-    why: Captures board state and suppresses duplicate occurrences
+    why: Indexed lookup, boundary capture and duplicate suppression
   - path: managym/src/flow/proposed_event.rs
-    why: Checks state after an entire event batch commits
+    why: Capture after every member of a batch commits
   - path: managym/src/flow/decision.rs
-    why: Checks state before another instruction or frame completion
+    why: Capture between instructions and before frame completion
+  - path: managym/src/flow/resolution.rs
+    why: Remember the occurrence while its effects resolve
+  - path: managym/src/flow/stabilization.rs
+    why: Release the occurrence before checking again at priority
+  - path: managym/src/state/hash.rs
+    why: Include the resolving occurrence in exact snapshots
   - path: managym/cards/tests/cards/uds.rs
-    why: Crocodile blinks, type changes, and simultaneous destruction
+    why: Printed triggers across blinks and simultaneous destruction
   - path: managym/cards/tests/cards/vow.rs
-    why: Olivia's granted triggers survive blinks without duplicating
+    why: Granted triggers across blinks and ability loss
+  - path: managym/tests/support/game.rs
+    why: Restore a suspended decision and replay its continuation
   - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: Transient empty hand triggers once
+    why: An empty hand triggers once before refilling
   - path: managym/tests/rules/cr_704_sba.rs
-    why: Maro survives while the empty-hand trigger fires
+    why: Maro survives the same transient empty hand
+  - path: conformance/README.md
+    why: Current and historical replay receipts
   - path: managym/tests/semantic_conformance_tests.rs
-    why: Checks the current catalog's seeded replay evidence
-  - path: managym/cards/src/boosters.tsv
-    why: Emperor Crocodile's booster sets
-  - path: managym/cards/src/reprints.tsv
-    why: Emperor Crocodile's reprint sets
+    why: Verify the seeded replay receipts
 hide:
   - path: conformance/authored-match-parity-w17-v2/
     why: Generated live, headless and replay parity receipt
