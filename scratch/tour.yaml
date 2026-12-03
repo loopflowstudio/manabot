@@ -1,11 +1,9 @@
-at: 69e6597802fa5282d7d7d57d86398d8a3f8e5b84
+at: 6c023385435b39a8810ab171fdc811c68dbeb5d8
 first:
   - path: docs/engine.md
-    why: Describes when each player sees the printing
+    why: Describes what players see on cast and decline
   - path: managym/src/scene/offers.rs
-    why: Projects the native price and links spending to the card
-  - path: managym/src/scene/nodes.rs
-    why: Registers the Foretell offer word
-  - path: tests/model/test_scene_board.py
-    why: Plays both prices through private exile and public casting
+    why: Projects native free casts and Solstice's return destination
+  - path: tests/model/test_scene_faces.py
+    why: Plays both sources through Torch and native resolution
 hide: []

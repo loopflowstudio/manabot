@@ -422,3 +422,12 @@ revealed printing while the permanent still has face-down characteristics.
 The spending prompt points directly to the selected hand card. The native
 exile permission supplies the terms of the later cast, so the new offer role
 only describes paying to foretell.
+
+## Free casts from hand and single-card exile
+
+Yue and Solstice use the resolving subject link. I kept Cascade's existing
+link to the exiled hit and shared its face projection. Solstice's decline
+names the same exiled card as the cast and carries the hand destination.
+For the Solstice fixture, removing both other nonlands from the library
+makes Twinmaw Stormbrood the first nonland regardless of the number of
+Mountains exiled.
