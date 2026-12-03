@@ -32,14 +32,9 @@ All 45 cards are defined and tested (slices 1–6 below); branch-wide gates pass
 - Branch-wide gates DONE: extension rebuilt at 65ebffbf8; Academy fixtures refreshed; pinned pilot/vocabulary/admission/learn-setup 35 passed (no drift); conformance_tests 2/2; tour written.
 - Cost-field refactor is MTG-543 Pass 11's (steer 2026-12-01); this branch keeps current cost fields and rebases if it lands second.
 
-## 3. Concept review 4 (`1a0586929`, read at `a4a62127d`)
+## 3. Concept reviews
 
-Reviews 1–3 (R1–R8, N1–N6, M1, M2) are fixed; review 4 confirms `ProspectiveEntry` answers every replacement filter and the defender question, and M2's single count. 82 targeted debug tests passed at `a4a62127d`. Two in-scope findings, queued as Pass 11:
-
-- **P1 Own entry replacements bypass the view (latent bug).** `proposed_event.rs::printed_entry_replacements` (~1855) returns the printed face's replacements unless a `layer_board().land_type_overwrites` predicate matches — a Blood Moon-shaped list built only for this caller (`layers.rs` ~1099, 1284-1293, 1403; `statics.rs` ~480, 815). An `All`-scoped `LoseAllAbilities` (Humility style) is ignored: a creature with `EntersWithCounters` still gets its counters (CR 614.12, 613.1f). Fix: rename to `own_entry_replacements`; return none when the view's `characteristics().abilities_lost`; replace `land_type_overwrites` with a board flag `removes_abilities` (any live `All`-scoped plan that removes abilities: `LandType` overwrite or `LoseAllAbilities`) used only to keep the clone off ordinary boards. Witness: keep `tla.rs::zhao_removes_dark_depths_ice_counter_ability_before_entry` (its layer-6 control must still pass) and add a test in `tla.rs` that injects an `All`-scoped ability loss beside an `EntersWithCounters` creature (no printed witness; review recommended landing it anyway).
-- **P2 One view per entry.** `entry_question` (~1613), `enter_attacking_choice` (~1688), the copy decision (~1792) and `zone_move_replacements` (~2261) each build a `ProspectiveEntry`, so an attacking Krothuss copy under Authority clones twice. Build one in `zone_move_replacements` and pass it to the per-member questions (rebuild only after an applied replacement changes the entry); correct the comment at ~2260.
-
-Review 4 questions, taken as recommended: land P1 without a printed witness; if the entry-filter perf shape shows the clone, replace it with a hypothetical-row layer evaluation in this Task.
+Reviews 1–4 (R1–R8, N1–N6, M1, M2, P1, P2) are fixed; P1/P2 landed in Pass 11 (`117cd8ab7`). Review 4's questions were taken as recommended: P1 landed without a printed witness (injected `All`-scoped loss in `tla.rs`); `removes_abilities` flags any Type/Ability-layer loss or land-type overwrite over a predicate scope (overestimating only costs a clone). Decision pass 5 (realign after Pass 11, no fresh review): no in-scope implementation work remains; advance to `card-perf`.
 
 ## 4. Remaining passes
 
