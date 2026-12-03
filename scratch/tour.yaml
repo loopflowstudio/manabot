@@ -1,4 +1,4 @@
-at: 866bce6d1e2db30c847a8e3ff915abf5571f475b
+at: 1619d60592f29001cbc0f0544c83fbe4c5f31265
 first:
   - path: scratch/plan.md
     why: Card coverage, deferred rulings and measured costs
@@ -12,42 +12,28 @@ first:
   - path: managym/src/flow/day_night.rs
     why: Initial designation, simultaneous transforms and night entry
   - path: managym/src/flow/zones.rs
-    why: Transform eligibility and which face enters
+    why: Transform eligibility, simultaneous face changes and control refresh
   - path: managym/src/flow/turn.rs
   - path: managym/src/flow/event.rs
   - path: managym/src/flow/triggers.rs
     why: Listener order and simultaneous damage recipients
   - path: managym/src/flow/resolution.rs
     why: Exact source and ability set for linked exile
-  - path: managym/README.md
-    why: Payment queries and their cached first witnesses
   - path: managym/src/flow/payment.rs
     why: Offered exiles and committed costs
-  - path: managym/src/flow/mana.rs
-    why: Ordered candidates shared by payment branches
-  - path: managym/src/flow/mana/help.rs
-  - path: managym/src/flow/mana/coupled.rs
   - path: managym/src/agent/observation.rs
     why: Visible turn state and keyword names
   - path: managym/src/agent/observation_layout.rs
   - path: managym/src/agent/observation_encoder.rs
-  - path: manabot/env/memory_store.py
-    why: Frozen record bytes, content keys and older archives
   - path: academy/ui/src/lib/board/Board.svelte
     why: Current designation on the board
   - path: academy/ui/src/lib/board/tell.ts
     why: Day and night changes in history
   - path: managym/cards/tests/cards/vow.rs
-    why: Card interactions, entry replacements and transform order
+    why: Card interactions, ordered transformations and Command replay
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Which graveyard choices leave payment possible
-  - path: managym/src/flow/mana/tests.rs
-    why: First payment witnesses for each reservation
   - path: managym/cards/tests/cards/observability.rs
-  - path: tests/training/test_memory_prefix_storage.py
-    why: Archive compatibility and independent array headers
-  - path: managym/examples/bench_states/vow.rs
-    why: Reproducible positions for the performance measurements
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated Academy frames

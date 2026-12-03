@@ -404,14 +404,6 @@ each flip invalidates the layer board and `refresh_control_with` rebuilds
 it while the Aura is present. The comparison identifies avoidable work.
 Savings from batching still need measurement.
 
-**Next slice.** In `managym/src/flow/day_night.rs` and
-`managym/src/flow/zones.rs`, refresh control once for a simultaneously
-turned group, before observers see the completed transformation. Check
-single-permanent instructions, ordered transform events, resulting
-controllers, offers and replay. Aim for a constant number of board builds
-as the pack grows. Rerun the curated pair and the same stress checkpoints.
-General search and observation costs remain with `engine-performance`.
-
 The temporary harness uses the `daybound-flip` and `daybound-control` recipes
 from `acf6964da` with `--sizes 4,8,12,16,32 --layers step:resolve`. It checks
 dusk, night entry and dawn. The ordered post-step state and action digests are
@@ -420,6 +412,47 @@ for the mixed pack, `a368821152216e613479d23702984a7465cec264a4f2e8e20280544fb47
 for the Villagers and `014bfe32a33ac1fef44b68aad7ca43c2dbddbd16258df4d3a9af5303b7930aeb`
 for the Villagers with Confiscate. The harness, profiles and raw rows are in
 `/tmp/mtg577-final-review.ZLXkBB` on the measurement host.
+
+#### Simultaneous transform control refresh · 2026-12-02
+
+Built in `694be8e9d`. A day/night group turns over, refreshes control once,
+then emits its transform events in the original order. An instructed
+transform shares the same operation for its one permanent.
+
+Compared to the preceding review's before arm on the same M4 Max. The
+30 dusk, entry and dawn checkpoints in each of the three fixtures reproduced
+the exact state and action digests above. Trigger counts and source
+examinations matched at every checkpoint.
+
+| Villagers under the Confiscate fixture | 4 | 8 | 12 | 16 | 32 |
+|---|---:|---:|---:|---:|---:|
+| Dusk board builds before | 5 | 9 | 13 | 17 | 33 |
+| Dusk board builds after | 2 | 2 | 2 | 2 | 2 |
+| Median retired instructions after | 239,157 | 260,581 | 309,514 | 333,463 | 503,775 |
+
+The 32-Villager dusk retired 52.7% fewer instructions. On the corresponding
+dawn, which also turns the Villager that entered at night, board builds
+fell from 37 to 5 and instructions from 1,155,703 to 560,031. Night entry
+still built one board. At dusk the mixed pack and the Villagers without
+Confiscate still built two boards at each measured size.
+
+The default-feature release `bench_steps` reproduced 117,146 steps, zero
+capped games and digest `14376018159429316568`. Retired instructions
+changed from 35,651,616,833 to 35,635,132,821 (−0.05%). `bench_search`
+reproduced all 120 action counts, per-seed simulation and cap counts, and
+the three score digests above. Instructions changed from 618,289,025,799
+to 618,615,732,621 (+0.05%).
+
+The Wildsong Howler scenario checks the ordered day/night and transform
+events, the two resulting faces, and the library choice for the controller
+who stole the Piper. The Into the Night scenario commits the resolving
+priority pass on two equivalent roots and checks both Villagers before the
+discard choices. Desperate Farmer still transforms once for simultaneous deaths.
+The debug payment witness and all three `bench_states` self-tests passed.
+The latter needed `1619d6059` to read the observed deathtouch keyword from
+the current keyword set. The directed stale-board, forked control/phasing and
+direct-payment versus search tests also passed in debug.
+Raw candidate rows and the comparison are in `/tmp/mtg577-batched.pOa1p9`.
 
 ## Publication verification · 2026-12-02
 

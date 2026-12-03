@@ -334,3 +334,9 @@ can replace the mixed pack with Fearful Villagers, which have no transform
 triggers. One Confiscate on an opposing Hill Giant keeps a control effect
 active across dusk. A friendly Hill Giant in the Aura's slot holds the
 permanent count fixed for the comparison.
+
+## Batched transform measurement
+
+Used the saved measurements at `5c0438722` as the before arm. The next
+sync at `0c6f8a2e0` changed no files under `managym/`. The candidate uses
+the same retained harness, host, fixtures and release build settings.
