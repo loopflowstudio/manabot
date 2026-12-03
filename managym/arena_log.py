@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from enum import StrEnum
 import json
 from typing import Literal
 
@@ -19,6 +20,13 @@ from managym.card_capture import Zone
 
 type ArenaSeat = Literal[1, 2]
 type ArenaResult = Literal["win_loss", "draw"]
+
+
+class ArenaResultReason(StrEnum):
+    GAME = "ResultReason_Game"
+    CONCEDE = "ResultReason_Concede"
+
+
 type ArenaPhase = Literal[
     "Phase_Beginning", "Phase_Main1", "Phase_Combat", "Phase_Main2", "Phase_Ending"
 ]
@@ -97,7 +105,7 @@ class ArenaGame:
     winner_seat: ArenaSeat | None
     result: ArenaResult
     states: tuple[ArenaState, ...]
-    reason: str | None = None
+    reason: ArenaResultReason = ArenaResultReason.GAME
     game_number: int = 1
 
 

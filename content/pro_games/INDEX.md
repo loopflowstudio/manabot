@@ -1,6 +1,6 @@
 # Pro-game transcriptions
 
-| Event | Match | Game | States | Gaps |
+| Event | Match | Game | Looks | Gaps |
 |---|---|---:|---:|---:|
 | Kaldheim Championship | Arne Huschenbeth vs. Javier Domínguez | [1](readable/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.md) | 17 | 0 |
 | Neon Dynasty Championship | Jim Davis vs. Eli Kassis | [1](readable/neon-dynasty-2022/upper-qf/jim-davis-kassis/g1.md) | 29 | 0 |

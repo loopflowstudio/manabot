@@ -7,9 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from manabot.pro_games.admit import admit
-from manabot.pro_games.cards import resolve_cards
 from manabot.pro_games.compile import compile_game
-from manabot.pro_games.identity import match_objects
 from manabot.pro_games.schema import ROSTER
 from manabot.pro_games.sources import look
 from manabot.pro_games.validate import load_catalog, load_corpus, load_transcripts
@@ -54,7 +52,7 @@ def main() -> None:
             games = load_catalog(args.corpus).games()
             transcript = admit(args.game_id, games, args.corpus, args.cache, args.file)
             print(
-                f"{args.game_id}: {len(transcript.states)} observed states, {len(transcript.plays)} plays"
+                f"{args.game_id}: {len(transcript.looks)} looks, {len(transcript.timeline) - len(transcript.looks)} plays"
             )
         elif args.command == "report":
             catalog = load_catalog(args.corpus)
@@ -91,27 +89,24 @@ def main() -> None:
             gaps = sum(
                 state.gap_before is not None
                 for game in transcripts.values()
-                for state in game.states
+                for state in game.looks
             )
             print(
-                f"Transitions: {sum(len(game.states) for game in transcripts.values())} states, {sum(len(game.plays) for game in transcripts.values())} plays, {gaps} gaps"
+                f"Timeline: {sum(len(game.looks) for game in transcripts.values())} looks, {sum(len(game.timeline) - len(game.looks) for game in transcripts.values())} plays, {gaps} gaps"
             )
+            for game_id, transcript in transcripts.items():
+                source = games[game_id].video_source(transcript.video)
+                print(
+                    f"  {game_id} · {source.video} · "
+                    f"catalog {source.start_s}–{source.end_s}s · "
+                    f"first look {transcript.looks[0].at_s}s · ending {transcript.ending.at_s}s"
+                )
         else:
             corpus = load_corpus(args.corpus, args.game_ids)
             if args.command == "compile":
                 for game_id in corpus.transcripts:
                     compile_game(game_id, corpus, args.out)
             print(f"{args.command.capitalize()}: {len(corpus.transcripts)} transcripts")
-            if args.command == "validate":
-                for game_id, game in corpus.transcripts.items():
-                    ids = resolve_cards(game.card_references(), corpus.cards)
-                    for state, identity in zip(
-                        game.states, match_objects(game.states, ids), strict=True
-                    ):
-                        for seat, card in identity.ambiguous:
-                            print(
-                                f"  {game_id} at {state.at_s}s: seat {seat} {corpus.cards[card].name} copy identity is ambiguous"
-                            )
     except (ValueError, OSError, KeyError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
 

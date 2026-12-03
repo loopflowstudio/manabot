@@ -1,9 +1,5 @@
 {
-  "video": {
-    "video": "c2SVAF3fNRs",
-    "start_s": 179,
-    "end_s": 616
-  },
+  "video": "c2SVAF3fNRs",
   "players": [
     "yukuhiro",
     "robb"
@@ -11,1005 +7,364 @@
   "starting_seat": 1,
   "winner_seat": 1,
   "result": "win_loss",
-  "states": [
-    {
-      "at_s": 183,
-      "turn": 2,
-      "active_seat": 1,
-      "life": {
-        "1": 20,
-        "2": 20
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Emberheart Challenger"
-            },
-            {
-              "card": "Magebane Lizard"
-            },
-            {
-              "card": "Heartfire Hero"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Mountain"
-            }
-          ],
-          "count": 5
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Drake Hatcher"
-            },
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Sleight of Hand"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 1
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 0
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 0
-        }
-      ],
-      "note": "The broadcast joins during Yukuhiro's second turn. Turn 1 is off camera: Yukuhiro has a land and Hired Claw, and Robb has one land that entered tapped and a card in his graveyard. Unnamed lands are counted. Robb's graveyard is not tracked."
-    },
-    {
-      "at_s": 195,
-      "turn": 2,
-      "active_seat": 2,
-      "life": {
-        "1": 20,
-        "2": 16
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            },
-            {
-              "card": "Heartfire Hero"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Screaming Nemesis"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Drake Hatcher"
-            },
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Sleight of Hand"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 1
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 0
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 0
-        }
-      ]
-    },
-    {
-      "at_s": 203,
-      "turn": 3,
-      "active_seat": 1,
-      "life": {
-        "1": 20,
-        "2": 16
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            },
-            {
-              "card": "Heartfire Hero"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Screaming Nemesis"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Sleight of Hand"
-            },
-            {
-              "card": "Stock Up"
-            },
-            {
-              "card": "Stormchaser's Talent"
-            }
-          ],
-          "count": 5
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 3,
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Drake Hatcher"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 0
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 0
-        }
-      ]
-    },
-    {
-      "at_s": 248,
-      "turn": 3,
-      "active_seat": 2,
-      "life": {
-        "1": 20,
-        "2": 11
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            },
-            {
-              "card": "Screaming Nemesis"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Sleight of Hand"
-            },
-            {
-              "card": "Stock Up"
-            },
-            {
-              "card": "Stormchaser's Talent"
-            }
-          ],
-          "count": 5
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Manifold Mouse"
-            },
-            {
-              "card": "Heartfire Hero"
-            }
-          ],
-          "count": 7
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 3,
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Drake Hatcher"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 0
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 1,
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "at_s": 303,
-      "turn": 4,
-      "active_seat": 1,
-      "life": {
-        "1": 20,
-        "2": 10
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            },
-            {
-              "card": "Screaming Nemesis"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Stock Up"
-            },
-            {
-              "card": "Wild Ride"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Manifold Mouse"
-            }
-          ],
-          "count": 6
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 6,
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Drake Hatcher"
-            },
-            {
-              "card": "Riverpyre Verge"
-            },
-            {
-              "card": "Stormchaser's Talent"
-            },
-            {
-              "card": "tblb/25"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 1,
-          "cards": [
-            {
-              "card": "Heartfire Hero"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 1,
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "at_s": 415,
-      "turn": 4,
-      "active_seat": 2,
-      "life": {
-        "1": 20,
-        "2": 5
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Screaming Nemesis"
-            },
-            {
-              "card": "Twinmaw Stormbrood"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Vivi Ornitier"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Stock Up"
-            },
-            {
-              "card": "Wild Ride"
-            }
-          ],
-          "count": 4
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Manifold Mouse"
-            },
-            {
-              "card": "twoe/15"
-            },
-            {
-              "card": "Magebane Lizard"
-            }
-          ],
-          "count": 8
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 4,
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Riverpyre Verge"
-            },
-            {
-              "card": "Stormchaser's Talent"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 2,
-          "cards": [
-            {
-              "card": "Heartfire Hero"
-            },
-            {
-              "card": "Monstrous Rage"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 1,
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "at_s": 442,
-      "turn": 4,
-      "active_seat": 2,
-      "life": {
-        "1": 19,
-        "2": 4
-      },
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Screaming Nemesis"
-            },
-            {
-              "card": "Twinmaw Stormbrood"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 2,
-          "kind": "Hand",
-          "cards": [
-            {
-              "card": "Stock Up"
-            },
-            {
-              "card": "Cori-Steel Cutter"
-            }
-          ],
-          "count": 2
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield",
-          "cards": [
-            {
-              "card": "Hired Claw"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Emberheart Challenger"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Manifold Mouse"
-            },
-            {
-              "card": "twoe/15"
-            },
-            {
-              "card": "Magebane Lizard"
-            }
-          ],
-          "count": 8
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield",
-          "count": 6,
-          "cards": [
-            {
-              "card": "Island"
-            },
-            {
-              "card": "Riverpyre Verge"
-            },
-            {
-              "card": "Stormchaser's Talent"
-            },
-            {
-              "card": "Mountain"
-            },
-            {
-              "card": "Vivi Ornitier"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard",
-          "count": 2,
-          "cards": [
-            {
-              "card": "Heartfire Hero"
-            },
-            {
-              "card": "Monstrous Rage"
-            }
-          ]
-        },
-        {
-          "seat": 1,
-          "kind": "Exile",
-          "count": 1,
-          "cards": [
-            {
-              "card": "Magebane Lizard"
-            }
-          ]
-        }
-      ],
-      "note": "Yukuhiro has Hired Claw with its Monster Role, Emberheart Challenger, Manifold Mouse and Magebane Lizard. Robb has Vivi Ornitier and Stormchaser's Talent, with Cori-Steel Cutter and Stock Up in hand."
-    }
-  ],
-  "plays": [
-    {
-      "after_state": 1,
-      "at_s": 186,
-      "seat": 1,
-      "kind": "draw",
-      "text": "Yukuhiro draws Screaming Nemesis.",
-      "evidence": "frame",
-      "card": "Screaming Nemesis"
-    },
-    {
-      "after_state": 1,
-      "at_s": 189,
-      "seat": 1,
-      "kind": "land",
-      "text": "Yukuhiro plays a Mountain.",
-      "evidence": "frame",
-      "card": "Mountain"
-    },
-    {
-      "after_state": 1,
-      "at_s": 191,
-      "seat": 1,
-      "kind": "cast",
-      "text": "Yukuhiro casts Emberheart Challenger.",
-      "evidence": "frame",
-      "card": "Emberheart Challenger"
-    },
-    {
-      "after_state": 1,
-      "at_s": 193,
-      "seat": 1,
-      "kind": "attack",
-      "text": "Yukuhiro attacks with Hired Claw and the hasty Emberheart Challenger. Hired Claw's trigger deals 1, and both attackers connect. Robb goes to 16.",
-      "evidence": "both",
-      "card": "Hired Claw",
-      "targets": [
-        "Emberheart Challenger"
-      ],
-      "target_seat": 2
-    },
-    {
-      "after_state": 2,
-      "at_s": 196,
-      "seat": 2,
-      "kind": "draw",
-      "text": "Robb draws Stock Up.",
-      "evidence": "frame",
-      "card": "Stock Up"
-    },
-    {
-      "after_state": 2,
-      "at_s": 198,
-      "seat": 2,
-      "kind": "land",
-      "text": "Robb plays an Island. The hand overlay also lists Stormchaser's Talent from here without a visible draw, so it was most likely in his hand from the start.",
-      "evidence": "inferred",
-      "card": "Island",
-      "targets": [
-        "Stormchaser's Talent"
-      ]
-    },
-    {
-      "after_state": 2,
-      "at_s": 200,
-      "seat": 2,
-      "kind": "cast",
-      "text": "Robb casts Drake Hatcher.",
-      "evidence": "frame",
-      "card": "Drake Hatcher"
-    },
-    {
-      "after_state": 3,
-      "at_s": 204,
-      "seat": 1,
-      "kind": "draw",
-      "text": "Yukuhiro draws Manifold Mouse.",
-      "evidence": "frame",
-      "card": "Manifold Mouse"
-    },
-    {
-      "after_state": 3,
-      "at_s": 206,
-      "seat": 1,
-      "kind": "land",
-      "text": "Yukuhiro plays a Mountain.",
-      "evidence": "frame",
-      "card": "Mountain"
-    },
-    {
-      "after_state": 3,
-      "at_s": 222,
-      "seat": 1,
-      "kind": "cast",
-      "text": "Yukuhiro casts Manifold Mouse.",
-      "evidence": "frame",
-      "card": "Manifold Mouse"
-    },
-    {
-      "after_state": 3,
-      "at_s": 226,
-      "seat": 1,
-      "kind": "trigger",
-      "text": "At the beginning of combat Manifold Mouse targets Emberheart Challenger, giving it double strike. Valiant exiles Magebane Lizard from the top of Yukuhiro's library, but he lacks the mana to cast it.",
-      "evidence": "both",
-      "card": "Manifold Mouse",
-      "targets": [
-        "Emberheart Challenger",
-        "Magebane Lizard"
-      ]
-    },
-    {
-      "after_state": 3,
-      "at_s": 236,
-      "seat": 1,
-      "kind": "attack",
-      "text": "Yukuhiro attacks with Emberheart Challenger and Hired Claw. Robb blocks Hired Claw with Drake Hatcher. Hired Claw's trigger and the double-striking Challenger put Robb to 11.",
-      "evidence": "both",
-      "card": "Emberheart Challenger",
-      "targets": [
-        "Hired Claw",
-        "Drake Hatcher"
-      ],
-      "target_seat": 2
-    },
-    {
-      "after_state": 3,
-      "at_s": 243,
-      "seat": 1,
-      "kind": "cast",
-      "text": "Yukuhiro casts Heartfire Hero after combat.",
-      "evidence": "both",
-      "card": "Heartfire Hero"
-    },
-    {
-      "after_state": 4,
-      "at_s": 250,
-      "seat": 2,
-      "kind": "draw",
-      "text": "Robb draws Riverpyre Verge.",
-      "evidence": "frame",
-      "card": "Riverpyre Verge"
-    },
-    {
-      "after_state": 4,
-      "at_s": 262,
-      "seat": 2,
-      "kind": "cast",
-      "text": "Robb casts Sleight of Hand and keeps Wild Ride. Drake Hatcher gets a prowess boost.",
-      "evidence": "both",
-      "card": "Sleight of Hand",
-      "targets": [
-        "Wild Ride",
-        "Drake Hatcher"
-      ]
-    },
-    {
-      "after_state": 4,
-      "at_s": 266,
-      "seat": 2,
-      "kind": "land",
-      "text": "Robb plays Riverpyre Verge.",
-      "evidence": "frame",
-      "card": "Riverpyre Verge"
-    },
-    {
-      "after_state": 4,
-      "at_s": 272,
-      "seat": 2,
-      "kind": "cast",
-      "text": "Robb casts Stormchaser's Talent and creates a 1/1 Otter with prowess.",
-      "evidence": "frame",
-      "card": "Stormchaser's Talent",
-      "targets": [
-        "tblb/25"
-      ]
-    },
-    {
-      "after_state": 4,
-      "at_s": 288,
-      "seat": 2,
-      "kind": "attack",
-      "text": "Robb attacks with the pumped Drake Hatcher. Yukuhiro blocks with Heartfire Hero rather than give Robb Drake tokens.",
-      "evidence": "both",
-      "card": "Drake Hatcher",
-      "targets": [
-        "Heartfire Hero"
-      ],
-      "target_seat": 1
-    },
-    {
-      "after_state": 4,
-      "at_s": 296,
-      "seat": 1,
-      "kind": "trigger",
-      "text": "Heartfire Hero dies and deals 1 damage to Robb. Robb goes to 10.",
-      "evidence": "both",
-      "card": "Heartfire Hero",
-      "target_seat": 2
-    },
-    {
-      "after_state": 5,
-      "at_s": 306,
-      "seat": 1,
-      "kind": "draw",
-      "text": "Yukuhiro draws Twinmaw Stormbrood.",
-      "evidence": "frame",
-      "card": "Twinmaw Stormbrood"
-    },
-    {
-      "after_state": 5,
-      "at_s": 356,
-      "seat": 1,
-      "kind": "trigger",
-      "text": "Manifold Mouse targets Emberheart Challenger again. Valiant exiles Monstrous Rage, which Yukuhiro can cast this turn.",
-      "evidence": "both",
-      "card": "Manifold Mouse",
-      "targets": [
-        "Emberheart Challenger",
-        "Monstrous Rage"
-      ]
-    },
-    {
-      "after_state": 5,
-      "at_s": 380,
-      "seat": 1,
-      "kind": "cast",
-      "text": "Yukuhiro casts Monstrous Rage from exile on Hired Claw. Hired Claw gets +2/+0 and a Monster Role.",
-      "evidence": "both",
-      "card": "Monstrous Rage",
-      "targets": [
-        "Hired Claw",
-        "twoe/15"
-      ]
-    },
-    {
-      "after_state": 5,
-      "at_s": 384,
-      "seat": 1,
-      "kind": "attack",
-      "text": "Yukuhiro attacks with Hired Claw, Emberheart Challenger and Manifold Mouse. Hired Claw's trigger puts Robb to 9.",
-      "evidence": "both",
-      "card": "Hired Claw",
-      "targets": [
-        "Emberheart Challenger",
-        "Manifold Mouse"
-      ],
-      "target_seat": 2
-    },
-    {
-      "after_state": 5,
-      "at_s": 400,
-      "seat": 2,
-      "kind": "block",
-      "text": "Robb blocks with Drake Hatcher and the Otter. Both die and Yukuhiro's attackers survive. The 4-power Hired Claw connects and Robb goes to 5.",
-      "evidence": "both",
-      "card": "Drake Hatcher",
-      "targets": [
-        "tblb/25"
-      ],
-      "target_seat": 1
-    },
-    {
-      "after_state": 5,
-      "at_s": 412,
-      "seat": 1,
-      "kind": "cast",
-      "text": "Yukuhiro casts Magebane Lizard after combat.",
-      "evidence": "both",
-      "card": "Magebane Lizard"
-    },
-    {
-      "after_state": 6,
-      "at_s": 417,
-      "seat": 2,
-      "kind": "draw",
-      "text": "Robb draws Cori-Steel Cutter.",
-      "evidence": "frame",
-      "card": "Cori-Steel Cutter"
-    },
-    {
-      "after_state": 6,
-      "at_s": 422,
-      "seat": 2,
-      "kind": "land",
-      "text": "Robb plays a Mountain.",
-      "evidence": "frame",
-      "card": "Mountain"
-    },
-    {
-      "after_state": 6,
-      "at_s": 424,
-      "seat": 2,
-      "kind": "cast",
-      "text": "Robb casts Vivi Ornitier.",
-      "evidence": "both",
-      "card": "Vivi Ornitier"
-    },
-    {
-      "after_state": 6,
-      "at_s": 428,
-      "seat": 2,
-      "kind": "cast",
-      "text": "Robb casts Wild Ride, which leaves the hand overlay as Vivi gets a counter. Magebane Lizard deals 1 to Robb, who goes to 4. Vivi deals 1 to Yukuhiro, who goes to 19. The broadcast does not show the target.",
-      "evidence": "inferred",
-      "card": "Wild Ride",
-      "targets": [
-        "Magebane Lizard",
-        "Vivi Ornitier"
-      ],
-      "target_seat": 1
-    }
-  ],
   "ending": {
     "at_s": 443,
     "how": "concession",
     "text": "Robb concedes at 4 life facing four attackers and Magebane Lizard. Yukuhiro takes Game 1.",
     "evidence": "both"
-  }
+  },
+  "timeline": [
+    {
+      "entry": "look",
+      "at_s": 183,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {"1": 20, "2": 20},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {"card": "Emberheart Challenger"},
+            {"card": "Magebane Lizard"},
+            {"card": "Heartfire Hero"},
+            {"card": "Mountain"},
+            {"card": "Mountain"}
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {"card": "Island"},
+            {"card": "Drake Hatcher"},
+            {"card": "Vivi Ornitier"},
+            {"card": "Mountain"},
+            {"card": "Sleight of Hand"}
+          ]
+        },
+        {"seat": 1, "kind": "Battlefield", "cards": [{"card": "Hired Claw"}], "count": 2},
+        {"seat": 2, "kind": "Battlefield", "count": 1},
+        {"seat": 1, "kind": "Graveyard", "count": 0},
+        {"seat": 1, "kind": "Exile", "count": 0}
+      ],
+      "note": "The broadcast joins during Yukuhiro's second turn. Both players’ first turns are off camera: Yukuhiro has a land and Hired Claw, and Robb has one land that entered tapped and a card in his graveyard. Unnamed lands are counted. Robb's graveyard is not tracked."
+    },
+    {
+      "entry": "play",
+      "at_s": 186,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Yukuhiro draws Screaming Nemesis.",
+      "evidence": "frame",
+      "moves": [{"card": "Screaming Nemesis", "to_zone": [1, "Hand"], "index": 4, "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 189,
+      "seat": 1,
+      "kind": "land",
+      "text": "Yukuhiro plays a Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 191,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Yukuhiro casts Emberheart Challenger.",
+      "evidence": "frame",
+      "moves": [{"card": "Emberheart Challenger", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 193,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Yukuhiro attacks with Hired Claw and the hasty Emberheart Challenger. Hired Claw's trigger deals 1, and both attackers connect. Robb goes to 16.",
+      "evidence": "both",
+      "life_change": {"2": -4}
+    },
+    {
+      "entry": "look",
+      "at_s": 195,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {"2": 16},
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "cards": [
+            {"card": "Magebane Lizard"},
+            {"card": "Heartfire Hero"},
+            {"card": "Mountain"},
+            {"card": "Screaming Nemesis"}
+          ]
+        }
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 196,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Robb draws Stock Up.",
+      "evidence": "frame",
+      "moves": [{"card": "Stock Up", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 198,
+      "seat": 2,
+      "kind": "land",
+      "text": "Robb plays an Island. The hand overlay also lists Stormchaser's Talent from here without a visible draw, so it was most likely in his hand from the start.",
+      "evidence": "inferred",
+      "moves": [
+        {"card": "Island", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]},
+        {"card": "Stormchaser's Talent", "to_zone": [2, "Hand"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 200,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Robb casts Drake Hatcher.",
+      "evidence": "frame",
+      "moves": [{"card": "Drake Hatcher", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "look",
+      "at_s": 203,
+      "turn": 5,
+      "active_seat": 1,
+      "zones": [{"seat": 2, "kind": "Hand", "count": 5}]
+    },
+    {
+      "entry": "play",
+      "at_s": 204,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Yukuhiro draws Manifold Mouse.",
+      "evidence": "frame",
+      "moves": [{"card": "Manifold Mouse", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 206,
+      "seat": 1,
+      "kind": "land",
+      "text": "Yukuhiro plays a Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 222,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Yukuhiro casts Manifold Mouse.",
+      "evidence": "frame",
+      "moves": [{"card": "Manifold Mouse", "to_zone": [1, "Battlefield"], "from_zone": [1, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 226,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "At the beginning of combat Manifold Mouse targets Emberheart Challenger, giving it double strike. Valiant exiles Magebane Lizard from the top of Yukuhiro's library, but he lacks the mana to cast it.",
+      "evidence": "both",
+      "moves": [{"card": "Magebane Lizard", "to_zone": [1, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 236,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Yukuhiro attacks with Emberheart Challenger and Hired Claw. Robb blocks Hired Claw with Drake Hatcher. Hired Claw's trigger and the double-striking Challenger put Robb to 11.",
+      "evidence": "both",
+      "life_change": {"2": -5}
+    },
+    {
+      "entry": "play",
+      "at_s": 243,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Yukuhiro casts Heartfire Hero after combat.",
+      "evidence": "both",
+      "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "look", "at_s": 248, "turn": 6, "active_seat": 2, "life": {"2": 11}},
+    {
+      "entry": "play",
+      "at_s": 250,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Robb draws Riverpyre Verge.",
+      "evidence": "frame",
+      "moves": [{"card": "Riverpyre Verge", "to_zone": [2, "Hand"], "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 262,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Robb casts Sleight of Hand and keeps Wild Ride. Drake Hatcher gets a prowess boost.",
+      "evidence": "both",
+      "moves": [{"card": "Sleight of Hand", "from_zone": [2, "Hand"]}, {"card": "Wild Ride", "to_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 266,
+      "seat": 2,
+      "kind": "land",
+      "text": "Robb plays Riverpyre Verge.",
+      "evidence": "frame",
+      "moves": [{"card": "Riverpyre Verge", "to_zone": [2, "Battlefield"], "from_zone": [2, "Hand"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 272,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Robb casts Stormchaser's Talent and creates a 1/1 Otter with prowess.",
+      "evidence": "frame",
+      "moves": [
+        {"card": "Stormchaser's Talent", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]},
+        {"card": "tblb/25", "to_zone": [2, "Battlefield"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 288,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Robb attacks with the pumped Drake Hatcher. Yukuhiro blocks with Heartfire Hero rather than give Robb Drake tokens.",
+      "evidence": "both"
+    },
+    {
+      "entry": "play",
+      "at_s": 296,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Heartfire Hero dies and deals 1 damage to Robb. Robb goes to 10.",
+      "evidence": "both",
+      "moves": [{"card": "Heartfire Hero", "from_zone": [1, "Battlefield"], "to_zone": [1, "Graveyard"]}],
+      "life_change": {"2": -1}
+    },
+    {"entry": "look", "at_s": 303, "turn": 7, "active_seat": 1, "life": {"2": 10}},
+    {
+      "entry": "play",
+      "at_s": 306,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Yukuhiro draws Twinmaw Stormbrood.",
+      "evidence": "frame",
+      "moves": [{"card": "Twinmaw Stormbrood", "to_zone": [1, "Hand"], "from_zone": [1, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 356,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Manifold Mouse targets Emberheart Challenger again. Valiant exiles Monstrous Rage, which Yukuhiro can cast this turn.",
+      "evidence": "both",
+      "moves": [{"card": "Monstrous Rage", "from_zone": [1, "Library"], "to_zone": [1, "Exile"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 380,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Yukuhiro casts Monstrous Rage from exile on Hired Claw. Hired Claw gets +2/+0 and a Monster Role.",
+      "evidence": "both",
+      "moves": [
+        {"card": "twoe/15", "to_zone": [1, "Battlefield"]},
+        {"card": "Monstrous Rage", "to_zone": [1, "Graveyard"], "from_zone": [1, "Exile"]}
+      ]
+    },
+    {
+      "entry": "play",
+      "at_s": 384,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Yukuhiro attacks with Hired Claw, Emberheart Challenger and Manifold Mouse. Hired Claw's trigger puts Robb to 9.",
+      "evidence": "both",
+      "life_change": {"2": -1}
+    },
+    {
+      "entry": "play",
+      "at_s": 400,
+      "seat": 2,
+      "kind": "block",
+      "text": "Robb blocks with Drake Hatcher and the Otter. Both die and Yukuhiro's attackers survive. The 4-power Hired Claw connects and Robb goes to 5.",
+      "evidence": "both",
+      "moves": [
+        {"card": "Drake Hatcher", "from_zone": [2, "Battlefield"]},
+        {"card": "tblb/25", "from_zone": [2, "Battlefield"]}
+      ],
+      "life_change": {"2": -4}
+    },
+    {
+      "entry": "play",
+      "at_s": 412,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Yukuhiro casts Magebane Lizard after combat.",
+      "evidence": "both",
+      "moves": [{"card": "Magebane Lizard", "from_zone": [1, "Hand"], "to_zone": [1, "Battlefield"]}]
+    },
+    {"entry": "look", "at_s": 415, "turn": 8, "active_seat": 2, "life": {"2": 5}},
+    {
+      "entry": "play",
+      "at_s": 417,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Robb draws Cori-Steel Cutter.",
+      "evidence": "frame",
+      "moves": [{"card": "Cori-Steel Cutter", "to_zone": [2, "Hand"], "index": 3, "from_zone": [2, "Library"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 422,
+      "seat": 2,
+      "kind": "land",
+      "text": "Robb plays a Mountain.",
+      "evidence": "frame",
+      "moves": [{"card": "Mountain", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 424,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Robb casts Vivi Ornitier.",
+      "evidence": "both",
+      "moves": [{"card": "Vivi Ornitier", "from_zone": [2, "Hand"], "to_zone": [2, "Battlefield"]}]
+    },
+    {
+      "entry": "play",
+      "at_s": 428,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Robb casts Wild Ride, which leaves the hand overlay as Vivi gets a counter. Magebane Lizard deals 1 to Robb, who goes to 4. Vivi deals 1 to Yukuhiro, who goes to 19. The broadcast does not show the target.",
+      "evidence": "inferred",
+      "moves": [{"card": "Wild Ride", "from_zone": [2, "Hand"]}],
+      "life_change": {"1": -1, "2": -1}
+    },
+    {
+      "entry": "look",
+      "at_s": 442,
+      "turn": 8,
+      "active_seat": 2,
+      "note": "Yukuhiro has Hired Claw with its Monster Role, Emberheart Challenger, Manifold Mouse and Magebane Lizard. Robb has Vivi Ornitier and Stormchaser's Talent, with Cori-Steel Cutter and Stock Up in hand.",
+      "life": {"1": 19, "2": 4},
+      "zones": [
+        {"seat": 2, "kind": "Hand", "cards": [{"card": "Stock Up"}, {"card": "Cori-Steel Cutter"}], "count": 2}
+      ]
+    }
+  ]
 }

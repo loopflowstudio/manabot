@@ -2373,18 +2373,33 @@
   "81189": {
     "name": "A-Precipitous Drop",
     "type_line": "Enchantment — Aura",
-    "cost": "{1}{B}"
+    "cost": "{1}{B}",
+    "arena_source": {
+      "printing": "afr/115",
+      "rebalances": 77220,
+      "url": "https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022"
+    }
   },
   "81195": {
     "name": "A-Triumphant Adventurer",
     "type_line": "Creature — Human Knight",
     "cost": "{W}{B}",
     "power": 2,
-    "toughness": 1
+    "toughness": 1,
+    "arena_source": {
+      "printing": "afr/237",
+      "rebalances": 77342,
+      "url": "https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022"
+    }
   },
   "81196": {
     "name": "A-Dungeon Descent",
-    "type_line": "Land"
+    "type_line": "Land",
+    "arena_source": {
+      "printing": "afr/255",
+      "rebalances": 77360,
+      "url": "https://magic.wizards.com/en/news/mtg-arena/alchemy-rebalancing-january-27-2022"
+    }
   },
   "73186": {
     "name": "Archon of Emeria",

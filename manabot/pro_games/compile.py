@@ -9,12 +9,14 @@ from manabot.infra.files import atomic_output
 from manabot.pro_games.cards import resolve_cards
 from manabot.pro_games.decks import deck_for
 from manabot.pro_games.identity import match_objects
+from manabot.pro_games.positions import positions
 from manabot.pro_games.schema import DeckEntry
 from manabot.pro_games.validate import Corpus
 from managym.arena_log import (
     ArenaGame,
     ArenaObject,
     ArenaPlayer,
+    ArenaResultReason,
     ArenaSeat,
     ArenaState,
     ArenaZone,
@@ -47,11 +49,12 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
             )
         )
     states: list[ArenaState] = []
-    for frame, identity in zip(
-        transcript.states, match_objects(transcript.states, card_ids), strict=True
-    ):
+    frames = tuple(positions(transcript, card_ids))
+    for frame, identity in zip(frames, match_objects(frames, card_ids), strict=True):
+        look = frame.look
         zones = []
-        for zone, ids in zip(frame.zones, identity.zones, strict=True):
+        for zone, ids in zip(frame.zones, identity, strict=True):
+            seat, kind = zone.address
             objects = []
             for instance, card in zip(ids, zone.cards, strict=True):
                 grp_id = card_ids[card.card]
@@ -62,31 +65,29 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
                     ArenaObject(
                         instance,
                         grp_id,
-                        zone.seat,
+                        seat,
                         controller_seat=card.controller,
                         tapped=card.tapped,
                         overlay_grp_id=overlay,
                         card_types=card.card_types or face.card_types,
                         is_token=face.is_token,
-                        power=card.power
-                        if zone.kind == "Battlefield"
-                        else printing.power,
+                        power=card.power if kind == "Battlefield" else printing.power,
                         toughness=card.toughness
-                        if zone.kind == "Battlefield"
+                        if kind == "Battlefield"
                         else printing.toughness,
                         attacking=card.attacking,
                     )
                 )
-            zones.append(ArenaZone(zone.kind, zone.seat, tuple(objects), zone.count))
+            zones.append(ArenaZone(kind, seat, tuple(objects), zone.count))
         states.append(
             ArenaState(
-                turn=frame.turn,
+                turn=look.turn,
                 zones=tuple(zones),
-                active_seat=frame.active_seat,
-                phase=frame.phase,
-                step=frame.step,
+                active_seat=look.active_seat,
+                phase=look.phase,
+                step=look.step,
                 life={seat: frame.life[seat] for seat in SEATS if seat in frame.life},
-                timestamp=anchors + timedelta(seconds=frame.at_s),
+                timestamp=anchors + timedelta(seconds=look.at_s),
             )
         )
     return ArenaGame(
@@ -97,7 +98,11 @@ def arena_game(game_id: str, corpus: Corpus) -> ArenaGame:
         transcript.winner_seat,
         transcript.result,
         tuple(states),
-        reason=transcript.ending.how,
+        reason=(
+            ArenaResultReason.CONCEDE
+            if transcript.ending.how == "concession"
+            else ArenaResultReason.GAME
+        ),
         game_number=source.game.number,
     )
 

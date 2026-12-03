@@ -80,6 +80,9 @@ Format conventions shared across all callers:
   for event date plus VOD offset in transcribed broadcasts). Untimed captures
   omit the prefix. Annotations and uncertainty notes stay outside the log;
   `write_log` never emits synthetic `UIMessage` or chat entries.
+- **Result reason.** `ArenaResultReason.GAME` writes `ResultReason_Game`
+  for game outcomes. Use `ArenaResultReason.CONCEDE` for recorded concessions.
+  The labels follow the [Arena protocol's result enum](https://github.com/riQQ/MtgaProto/blob/master/messages.proto).
 - **Viewer visibility.** `viewer_seats` (`(1,)` for a single-seat engine
   export, `(1, 2)` for a broadcast with both hands visible) sets
   `systemSeatIds`. When the total is observed, `ArenaZone.object_count`

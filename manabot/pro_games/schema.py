@@ -1,4 +1,4 @@
-"""On-camera games, observed positions and the narration between them."""
+"""Catalogs, printing provenance and the timeline of a broadcast game."""
 
 from __future__ import annotations
 
@@ -65,6 +65,12 @@ class CatalogGame(Record):
     number: int = Field(ge=1)
     sources: tuple[VideoSource, ...] = Field(min_length=1)
     note: str | None = None
+
+    @model_validator(mode="after")
+    def distinct_videos(self) -> Self:
+        if len({source.video for source in self.sources}) != len(self.sources):
+            raise ValueError("a game must have one range per video")
+        return self
 
 
 class Chatter(Record):
@@ -140,11 +146,23 @@ class GameSource(Record):
     match: CatalogMatch
     game: CatalogGame
 
+    def video_source(self, video: VideoId) -> VideoSource:
+        for source in self.game.sources:
+            if source.video == video:
+                return source
+        raise ValueError(f"video {video} is missing from catalog")
+
 
 @dataclass(frozen=True)
 class CardFace:
     card_types: tuple[str, ...]
     is_token: bool
+
+
+class ArenaPrintingSource(Record):
+    printing: Annotated[str, Field(pattern=r"^[a-z0-9]+/[^/\s]*[0-9][^/\s]*$")]
+    rebalances: int = Field(gt=0)
+    url: Annotated[str, Field(pattern=r"^https://\S+$")]
 
 
 class Card(Record):
@@ -155,6 +173,7 @@ class Card(Record):
     cost: str | None = None
     power: int | None = None
     toughness: int | None = None
+    arena_source: ArenaPrintingSource | None = None
 
     @cached_property
     def faces(self) -> tuple[CardFace, ...]:
@@ -183,39 +202,76 @@ class ObservedCard(Record):
     attacking: bool = False
 
 
-class ObservedZone(Record):
+type ZoneAddress = tuple[ArenaSeat, Zone]
+type ZoneCount = Annotated[int, Field(ge=0)]
+type SeatNumber = Annotated[int, Field(ge=1, le=2)]
+
+
+class ZoneLook(Record):
+    """A zone's visible cards, count, or attributes of individual visible cards."""
+
     seat: ArenaSeat
     kind: Zone
-    cards: tuple[ObservedCard, ...] = ()
-    count: Annotated[int, Field(ge=0)] | None = None
+    cards: tuple[ObservedCard, ...] | None = None
+    count: ZoneCount | None = None
+    details: dict[Annotated[int, Field(ge=0)], ObservedCard] = Field(
+        default_factory=dict
+    )
+    index: Annotated[int, Field(ge=0)] | None = None
+
+    @property
+    def address(self) -> ZoneAddress:
+        return self.seat, self.kind
 
     @model_validator(mode="after")
     def capacity(self) -> Self:
-        if self.count is not None and self.count < len(self.cards):
+        if self.count is not None and self.count < len(self.cards or ()):
             raise ValueError("zone count is smaller than its visible card count")
         return self
 
 
-class Observation(Record):
+class Look(Record):
+    entry: Literal["look"]
     at_s: Seconds
     turn: int = Field(ge=1)
     active_seat: ArenaSeat
     phase: ArenaPhase | None = None
     step: ArenaStep | None = None
-    life: dict[Annotated[int, Field(ge=1, le=2)], int] = Field(default_factory=dict)
-    zones: tuple[ObservedZone, ...] = ()
+    life: dict[SeatNumber, int] = Field(default_factory=dict)
+    zones: tuple[ZoneLook, ...] = ()
+    unobserved: tuple[ZoneAddress, ...] = ()
     gap_before: str | None = None
     note: str | None = None
 
     @model_validator(mode="after")
     def unique_zones(self) -> Self:
-        if len({(zone.seat, zone.kind) for zone in self.zones}) != len(self.zones):
-            raise ValueError("duplicate observed zone")
+        observed = {zone.address for zone in self.zones}
+        if len(observed) != len(self.zones) or observed.intersection(self.unobserved):
+            raise ValueError("a look can describe each zone only once")
+        return self
+
+
+class CardMove(Record):
+    card: CardReference | None = None
+    from_zone: ZoneAddress | None = None
+    to_zone: ZoneAddress | None = None
+    index: Annotated[int, Field(ge=0)] | None = None
+    concealed: bool = False
+
+    @model_validator(mode="after")
+    def has_endpoint(self) -> Self:
+        if self.from_zone is None and self.to_zone is None:
+            raise ValueError("a move needs a zone")
+        named_arrival = self.to_zone is not None and self.card is not None
+        if self.concealed and not named_arrival:
+            raise ValueError("only a named arrival can be concealed")
+        if self.index is not None and (not named_arrival or self.concealed):
+            raise ValueError("a destination index needs a visible named arrival")
         return self
 
 
 class Play(Record):
-    after_state: int = Field(ge=0)
+    entry: Literal["play"]
     at_s: Seconds
     kind: Literal[
         "mulligan",
@@ -232,11 +288,13 @@ class Play(Record):
         "damage",
     ]
     seat: ArenaSeat | None = None
-    target_seat: ArenaSeat | None = None
-    card: CardReference | None = None
-    targets: tuple[CardReference, ...] = ()
     text: str = Field(min_length=1)
     evidence: Evidence
+    moves: tuple[CardMove, ...] = ()
+    life_change: dict[SeatNumber, int] = Field(default_factory=dict)
+
+
+type TimelineEntry = Annotated[Play | Look, Field(discriminator="entry")]
 
 
 class Ending(Record):
@@ -247,24 +305,31 @@ class Ending(Record):
 
 
 class GameTranscript(Record):
-    video: VideoSource
+    video: VideoId
     players: tuple[PlayerSlug, PlayerSlug]
     starting_seat: ArenaSeat
     winner_seat: ArenaSeat | None = None
     result: ArenaResult
     ending: Ending
-    states: tuple[Observation, ...] = Field(min_length=1)
-    plays: tuple[Play, ...] = ()
+    timeline: tuple[TimelineEntry, ...] = Field(min_length=1)
+
+    @property
+    def looks(self) -> tuple[Look, ...]:
+        return tuple(entry for entry in self.timeline if isinstance(entry, Look))
 
     def card_references(self) -> set[str]:
-        references = {reference for play in self.plays for reference in play.targets}
-        references.update(play.card for play in self.plays if play.card is not None)
-        for state in self.states:
-            for zone in state.zones:
-                for card in zone.cards:
-                    references.add(card.card)
-                    if card.copy_of is not None:
-                        references.add(card.copy_of)
+        references: set[str] = set()
+        for entry in self.timeline:
+            if isinstance(entry, Play):
+                references.update(
+                    move.card for move in entry.moves if move.card is not None
+                )
+            else:
+                for zone in entry.zones:
+                    for card in (*(zone.cards or ()), *zone.details.values()):
+                        references.add(card.card)
+                        if card.copy_of is not None:
+                            references.add(card.copy_of)
         return references
 
 

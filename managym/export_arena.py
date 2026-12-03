@@ -19,6 +19,7 @@ from managym.arena_log import (
     ArenaGame,
     ArenaObject,
     ArenaPlayer,
+    ArenaResultReason,
     ArenaSeat,
     ArenaState,
     ArenaZone,
@@ -170,7 +171,11 @@ def export_capture(
             winner_seat=None if winner is None else SEATS[winner],
             result="draw" if winner is None else "win_loss",
             states=tuple(states),
-            reason=reason,
+            reason=(
+                ArenaResultReason.CONCEDE
+                if reason == "concession"
+                else ArenaResultReason.GAME
+            ),
         )
     )
 

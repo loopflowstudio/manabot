@@ -26,10 +26,15 @@ def read_cards(path: Path) -> CardTable:
     cards = CARD_TABLE.validate_json(path.read_bytes())
     if 0 in cards:
         raise ValueError("zero is not a corpus card id")
+    for identity, card in cards.items():
+        if identity > 0 and not (card.scryfall_id or card.arena_source):
+            raise ValueError(f"Arena card {identity} has no printing provenance")
     return cards
 
 
 def printing_key(card: Card) -> str:
+    if card.arena_source is not None:
+        return card.arena_source.printing
     if card.scryfall_uri is None:
         return card.name
     _, _, card_path = urlsplit(card.scryfall_uri).path.partition("/card/")

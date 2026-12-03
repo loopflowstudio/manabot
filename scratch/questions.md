@@ -81,3 +81,10 @@ Concept review 4 (`e46b7d80b`), answered headless with the recommended option:
 13. The record is one timeline of plays (card moves) and looks (what was seen); positions derived. Reverses answer 1. *Passed over:* full positions marked seen/computed; leave as built.
 14. Fix findings 2–5 (game-turn numbering, provenance for Scryfall-less cards, catalog owns the range, named Arena result reasons) on the nine games now.
 15. Land at nine games; the 30 queued selections become their own Task.
+
+Pass 9 retains the original zone and object ordering in the GRE logs so
+the timeline migration can be compared byte for byte. Moves use
+`[seat, zone]` addresses and looks can check a count or a card's appearance
+without repeating the rest of the position. The five builder conversions
+carry forward the earlier review, with specific later looks checked against
+cached frames or captions.

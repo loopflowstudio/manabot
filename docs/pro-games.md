@@ -17,13 +17,13 @@ Validating the committed corpus, compiling its Arena logs, and checking
 per-player coverage all run offline with no network or model calls:
 
 ```bash
-# Check schemas, card table, object identity, and state-to-state transitions
+# Check card and catalog references and reconcile the moves with the looks
 uv run python -m manabot.pro_games validate
 
 # Compile Arena GRE logs under .runs/pro-games/
 uv run python -m manabot.pro_games compile --out .runs/pro-games
 
-# Print per-player coverage, distinct game count, and gap summary
+# Print coverage, gaps, and each reviewed game's VOD offsets
 uv run python -m manabot.pro_games report
 ```
 
@@ -51,7 +51,8 @@ of the same position share a timeline stop. **Show both hands**
 reveals the hand identities recorded by the broadcast. Cards with unknown
 identities appear as card backs when the hand count is known. Read the linked
 play-by-play for actions between positions, camera gaps, and uncertainty notes.
-Turn headings name the recorded position the listed plays lead to.
+Turn headings follow the last recorded look. The linked timestamps identify
+each play and observation within the broadcast.
 
 ### Transcribe a cataloged game
 
@@ -68,7 +69,7 @@ included, with frames every 20 seconds by default. It only writes to the cache.
 
 The 39-game selection is a review queue. Start by checking that the VOD covers
 the opening through the finish. Write the reviewed JSON with the cataloged
-`video` source object and the fields described under [Transcript model](#transcript-model-transcriptsgame_idjson).
+`video` ID and the fields described under [Transcript model](#transcript-model-transcriptsgame_idjson).
 The [Duke–Steuer transcript](../content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json)
 shows the format. Review the narration against the video before admitting it.
 Use the board and life overlays to place plays in time. Commentary and hand
@@ -97,8 +98,8 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
 | `look <game_id> [--from s] [--to s] [--every n]` | Cataloged VOD | Caches frames and captions for the chosen range. |
 | `admit <game_id> [reviewed.json]` | Supplied or already committed transcript | Checks the game, records newly resolved cards and lists, and refreshes the play-by-play and index. |
 | `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
-| `validate [game_id...]` | Offline | Checks catalog and card references, state order, transition coverage and ending placement. Reports ambiguous copy joins. |
-| `report` | Offline | Counts cataloged matches, matches awaiting timestamps, games selected and transcribed per player, and gaps. |
+| `validate [game_id...]` | Offline | Checks catalog and card references, timeline order, turn changes, and agreement with the looks. |
+| `report` | Offline | Counts selections, transcribed games and gaps, and compares the first look and ending with the catalog's VOD range. |
 
 ## Roster (2016–2026)
 
@@ -126,7 +127,7 @@ content/pro_games/
 ├── decks.json                                         # registered lists keyed by catalog decklist link
 ├── INDEX.md                                           # generated summary table of transcribed games
 ├── transcripts/
-│   └── pt-phyrexia-2023/qf/duke-steuer/g5.json        # state-authoritative GameTranscript
+│   └── pt-phyrexia-2023/qf/duke-steuer/g5.json        # timeline of plays and looks
 └── readable/
     └── pt-phyrexia-2023/qf/duke-steuer/g5.md          # generated turn-by-turn play-by-play
 
@@ -173,7 +174,9 @@ One table maps every integer card ID written into compiled Arena logs:
   (`arena_id`, falling back to `!"<name>" game:arena` when the default
   printing has no Arena ID) or verified in Arena's card database. A verified
   Arena printing without a Scryfall record uses its exact Arena name, for
-  example `A-Triumphant Adventurer`.
+  example `A-Triumphant Adventurer`. Its `arena_source` records the set and
+  collector number under `printing`, the base Arena ID under `rebalances`,
+  and a source `url`.
 - **Negative ID (`< 0`)**: stable corpus-local ID assigned to a known printing
   with no Arena ID, with its card name and Scryfall metadata.
 - **Absent object**: the only representation of an unknown or hidden card.
@@ -196,33 +199,42 @@ Seat 1 and seat 2 follow the order of the player slugs in `players`. Record
 the `starting_seat`, the `result` (`win_loss` or `draw`) and the
 `winner_seat` for a win.
 
-- **`states[]`**: one snapshot per observed moment (`at_s` VOD offset, frame
-  reference within the chosen video, turn, phase/step, life totals and zones.
-  Known zone totals include unseen cards. An omitted zone has unknown contents
-  and count). A new turn follows from `turn` and `active_seat`. An extra turn
-  has a new turn number with the same active seat.
-- **`plays[]`**: narration leading to the zero-based `after_state`, in order
-  by `at_s`. Plays can name an acting `seat`, a `target_seat`, a `card`
-  and other affected card names in `targets`. Opening mulligans and keeps
-  can lead to state 0. Each play has text and evidence (`frame`, `caption`,
-  `both`, or `inferred`).
-- **`ending`** records when and how the game ended using `at_s`, `how`,
-  `text`, and `evidence`. The compiler passes `how` to the log as its
-  result reason. Record lethal damage as a play and describe the resulting win
-  in the ending.
-- **Gaps**: when a broadcast cuts away to another table or skips turns, the
-  transition between neighbouring states carries an explicit gap marker and no
-  invented plays.
-- **Notes**: add commentary or uncertainty to `note` on the relevant state.
-- **Object identity**: `manabot.pro_games.identity` matches persistent objects
-  across consecutive states deterministically and flags ambiguous matches during
-  `validate`.
+Write one ordered `timeline` with a VOD second `at_s` on each entry.
+The game catalog supplies the range for the transcript's `video` ID.
 
-Validation compares consecutive observed zones. Name cards that move or
-change in a play's `card` or `targets`, including tokens created or removed.
-A change in a known count or life total needs an action with that seat as
-actor or target. For example, an unseen draw names the drawing seat and
-leaves the card unnamed. Tapping and untapping alone need no play entry.
+- **`entry: "play"`** describes an action with its `kind`, `text` and
+  `evidence` (`frame`, `caption`, `both`, or `inferred`). Put its card
+  moves under `moves` and signed life changes under `life_change`, keyed by
+  seat. For example, a visible draw into seat 1's hand has the move
+  `{"card": "Island", "from_zone": [1, "Library"], "to_zone": [1, "Hand"]}`.
+  Omit `card` for an unnamed card and omit an endpoint when the broadcast
+  leaves it unknown or an object enters or leaves the game. Use
+  `concealed: true` if a named card arrives outside the visible part of a
+  tracked zone. Arrivals append in zone order unless a zero-based `index`
+  places them elsewhere. Mulligans and keeps before the opening look
+  contribute narration.
+- **`entry: "look"`** records the game `turn`, `active_seat` and any phase,
+  step, or facts seen at that time. A seat change requires a higher game
+  turn. An extra turn can keep the same active seat. Record the visible
+  starting position on the first look. Later looks can check only a life
+  total, a zone `count`, or the zone's visible `cards`. Comparisons use
+  resolved printings and include duplicate copies. Use zone `details` keyed
+  by zero-based visible card index for observed changes such as a creature's
+  power or a transformed face. An omitted field carries forward from the
+  derived position. Use `unobserved` with a list of zone addresses when the
+  log should leave a zone out. A newly seen zone can specify its zero-based
+  display `index`.
+- **Camera gaps** start with a look containing `gap_before` and the visible
+  position after the cut. It starts from the facts on the new frame.
+  Use a look's `note` for uncertainty or context.
+- **`ending`** records when and how the game ended using `at_s`, `how`,
+  `text` and `evidence`. Use `concession` for a concession and record lethal
+  damage as a play. The writer uses Arena's result labels.
+
+Validation applies the moves and checks the derived positions against
+the facts in each look. A discrepancy identifies the VOD second.
+Compilation writes one GRE position per look and links unique visible
+copies across positions. Use the frame or caption as the source for each check.
 
 ## Sources and boundaries
 

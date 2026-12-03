@@ -1,4 +1,4 @@
-"""Check a reviewed transcript and refresh its derived corpus files."""
+"""Check a reviewed timeline before admitting it and rendering the play-by-play."""
 
 from __future__ import annotations
 

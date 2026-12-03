@@ -145,8 +145,9 @@ supplies the Harmonizer with five other cards counted as backs, and both
 the parser and the transcript's compiled-position check pass.
 
 Academy History at `67db43774` opened Final Fantasy G1 and Worlds SF G4
-with their compiled logs and the corpus card table. All 7 and 17 positions
-respectively matched the transcript turns. Final Fantasy ended 19–4 for
+with their compiled logs and the corpus card table. It displayed all 7 and
+17 positions. The logs used each player's own turn count, an error corrected
+in Pass 9. Final Fantasy ended 19–4 for
 Yukuhiro, and Worlds ended 8–16 for Schütz, in their transcript seat orders.
 The Worlds opening displayed seven card backs for Schütz, five backs and
 the Harmonizer for Drake. Chromium reported zero page and console errors.
@@ -213,3 +214,25 @@ in `.runs/pro-games/watch-qa/pass8/`. Four focused tests and the public
 API snapshot check passed. The nine-game corpus has 163 positions, 641
 narrated plays, and one marked camera gap, with one or two games per roster
 player. The other 30 selections remain in the queue.
+
+## Pass 9
+
+The nine recompiled logs total 718,093 bytes. Comparing each complete file to
+its Pass 8 version passed after substituting the corrected turn fields and
+Arena result reasons. The comparison found 83 changed turn fields. Neon
+Dynasty ends on turn 28. Final Fantasy starts on
+turn 3 because the broadcast joins after the first full round of turns.
+
+The five builders supplied the plays and their movements. Later looks carry
+broadcast facts such as life totals, a visible hand, or a card's appearance.
+Davis's six cards and tapped Stormcarved Coast at 76s were checked against
+the cached Arena broadcast. At 2436s the Worlds semifinal's captions give
+Drake's four cards. The count verifies the timeline while the log retains
+one named card and three backs at that position. Neon Dynasty's timeline is
+1,598 JSON lines, down from 6,568 for the prior transcript. Its review
+builder was 314 lines.
+
+The MTG-665 client fixture records `ResultReason_Concede`. It only has
+concessions. Arena's extracted protocol enum and a published Arena
+capture corroborate the game-result label used for lethal damage.
+[Arena protocol](https://github.com/riQQ/MtgaProto/blob/master/messages.proto) · [Captured game result example](https://garden.linusboyle.cn/source/clipped/Everything-We-Know-About-the-MTG-Arena-Log-File-in-2026)

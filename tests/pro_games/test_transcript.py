@@ -8,23 +8,24 @@ import sys
 import pytest
 
 from manabot.pro_games.__main__ import main
-from manabot.pro_games.cards import CardTable, resolve_cards
+from manabot.pro_games.cards import CardTable, read_cards, resolve_cards
 from manabot.pro_games.compile import arena_game
 from manabot.pro_games.decks import deck_names
 from manabot.pro_games.identity import match_objects
+from manabot.pro_games.positions import positions
 from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
     Card,
+    CardMove,
     GameTranscript,
-    Observation,
+    Look,
     ObservedCard,
-    ObservedZone,
     Play,
+    ZoneLook,
 )
 from manabot.pro_games.validate import (
     load_catalog,
     load_corpus,
-    unexplained_changes,
     validate,
 )
 from managym.arena_log import format_line, write_log
@@ -108,98 +109,122 @@ def test_neon_dynasty_keeps_the_rebalanced_opening_cards() -> None:
     readable = play_by_play(
         corpus.transcripts[game_id], corpus.games[game_id], corpus.cards, corpus.decks
     )
-    opening_interval = readable.split("## To turn 1 · Eli Kassis active\n")[1]
-    assert "Davis starts with a tapped Stormcarved Coast" in opening_interval.split(
-        "\n## ", 1
-    )[0]
+    opening_interval = readable.split("## Turn 1 · Jim Davis\n")[1]
+    assert (
+        "Davis starts with a tapped Stormcarved Coast"
+        in opening_interval.split("\n## ", 1)[0]
+    )
+
+
+def test_rebalanced_printing_requires_provenance(tmp_path: Path) -> None:
+    path = tmp_path / "cards.json"
+    table = json.loads((CORPUS / "cards.json").read_bytes())
+    path.write_text(json.dumps(table))
+    resolved = resolve_cards(("afr/115", "afr/237", "afr/255"), read_cards(path))
+    assert resolved == {"afr/115": 81189, "afr/237": 81195, "afr/255": 81196}
+    assert table["81195"]["arena_source"]["rebalances"] == 77342
+    del table["81195"]["arena_source"]
+    path.write_text(json.dumps(table))
+    with pytest.raises(ValueError, match="81195 has no printing provenance"):
+        read_cards(path)
 
 
 def test_zone_moves_keep_only_unambiguous_ids() -> None:
+    corpus = load_corpus(CORPUS, [PILOT])
     card = ObservedCard(card="Treasure")
-    named_print = ObservedCard(card="ttrk/26")
-    hand = ObservedZone(seat=1, kind="Hand", cards=(card, card), count=2)
-    field = ObservedZone(seat=1, kind="Battlefield", cards=(named_print,), count=1)
-    opening = Observation(at_s=5, turn=1, active_seat=1, zones=(hand,))
-    played = Observation(
-        at_s=7,
-        turn=1,
-        active_seat=1,
-        zones=(
-            hand.model_copy(update={"cards": (card,), "count": 1}),
-            field,
+    hand = ZoneLook(seat=1, kind="Hand", cards=(card, card), count=2)
+    field = ZoneLook(seat=1, kind="Battlefield", cards=(card,), count=1)
+    opening = Look(entry="look", at_s=5, turn=1, active_seat=1, zones=(hand,))
+    moved = Play(
+        entry="play",
+        at_s=6,
+        kind="resolve",
+        text="Moves a Treasure.",
+        evidence="frame",
+        moves=(
+            CardMove(card="ttrk/26", from_zone=(1, "Hand"), to_zone=(1, "Battlefield")),
         ),
     )
+    played = Look(entry="look", at_s=7, turn=1, active_seat=1, zones=(field,))
+    reset_hand = hand.model_copy(update={"cards": (card,), "count": 1})
     cut = played.model_copy(
-        update={"at_s": 11, "gap_before": "Camera switched tables."}
+        update={
+            "at_s": 11,
+            "zones": (reset_hand, field),
+            "gap_before": "Camera switched tables.",
+        }
     )
-    first, second, third = match_objects(
-        (opening, played, cut), {"Treasure": -1, "ttrk/26": -1}
+    game = corpus.transcripts[PILOT].model_copy(
+        update={"timeline": (opening, moved, played, cut)}
     )
-    assert first.zones == ((1, 2),)
-    assert second.zones == ((1,), (3,)) and second.ambiguous == ((1, -1),)
-    assert third.zones == ((4,), (5,))
+    ids = {"Treasure": -1, "ttrk/26": -1}
+    assert match_objects(positions(game, ids), ids) == (
+        ((1, 2),),
+        ((1,), (3,)),
+        ((4,), (5,)),
+    )
 
 
-def test_unexplained_position_change_requires_a_play_or_gap() -> None:
+def test_active_seat_change_requires_a_new_game_turn() -> None:
     corpus = load_corpus(CORPUS, [PILOT])
     game = corpus.transcripts[PILOT]
-    unexplained = game.model_copy(update={"plays": ()})
-    with pytest.raises(ValueError, match="unexplained differences"):
-        validate(PILOT, unexplained, corpus.games, corpus.cards)
-    states = (
-        game.states[0],
-        *(
-            state.model_copy(update={"gap_before": "Camera cut."})
-            for state in game.states[1:]
-        ),
+    look = next(e for e in game.looks if e.active_seat != game.starting_seat)
+    timeline = tuple(
+        e.model_copy(update={"turn": 1}) if e is look else e for e in game.timeline
     )
-    validate(
-        PILOT,
-        unexplained.model_copy(update={"states": states}),
-        corpus.games,
-        corpus.cards,
-    )
+    with pytest.raises(
+        ValueError, match=f"active seat changed within turn 1 at {look.at_s}s"
+    ):
+        validate(
+            PILOT,
+            game.model_copy(update={"timeline": timeline}),
+            corpus.games,
+            corpus.cards,
+        )
     assert GameTranscript.model_validate_json(game.model_dump_json()) == game
 
 
-def test_narration_must_name_the_changed_card_and_affected_seat() -> None:
-    corpus = load_corpus(CORPUS, [PILOT])
-    game = corpus.transcripts[PILOT]
-    land = next(play for play in game.plays if play.kind == "land")
-    damage = next(play for play in game.plays if play.kind == "damage")
-    for original, replacement, message in (
-        (land, land.model_copy(update={"card": damage.card}), "Breeding Pool"),
-        (damage, damage.model_copy(update={"target_seat": None}), r"seats \[2\]"),
+def test_unnamed_draw_only_changes_the_hand_count() -> None:
+    game_id = "worlds-2026/sf/drake-schutz/g4"
+    corpus = load_corpus(CORPUS, [game_id])
+    transcript = corpus.transcripts[game_id]
+    draw = next(entry for entry in transcript.timeline if entry.at_s == 2385)
+    assert isinstance(draw, Play)
+    assert draw.moves == (CardMove(from_zone=(2, "Library"), to_zone=(2, "Hand")),)
+    revised = tuple(entry for entry in transcript.timeline if entry is not draw)
+    with pytest.raises(
+        ValueError, match=r"look at 2436s: \(2, 'Hand'\) count is 4, expected 3"
     ):
-        plays = tuple(replacement if play is original else play for play in game.plays)
-        with pytest.raises(ValueError, match=message):
-            validate(
-                PILOT,
-                game.model_copy(update={"plays": plays}),
-                corpus.games,
-                corpus.cards,
-            )
+        validate(
+            game_id,
+            transcript.model_copy(update={"timeline": revised}),
+            corpus.games,
+            corpus.cards,
+        )
 
 
-def test_hidden_draws_and_tap_only_changes() -> None:
-    card = ObservedCard(card="Island", tapped=True)
-    card_ids = {"Island": 70504}
-    field = ObservedZone(seat=1, kind="Battlefield", cards=(card,))
-    hand = ObservedZone(seat=1, kind="Hand", count=2)
-    before = Observation(at_s=5, turn=1, active_seat=1, zones=(field, hand))
-    untapped = field.model_copy(
-        update={"cards": (card.model_copy(update={"tapped": False}),)}
+def test_catalog_range_is_the_source_for_validation_and_reporting(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    game_id = "pt-final-fantasy-2025/final/robb-yukuhiro/g1"
+    corpus = load_corpus(CORPUS, [game_id])
+    game = corpus.transcripts[game_id]
+    source = corpus.games[game_id]
+    (video,) = source.game.sources
+    shortened = source.game.model_copy(
+        update={"sources": (video.model_copy(update={"end_s": 442}),)}
     )
-    untap = before.model_copy(update={"at_s": 6, "zones": (untapped, hand)})
-    assert unexplained_changes(before, untap, [], card_ids) == (set(), set())
-    after = untap.model_copy(
-        update={"at_s": 7, "zones": (untapped, hand.model_copy(update={"count": 3}))}
-    )
-    assert unexplained_changes(untap, after, [], card_ids) == (set(), {1})
-    draw = Play(
-        after_state=2, at_s=7, kind="draw", seat=1, text="Draws.", evidence="frame"
-    )
-    assert unexplained_changes(untap, after, [draw], card_ids) == (set(), set())
+    with pytest.raises(ValueError, match="ending is outside"):
+        validate(
+            game_id,
+            game,
+            {game_id: source.model_copy(update={"game": shortened})},
+            corpus.cards,
+        )
+    monkeypatch.setattr(sys, "argv", ["pro_games", "report", "--corpus", str(CORPUS)])
+    main()
+    assert "catalog 179–616s · first look 183s · ending 443s" in capsys.readouterr().out
 
 
 def test_transcript_seat_order_survives_catalog_reordering() -> None:
@@ -306,7 +331,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     file.write_text(
         json.dumps(
             {
-                "video": source.model_dump(),
+                "video": source.video,
                 "players": ["steuer", "duke"],
                 "starting_seat": 1,
                 "result": "draw",
@@ -316,8 +341,9 @@ def test_admit_refreshes_a_transcript_edited_in_place(
                     "text": "The players agree to draw.",
                     "evidence": "caption",
                 },
-                "states": [
+                "timeline": [
                     {
+                        "entry": "look",
                         "at_s": 5042,
                         "turn": 1,
                         "active_seat": 1,
@@ -330,7 +356,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
                             }
                         ],
                     },
-                    {"at_s": 5048, "turn": 2, "active_seat": 1},
+                    {"entry": "look", "at_s": 5048, "turn": 2, "active_seat": 1},
                 ],
             },
             indent=4,
@@ -358,8 +384,9 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     corpus = load_corpus(tmp_path, [])
     game = corpus.transcripts[PILOT]
     assert game.players == ("steuer", "duke")
-    assert game.states[0].zones[0].cards[0].card == "Make Disappear"
-    assert game.states[0].zones[0].count == 7
+    hand = game.looks[0].zones[0]
+    assert hand.cards and hand.cards[0].card == "Make Disappear"
+    assert hand.count == 7
     assert game.winner_seat is None
     assert len(corpus.decks) == 2
     assert "Both confirm the draw." in readable.read_text()
@@ -367,7 +394,7 @@ def test_admit_refreshes_a_transcript_edited_in_place(
     assert index.read_text() == render_index(corpus.games, corpus.transcripts)
 
 
-def test_admit_rejects_unexplained_changes_before_writing(
+def test_admit_rejects_the_wrong_draw_at_the_next_hand_look(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = CORPUS / "transcripts" / f"{PILOT}.json"
@@ -385,9 +412,11 @@ def test_admit_rejects_unexplained_changes_before_writing(
     original = {
         path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()
     }
-    replacement = tmp_path / "unexplained.json"
+    replacement = tmp_path / "wrong-draw.json"
     transcript = json.loads(path.read_bytes())
-    transcript["plays"] = []
+    draw = next(entry for entry in transcript["timeline"] if entry["at_s"] == 5060)
+    draw["moves"][0]["card"] = "Steam Vents"
+    draw["text"] = "Steuer draws Steam Vents."
     replacement.write_text(json.dumps(transcript))
     monkeypatch.setattr(
         sys,
@@ -396,7 +425,7 @@ def test_admit_rejects_unexplained_changes_before_writing(
     )
     with pytest.raises(SystemExit, match="1"):
         main()
-    assert "unexplained differences" in capsys.readouterr().err
+    assert "look at 5064s: (2, 'Hand') showed" in capsys.readouterr().err
     assert {path: path.read_bytes() for path in original} == original
 
 
@@ -409,7 +438,15 @@ def test_ambiguous_token_needs_a_printing_during_admission(
     file = tmp_path / "reviewed.json"
     reviewed = (CORPUS / "transcripts" / f"{game_id}.json").read_text()
     transcript = json.loads(reviewed.replace('"tfra/4"', '"Illusion"', 1))
-    transcript["plays"][-1].setdefault("targets", []).append("ttrk/24")
+    play = next(
+        entry for entry in reversed(transcript["timeline"]) if entry["entry"] == "play"
+    )
+    play.setdefault("moves", []).extend(
+        (
+            {"card": "ttrk/24", "to_zone": [1, "Battlefield"]},
+            {"card": "ttrk/24", "from_zone": [1, "Battlefield"]},
+        )
+    )
     reviewed = json.dumps(transcript)
     file.write_text(reviewed)
 
@@ -443,7 +480,7 @@ def test_ambiguous_token_needs_a_printing_during_admission(
     ).read_bytes()
     assert not (tmp_path / "transcripts").exists()
 
-    # Mention the alternate token as part of narration, without changing a visible object.
+    # The alternate token enters and leaves between two looks.
     file.write_text(reviewed.replace('"Illusion"', '"tfra/4"', 1))
     main()
     corpus = load_corpus(tmp_path, [])
@@ -508,7 +545,11 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
         assert result["on_play"] == (game.starting_seat == 1)
         assert result["won"] == (game.winner_seat == 1)
         assert result["turns"] == game.states[-1].turn
-        assert result["game_end_reason"] == transcript.ending.how
+        assert result["game_end_reason"] == (
+            "ResultReason_Concede"
+            if transcript.ending.how == "concession"
+            else "ResultReason_Game"
+        )
         assert result["maindeck_card_ids"] == list(game.players[0].deck_cards)
         zone_ids = {}
         for event in result["history"]["events"]:
@@ -564,11 +605,15 @@ def test_classic_tabletop_preserves_hidden_hand_and_camera_cut() -> None:
         if zone.kind == "Hand" and zone.owner_seat == 2
     )
     assert jensen_hand.object_count == 7 and not jensen_hand.objects
-    (gap,) = (state for state in transcript.states if state.gap_before)
+    (gap,) = (state for state in transcript.looks if state.gap_before)
     assert (gap.turn, gap.active_seat) == (8, 2)
-    (discard,) = (play for play in transcript.plays if play.kind == "discard")
-    assert discard.card == "Hazoret the Fervent"
-    assert transcript.states[-1].at_s == 216
+    (discard,) = (
+        play
+        for play in transcript.timeline
+        if isinstance(play, Play) and play.kind == "discard"
+    )
+    assert discard.moves[0].card == "Hazoret the Fervent"
+    assert transcript.looks[-1].at_s == 216
     assert transcript.ending.at_s == 218
     assert game.states[-1].life == {1: 20, 2: 1}
 
