@@ -184,6 +184,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Sacrificed { subject } => {
             format!("Whenever {} is sacrificed", subject_description(subject, attached))
         }
+        TriggerCondition::Exploits { subject, sacrificed } => format!(
+            "Whenever {} exploits a {}",
+            subject_description(subject, attached),
+            predicate_description(sacrificed, "creature")
+        ),
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
@@ -1224,6 +1229,7 @@ fn target_description(t: &TargetSpec) -> String {
             "spell or ability with a single target".into()
         }
         TargetSpec::Ability => "activated or triggered ability".into(),
+        TargetSpec::SpellOrAbility => "spell, activated ability, or triggered ability".into(),
         TargetSpec::SpellOrPermanent { min_mana_value } => {
             format!("spell or permanent with mana value at least {min_mana_value}")
         }
@@ -2112,8 +2118,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        Sacrifice { who, what, optional } => match who {
-            PlayerSelector::You => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+        Sacrifice { who, what, optional, exploit } => match who {
+            PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
         Move { what, to, tapped, transformed, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
@@ -2354,7 +2360,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DealDamage { amount: EffectValue::Fixed(amount), what, by: None } => format!("Deal {amount} damage to {}",selector_description(triggering, what)),
         DealDamage { amount, what, by: None } => format!("Deal X damage to {}, where X is {}",selector_description(triggering, what),value_description(triggering, amount)),
         CounterSpell { what, exile } => format!("Counter {}{}", selector_description(triggering, what), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
-        CounterAbility { what } => format!("Counter {}",selector_description(triggering, what)),
+        CounterStackObject { what } => format!("Counter {}",selector_description(triggering, what)),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering, count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(who), value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),

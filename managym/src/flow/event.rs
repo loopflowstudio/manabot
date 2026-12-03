@@ -59,6 +59,10 @@ pub enum GameEvent {
         #[serde(rename = "card")]
         object_id: ObjectId,
         controller: PlayerId,
+        /// The exploit ability's source when this sacrifice is its exploit
+        /// (CR 702.110b): that creature exploits the sacrificed one.
+        #[serde(skip)]
+        exploiter: Option<ObjectId>,
     },
     /// Public definition reveal; outside/hidden copies have no public object identity.
     CardRevealed {

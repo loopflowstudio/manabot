@@ -1055,6 +1055,7 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
     match spec {
         Some(TargetSpec::Spell | TargetSpec::CreatureOrSpell) => spell,
         Some(TargetSpec::Ability) => !spell,
+        Some(TargetSpec::SpellOrAbility) => true,
         Some(TargetSpec::SpellOrAbilityWithSingleTarget) => stack.targets.len() == 1,
         Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
             .effective_mana_value()

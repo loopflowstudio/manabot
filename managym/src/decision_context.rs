@@ -369,6 +369,7 @@ impl Game {
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
+                        ..
                     } => Some(format!(
                         "Seat {} sacrificed {}.",
                         controller.0 + 1,

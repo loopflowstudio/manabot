@@ -76,6 +76,29 @@ impl Ability {
         }
     }
 
+    /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice
+    /// a creature." Each instance triggers separately.
+    pub fn exploit() -> Self {
+        Self::enters(vec![Effect::Sacrifice {
+            who: PlayerSelector::You,
+            what: ObjectSelector::chosen(CardPredicate::creature()),
+            optional: true,
+            exploit: true,
+        }])
+    }
+
+    /// "When this creature exploits a creature, [effects]" (CR 702.110b).
+    pub fn when_exploits(effects: Vec<Effect>) -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::Exploits {
+                subject: TriggerSubject::This,
+                sacrificed: CardPredicate::creature(),
+            },
+            effects,
+        }
+    }
+
     /// The triggered rule represented by firebending N (CR 702.189a):
     /// "Whenever this creature attacks, add N {R}. This mana lasts until end
     /// of combat." Each instance triggers separately (CR 702.189b).
@@ -199,6 +222,13 @@ pub enum TriggerCondition {
     /// permanent, matched as it last existed on the battlefield.
     Sacrificed {
         subject: TriggerSubject,
+    },
+    /// "Whenever [subject] exploits a [sacrificed]" (CR 702.110b): its
+    /// exploit ability's controller sacrificed a `sacrificed` creature as
+    /// that ability resolved, with `subject` still on the battlefield.
+    Exploits {
+        subject: TriggerSubject,
+        sacrificed: CardPredicate,
     },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
@@ -2115,13 +2145,17 @@ pub enum Effect {
     /// the resolving player to pick one, and only then may `optional` let
     /// them decline ("you may sacrifice a creature"). What the resolving
     /// player sacrificed is read by a following "if you do"
-    /// ([`Condition::Moved`]).
+    /// ([`Condition::Moved`]). An `exploit` sacrifice is the one an exploit
+    /// ability makes (CR 702.110b): its source, if still on the battlefield
+    /// as the ability resolves, exploits what it sacrifices.
     Sacrifice {
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         who: PlayerSelector,
         what: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exploit: bool,
     },
     /// Move each object `what` names to `to`: a permanent, a graveyard or
     /// exiled card, or a spell on the stack (which ceases to be cast). A
@@ -2541,11 +2575,11 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         exile: bool,
     },
-    /// "Counter target activated or triggered ability" (CR 701.6b): the
-    /// ability leaves the stack and does nothing; spells are not affected.
-    /// A stack ability is no card object, so the clause's chosen target is
-    /// read directly.
-    CounterAbility {
+    /// "Counter target spell, activated ability, or triggered ability"
+    /// (CR 701.6): a countered spell goes to its owner's graveyard; a
+    /// countered ability leaves the stack and does nothing. A stack ability
+    /// is no card object, so the clause's chosen target is read directly.
+    CounterStackObject {
         what: ObjectSelector,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
@@ -2923,6 +2957,8 @@ pub enum TargetSpec {
     SpellOrAbilityWithSingleTarget,
     /// "target activated or triggered ability" on the stack.
     Ability,
+    /// "target spell, activated ability, or triggered ability".
+    SpellOrAbility,
     /// "target spell or permanent with mana value `min_mana_value` or
     /// greater" (Divide by Zero).
     SpellOrPermanent {
@@ -3403,7 +3439,7 @@ impl Effect {
             | Effect::GainControl { what: selector, .. }
             | Effect::ControlPlayer { what: selector, .. }
             | Effect::CounterSpell { what: selector, .. }
-            | Effect::CounterAbility { what: selector }
+            | Effect::CounterStackObject { what: selector }
             | Effect::AttachSourceTo { what: selector }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
@@ -3566,7 +3602,7 @@ impl Effect {
             | Effect::GainControl { .. }
             | Effect::DealDamage { .. }
             | Effect::CounterSpell { .. }
-            | Effect::CounterAbility { .. }
+            | Effect::CounterStackObject { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
             | Effect::DiscardAtRandom
@@ -3674,6 +3710,7 @@ impl Effect {
             who: PlayerSelector::EachPlayer,
             what: ObjectSelector::Selected,
             optional: false,
+            exploit: false,
         }];
         effects.extend(then);
         Effect::EachPlayerChooses {
@@ -3693,6 +3730,7 @@ impl Effect {
             who: PlayerSelector::You,
             what: ObjectSelector::This,
             optional: false,
+            exploit: false,
         }
     }
 
@@ -3702,6 +3740,7 @@ impl Effect {
             who: PlayerSelector::You,
             what: ObjectSelector::chosen(predicate),
             optional: false,
+            exploit: false,
         }
     }
 
@@ -3714,6 +3753,7 @@ impl Effect {
                 except: another.then_some(Except::This),
             },
             optional: true,
+            exploit: false,
         }
     }
 
@@ -4399,6 +4439,7 @@ impl TriggerCondition {
             | Self::ActiveIf { condition, .. } => Some(condition),
             Self::AnyOf(_)
             | Self::Sacrificed { .. }
+            | Self::Exploits { .. }
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis

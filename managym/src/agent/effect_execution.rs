@@ -2772,6 +2772,7 @@ mod tests {
                     who: crate::state::ability::PlayerSelector::You,
                     what,
                     optional: false,
+                    exploit: false,
                 },
                 ChosenObjectAction::Other,
             ),

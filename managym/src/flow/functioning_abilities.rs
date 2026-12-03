@@ -202,6 +202,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
         TriggerCondition::AnyOf(_)
         | TriggerCondition::Sacrificed { .. }
+        | TriggerCondition::Exploits { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)

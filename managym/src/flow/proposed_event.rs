@@ -855,6 +855,12 @@ pub(crate) enum EventBinding {
     Destroyed,
     /// Only sacrifices made by the resolving player bind the following instruction.
     OwnSacrifices,
+    /// An exploit ability's sacrifice while `exploiter`, its source, is on
+    /// the battlefield (CR 702.110b): the sacrifice is also an exploit.
+    Exploit {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        exploiter: ObjectId,
+    },
     LifeLost,
     Damage {
         result: Option<usize>,
@@ -1308,6 +1314,10 @@ impl Game {
         {
             let mut departed = std::collections::BTreeSet::new();
             let mut sacrifices = false;
+            let exploiter = match batch.binding {
+                EventBinding::Exploit { exploiter } => Some(exploiter),
+                _ => None,
+            };
             for pending in &batch.events {
                 if !self.proposal_is_current(&pending.event) {
                     continue;
@@ -1324,6 +1334,7 @@ impl Game {
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
+                        exploiter,
                     });
                     sacrifices = true;
                 }

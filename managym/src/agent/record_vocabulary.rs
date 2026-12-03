@@ -360,7 +360,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "SelectTargetRequirement",
                 "HaveAbilitiesOf",
                 "ExileNamed",
-                "CounterAbility",
                 "GrantPlay",
             ][..],
         ),

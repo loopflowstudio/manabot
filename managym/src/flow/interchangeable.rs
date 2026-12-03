@@ -827,7 +827,11 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentSacrificed {
                 object_id,
                 controller: _,
-            } => self.mark_object(*object_id),
+                exploiter,
+            } => {
+                self.mark_object(*object_id);
+                self.mark_opt_object(*exploiter);
+            }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
             | GameEvent::CardDrawn { .. }
@@ -1428,6 +1432,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
+            EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
                 linked,
                 shuffle: _,

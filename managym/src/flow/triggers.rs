@@ -158,7 +158,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             .fold(EventKinds::NONE, |kinds, alternative| {
                 kinds | condition_event_kinds(alternative)
             }),
-        TriggerCondition::Sacrificed { .. } => EventKinds::of(EventKind::PermanentSacrificed),
+        TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
+            EventKinds::of(EventKind::PermanentSacrificed)
+        }
         // `check_state_triggers` asks these, never an event.
         TriggerCondition::NoCounters { .. } | TriggerCondition::State(_) => {
             EventKinds::STATE_TRIGGER
@@ -1037,7 +1039,7 @@ impl Game {
                     _ => None,
                 })
                 .collect(),
-            TargetSpec::SpellOrAbilityWithSingleTarget => self
+            TargetSpec::SpellOrAbilityWithSingleTarget | TargetSpec::SpellOrAbility => self
                 .state
                 .stack_objects
                 .iter()
@@ -2554,6 +2556,40 @@ impl Game {
         event: &GameEvent,
     ) -> bool {
         match (condition, event) {
+            (
+                TriggerCondition::Exploits {
+                    subject,
+                    sacrificed,
+                },
+                GameEvent::PermanentSacrificed {
+                    object_id,
+                    exploiter: Some(exploiter),
+                    ..
+                },
+            ) => {
+                // Both are matched before the sacrifice moves (CR 603.10a):
+                // a creature that exploits itself still triggers.
+                let Ok(exploiter_permanent) = self.lookup_current_permanent(*exploiter) else {
+                    return false;
+                };
+                let exploiter_controller = self.state.permanents[exploiter_permanent]
+                    .as_ref()
+                    .map(|permanent| permanent.controller);
+                exploiter_controller.is_some_and(|controller| {
+                    self.subject_matches_moved(
+                        subject,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        (*exploiter, controller),
+                        None,
+                    )
+                }) && self.object_matches_predicate(
+                    *object_id,
+                    sacrificed,
+                    Asker::Source(source_object),
+                )
+            }
             (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
                 self.subject_matches_moved_object(
                     subject,
@@ -3138,6 +3174,7 @@ impl Game {
             GameEvent::PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => (*object_id, *controller),
             _ => return false,
         };

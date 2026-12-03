@@ -8,6 +8,17 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // One countering verb reaches spells and abilities alike.
+    (
+        Variant,
+        "Effect::CounterAbility",
+        Some("Effect::CounterStackObject"),
+    ),
+    (
+        Structure,
+        "/Effect::CounterAbility",
+        Some("/Effect::CounterStackObject"),
+    ),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),

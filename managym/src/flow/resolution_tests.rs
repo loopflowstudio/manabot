@@ -737,7 +737,7 @@ fn counter_spell_cannot_affect_an_ability() {
     assert_eq!(game.state.stack_objects[0].id(), ability);
 }
 
-/// Effect::CounterAbility removes the targeted ability from the stack and
+/// Effect::CounterStackObject removes a targeted ability from the stack and
 /// announces GameEvent::AbilityCountered; it offers no spell as a target.
 #[test]
 fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
@@ -760,7 +760,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         &mut game,
         Entry::Spell,
         PlayerId(0),
-        vec![Effect::CounterAbility {
+        vec![Effect::CounterStackObject {
             what: ObjectSelector::Target(spec.clone()),
         }],
         vec![Target::StackAbility(ability)],
@@ -1585,7 +1585,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         &mut game,
         Entry::Spell,
         PlayerId(1),
-        vec![Effect::CounterAbility {
+        vec![Effect::CounterStackObject {
             what: ObjectSelector::Target(TargetSpec::Ability),
         }],
         vec![Target::StackAbility(ability)],

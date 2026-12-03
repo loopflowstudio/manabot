@@ -2825,6 +2825,7 @@ fn break_under_pressure() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Selected,
                             optional: false,
+                            exploit: false,
                         }],
                         if_declined: Vec::new(),
                     }],

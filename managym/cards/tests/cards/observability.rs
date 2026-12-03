@@ -985,7 +985,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
-        Effect::CounterAbility { .. } => "Effect::CounterAbility",
+        Effect::CounterStackObject { .. } => "Effect::CounterStackObject",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
@@ -1337,6 +1337,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
                 optional: false,
+                exploit: false,
             }],
         },
         Effect::ExileMeldPair {
@@ -1402,7 +1403,7 @@ fn effect_witnesses() -> Vec<Effect> {
             may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
         },
-        Effect::CounterAbility {
+        Effect::CounterStackObject {
             what: ObjectSelector::Target(TargetSpec::Ability),
         },
         Effect::AddOneColorManaValue {
@@ -1422,6 +1423,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
+        TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
@@ -1588,6 +1590,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+        },
+        TriggerCondition::Exploits {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            sacrificed: CardPredicate::nontoken(),
         },
         TriggerCondition::OnceEachTurn {
             condition: enters(),

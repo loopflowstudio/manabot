@@ -2826,6 +2826,7 @@ fn destined_confrontation() -> CardDefinition {
                     who: PlayerSelector::EachPlayer,
                     what: ObjectSelector::Unselected,
                     optional: false,
+                    exploit: false,
                 }],
             }],
             text_box: text_box.into(),
@@ -3977,6 +3978,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -4409,6 +4411,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -5680,6 +5683,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                             ..Default::default()
                         }),
                         optional: false,
+                        exploit: false,
                     },
                 ],
                 ..Default::default()

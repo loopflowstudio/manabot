@@ -1483,6 +1483,7 @@ impl Game {
                 who,
                 what,
                 optional,
+                exploit,
             } => {
                 debug_assert!(
                     !optional || what.is_chosen(),
@@ -1502,8 +1503,15 @@ impl Game {
                         )
                     })
                     .collect::<Vec<_>>();
+                // The exploit ability's source exploits only while it is
+                // still on the battlefield as the ability resolves.
+                let exploiter = frame
+                    .source_ref()
+                    .filter(|&source| *exploit && self.lookup_current_permanent(source).is_ok());
                 // "If you do" reads only what the resolving player sacrificed.
-                let binding = if *who == PlayerSelector::You {
+                let binding = if let Some(exploiter) = exploiter {
+                    EventBinding::Exploit { exploiter }
+                } else if *who == PlayerSelector::You {
                     EventBinding::Moved {
                         linked: None,
                         shuffle: false,
@@ -2601,13 +2609,21 @@ impl Game {
                     Some(self.counter_spells(self.select(what, frame), frame.source(), to));
                 None
             }
-            Effect::CounterAbility { what } => {
+            Effect::CounterStackObject { what } => {
                 debug_assert!(
                     matches!(what, ObjectSelector::Target(_)),
-                    "a stack ability is reached only as the clause's target"
+                    "a stack object is reached only as the clause's target"
                 );
-                if let Target::StackAbility(ability) = self.present_primary_target(frame)? {
-                    self.counter_ability(ability, frame.source());
+                match self.present_primary_target(frame)? {
+                    Target::StackAbility(ability) => self.counter_ability(ability, frame.source()),
+                    Target::StackSpell(_) => {
+                        frame.batch = Some(self.counter_spells(
+                            self.select(what, frame),
+                            frame.source(),
+                            ZoneType::Graveyard,
+                        ));
+                    }
+                    _ => {}
                 }
                 None
             }
@@ -4178,12 +4194,13 @@ impl Game {
                             self.object_mana_value(object_id) >= *min_mana_value
                         }
                         TargetSpec::SpellOrAbilityWithSingleTarget => spell.targets.len() == 1,
+                        TargetSpec::SpellOrAbility => true,
                         _ => false,
                     })
             }
             Target::StackAbility(_) => {
                 self.stack_index_of(target).is_some_and(|index| match spec {
-                    TargetSpec::Ability => true,
+                    TargetSpec::Ability | TargetSpec::SpellOrAbility => true,
                     TargetSpec::SpellOrAbilityWithSingleTarget => {
                         self.state.stack_objects[index].targets().len() == 1
                     }
