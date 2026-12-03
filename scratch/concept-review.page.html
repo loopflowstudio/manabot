@@ -1,0 +1,225 @@
+<h1>MTG-678 concept review: state triggers during a resolution (CR 603.8)</h1>
+
+<p><strong>Area taken:</strong> the plan in <code>scratch/plan.md</code> before any code — how the engine decides
+<em>when</em> a state trigger triggers, <em>which</em> sources have one, and <em>whether</em> an occurrence is already
+waiting. It serves real games where a condition is true only between two instructions of one resolution (a blink, a
+discard-then-draw). Nothing is built yet; <code>HEAD</code> is the plan commit. The plan has no
+<code>## Review targets</code> section.</p>
+
+<p><strong>Verdict:</strong> the rule the plan lands on is right — capture into <code>pending_triggers</code> at every
+committed boundary, leave SBAs and placement at priority, add no state. Three things make it bigger than it needs to
+be: it writes the boundary out by hand at seven sites, it gives "has a state trigger" a second owner, and it offers
+to re-implement a function an open PR is rewriting.</p>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a rules reader knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr>
+  <td>"As soon as the game state matches" (CR 603.8): after anything changes the game, before the next thing does</td>
+  <td>Plan: <code>settle_day_night(); check_state_triggers();</code> written at 5 sites, plus 2 new suspension sites and the untap step</td>
+  <td><strong>no</strong></td>
+  <td>One idea, no name. Day/night already calls this moment "an event boundary" in its docstring; the plan pairs a second call beside it everywhere instead of naming the boundary once. Finding 1.</td>
+</tr>
+<tr>
+  <td>"This permanent has a state trigger and it functions"</td>
+  <td><code>TriggerIndex</code> entries with <code>EventKinds::STATE_TRIGGER</code> (exists) <em>and</em> planned <code>SourceSeed::has_state_triggers</code> / <code>LayerBoard::has_state_triggers</code></td>
+  <td><strong>no</strong></td>
+  <td>One fact, two owners, kept equal by a debug assertion. The second owner also puts command-zone emblems on the layer board, which holds only permanents. Finding 2.</td>
+</tr>
+<tr>
+  <td>"That ability" — a printed or a granted state trigger of one object</td>
+  <td>Plan: tuple <code>(source_ref, ability_index, acquired, inline_effects)</code>; MTG-578 (PR #718, open): <code>TriggerAbility::{Printed, Granted}</code> with its own comparison</td>
+  <td><strong>no</strong></td>
+  <td>Two descriptions of the same identity on two branches, and the plan's is the looser one. Finding 3.</td>
+</tr>
+<tr>
+  <td>A triggered ability waiting to go on the stack</td>
+  <td><code>GameState::pending_triggers</code> / <code>PendingTrigger</code></td>
+  <td>yes</td>
+  <td>Reused as is: already cloned by <code>GameSnapshot</code>, hashed, restored on payment rollback, carries LKI and the grant.</td>
+</tr>
+<tr>
+  <td>"Doesn't trigger again until it has left the stack"</td>
+  <td><code>Game::state_trigger_waiting</code> over unplaced triggers and the stack</td>
+  <td>yes</td>
+  <td>Derived from existing records; no flag to reset.</td>
+</tr>
+<tr>
+  <td>State-based actions wait for priority (CR 704.3–704.4)</td>
+  <td><code>stabilize_before_priority</code>, unchanged</td>
+  <td>yes</td>
+  <td>The plan keeps capture and SBAs separate, which is what the Maro example requires.</td>
+</tr>
+<tr>
+  <td>Emperor Crocodile, Olivia, Airbender Ascension, Clone</td>
+  <td>Card definitions in existing rules types</td>
+  <td>yes</td>
+  <td>Crocodile needs no new variant and pairs with a real blink. Good witness.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: the boundary has no name</h2>
+
+<p>The engine already recognises the moment. This is the whole of it today:</p>
+
+<lf-file path="managym/src/flow/day_night.rs" lines="104-111"></lf-file>
+
+<p>and the frame loop calls it before each instruction reads the board:</p>
+
+<lf-file path="managym/src/flow/decision.rs" lines="1904-1907"></lf-file>
+
+<p>Priority stabilization says the same thing in different words — <code>sync_day_night</code>, then
+<code>collect_waiting_triggers</code>, which is <code>process_game_events</code> plus
+<code>check_state_triggers</code>:</p>
+
+<lf-file path="managym/src/flow/triggers.rs" lines="1107-1111"></lf-file>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Plan as written</strong></p>
+<pre>// proposed_event.rs, advance_event_batch
+self.settle_day_night();
+self.check_state_triggers();
+
+// decision.rs, frame loop (moved up)
+self.settle_day_night();
+self.check_state_triggers();
+
+// decision.rs, FrameCompletion::Paid
+self.settle_day_night();
+self.check_state_triggers();
+
+// decision.rs, continue_resolution
+self.refresh_control();
+self.settle_day_night();
+self.check_state_triggers();
+
+// tick.rs, StepKind::Untap
+self.check_state_triggers();</pre>
+<p>The next thing that follows the board (a second designation, a monarch-style status) is a third line at each site,
+and a site that gets one call but not the other is a silent rules bug.</p>
+</slot>
+<slot name="after">
+<p><strong>Proposed (not built)</strong></p>
+<pre>/// What follows the board at an event boundary inside a
+/// resolution or event batch, before the next instruction or
+/// choice can change it: day and night turn over (CR 603.2)
+/// and state triggers whose condition holds trigger (CR 603.8).
+/// Triggers wait in `pending_triggers`; state-based actions
+/// and placement stay at priority (CR 704.3).
+pub(crate) fn settle_event_boundary(&amp;mut self) {
+    if self.sync_day_night() {
+        self.process_game_events();
+    }
+    self.check_state_triggers();
+}</pre>
+<p>Two callers: the end of <code>advance_event_batch</code> and the frame loop before it pops the next instruction or
+takes a completion arm. <code>settle_day_night</code> goes away (its body is the first three lines).
+<code>check_state_triggers</code> stays private to <code>triggers.rs</code> behind this and
+<code>collect_waiting_triggers</code>.</p>
+</slot>
+</lf-component>
+
+<p><strong>Tested against the plan's own cases.</strong> Blink: the departure batch and the linked return are two
+batches, each ending in the boundary, so the alone state is seen. Discard-then-draw: two instructions, loop boundary
+between. Simultaneous wipe of source and watched creature: one batch, one check after it, source already gone. Choice
+mid-resolution and exact restore: the capture is already in <code>pending_triggers</code> when the frame suspends.
+Payment cancelled: rollback restores the vector.</p>
+
+<p><strong>Counterexample kept.</strong> A single instruction that mutates twice with no batch and no boundary between
+would hide a transient state from both versions equally. No listed card does this; it is a note, not a fix.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Name the event boundary once; drop the suspension and untap sites that have no witness" recommendation="Fix here">
+<p>Replace the paired calls with <code>settle_event_boundary</code> as above.</p>
+<p>Then judge the three extra sites against it:</p>
+<ul>
+<li><code>FrameCompletion::Paid</code> (cast-during-resolution) and <code>continue_resolution</code> parking: a
+suspension is not a mutation. Whatever changed before the frame parked is still true when the frame resumes and
+reaches the loop boundary, unless the resuming action itself reverses it first. The plan names "casting your last card
+during a cast window"; the hand is still empty when the loop next runs, so the loop boundary captures it. No Pass 2
+test targets either site.</li>
+<li>Untap step: needs a condition that an "until your next turn" expiry or a phase-in makes true and untapping makes
+false. The plan names no card. A condition still true after untap is captured at upkeep stabilization as today.</li>
+</ul>
+<p>Recommendation: build the two-caller version, run the two CR examples and the Crocodile/Olivia scenarios, and add
+one of these sites back only with the test that fails without it. Passed over: keeping all seven for safety — each is
+a place the next boundary rule must also be hand-copied, and none has a scenario. This also removes "untap turn-based
+step" from the user-visible outcome unless a witness appears.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. One owner for 'has a state trigger': the trigger index" recommendation="Fix here">
+<p><code>TriggerIndex</code> already records, per functioning source, whether it has a state trigger, and it is
+invalidated on exactly the board changes the plan lists:</p>
+<lf-file path="managym/src/flow/statics.rs" lines="635-639"></lf-file>
+<lf-file path="managym/src/flow/triggers.rs" lines="2444-2463"></lf-file>
+<p>The plan adds the same fact to <code>SourceSeed</code> and <code>LayerBoard</code>, re-deriving "functions"
+(phased in, abilities not lost, command-zone emblems) beside
+<code>permanent_abilities_function</code> / <code>trigger_condition_functions</code>, and asserts the two agree in
+debug. Two owners and an assertion is the shape the repo's "one owner for each fact" rule exists to prevent, and
+emblems are not layer-board members.</p>
+<p>Recommendation: store the union of kinds on the index when it is built
+(<code>TriggerIndex { sources, kinds }</code>) and open <code>check_state_triggers</code> with
+<code>if !self.trigger_index().kinds.intersects(EventKinds::STATE_TRIGGER) { return; }</code>.</p>
+<p>What this costs, honestly: the index is built at most once per board revision. It is already built at every
+stabilization (<code>check_state_triggers</code> calls it unconditionally today) and whenever a batch's events are
+matched. Tapping for mana does not invalidate it unless the board reads tap state. The new builds are at instruction
+boundaries that changed characteristics and emitted nothing — one scan over views the day/night settle has already
+warmed. That is not zero. The <code>benchmark</code> feature already counts <code>trigger_indexes</code>; compare the
+count and release <code>bench_steps</code> before and after.</p>
+<p>Passed over: the plan's board flag as designed. If the measurement shows the index build breaks the Engine Budget,
+keep a board-side bit only as a conservative hint ("some permanent's effective triggers include a state condition",
+permanents only, no parity assertion, falls through to the index for the answer) — a cache of the index's question,
+not a second definition of it. I did not run the benchmark; this ordering is a recommendation, not a measured
+result.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Build on MTG-578 instead of re-implementing its half of this function" recommendation="Fix here">
+<p>PR #718 (MTG-578) is open and rewrites the code this Task edits: <code>check_state_triggers</code> (printed and
+granted via <code>TriggerAbility</code>, <code>TriggerLocation</code>, <code>trigger_index().sources(kinds)</code>),
+<code>state_trigger_waiting(source, origin, granted)</code>, and 1,778 added lines across
+<code>flow/{triggers,layers,statics,proposed_event,decision,resolution}.rs</code>. It also adds Olivia.</p>
+<p>The plan's Pass 1 says "if not landed, implement the matching … contract here so the two compose". Two branches
+writing the same function do not compose; they conflict, and the plan's tuple key already differs from what #718
+compares (it treats an acquired grant by key and an un-acquired inline program by effects).</p>
+<p>Recommendation: Pass 1 starts with <code>lf sync MTG-578</code> (or <code>main</code> once #718 merges). Delete
+the "otherwise implement" branch, the conditional in Done-when 2, and the "remove the printed-only restriction" line
+from What goes. This Task then adds only the boundary and the tests, and Olivia is an unconditional witness. Passed
+over: proceeding on <code>main</code> with printed triggers only and Crocodile — workable, but it leaves the granted
+half of the brief's title case (Olivia) unproven and guarantees a conflict in the same function later.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Keep Emperor Crocodile; keep the storage decision" recommendation="Drop">
+<p>No change asked. Crocodile uses existing rules types, has a real Scryfall printing, and pairs with a real blink;
+the alternatives the plan rejected are rightly rejected. Reusing <code>pending_triggers</code> with no new field and no
+hash bump is the smallest correct storage. The catalog shift (definition ids, conformance evidence, Academy fixtures)
+is the ordinary cost of any new card.</p>
+</lf-component>
+
+<h2>Notes (speculative, no action)</h2>
+<ul>
+<li>The "digests unchanged" acceptance rests on no benchmark game ever having a state trigger in play. If one does,
+capturing earlier can legitimately move a digest; that would be an <code>engine_budget.py record --reason</code>
+decision for a person, not a bug.</li>
+<li>The boundary now also runs inside cost-payment frames (they share <code>run_payment_frame</code>). That is correct
+under CR 603.8 and rollback restores the captures; worth one sentence in the function's docstring.</li>
+<li>Captured-but-unplaced triggers stay invisible to viewers mid-resolution, as waiting event triggers already are.</li>
+</ul>
+
+<h2>Questions</h2>
+<div data-choice="q1" data-label="1. MTG-578 dependency">
+<p>1. Stack this Task on MTG-578 now, or wait for #718 to merge and sync <code>main</code>?</p>
+<button data-value="a">1a. Stack now (lf sync MTG-578)</button>
+<button data-value="b">1b. Wait for merge</button>
+<button data-value="c">1c. Proceed printed-only as planned</button>
+</div>
+<div data-choice="q2" data-label="2. Fast path owner">
+<p>2. If the trigger-index guard measures over budget, is a conservative board hint acceptable, or should the index
+build itself be made cheaper first?</p>
+<button data-value="a">2a. Board hint is fine</button>
+<button data-value="b">2b. Make the index cheaper</button>
+</div>
