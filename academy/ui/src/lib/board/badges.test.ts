@@ -54,11 +54,11 @@ describe('effective battlefield state', () => {
     const p = creature({ damage: 2, summoning_sick: true, first_strike_participant: true, plus1_counters: 2,
       blocking: 0, attacking: true, entered_this_turn: true, attacked_this_turn: true, counters: { charge: 1 },
       restrictions: [{ kind: 'cant_be_blocked' }, { kind: 'cant_block' }, { kind: 'cant_attack_or_block' },
-        { kind: 'doesnt_untap', source: 'Watery Grasp' }, { kind: 'must_attack' }],
+        { kind: 'doesnt_untap', source: 'Watery Grasp' }, { kind: 'must_attack' }, { kind: 'cant_attack_alone' }],
       effects: [{ modification: 'DoesntUntap', duration: 'Indefinite', source: 'Frost', timestamp: 1 }],
       keywords: ['first_strike', 'flash', 'future_keyword'] });
     expect(board(p).map(b => b.label)).toEqual(['2 damage', 'Summoning sick', "Can't be blocked", "Can't block",
-      "Can't attack or block", "Doesn't untap", 'Must attack', 'Struck first', '+2/+2', 'Charge ×1', 'First strike', 'Future keyword']);
+      "Can't attack or block", "Doesn't untap", 'Must attack', "Can't attack alone", 'Struck first', '+2/+2', 'Charge ×1', 'First strike', 'Future keyword']);
     expect(badgesOf(p, null, 'Badgermole').map(badgeReading)).toEqual(expect.arrayContaining([
       "Doesn't untap · Watery Grasp · Frost", "Must attack", 'first-strike participant', 'blocking Badgermole', 'attacking', 'Flash', 'entered this turn', 'attacked this turn',
     ]));

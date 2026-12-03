@@ -526,6 +526,9 @@ pub enum Restriction {
     CantBlock,
     /// "Blocks each combat if able" (CR 509.1c).
     BlocksEachCombat,
+    /// "Can't attack alone" (CR 508.1c, 506.5): it may be declared only
+    /// alongside another creature declared in the same step.
+    CantAttackAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1459,6 +1462,14 @@ pub struct StaticContinuous {
     pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
+/// A source quality's learning-token leaf. Subtypes serialize as strings in the
+/// catalog, like every printed subtype; the other qualities are enum variants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QualityLeaf {
+    Variant(String),
+    Text(&'static str),
+}
+
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SourceQuality {
@@ -1466,6 +1477,8 @@ pub enum SourceQuality {
     Color(Color),
     CardType(CardType),
     ChosenColor,
+    /// A subtype, by its table name ("protection from Vampires", CR 702.16a).
+    Subtype(&'static str),
 }
 
 impl SourceQuality {
@@ -1509,7 +1522,16 @@ impl SourceQuality {
             Self::CardType(CardType::Land) => "land",
             Self::CardType(CardType::Planeswalker) => "planeswalker",
             Self::CardType(CardType::Sorcery) => "sorcery",
+            Self::Subtype(subtype) => subtype,
         }
+    }
+
+    /// "protection from Vampires": the subtype as the table spells it.
+    pub fn subtype(name: &str) -> Self {
+        Self::Subtype(
+            crate::subtype::canonical_subtype(name)
+                .unwrap_or_else(|| panic!("unclassified subtype {name:?}")),
+        )
     }
 
     pub fn from_wire_name(name: &str) -> Option<Self> {
@@ -1517,20 +1539,21 @@ impl SourceQuality {
             .iter()
             .copied()
             .find(|quality| quality.wire_name() == name)
-            .or(match name {
+            .or_else(|| match name {
                 "colorless" => Some(Self::Color(Color::Colorless)),
                 "generic" => Some(Self::Color(Color::Generic)),
-                _ => None,
+                _ => crate::subtype::canonical_subtype(name).map(Self::Subtype),
             })
     }
 
-    /// The leaf variant in this quality's learning-token representation.
-    pub fn token_name(self) -> String {
+    /// The leaf of this quality's learning-token representation, with its kind.
+    pub fn token_leaf(self) -> QualityLeaf {
         match self {
-            Self::Everything => "SourceQuality::Everything".into(),
-            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
-            Self::Color(color) => format!("Color::{color:?}"),
-            Self::CardType(kind) => format!("CardType::{kind:?}"),
+            Self::Everything => QualityLeaf::Variant("SourceQuality::Everything".into()),
+            Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
+            Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
+            Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
+            Self::Subtype(subtype) => QualityLeaf::Text(subtype),
         }
     }
 
@@ -1544,15 +1567,6 @@ impl SourceQuality {
             (quality, _) => Some(quality),
         }
     }
-
-    pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
-        match self {
-            Self::Everything => true,
-            Self::ChosenColor => false,
-            Self::Color(color) => colors.contains(&color),
-            Self::CardType(card_type) => types.types.contains(&card_type),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1561,6 +1575,17 @@ pub enum CombatRule {
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
+}
+
+/// Whose control an entering permanent must enter under for an "enters
+/// tapped" static to apply, relative to the static's source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntersUnder {
+    AnyPlayer,
+    /// An opponent of the source's controller.
+    Opponent,
+    /// The player the source Aura enchants (CR 303.4).
+    EnchantedPlayer,
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
@@ -1733,11 +1758,14 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents enter tapped" (Zhao, the Moon Slayer's
-    /// nonbasic lands), for every player (CR 614.1c).
-    EntersTapped(CardPredicate),
-    /// Matching permanents entering under an opponent’s control enter tapped.
-    OpponentsEnterTapped(CardPredicate),
+    /// "[predicate] permanents enter tapped" when they enter under the
+    /// control of the player `under` names (CR 614.1c): Zhao, the Moon
+    /// Slayer's nonbasic lands for anyone, Authority of the Consuls'
+    /// creatures for opponents, Radiant Restraints' for the enchanted player.
+    EntersTapped {
+        under: EntersUnder,
+        predicate: CardPredicate,
+    },
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -1770,6 +1798,10 @@ pub enum StaticAbility {
         action: StateBasedAction,
         scope: StaticScope,
     },
+    /// Disturb (CR 702.146a): a transforming double-faced card may be cast
+    /// transformed from its owner's graveyard by paying this cost rather
+    /// than its mana cost. Printed on the front face.
+    Disturb(ManaCost),
 }
 
 /// Casting and activation restrictions, distinct from timing permissions.
@@ -2211,7 +2243,7 @@ impl PrintedCharacteristics {
     pub fn spell_profiles(&self) -> impl Iterator<Item = SpellProfile> {
         std::iter::once(SpellProfile::Front)
             .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(self.modal_back.then_some(SpellProfile::BackFace))
+            .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
@@ -2495,6 +2527,19 @@ impl PrintedCharacteristics {
             StaticAbility::CastFromGraveyardRemovingCounters(count) => Some(*count),
             _ => None,
         })
+    }
+
+    pub fn disturb(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disturb(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The front-face permission to cast the back face (CR 712.11): a modal
+    /// back face, or a transforming back face cast with disturb.
+    pub fn casts_back_face(&self) -> bool {
+        self.modal_back || self.disturb().is_some()
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {

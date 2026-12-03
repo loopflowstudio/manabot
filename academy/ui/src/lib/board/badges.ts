@@ -25,6 +25,7 @@ const restrictions: Record<PermanentRestriction, string> = {
   cant_attack_or_block: "Can't attack or block",
   doesnt_untap: "Doesn't untap",
   must_attack: 'Must attack',
+  cant_attack_alone: "Can't attack alone",
 };
 
 const shortStatuses: Record<string, string> = {
