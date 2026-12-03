@@ -1,13 +1,13 @@
-at: 26a4d0cd7dbd6a1896d45392512ad112730396f4
+at: 12987f8c3a1e166af92378787c9dccb3b255d80e
 first:
   - path: docs/engine.md
-    why: Describes eligible taps and their committed payers
+    why: Describes offered cards and when discard payment commits
   - path: managym/src/scene/nodes.rs
-    why: Names the paid tap relation
+    why: Names the discard prompt and paid card edge
   - path: managym/src/scene/offers.rs
-    why: Shares the remaining tap prompt and native offers
+    why: Projects the filter and published discard offers
   - path: managym/src/scene/mod.rs
-    why: Links the engine receipt to visible ability payers
+    why: Links receipt objects during payment and at priority
   - path: tests/model/test_scene_activations.py
-    why: Scores and executes every Rioter and Trio branch
+    why: Scores native offers and checks payment before drawing
 hide: []

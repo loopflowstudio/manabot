@@ -464,3 +464,10 @@ prompt uses the same predicate, remaining count and purpose for mana and
 other abilities. `TappedForCost` reads the engine's receipt for printed
 and station taps, including a source that paid its own tap symbol. Crew
 and saddle keep `TappedForPower` for their power contributions.
+
+## Announced discard costs
+
+I gave the cost its own `DiscardCost` prompt and reused the native card
+offers with `SelectCard`. `DiscardedForCost` follows the payment receipt
+to the exact discarded object when it has a visible row. The same link
+works during mana payment and on the stack for both spells and abilities.
