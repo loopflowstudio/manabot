@@ -1,35 +1,35 @@
-at: 1516182701668023e4860f958fd5c9f6f831206a
+at: 1e184bc617e6974565fb22bb2902482b2369d7cc
 first:
   - path: docs/pro-games.md
-    why: Review, correct, compile and watch a broadcast game
+    why: Review a broadcast and open it in Academy
   - path: content/pro_games/INDEX.md
-    why: Nine reviewed games covering all ten roster players
-  - path: scratch/broadcast-review.md
-    why: Log byte comparison, erasure counts and Academy checks
-  - path: manabot/pro_games/schema.py
-    why: Timeline entries, printing references and copy numbers
+    why: Nine reviewed games and their play-by-play
   - path: content/pro_games/catalog.json
     why: Broadcast ranges, decklists, discussion and selections
-  - path: manabot/pro_games/positions.py
-    why: Shared copy selection and errors tied to timeline entries
-  - path: manabot/pro_games/validate.py
-    why: Find the first entry that rejects an erased play
-  - path: manabot/pro_games/__main__.py
-    why: Report broadcast checks, play dependencies, and unconfirmed plays
-  - path: manabot/pro_games/readable.py
-    why: Moves, copy numbers and card updates under each play
   - path: content/pro_games/transcripts/kaldheim-2021/upper-final/dominguez-huschenbeth/g1.json
     why: The second Enforcer leaves at 314 seconds
-  - path: content/pro_games/transcripts/worlds-2026/sf/drake-schutz/g4.json
-    why: Turn nine shows attacks and taps
-  - path: manabot/pro_games/admit.py
-    why: Validate and preserve the reviewed file
+  - path: manabot/pro_games/schema.py
+    why: Turns, plays, looks and card references
+  - path: manabot/pro_games/positions.py
+    why: Apply timeline entries from a known position
+  - path: manabot/pro_games/report.py
+    why: Skip one play and check later evidence
+  - path: manabot/pro_games/validate.py
+    why: Check timeline order and reconcile broadcast observations
+  - path: manabot/pro_games/identity.py
+    why: Match visible card copies between consecutive positions
   - path: manabot/pro_games/compile.py
-    why: Start from the first visible board and export
+    why: Project each position and its matched cards
   - path: managym/arena_log.py
-    why: Shared GRE zone IDs and result labels
+    why: Serialize Arena states for both export paths
+  - path: manabot/pro_games/admit.py
+    why: Validate and preserve reviewed transcripts
+  - path: manabot/pro_games/readable.py
+    why: Render the play-by-play and index
   - path: tests/pro_games/test_transcript.py
-    why: Erasure classification, copy selection, and pinned parser conformance
+    why: Copy selection, erasure evidence and pinned parser conformance
+  - path: scratch/broadcast-review.md
+    why: Source anchors and Academy playback checks
 hide:
   - path: content/pro_games/readable/
-    why: Generated from the reviewed timeline files
+    why: Generated from reviewed transcripts and checked against them
