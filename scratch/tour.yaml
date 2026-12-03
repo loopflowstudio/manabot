@@ -1,4 +1,4 @@
-at: 96e83bc613db2212614ba4c81ac47e3d94a0a527
+at: 09e80bb3a0032e28d70380a9ed461989fc80b01c
 first:
   - path: docs/engine-python.md
     why: Which decision a failed slot reports
@@ -14,6 +14,8 @@ first:
     why: Journal committed actions and discard invalid replay inputs
   - path: managym/src/agent/env/snapshot/replay.rs
     why: Portable snapshots use the same deal replay
+  - path: managym/src/agent/env/snapshot.rs
+    why: Debug derives for retained snapshot and restore options
   - path: managym/examples/bench_isolated.rs
     why: Seeded comparison of the three writer modes
 hide: []
