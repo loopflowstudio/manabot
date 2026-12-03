@@ -25,3 +25,5 @@
 - **F1 payment router placement (reversible):** the spend completion drops the spent `Mana` (after recording waterbending) and calls `advance_payment`, which alone routes to graveyard-exile picks or completion. Alternative passed over: keep the check in both `advance_payment` and `complete_announced_payment`.
 
 - The performance comparison uses the recorded stack parent (`fe619c490`) as the base and the last synced main (`88a57c219`) as a second control. The S2 fixture uses Altar's Reap because Village Rites is absent from the catalog. Both spells sacrifice one creature and draw two cards. Altar's Reap also costs one generic mana. The S1 fixture uses Copy Artifact copying Food to make nontoken Foods.
+
+- For engine-measure, the recorded 768-simulation search prefix is the control for isolating branch overhead. It keeps the score digest and native configuration fixed. CPU profiles used the running main thread after macOS `sample` produced no report. Temporary diagnostic binaries supply attribution only.

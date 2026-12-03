@@ -353,6 +353,41 @@ The full step counts were 117,146 on both bases and 116,980 on the candidate. Al
 
 The matched search prefix used the full 16 worlds × 4 rollouts and 2,000-step cap. All three builds produced 768 simulations, zero cap hits and score digest `1444c9457215e5632ba1cad00fd27c63018945546abed2bfc9bd9c536c4eda4d`. Across all seeds, 42 of 120 decisions also matched on the preceding action-count/choice path and current result digest. Those calls covered 7,616 simulations and used 263,970,814,188 instructions on the stack parent and 273,140,709,862 on the candidate (+3.47%). This confirms a search regression on matching outputs. The full-run difference also includes changed trajectories.
 
+#### Release timings and CPU profiles, 2026-12-03
+
+The engine and curated harness at `cbd2219dd` match the candidate measured above. A fresh pass compared the recorded stack parent `fe619c490` on the same M4 Max. Each timing covers the complete example process after `cargo build --release --locked --manifest-path managym/Cargo.toml --example bench_steps --example bench_search`, with default features.
+
+| CI workload | Parent wall | Candidate wall | Parent retired instructions | Candidate retired instructions | Change |
+|---|---:|---:|---:|---:|---:|
+| Steps, 512 games | 5.33 s | 6.47 s | 36,180,102,498 | 36,379,458,955 | +0.55% |
+| Search, seeds 1–3 × 40 decisions | 93.84 s | 66.04 s | 631,484,005,960 | 686,565,970,704 | +8.72% |
+
+Both builds reproduced all four of their recorded digests. The one-minute load average was 18.78 at the start. The candidate finished search sooner despite retiring more instructions. The matched 768-simulation prefix and the 42 matching decisions above are the comparisons for per-decision overhead. Different rollout paths can yield the same outer score and action count.
+
+For CPU stacks, the macOS `sample` attempts produced no report. A temporary in-process Mach sampler collected the running main thread's PC and frame chain at jittered intervals and symbolized them against each release executable. The same prefix produced 1,042 stack samples on the parent and 807 on the candidate, with matching scores. Priority enumeration appeared in 286/1,042 and 202/807 samples respectively, layer-board reads in 201 and 162, and spell pricing (`payable_spell_cost`) in 74 and 52. These inclusive counts overlap. General priority enumeration and layer evaluation are existing costs for `engine-performance`.
+
+The two `bench_states` commands covering all seven shapes reproduced their recorded digests. On the Wolfrider shortfall, 46 of 56 running-thread samples included `CoupledSearch::fund_upfront`. Eighteen showed at least seven nested calls to that function. The stack passes through the candidate mana ability, its cost and its output choice before testing the remaining payment. On Feed, the short sample captured both `forage_objects → sacrifice_payment_choices` and coupled delve search. To resolve individual operations, a temporary probe counted function entries inside the first measured native step, excluding construction, selection of the checkpoint and digest generation.
+
+| Native operation and counted function | 4 | 8 | 16 |
+|---|---:|---:|---:|
+| Open Wolfrider, `fund_upfront` | 24 | 80 | 288 |
+| Open Wolfrider, `pure_payment_model` | 94 | 274 | 922 |
+| Tap a Swamp during Wolfrider payment, `fund_upfront` | 20 | 72 | 272 |
+| Cast Feed to the forage prompt, `pay_helped` | 12 | 20 | 36 |
+| Choose a Food, `sacrifices_payable` | 4 | 8 | 16 |
+| Choose a Food, `compute_board` | 4 | 8 | 16 |
+
+Opening Wolfrider produced the same number of upfront payments and layer rebuilds at each size. Feed's Food choice runs `forage_objects` to validate the choice and `delve_payment_objects` to offer the next one. At size 16 each ran once, and the latter initiated a coupled proof for each graveyard candidate. The 4/8/16 instruction curves above include the cost of those proofs on growing boards.
+
+Two temporary probes tested those explanations at sizes 4/8/16:
+
+- On Wolfrider's board, trying red first in the internal output search cut upfront payments **24/80/288 → 6/10/18** and pure payment model constructions **94/274/922 → 22/34/58** when opening the activation. The experiment isolates output order. Slice 8 derives the preference from the unpaid pips.
+- On Feed's board, treating the unconditional `SpellsHave(Delve)` grant as independent of a graveyard exile cut layer rebuilds **17/25/41 → 7/7/7** during casting and **4/8/16 → 0/0/0** when choosing a Food. Checking each selected Food still called `sacrifices_payable` 4/8/16 times.
+
+Across the two probes, the combined SHA-256 of `bench_states --recipes wolfrider-shortfall feed-delve --sizes 4,8,16` was identical before and after (`6286dc2a1a3bf92726c4514fa655cade1b158e948c2ed5c32bbdafc8deffc9e0`). That covers observations, continuations and captures at the constructed checkpoints. The work-inclusive step digest changed. The counters establish attribution on these boards. Implementation still needs the per-action and replay checks below.
+
+On the matched search prefix, a call-count probe recorded 407,542 candidate spell-pricing queries and 575,374 calls to `cost_obligations`. The branch copies or recalculates a mana cost in up to four places when accounting for cards that may join the graveyard. A diagnostic build borrowed the original cost at those sites whenever the reduction was zero. Both arms used the same candidate revision, prefix harness and release flags, with instruction probes removed. Retired instructions fell from **31,046,068,436 to 30,848,821,004** (197.25M, **0.64%**). Both returned the recorded 768 simulations, zero cap hits and the same 256-bit score digest. This isolates part of the matched search regression. The same call-count probe saw 353,221 board rebuilds on synced main and 369,765 on the candidate. The early stack move changes the state before payment. Attribution of the extra rebuilds remains open.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -375,6 +410,32 @@ The matched search prefix used the full 16 worlds × 4 rollouts and 2,000-step c
 ### Slice 6 — done (`c6ec227f9` merge, `e37d813ec` witness, `0fa4e063a` R3/R4, evidence `145c3b2d2`): synced `origin/main` (`88a57c219`); night entry reads `ProspectiveEntry`; spent `Mana` leaves `owed`. See Build progress and Handoff Checks Record.
 
 ### Slice 7 — done (`87920c930`): F1 one router (`advance_payment`; spend completion records waterbending and drops `Mana`), F2 `Game::sacrifice_feeds_graveyard`, `NO_MANA` doc. Pure refactor, no digest change. Checks: vow 135, tla 505, tdm 22, a_c 89, d_g 147; `flow::` 360; `rules_tests` 296; semantic conformance 20 unchanged; `cargo check -p managym --features python`; verify_plan `--base f4ed63744` passed (321 s). All five Review targets met. No planned pass remains.
+
+### Slice 8 — Prove Wolfrider's graveyard shortfall without spending the remaining Clones
+
+**Hypothesis.** A positive affordability query can finish as soon as one actual mana sacrifice supplies the missing graveyard card and the remaining mana has a valid witness. The sampled search instead repeatedly funds another activation on a fork. Opening the 16-Clone board funds 288 upfront costs for a three-mana ability.
+
+**Deletion.** Remove the repeated sacrifice transitions from the Boolean feasibility check. In the graveyard-shortfall search, try the producing ability's outputs that cover a missing colored pip first when looking for *any* witness. Use the existing native transition, graveyard predicate and pure finish to verify the resulting state. Keep exhaustive fallback for short funds, restrictions, redirects and opposing replacement choices. Keep canonical path selection for callers that actually execute a returned plan. The visible list must retain its current identities and order.
+
+**Focused check.** Compare `wolfrider-shortfall` at 4/8/16 for priority, opening payment and tapping the first Swamp. Require fewer nested upfront payments and a smaller instruction increase from 8 to 16. Keep the funded Wolfrider row as a control. Compare the Boolean answer to native search for each forced source and color in debug. Exercise the Clone that enters the graveyard, a token, a redirected sacrifice and the unavailable red pip after closing the mana window. Compare the ordered offers, receipt, batch of three exiles and resulting state on replay.
+
+### Slice 9 — Price Feed's one Food and its delve choices once where equivalent
+
+**Hypothesis.** Choosing one Food currently reserves it, then examines the other Foods as candidates for a remaining sacrifice count of zero. Once the Food is selected, the delve enumerator also forks for each graveyard card on the Teval board. Teval's unconditional delve permission cannot itself change a remaining mana source when an unrelated graveyard card is exiled. The measured Food pick costs 0.67M, 1.44M and 4.15M instructions across the three sizes.
+
+**Deletion.** For the final sacrifice, check the rest of the payment directly with the existing reservation and arrival credit. Drop construction and partitioning of the unused candidate list. At the delve offer, use one affordability check for the remaining pips when the board's payment rules prove that the particular exile cannot affect them. Reuse the shared payment arithmetic and keep an object-specific fork for graveyard readers, triggered mana, replacements and source dependencies. Count the Food's arrival once and only if its card will reach the payer's graveyard.
+
+**Focused check.** Rerun `feed-delve` at 4/8/16. Look for the final Food choice to lose its per-candidate scans of the other Foods and for the number of board rebuilds while opening delve to cease tracking graveyard size on the independent board. Compare instructions for both cast and Food pick, the full ordered offers and the resulting state after each pick. Retain the checks for a Food token with another graveyard card, redirected Food, tapped versus untapped Foods, graveyard-reading mana and a delve exile that changes an artifact's type.
+
+### Slice 10 — Borrow the mana cost when delve grants no arrival credit
+
+**Hypothesis.** Ordinary casts pay for repeated zero-pip reductions on the hot spell-pricing path. The isolated prefix comparison above recovered 0.64% by removing those copies.
+
+**Deletion.** Pass the priced cost by reference through `can_pay_priced_spell`, `payable_with_help_and_life`, `announced_obligations` and `cost_obligations` when it has no generic reduction. Materialize a reduced cost only for a positive credit. Keep the division between potential discards, proposed sacrifices and already chosen arrivals so no card pays twice.
+
+**Focused check.** Repeat the four-decision prefix against the unmodified candidate. Require the same score digest and lower instructions. Confirm the full candidate search and step digests, both normal S2 boards' zero coupled searches, and the positive and negative Teval/Thrill, Feed, flashback, Bargain and sacrifice checks. The remaining matched-search difference needs fresh attribution after this slice.
+
+For all three slices, keep the native action order and skipping, observation capacities, replay and fork behavior. Scope any feasibility reuse to the payment and its current state. Keep the debug comparisons to exact search. Re-run both release examples without benchmark features and the seven sized recipes after implementation. Where work counters feed a diagnostic digest, compare full offers and resulting states independently before accepting a changed witness digest.
 
 ---
 
