@@ -150,6 +150,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         markov_purifier(),
         markov_waltzer(),
         wedding_invitation(),
+        boarded_window(),
     ]
 }
 
@@ -5097,6 +5098,39 @@ fn sawblade_slinger() -> CardDefinition {
                 3,
                 "When this creature enters, choose up to one —\n• Destroy target artifact an opponent controls.\n• This creature fights target Zombie an opponent controls.",
             )
+        },
+    )
+}
+
+fn boarded_window() -> CardDefinition {
+    let text_box = "Creatures attacking you get -1/-0.\nAt the beginning of each end step, if you were dealt 4 or more damage this turn, exile this artifact.";
+    single_faced(
+        "vow.boarded_window",
+        "f02cf94c-94d3-4c4c-a7ae-b4d48ef5b14e",
+        PrintedCharacteristics {
+            name: "Boarded Window".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::AttackingYou(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::ModifyPt {
+                    power: (-1).into(),
+                    toughness: 0.into(),
+                }],
+            })],
+            abilities: vec![Ability::Triggered {
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::DamageTaken,
+                    4,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                effects: vec![Effect::exile(ObjectSelector::This)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
         },
     )
 }

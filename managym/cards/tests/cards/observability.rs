@@ -749,6 +749,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
+        combat_damage_taken: _,
         life_lost: _,
     } = history[0];
     [
@@ -833,6 +834,9 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 46] {
         ),
         (
             "history.noncombat_damage_taken", Seen::Via("player turn state"),
+        ),
+        (
+            "history.combat_damage_taken", Seen::Via("player turn state"),
         ),
         (
             "casts.previous.history", Seen::Via("preceding turn's noncombat damage in player turn state"),
@@ -4001,6 +4005,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
+        combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

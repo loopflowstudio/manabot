@@ -45,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("plus_one_counters_put_on_creatures", "int32")
+    assert fields[-1][:2] == ("combat_damage_taken", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -100,7 +100,8 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
-TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures",)
+TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken",)
+TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures", *TURN_BEFORE_COMBAT_DAMAGE)
 TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
 TURN_BEFORE_LAST_TURN_FIELDS = (
     "spells_cast_last_turn",

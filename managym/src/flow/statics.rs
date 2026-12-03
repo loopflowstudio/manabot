@@ -1987,6 +1987,7 @@ impl Game {
             self.attached_permanent(source),
             target,
             permanent.controller,
+            self.state.combat.as_ref().and_then(|c| c.defender(target)),
             |predicate| {
                 self.permanent_matches_predicate(
                     target,

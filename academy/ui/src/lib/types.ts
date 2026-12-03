@@ -236,6 +236,7 @@ export interface PlayerTurnHistory {
   plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;
+  combat_damage_taken?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';

@@ -1100,6 +1100,10 @@ pub enum TurnCount {
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
+    /// Damage dealt to the player, combat and noncombat (CR 120.3). Damage
+    /// dealt while their life total can't change counts (CR 119.7);
+    /// prevented damage and life loss without damage do not.
+    DamageTaken,
 }
 
 /// The turn whose completed events a condition reads.

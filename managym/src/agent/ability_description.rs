@@ -708,6 +708,14 @@ fn this_turn_at_least_text(
         TurnCount::SpellsCast => return None,
         TurnCount::LifeGained => format!("{subject} gained {life}"),
         TurnCount::LifeLost => format!("{subject} lost {life}"),
+        TurnCount::DamageTaken => {
+            let were = if matches!(who, PlayerSelector::You | PlayerSelector::EachPlayer) {
+                "were"
+            } else {
+                "was"
+            };
+            format!("{subject} {were} dealt {}", amount("damage", "damage"))
+        }
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
@@ -1795,6 +1803,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 TurnCount::SpellsCast => format!("the number of spells cast {turn} by {who}"),
                 TurnCount::LifeGained => format!("life gained {turn} by {who}"),
                 TurnCount::LifeLost => format!("life lost {turn} by {who}"),
+                TurnCount::DamageTaken => format!("damage dealt {turn} to {who}"),
                 TurnCount::LoyaltyActivations => {
                     format!("loyalty abilities activated {turn} by {who}")
                 }
@@ -2947,6 +2956,13 @@ mod tests {
                 TurnCount::LifeLost,
                 2,
                 "an opponent lost 2 or more life this turn",
+            ),
+            // Boarded Window.
+            (
+                PlayerSelector::You,
+                TurnCount::DamageTaken,
+                4,
+                "you were dealt 4 or more damage this turn",
             ),
             (
                 PlayerSelector::You,

@@ -5,7 +5,8 @@ use crate::support::{
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, player_effect, set_counters,
+        until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, hand, keywords,
@@ -27,8 +28,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-            TriggerCondition,
+            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
+            TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
         card::{BlockRestriction, Keyword, Keywords, StaticAbility},
         effect::{EffectDuration, Modification},
@@ -5828,4 +5829,140 @@ fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
     assert_eq!(counters(&s, initiate), 1, "the Trainee's last counter");
     assert_eq!(hand(&s, 0).len(), held + 1, "a Human died");
     assert_eq!(s.life(0), life + 2, "it had a +1/+1 counter");
+}
+
+/// Boarded Window shrinks only creatures attacking its controller: a
+/// creature attacking that player's planeswalker is not attacking them
+/// (CR 506.3, 508.1b), so it keeps its power and deals full damage.
+#[test]
+fn boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker() {
+    let mut s = five_color_setup(&["Boarded Window", "Gray Ogre", "Ajani, Caller of the Pride"]);
+    s.force_permanent_on_battlefield(1, "Boarded Window");
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    let at_player = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let at_ajani = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, at_player);
+    clear_summoning_sickness(&mut s, at_ajani);
+    assert_eq!(s.game().characteristics(at_player).pt(), (2, 2));
+    let ajani_object = s.game().permanent_object(ajani).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack, .. }
+                if (*permanent == at_player && *attack == Some(AttackTarget::Player(PlayerId(1))))
+                    || (*permanent == at_ajani
+                        && *attack == Some(AttackTarget::Permanent(ajani_object))))
+        });
+    }
+    assert_eq!(s.game().characteristics(at_player).pt(), (1, 2));
+    assert_eq!(s.game().characteristics(at_ajani).pt(), (2, 2));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 19);
+    assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 2);
+    assert_eq!(
+        s.game().characteristics(at_player).pt(),
+        (2, 2),
+        "no longer attacking after combat"
+    );
+}
+
+/// Boarded Window counts damage dealt to its controller this turn (CR
+/// 120.3), combat and noncombat together: damage while their life total
+/// can't change counts (CR 119.7); life loss without damage and prevented
+/// damage do not.
+#[test]
+fn boarded_window_exiles_after_four_damage_not_life_loss() {
+    #[derive(Debug, Clone, Copy)]
+    enum Case {
+        StrikeAndOgre,
+        StrikeOnly,
+        LifeLossOnly,
+        LockedLife,
+        Prevented,
+    }
+    // Boarded Window shrinks each Gray Ogre to 1 power.
+    for (case, dealt, life) in [
+        (Case::StrikeAndOgre, 4, 16),
+        (Case::StrikeOnly, 3, 17),
+        (Case::LifeLossOnly, 0, 16),
+        (Case::LockedLife, 4, 20),
+        (Case::Prevented, 0, 20),
+    ] {
+        let mut s = five_color_setup(&["Boarded Window", "Gray Ogre", "Lightning Strike"]);
+        let window = s.force_permanent_on_battlefield(1, "Boarded Window");
+        let window = card_of(&s, window);
+        let ogres = (0..if matches!(case, Case::Prevented) {
+            4
+        } else {
+            1
+        })
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect::<Vec<_>>();
+        let ogre = ogres[0];
+        match case {
+            Case::LockedLife => player_effect(
+                &mut s,
+                1,
+                Modification::LifeTotalCantChange,
+                EffectDuration::EndOfTurn,
+            ),
+            Case::Prevented => player_effect(
+                &mut s,
+                1,
+                Modification::ProtectionFromEverything,
+                EffectDuration::EndOfTurn,
+            ),
+            Case::LifeLossOnly => inject_ability(
+                &mut s,
+                card_of(&s, ogre),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::LoseLife {
+                        player: PlayerSelector::EachOpponent,
+                        amount: EffectValue::Fixed(4),
+                    }],
+                },
+            ),
+            Case::StrikeAndOgre | Case::StrikeOnly => {}
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if matches!(
+            case,
+            Case::StrikeAndOgre | Case::StrikeOnly | Case::LockedLife
+        ) {
+            cast(&mut s, "Lightning Strike");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if matches!(
+            case,
+            Case::StrikeAndOgre | Case::LockedLife | Case::Prevented
+        ) {
+            attack_with_group(&mut s, &ogres);
+        } else {
+            attack_with_group(&mut s, &[]);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let history = s.game().state.turn.history[1];
+        assert_eq!(
+            history.combat_damage_taken + history.noncombat_damage_taken,
+            dealt,
+            "{case:?}"
+        );
+        assert_eq!(
+            zone_of(&s, window) == Some(ZoneType::Exile),
+            dealt >= 4,
+            "{case:?}"
+        );
+        s.assert_life(1, life);
+    }
 }

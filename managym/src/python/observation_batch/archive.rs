@@ -124,13 +124,15 @@ fn earlier_archive_layout(
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
     let mut saved = layout.clone();
-    truncate_columns(
-        &mut saved,
-        "player_turn_state",
+    // Turn history grew one column at a time; each writer stored a prefix.
+    for width in [
+        turn_state::COMBAT_DAMAGE_TAKEN,
         turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
-    )?;
-    if writer_schema == schema(&saved) {
-        return Ok(saved);
+    ] {
+        truncate_columns(&mut saved, "player_turn_state", width)?;
+        if writer_schema == schema(&saved) {
+            return Ok(saved);
+        }
     }
     // Writers shipped day/night and proliferate independently. Try the
     // day/night-only layout before removing day/night from the older layouts.

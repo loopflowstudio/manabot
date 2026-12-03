@@ -2362,6 +2362,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_damage_taken": {
+          "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",

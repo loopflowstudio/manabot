@@ -21756,5 +21756,15 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Creature — Crocodile"
+  },
+  "Boarded Window": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Boarded Window",
+    "oracle_text": "Creatures attacking you get -1/-0.\nAt the beginning of each end step, if you were dealt 4 or more damage this turn, exile this artifact.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }

@@ -4,6 +4,7 @@
 
 use crate::{
     flow::{
+        combat::AttackTarget,
         game::Game,
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
@@ -925,6 +926,7 @@ impl SourcePlan {
             | StaticScope::OtherYouControl(p)
             | StaticScope::YouControl(p)
             | StaticScope::OpponentsControl(p)
+            | StaticScope::AttackingYou(p)
             | StaticScope::SpellsYouControl(p) => reads.predicate(p),
             StaticScope::This | StaticScope::Attached => {}
         }
@@ -2367,16 +2369,30 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::SpellsYouControl(_) => return,
             StaticScope::OtherYouControl(p) => (p, true, Some(true)),
             StaticScope::YouControl(p) => (p, false, Some(true)),
-            StaticScope::OpponentsControl(p) => (p, false, Some(false)),
+            StaticScope::OpponentsControl(p) | StaticScope::AttackingYou(p) => {
+                (p, false, Some(false))
+            }
             StaticScope::Other(p) => (p, true, None),
             StaticScope::All(p) => (p, false, None),
         };
         let controller = self.controller_of(source);
+        let defended = match &plan.scope {
+            StaticScope::AttackingYou(_) => {
+                let Some(combat) = self.input.game().state.combat.as_deref() else {
+                    return;
+                };
+                Some(combat)
+            }
+            _ => None,
+        };
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
             if (!only_other || Some(id) != source.permanent)
                 && controlled.is_none_or(|own| own == (self.controller(id) == controller))
+                && defended.is_none_or(|combat| {
+                    combat.defender(id) == Some(AttackTarget::Player(controller))
+                })
                 && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
             {
                 self.push_target_instructions(source, controller, plan, layer, id, out);
@@ -3592,6 +3608,8 @@ fn intrinsic_mana_ability(gained: impl Fn(&str) -> bool) -> Option<ActivatedAbil
     }
 }
 
+/// `defender` is what `target` is attacking, if anything (CR 508.1b).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn matches_static_scope(
     scope: &StaticScope,
     source: Option<PermanentId>,
@@ -3599,6 +3617,7 @@ pub(super) fn matches_static_scope(
     attached: Option<PermanentId>,
     target: PermanentId,
     target_controller: PlayerId,
+    defender: Option<AttackTarget>,
     matches: impl FnOnce(&CardPredicate) -> bool,
 ) -> bool {
     let predicate = match scope {
@@ -3612,6 +3631,11 @@ pub(super) fn matches_static_scope(
         }
         StaticScope::YouControl(p) if source_controller == target_controller => p,
         StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
+        StaticScope::AttackingYou(p)
+            if defender == Some(AttackTarget::Player(source_controller)) =>
+        {
+            p
+        }
         StaticScope::Other(p) if source != Some(target) => p,
         StaticScope::All(p) => p,
         _ => return false,

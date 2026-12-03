@@ -65,6 +65,7 @@ impl Game {
                         source.permanent.and_then(|id| self.attached_permanent(id)),
                         id,
                         controller,
+                        self.state.combat.as_ref().and_then(|c| c.defender(id)),
                         |predicate| super::layers::matches_view(self, id, predicate, view, None),
                     )
                     && condition.as_ref().is_none_or(|condition| {
