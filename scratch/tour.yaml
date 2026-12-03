@@ -1,7 +1,7 @@
-at: 860c9ba6affcd4914757b14fb063e52a628e481c
+at: 136548f8528a6a7e5c5734b893b862ca2fd992b9
 first:
   - path: experiments/reports/offline_hand_belief.md
-    why: Frozen scores, interpretation and producer comparisons
+    why: Verified scores, instant timing, and commit-board decision
   - path: experiments/README.md
     why: Smoke, scored launch and journal reuse commands
   - path: managym/src/known_decklist.rs

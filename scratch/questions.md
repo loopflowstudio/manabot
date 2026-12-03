@@ -362,3 +362,21 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - Retry launch `05ebbcad76fb` admitted `860c9ba6a` on
   `mtg213-vast5090-097-e96fb7f905d9`. The second attempt started from zero
   because the first produced no fitted model.
+
+### Scored planted control
+
+- Pass base `d23ac3ea4e5a181d36fc23e8e56636fdff162a84`. The retry succeeded
+  at 2,000 updates per arm. Etude verified the score file and both journals
+  by digest. The artifacts in `/tmp/mtg659-planted-scored` match the 600/128
+  split, seed schedule, enriched pools, and declared arms. The journal and
+  score checks plus replay of all 128 held-out games took about 162 seconds.
+- `136548f85` records the full-scale results and the board decision. The
+  planted game-specific gain is clearest overall. The open-mana contrast
+  with keyframes remains inconclusive, and both learned log-versus-shuffle
+  intervals still span zero. The plain weak-tell comparison has smoke
+  coverage.
+- Also checked the two frozen predictions, eight NLL rows, 15 hand-event
+  rows, two new timing rows, and `git diff --check`. The scoped verifier
+  selects an integration build for the report path. That build and its
+  tests go to CI for this prose-only pass. The prior code pass passed 228
+  scoped tests in 25.669 seconds.
