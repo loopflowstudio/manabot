@@ -178,3 +178,7 @@ Olivia state-trigger measurement
 
 - Use High-Society Hunter's draw trigger to pause play while the controller orders the Ogre's exile trigger. Fork at that choice, then return the Ogre to hand on one fork to distinguish the captured appearance from the physical card.
 - Compare the native game step and the step returning the viewer's observation separately on the same Blood Fountain resolution. Count source snapshots in a separate trace so its instrumentation does not enter either instruction measurement.
+
+Performance review pass 2
+
+- Use the Task's most recent sync as the curated base. Extend the existing Dominating Vampire resolution to 32 copies per side to distinguish its growth from fixed per-step costs. A fixed limit of N + 1 is an equivalent control only at that fixture's first target choice.

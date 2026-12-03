@@ -44,7 +44,7 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**Performance.** Card-perf baselines are in §5. Engine measurement is complete. The four optimization slices and their focused checks are in §6.
+**Performance.** All four §6 optimization slices are complete. Review pass 2 found repeated Vampire counts during target enumeration and a small curated Steps regression. The measurements and next pass are in §11.
 
 ## 5. Large-board stress shapes for `card-perf`
 
@@ -193,6 +193,35 @@ Both revisions reproduced the same native-step digest `be10cae31e338ad983e51bd3e
 All 16 focused debug tests passed. Olivia's death and High-Society Hunter's draw put two triggers in the player's ordering choice. A fork there retained the Ogre's exact appearance, grant, ability slot, inline effects and intervening condition through placement. Returning the Ogre to hand saved it on one fork. It went to exile on the other. Dark Depths, Mazemind Tome, a command-zone emblem, the layer and payment oracles, and all four benchmark self-tests passed.
 
 Default-feature release Steps matched all 512 games and 117,146 steps, with 36,579,682,963 retired instructions (+0.08% from §9). Search matched simulations, action counts and score digests for all 120 decisions, with 622,419,153,542 instructions (−0.33%). Both finished without cap hits. All four planned optimization passes are ready for engine performance review. Full suites remain with CI.
+
+## 11. Performance review, pass 2 — iterate
+
+Pass 1 found the eighth-Airship timing error and had no optimized engine to measure. At 16 copies the four completed slices now use 61% fewer instructions for Authority's Ogre batch, 36% fewer for Forebear priority, 5.6% fewer for the Estate cast and 25% fewer for Olivia's native step. Including the viewer's observation reduces Olivia's gain to 7.7%. The Authority comparison uses Ogres, for which every arrival and trigger stayed the same. The corrected Airship boundary has its own debug witness. The stock eight-state sweep on the final engine reproduced all 435 deterministic work records and the §5 digest. All 28 focused debug checks passed, including the layer and payment oracles, ordered Blood payments, entering defenders and granted trigger identity.
+
+The review compared the Task's synced base `865fe8975` directly with engine `815565c79` at checkout `7c4339c46` on the §5 M4 Max. Both builds used locked dependencies, default release features and unchanged example sources and inputs.
+
+| Workload | Base instructions | Candidate instructions | Change |
+| --- | ---: | ---: | ---: |
+| Steps | 35,848,429,069 | 36,659,875,678 | +2.26% |
+| Steps, repeat without sampling either process | 35,754,494,082 | 36,537,899,973 | +2.19% |
+| Search-64 | 615,436,380,792 | 623,030,681,742 | +1.23% |
+
+Steps matched all 512 games, 117,146 steps and the §5 digest. Search matched the per-decision action counts, simulations and both digest formats across all 120 decisions. Both finished without cap hits. The final candidate's two-second CPU samples included payment reservation, permanent observation and target admission in Steps, and cast admission, state-based actions and layer evaluation in Search. Fresh base sampling timed out. The earlier paired Search profiles in §6 cover different rollout positions. These samples do not attribute the curated instruction increases to a particular change.
+
+**Dominating Vampire.** On the existing `dominating-vampire / resolution / step:resolve` checkpoint, doubling from 16 to 32 creatures per side raised cost 2.53×. The control gave the same trigger a fixed mana-value ceiling equal to its actual Vampire count at placement (N + 1). Each cell gives median retired instructions across three forks.
+
+| Creatures per side before entry | Printed limit | Fixed limit |
+| ---: | ---: | ---: |
+| 4 | 169,101 | 216,628 |
+| 8 | 269,698 | 276,960 |
+| 16 | 532,440 | 372,600 |
+| 32 | 1,348,206 | 590,901 |
+
+Both arms matched the ordered actions, post-step states and digest `d181a2779524e4246f285c4517e4d6c806d0cdca0b3cda502871e0747e7550ef`. A size-64 attempt failed to reach the fixture's resolution checkpoint and supplies no measurement. In `managym/src/flow/triggers.rs`, `targets_for_characteristics` filters each candidate through `target_fits_clause_from` in `managym/src/flow/resolution.rs`. Each eligible creature evaluates the same `BattlefieldMatching` limit, scanning the controller's permanents again. The fixed control isolates a credible saving at 16 and 32. It is slower at 4 and 8. Both Dominating Vampire debug tests passed, including the loss of a target when a Vampire leaves before resolution.
+
+**Next pass.** Evaluate the dynamic limit once per target enumeration on an unchanged game. Recompute it on a later legality check, including resolution after a Vampire leaves. Keep all target representatives, aliases and their order. Use the placement and resolution witnesses in `managym/cards/tests/cards/vow.rs` and the 4/8/16/32 checkpoint above in `managym/examples/bench_states.rs`. Confirm fewer scans and lower large-board instructions against the printed arm. Separately isolate the repeatable Steps excess in `managym/examples/bench_steps.rs` with a matched-position profile or controlled comparison before attributing it to card code. Rerun both curated digests. Full suites remain with CI.
+
+Estate priority still costs about 315k / 794k / 2,120k instructions at 8 / 16 / 32. Its §6 fixed-price control and source-slot profile locate the growth in the shared mana planner. Olivia's cold characteristics and trigger indexing still grow faster than board size on the attached-Gift fixture. The shared attachment scan and duplicate grant projection remain `engine-performance` follow-ups.
 
 ## Deferred findings
 
