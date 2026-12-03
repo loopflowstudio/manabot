@@ -1,10 +1,9 @@
 # Batched local-update search
 
-`LocalUpdateTeacher` advances independently seeded branches together and evaluates
-each live frontier in one policy/value forward. `Rollout` owns branch execution;
-`RolloutReceipt` owns its immutable replay evidence. Finished branches leave the
-frontier, and unfinished leaves retain actor-relative value signs. Native
-Commands, legal support, canonical hashes and private branch audits remain intact.
+`LocalUpdateTeacher` searches the same sampled worlds and legal offers in both
+evidence modes. Compact mode uses `managym.search.rollout_values` to batch
+native steps and policy evaluation. Full mode uses `Rollout` to retain the
+acting viewer's hashes and native Command witnesses on each branch.
 See [usage and limits](../../manabot/README.md#local-update-search).
 
 ## Measured results — 2026-11-09

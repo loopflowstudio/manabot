@@ -11,75 +11,34 @@
   }
   let { value, supported, reason = null, label = 'Search', disabled = false, onChange }: Props = $props();
 
-  interface SearchPreset {
-    id: string;
-    label: string;
-    worlds: number;
-    depth: number;
-    alpha: number;
-    beta: number;
-    decision_seconds: number;
-  }
-
   // Hosted Academy policy measurements in experiments/reports/search_sweep.md.
-  const PRESETS: readonly SearchPreset[] = [
-    { id: 'quick', label: 'Quick (16 rollouts/offer)', worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
-    { id: 'thorough', label: 'Thorough (128 rollouts/offer)', worlds: 128, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30 },
+  const quick: SearchConfig = {
+    algorithm: 'local_update', belief: 'physical_deal',
+    worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30,
+  };
+  const presets = [
+    { id: 'quick', label: 'Quick', config: quick },
+    { id: 'thorough', label: 'Thorough', config: { ...quick, worlds: 128 } },
   ];
 
   let customMode = $state(false);
 
-  const matchedPreset = $derived(
-    value
-      ? PRESETS.find(
-          preset =>
-            preset.worlds === value.worlds
-            && preset.depth === value.depth
-            && preset.alpha === value.alpha
-            && preset.beta === value.beta,
-        ) ?? null
-      : null,
-  );
-
   const selectedPreset = $derived.by(() => {
     if (!value) return 'none';
-    if (customMode || !matchedPreset) return 'custom';
-    return matchedPreset.id;
+    if (customMode) return 'custom';
+    const { worlds, depth, alpha, beta } = value;
+    return presets.find(({ config }) => config.worlds === worlds && config.depth === depth
+      && config.alpha === alpha && config.beta === beta)?.id ?? 'custom';
   });
 
   function selectLevel(level: string): void {
+    customMode = level === 'custom';
     if (level === 'none') {
-      customMode = false;
       onChange(null);
-      return;
+    } else if (!customMode || !value) {
+      const config = presets.find(preset => preset.id === level)?.config ?? quick;
+      onChange({ ...config });
     }
-    if (level === 'custom') {
-      customMode = true;
-      if (!value) {
-        const fallback = PRESETS[0];
-        onChange({
-          algorithm: 'local_update',
-          belief: 'physical_deal',
-          worlds: fallback.worlds,
-          depth: fallback.depth,
-          decision_seconds: fallback.decision_seconds,
-          alpha: fallback.alpha,
-          beta: fallback.beta,
-        });
-      }
-      return;
-    }
-    customMode = false;
-    const preset = PRESETS.find(item => item.id === level) ?? PRESETS[0];
-    onChange({
-      algorithm: 'local_update',
-      belief: 'physical_deal',
-      worlds: preset.worlds,
-      depth: preset.depth,
-      decision_seconds: preset.decision_seconds,
-      alpha: preset.alpha,
-      beta: preset.beta,
-    });
   }
 
   function setBudget(field: 'worlds' | 'depth', event: Event): void {
@@ -98,8 +57,8 @@
     onchange={(event) => selectLevel(event.currentTarget.value)}
   >
     <option value="none">None (raw policy)</option>
-    {#each PRESETS as preset (preset.id)}
-      <option value={preset.id} disabled={!supported}>{preset.label}</option>
+    {#each presets as preset (preset.id)}
+      <option value={preset.id} disabled={!supported}>{preset.label} ({preset.config.worlds} rollouts/offer)</option>
     {/each}
     <option value="custom" disabled={!supported}>Custom…</option>
   </select>

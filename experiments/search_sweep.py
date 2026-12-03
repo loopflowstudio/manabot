@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from itertools import islice, product
@@ -61,7 +61,12 @@ from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
-from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
+from managym.policy import (
+    PolicyDescriptor,
+    PolicyRunner,
+    PolicySpec,
+    encode_policy_observations,
+)
 from managym.search import (
     FloatArray,
     RolloutTimings,
@@ -113,17 +118,12 @@ class Budget:
     beta: float = 1.0
 
 
-FINALISTS = (Budget(16, 12, 0.01, beta=0.02), Budget(16, 12, 0.01, beta=1))
-
-
 class TimedSession(BaselineSession):
     """A real Academy session with synchronous forward and preparation timing."""
 
     def __init__(self, spec: PolicySpec, *, seed: int) -> None:
         super().__init__(spec, seed=seed)
-        self.rows: list[int] = []
-        self.seconds = 0.0
-        self.forward_seconds = 0.0
+        self.reset_timings()
         assert self.evaluator is not None
         forward = self.evaluator.forward
 
@@ -137,12 +137,17 @@ class TimedSession(BaselineSession):
 
         self.evaluator = replace(self.evaluator, forward=timed_forward)
 
+    def reset_timings(self) -> None:
+        self.rows: list[int] = []
+        self.evaluation_seconds = 0.0
+        self.forward_seconds = 0.0
+
     def evaluate(
         self, batch: managym.ObservationBatch
     ) -> tuple[np.ndarray, np.ndarray]:
         started = perf_counter()
         result = super().evaluate(batch)
-        self.seconds += perf_counter() - started
+        self.evaluation_seconds += perf_counter() - started
         self.rows.append(batch.batch_size)
         return result
 
@@ -192,11 +197,8 @@ def open_session(checkpoint: Path) -> Iterator[tuple[PolicyDescriptor, TimedSess
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    session = TimedSession(spec, seed=0)
-    try:
+    with closing(TimedSession(spec, seed=0)) as session:
         yield descriptor, session
-    finally:
-        session.close()
 
 
 def positions(seeds: Sequence[int], turns: Sequence[int]) -> Iterator[Position]:
@@ -247,7 +249,7 @@ def demo(
         worlds=budget.worlds, depth=budget.depth, alpha=budget.alpha, beta=budget.beta
     )
     initial_digest = position.env.state_digest()
-    first_forward, initial_forward_seconds = len(session.rows), session.seconds
+    session.reset_timings()
     completed = False
     try:
         for decision in search_decision_stages(
@@ -263,7 +265,6 @@ def demo(
             summary = decision.mirror
             assert summary is not None
             completed = True
-            rows = session.rows[first_forward:]
             if position.env.state_digest() != initial_digest:
                 raise RuntimeError("Search changed the live game position.")
             yield {
@@ -274,9 +275,9 @@ def demo(
                 "action": decision.action,
                 "values": decision.search_scores,
                 "target": decision.probabilities,
-                "evaluation_seconds": session.seconds - initial_forward_seconds,
-                "evaluation_rows": sum(rows),
-                "forwards": len(rows),
+                "evaluation_seconds": session.evaluation_seconds,
+                "evaluation_rows": sum(session.rows),
+                "forwards": len(session.rows),
                 "peak_rss_bytes": peak_rss_bytes(),
             }
     except SearchError as error:
@@ -304,8 +305,7 @@ def record_position(
     viewer = obs.agent.player_index
     viewer_hash = env.semantic_viewer_state_hash(viewer)
     frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-    layout = session.observation_layout()
-    root_batch = managym.encode_observation_batch([obs], layout)
+    root_batch = encode_policy_observations([obs], session.observation_layout())
     logits, _ = session.evaluate(root_batch)
     (prior,) = policy_probabilities(logits, root_batch.action_counts)
     if len(prior) != len(frame.offers):
@@ -326,14 +326,14 @@ def record_position(
     )
     world_seconds = perf_counter() - started
     root = Root.from_physical_worlds(viewer, samples, actions)
-    first_forward, initial_forward_seconds = len(session.rows), session.seconds
-    initial_model_seconds = session.forward_seconds
+    # The rollout clock excludes the root policy read and physical draws.
+    session.reset_timings()
     timings = RolloutTimings()
     started = perf_counter()
     (result,) = rollout_values(
         [root],
         session.evaluate,
-        layout,
+        root_batch.layout,
         depth=depth,
         threads=threads,
         check=check,
@@ -351,12 +351,12 @@ def record_position(
             prior=prior.tolist(),
             world_seconds=world_seconds,
             rollout_seconds=rollout_seconds,
-            evaluation_seconds=session.seconds - initial_forward_seconds,
-            evaluation_rows=session.rows[first_forward:],
+            evaluation_seconds=session.evaluation_seconds,
+            evaluation_rows=session.rows,
             simulated_commands=int(result.commands.sum()),
             stepping_seconds=timings.stepping_seconds,
             encoding_seconds=timings.encoding_seconds,
-            forward_seconds=session.forward_seconds - initial_model_seconds,
+            forward_seconds=session.forward_seconds,
         ),
         result.by_depth,
     )
@@ -554,22 +554,21 @@ def pairing_spec(match: Match[Deal]) -> PairingSpec:
     return replace(spec, matchup=matchup, game_seconds=900)
 
 
-def seatings(
-    checkpoint: CheckpointRef, finalists: Sequence[Budget], deals: int
-) -> tuple[Seating[Deal], ...]:
+def seatings(checkpoint: CheckpointRef, deals: int) -> tuple[Seating[Deal], ...]:
     base = checkpoint_player(checkpoint).model_copy(update={"name": "base-policy"})
     panels = []
-    for arm in finalists:
+    for beta in (0.02, 1.0):
         config = LocalSearchConfig(
-            worlds=arm.worlds,
-            depth=arm.depth,
-            prior_floor=arm.prior_floor,
-            alpha=arm.alpha,
-            beta=arm.beta,
+            worlds=16,
+            depth=12,
+            prior_floor=0.01,
+            alpha=0.02,
+            beta=beta,
             decision_seconds=120,
             sampling="physical_deal",
         )
-        name = f"search-beta-{arm.beta:g}"
+        tag = f"beta-{beta:g}"
+        name = f"search-{tag}"
         player = base.model_copy(
             update={
                 "name": name,
@@ -584,7 +583,7 @@ def seatings(
                 players=(player, base),
                 config=held_out_deal(i, GPU_PRECISION),
                 games=1,
-                tags=(f"beta-{arm.beta:g}",),
+                tags=(tag,),
             )
             for i in range(deals)
         )
@@ -665,7 +664,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         "precision": GPU_PRECISION,
                     },
                 ),
-                seatings=seatings(GPU_CHECKPOINT, FINALISTS, GPU_DEALS),
+                seatings=seatings(GPU_CHECKPOINT, GPU_DEALS),
             ),
             inputs=(corpus_input(),),
             setup=machine_setup(" --extra artifacts --extra evaluation"),
@@ -729,9 +728,7 @@ def main() -> None:
     if args.command == "play":
         ref = checkpoint_ref(args.checkpoint, ARENA)
         matches = [
-            match
-            for panel in seatings(ref, FINALISTS, GPU_DEALS)
-            for match in panel.matches()
+            match for panel in seatings(ref, GPU_DEALS) for match in panel.matches()
         ]
         os.environ["ETUDE_OUTPUT_DIR"] = str(args.out)
 

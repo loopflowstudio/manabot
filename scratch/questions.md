@@ -64,3 +64,7 @@ From the performance pass (2026-12-03):
     prefix gave the checkpoint a missing URL. It was cancelled before play.
     The retry uses the shared prefix and a USD 4 reservation under the
     original USD 5 experiment ceiling.
+
+32. **Declare the two measured beta arms directly in the paired schedule.**
+    Arbitrary budgets belong to offline prefix scoring. The CPU parity check
+    selects Quick by its full registered settings from the actual schedule.

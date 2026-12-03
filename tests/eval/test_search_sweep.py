@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from experiments.search_sweep import (
-    FINALISTS,
     GPU_CHECKPOINT,
     Budget,
     PositionRecord,
@@ -69,20 +68,22 @@ def test_ataraxos_budget_tries_every_offer_in_each_world(
 
 
 def test_finalists_share_deals_and_checkpoint_with_distinct_match_keys() -> None:
-    panels = seatings(GPU_CHECKPOINT, FINALISTS, deals=3)
+    panels = seatings(GPU_CHECKPOINT, deals=3)
     first, second = panels[:3], panels[3:]
     assert [panel.config for panel in first] == [panel.config for panel in second]
     assert len({panel.matches()[0].key for panel in panels}) == 6
-    assert FINALISTS == (Budget(16, 12, 0.01, beta=0.02), Budget(16, 12, 0.01, beta=1))
-    for panels_for_arm, arm in zip((first, second), FINALISTS, strict=True):
+    for panels_for_arm, beta in ((first, 0.02), (second, 1.0)):
         for panel in panels_for_arm:
             assert panel.games == 1  # A vector arena match owns all four legs.
             assert panel.config.precision == "float32"
             search, base = panel.players
             assert search.checkpoint == base.checkpoint == GPU_CHECKPOINT
-            assert search.config["local_update"]["worlds"] == arm.worlds
-            assert search.config["local_update"]["prior_floor"] == arm.prior_floor
-            assert search.config["local_update"]["beta"] == arm.beta
-            assert search.config["local_update"]["sampling"] == "physical_deal"
+            config = search.config["local_update"]
+            assert config["worlds"] == 16
+            assert config["depth"] == 12
+            assert config["prior_floor"] == 0.01
+            assert config["alpha"] == 0.02
+            assert config["beta"] == beta
+            assert config["sampling"] == "physical_deal"
             assert set(search.config) == {"local_update"}
             assert not base.config

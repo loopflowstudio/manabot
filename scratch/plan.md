@@ -136,6 +136,8 @@ The depth-12 profile records 12 forward calls per decision at 16 and 128 worlds,
 
 For reproduction, Etude's match-table run key is `ataraxos-search-sweep-7f32b71805e9`. Its 24 completed matches yielded four valid games per arm on each deal 40900–40911. The score query reproduced the 34 and 30 wins and the paired interval above. Ship-review should use `experiments/reports/search_sweep.md` with those limits. The laptop profile and softmax comparison remain checkout-local under `.runs/search-profile/`.
 
+The compression pass compared all 24 serialized seatings before and after simplifying the declaration. Both had SHA-256 `ccbc3ee77345a164ba1e81a05cd87dfc195597ec049b5e4665030c50d181984c` over the sorted-key JSON list. Seven sweep and arena tests and ten Academy component tests passed. Two consecutive CPU recordings excluded the root forward from their rollout counts, and demo counts included the root and both stages. At opening 42 and one world, compact/full and main/current comparisons reported zero maximum base, value and target error.
+
 ## Deferred findings
 
 - **File Task — built-in "Search 16/64/256" opponents** are random-playout bots that share a name with neural Search; separate outcome (picker, captions, docs, fixtures), filed as MTG-682 (`d6e1ed`), not started.

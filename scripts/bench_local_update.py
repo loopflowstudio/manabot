@@ -229,6 +229,10 @@ def compare(before: LocalUpdateReceipt, after: LocalUpdateReceipt) -> Parity:
             rollouts=after.rollouts,
         )
     ) == asdict(after)
+    return prediction_parity(before, after)
+
+
+def prediction_parity(before: LocalUpdateReceipt, after: LocalUpdateReceipt) -> Parity:
     return Parity(
         max_base_error=_prediction_error(before.base, after.base),
         max_value_error=max(
@@ -322,6 +326,16 @@ def _bench_match() -> Match:
     )
 
 
+def opening_position(match: Match, seed: int) -> tuple[managym.Env, ViewerHistory]:
+    engine = managym.Env(seed=seed, skip_trivial=True)
+    engine.reset(match.to_rust())
+    viewer = engine.current_agent_index()
+    history = ViewerHistory.from_observation(
+        Observation.from_json(engine.semantic_observation_json(viewer))
+    )
+    return engine, history
+
+
 def _initialized_checkpoint(path: Path, match: Match) -> Path:
     """An untrained 64 x 2 policy; it measures cost, never playing strength."""
     space = ObservationSpace()
@@ -357,17 +371,7 @@ def compare_arm(baseline: LocalUpdateReceipt, arm: LocalUpdateReceipt) -> Parity
         assert replace(left, signed_value=right.signed_value) == right
     assert baseline.allocation_counts == arm.allocation_counts
     assert baseline.offer_ids == arm.offer_ids
-    return Parity(
-        max_base_error=_prediction_error(baseline.base, arm.base),
-        max_value_error=max(
-            _prediction_error(baseline.values, arm.values),
-            _prediction_error(
-                [row.signed_value for row in baseline.rollouts],
-                [row.signed_value for row in arm.rollouts],
-            ),
-        ),
-        max_target_error=_prediction_error(baseline.target, arm.target),
-    )
+    return prediction_parity(baseline, arm)
 
 
 def compare_arms(
@@ -402,12 +406,7 @@ def compare_arms(
             validate_agent_setup(teacher.agent, match.to_rust())
         rows: list[dict[str, object]] = []
         for position_seed in position_seeds:
-            engine = managym.Env(seed=position_seed, skip_trivial=True)
-            engine.reset(match.to_rust())
-            viewer = engine.current_agent_index()
-            history = ViewerHistory.from_observation(
-                Observation.from_json(engine.semantic_observation_json(viewer))
-            )
+            engine, history = opening_position(match, position_seed)
             for teacher in teachers.values():
                 teacher.predict(engine)  # Warm the policy, without advancing a game.
             for world_count in worlds:
@@ -596,12 +595,7 @@ def main() -> None:
         original_timings: list[Timing] = []
         original_runtime_sha256: str | None = None
         for position_seed in args.position_seeds:
-            engine = managym.Env(seed=position_seed, skip_trivial=True)
-            engine.reset(match.to_rust())
-            viewer = engine.current_agent_index()
-            history = ViewerHistory.from_observation(
-                Observation.from_json(engine.semantic_observation_json(viewer))
-            )
+            engine, history = opening_position(match, position_seed)
             for teacher in teachers.values():
                 teacher.predict(engine)  # Warm the policy, without advancing a game.
             for worlds in args.worlds:
