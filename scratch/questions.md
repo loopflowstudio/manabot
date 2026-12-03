@@ -31,3 +31,5 @@
 - Slice 8 changes search order only for the Boolean check after a particular mana source or color. Priority enumeration retains the canonical first witness recorded by the benchmark. This preserves the per-query witness digest and concentrates the saving on opening and stepping the payment, where the profile found repeated sacrifices.
 
 - Slice 9 keeps the canonical payment search for casting and uses the first graveyard card as the representative only for a Boolean delve offer on independent fixed-source boards. This retains an executable proof on the actual board, preserves witness order, and lets debug builds compare every other card against its own exile.
+
+- Slice 10 uses the pass-start checkout `501dc7c7d` to reproduce the Slice 9 baseline. Only scratch notes changed after `35516101d`. The matched search prefix changes only the seed list and decision count in a temporary copy of the CI example.

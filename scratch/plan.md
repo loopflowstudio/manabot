@@ -434,6 +434,24 @@ Both runs retained their step and score digests, action counts, simulation count
 
 Debug checks passed with two build jobs. The three Feed tests took 50.96 s, the 24 coupled-board tests took 89.89 s, the 14 layer-cache and fixed-source payment tests took 56.80 s, and the five benchmark example self-tests took 81.89 s. Times include builds. The cards crate check passed in 0.08 s. The verifier against `c535fcafe` passed at `35516101d` in 246.376 s (2,386 Rust tests and 218 Python tests).
 
+#### Delve arrival credit, Slice 10
+
+Pass base `501dc7c7d` has the same engine as `35516101d`. Four affordability checks now borrow the priced cost when arriving cards pay no generic mana. Potential discards, proposed sacrifices and costs already chosen still receive credit at their original points. A coupled obligation takes ownership of a reduced cost when it needs to retain it.
+
+| Release workload | Slice 9 instructions | Slice 10 instructions | Change | Base / Slice 10 wall |
+|---|---:|---:|---:|---:|
+| Seed 1, first four search decisions | 31,452,364,459 | 31,287,675,788 | −0.52% | 2.37 / 5.73 s |
+| 512 games, 116,980 steps | 36,597,955,417 | 36,492,006,216 | −0.29% | 2.70 / 4.65 s |
+| Three search seeds, 40 decisions each | 696,408,519,043 | 693,146,038,047 | −0.47% | 44.50 / 69.54 s |
+
+The prefix used 164.7M fewer instructions against the 197.3M reduction in the earlier diagnostic. Both builds produced 768 simulations, zero cap hits and score digest `1444c9457215e5632ba1cad00fd27c63018945546abed2bfc9bd9c536c4eda4d`. The two default-feature release builds used the same CI examples. The temporary prefix example changed only the seed list and decision count. All 512 games finished with the recorded step digest. All three full search score digests, action counts and simulation counts matched. Wall time increased on all three workloads.
+
+Full search remains 0.94% above the recorded pre-Slice 9 run (686,678,075,315 instructions). The matched prefix remains 4.42% above the recorded stack parent. The residual cost has no attribution from this experiment.
+
+All 68 operations across the seven sized recipes matched on work counters, witness digests and both combined digests. Thrill and Altar's Reap each recorded zero witness calls and zero expanded states on all nine operations at sizes 4, 8 and 16.
+
+The 44 directed debug checks passed in 103.03 s including compilation. These covered borrowing and positive credit, the coupled payment and fixed-source oracles, layer-cache checks, and the benchmark self-tests. The pass verifier against `501dc7c7d` passed at `06360eab9` in 385.084 s (2,386 Rust and 218 Python tests), including Teval/Thrill, Feed, flashback, Bargain and Fiend Artisan. The separate Thrill negative with a graveyard-exiling mana ability still has no representable fixture, as recorded under Slice 3c. The full debug suite and CI Engine Budget remain with CI.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -461,15 +479,7 @@ Debug checks passed with two build jobs. The three Feed tests took 50.96 s, the 
 
 ### Slice 9 — done (`35516101d`). Reserve the final sacrifice directly and share the exact delve proof on fixed-source boards. See the Feed measurements above.
 
-### Slice 10 — Borrow the mana cost when delve grants no arrival credit
-
-**Hypothesis.** Ordinary casts pay for repeated zero-pip reductions on the hot spell-pricing path. The isolated prefix comparison above recovered 0.64% by removing those copies.
-
-**Deletion.** Pass the priced cost by reference through `can_pay_priced_spell`, `payable_with_help_and_life`, `announced_obligations` and `cost_obligations` when it has no generic reduction. Materialize a reduced cost only for a positive credit. Keep the division between potential discards, proposed sacrifices and already chosen arrivals so no card pays twice.
-
-**Focused check.** Repeat the four-decision prefix against the unmodified candidate. Require the same score digest and lower instructions. Confirm the full candidate search and step digests, both normal S2 boards' zero coupled searches, and the positive and negative Teval/Thrill, Feed, flashback, Bargain and sacrifice checks. Use `35516101d` as the new engine baseline and retain the comparison to the pre-Slice 9 search. The additional 1.45% full-search work in Slice 9 and the remaining matched-prefix difference need separate attribution after this slice.
-
-For all three slices, keep the native action order and skipping, observation capacities, replay and fork behavior. Scope any feasibility reuse to the payment and its current state. Keep the debug comparisons to exact search. Re-run both release examples without benchmark features and the seven sized recipes after implementation. Where work counters feed a diagnostic digest, compare full offers and resulting states independently before accepting a changed witness digest.
+### Slice 10 — done (`06360eab9`). Borrow the priced cost when delve arrivals pay no generic mana. See the matched search and full-game measurements above. This completes the three profiled slices.
 
 ---
 

@@ -1,21 +1,23 @@
-at: 35516101dfca6f887a536f7b94f1cf0eae67efd2
+at: 06360eab9b2c85528fac76c4b4e281d2fc87333f
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Rules scope and measurements across board sizes
+    why: Rules scope, search measurements and sized payment witnesses
   - path: managym/src/flow/play.rs
     why: Move and price the announced spell
   - path: managym/src/flow/payment.rs
     why: Ordered costs and their receipts
   - path: managym/src/flow/mana/help.rs
-    why: Delve offers and graveyard arrival credit
+    why: Delve offers and borrowing costs without arrival credit
   - path: managym/src/flow/mana/coupled.rs
     why: Payment witnesses and fixed mana source checks
   - path: managym/src/flow/mana.rs
     why: Source offers and automatic payment consumers
   - path: managym/src/flow/proposed_event.rs
     why: Order entry replacements before choosing the face
+  - path: managym/src/flow/mana/tests.rs
+    why: Borrowed costs and partial or excess delve credit
   - path: managym/cards/tests/cards/blb.rs
     why: Food choices, graveyard destinations, and paid receipts
   - path: managym/cards/tests/cards/vow.rs
