@@ -44,7 +44,7 @@ Done: sync onto `b3c40ef4d` (`1da8fc835`); Pass 8 N1/N2/N3/N5/N6 (`0b28d596b`, `
 
 **Pass 11 — DONE `117cd8ab7`:** P1 `own_entry_replacements` reads the view (`abilities_lost`), gated by the `removes_abilities` board flag that replaced `land_type_overwrites`; `tla.rs::ability_loss_over_all_creatures_removes_an_entering_counter_replacement` (Mossborn Hydra under an injected All-scoped loss) plus Zhao's layer-6 control pass. P2 one view per `member_question` round, shared by discovery, the as-enters question and the attacking defender question. Gates: 120 cards (tla/h_l/vow), 28 rules, 58 engine lib debug tests; extension rebuilt; pinned pilot; `public_api.py check`. Academy fixtures not refreshed (no entry under ability loss in them); fixture tests and Engine Budget deferred to CI.
 
-**Performance.** The five card-specific slices are complete. Pass 3 found excess allocator page requests on the curated Steps workload. The next pass is scoped in §13.
+**Performance.** Card-perf is complete. The five card-specific changes and shared printed text passed the final comparison in §15. Advance to compress.
 
 ## 5. Large-board stress shapes for `card-perf`
 
@@ -306,6 +306,23 @@ A separate replay hashed the canonical viewer JSON including history returned fr
 All 12 focused debug tests passed, including the retained hand observation across Bloodseeker's transform, copied spell and token rows, catalog conformance, clone allocations, both layer/payment oracles and all four `bench_states` self-tests. A Python 3.13 smoke using the rebuilt extension read the Bloodseeker hand text, private Blood Fountain sideboard text and Blood token text, and round-tripped the observation JSON byte for byte.
 
 The planned optimization passes are complete. Advance to engine-performance review with the Search and page-count residuals above. The shared Estate payment and Olivia attachment work from §11 remains with engine-performance. CI owns the full suites and the same-runner timing gate.
+
+## 15. Performance review, pass 4 — advance
+
+Pass 3 asked which callers acquired the extra allocator pages on the 512-game tape. The §14 catalog control accounted for 98,780 of the 98,856 extra acquisitions. Of the 83,174 full-catalog acquisitions for 224-byte blocks, 62,157 came from copying printed rules text. Sharing each face's text brought stock Steps from 126.2k to 52.6k pages and removed its instruction regression. Base used 27.2k pages. The viewer JSON digest, including history, matched before and after sharing across every reset and step.
+
+This review rebuilt synced base `865fe8975` and checkout `6a1db3fcd` (engine `d95cc4c30`) on the same M4 Max with the locked default-feature release builds. The curated examples, deck lists and lockfile matched. Separate unsampled runs gave the following whole-process retired instructions.
+
+| Workload | Base | Candidate | Change | Matched behavior |
+| --- | ---: | ---: | ---: | --- |
+| Steps | 35,778,204,043 | 35,572,008,676 | −0.58% | 512 games, 117,146 steps, digest `14376018159429316568`, zero caps |
+| Search-64 | 615,286,976,199 | 624,354,502,301 | +1.47% | All 120 action counts, all three simulation totals and both score digest formats, zero cap hits |
+
+Separate CPU-timer profiles covered the complete workloads on each revision. Both Steps profiles reached allocator page acquisition. Both Search profiles reached ordinary layer evaluation, payment-source enumeration and priority actions. Search remained more expensive in both the §14 run and this repeat. Sampling did not isolate a VOW-specific caller that explains the difference. The 1.47% is an instruction cost; elapsed-time acceptance stays with the same-runner CI gate.
+
+The final release instruction probe reproduced all 435 ordered-work records and the §5 digest. The four Dominating Vampire placement records also reproduced the §11 digest. Placement took 310,525 instructions at 16 creatures per side and 534,795 at 32 (1.72×). At 4 / 8 / 16 copies, Authority rebuilt the board twice at every size, Forebear priority cost 65k / 119k / 240k instructions, and Olivia's full resolution cost 701k / 1,286k / 2,535k. All 89 focused debug checks passed, including all 79 VOW tests, the payment and layer oracles, copied spell and token observations, and all four stress-harness tests.
+
+The remaining superlinear shapes are the shared engine-performance follow-ups from §§6 and 11. From 8 to 16 copies, Estate priority rose 2.56× and casting rose 2.39×. Fixed-price Estates still exercise the shared mana planner's source scan. On Olivia's attached-Gift board, cold priority characteristics rose 2.38× and the trigger query rose 2.33×. The base attachment control already shows superlinear layer work, and the shared observation path still projects each grant twice. The measured card-specific repeated scans, speculative game clones, unused trigger snapshots and printed-text copies have been removed. The profiles supply no further card-branch optimization. Advance to compress. Full suites remain with CI.
 
 ## Deferred findings
 
