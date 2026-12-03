@@ -1,13 +1,15 @@
-at: 882ae941e6949e09b4fb6cec7a8cf5020d8545c1
+at: db74e09584c1e0e3981413c79a61c437418c8862
 first:
   - path: docs/engine.md
-    why: Describes mana output choices and interrupted costs
+    why: Describes the payment and counted tap choices
   - path: managym/src/scene/offers.rs
-    why: Binds native mana outputs, sources and pending payments
+    why: Projects the retained activation through fees and spending
+  - path: managym/src/scene/nodes.rs
+    why: Names the counted tap prompt
+  - path: managym/src/scene/mod.rs
+    why: Marks the player paying the activation fee
   - path: tests/model/test_scene_spending.py
-    why: Scores restricted colors and executes a filtered offer
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Verifies both bonus colors and the resumed payments
+    why: Executes both fees and two successive tap selections
   - path: scratch/plan.md
-    why: Records verification and the next coverage pass
+    why: Records the checks and reproduces the next coverage gap
 hide: []

@@ -329,3 +329,11 @@ The earlier Foundations seed stops at 806 and 813 lacked the complete walk
 setup. The first two playable train pools with the native heuristic reached
 game over on both seeds before any mana production choice. White Lotus
 Hideout and Heartbeat of Spring supply directed evidence for the pass.
+
+## Mana activation fees
+
+I used the native activation snapshot for the payment subject so its terms
+survive changes to the source. The selected-tap prompt uses a separate
+TapCost word for the remaining number and predicate. I floated Mountain
+before announcing White Lotus Hideout so choosing to tap Island creates
+a spend choice and leaves an observable difference between the fee paths.
