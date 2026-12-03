@@ -361,6 +361,8 @@ Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
 
 Sync kept main's code 40 / columns 23–25, moved `BEHOLD` to 46 and `PROLIFERATED` to column 26, took hash version 41 and recorded `fra-rules-examples` receipts. `029293ac9`: hand activations may discard their own card (`nonmana_parts_payable` `reserved`); beheld hand cards stay public while their spell is on the stack (`beheld_hand_objects` in `pending_public_objects`; `exposed_opponent_hand` no longer needs a suspended decision); `revealed_objects`/`revealed_outside_game` derive from `publicly_revealed`, which now also covers public `ChoosePile`/`PartitionPiles` (`looked`); Destined Confrontation forks via `command` at both chooser stops; superseded unreferenced `fra-complete`/`fra-choices` receipts deleted; citations fixed. Debug checks pass: witness, countersculpt (2), Destined Confrontation (2), Extrapolate/Solitary Cell/discard (14), Curator, both Teachings, engine lib reveal/pile/sampling (27), rules discard (4). Not run here (needs a release extension build): pinned pilot, Python text/Academy projections — CI. Optional `walk_selection` forced-branch move skipped.
 
+Decision pass 3 (2026-12-02): Pass 14 delivered all five review findings; no implementation remains. Release-extension checks (pinned pilot, Python text/Academy projections, Playwright precision, full debug suite, Engine Budget) are deferred to CI.
+
 Then advance through `card-review`, `card-perf`, `compress`, `pr-publish`, `ship-review`. Unchanged from the 2026-12-02 steer: leave `Game::cost_components`/`pays_at_named_step`; CR 608.2h stays deferred.
 
 ## Deferred findings
