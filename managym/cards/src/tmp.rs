@@ -1,14 +1,45 @@
 //! Tempest.
 use managym_state::{
-    ability::{Effect, ObjectSelector},
+    ability::{Ability, Effect, ObjectSelector, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, Keyword, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![overrun(), rolling_thunder()]
+    vec![
+        overrun(),
+        rolling_thunder(),
+        lobotomy(),
+        unstable_shapeshifter(),
+    ]
 }
 
+fn unstable_shapeshifter() -> CardDefinition {
+    CardDefinition {
+        key: "tmp.unstable_shapeshifter",
+        scryfall_id: "84e8cbd4-f49d-420d-a027-3be64ca58989",
+        printed: PrintedCharacteristics {
+            name: "Unstable Shapeshifter".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(0),
+            toughness: Some(1),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another(CardPredicate::creature()),
+                vec![Effect::BecomeCopy {
+                    what: ObjectSelector::This,
+                    of: ObjectSelector::Triggering,
+                    exceptions: vec![],
+                    retain_ability: true,
+                }],
+            )],
+            text_box: "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
 fn overrun() -> CardDefinition {
     let text_box = "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)";
     CardDefinition {
@@ -59,6 +90,50 @@ fn rolling_thunder() -> CardDefinition {
             text_box:
                 "Rolling Thunder deals X damage divided as you choose among any number of targets."
                     .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lobotomy() -> CardDefinition {
+    use managym_state::{
+        ability::{EffectValue, PlayerSelector, TargetSpec},
+        zone::ZoneType,
+    };
+
+    let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
+    let hand = ObjectSelector::TargetPlayersZone {
+        spec: Box::new(TargetSpec::Player),
+        zone: ZoneType::Hand,
+    };
+    let search = Effect::SearchAndExileNamed {
+        player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+        named: ObjectSelector::Selected,
+    };
+    CardDefinition {
+        key: "tmp.lobotomy",
+        scryfall_id: "ee7ba92d-d327-4b1c-be40-708c5abb27df",
+        printed: PrintedCharacteristics {
+            name: "Lobotomy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::Reveal { what: hand.clone() },
+                Effect::SelectCards {
+                    from: hand,
+                    predicate: CardPredicate {
+                        any_of: vec![CardPredicate::nonland(), CardPredicate::nonbasic()],
+                        ..Default::default()
+                    },
+                    max_mana_value: None,
+                    min: 1,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![search.clone()],
+                    if_declined: vec![search],
+                },
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

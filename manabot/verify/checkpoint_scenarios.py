@@ -17,10 +17,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from manabot.infra.identity import canonical_sha256, file_sha256
-from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
 from manabot.model.world import checkpoint_world, validate_agent_setup
 from manabot.policy.protocol import PolicyLoader
-from manabot.sim.frames import build_viewer_frame, decision_row
+from manabot.sim.frames import VIEWER_FRAME_VERSION, decision_row, recorded_viewer_frame
 from manabot.sim.replay import read_trace, replay_games, write_trace
 from manabot.sim.search.flat_mc import AgentMatchupPlayer, make_player
 from manabot.verify.scenario_validation import (
@@ -36,7 +35,6 @@ from manabot.verify.scenarios import (
     build_scenario_env,
     hero_view,
 )
-from managym.experience import UNVERSIONED_CONTENT_HASH
 
 
 class ScenarioScore(BaseModel):
@@ -95,6 +93,7 @@ def score_checkpoint(
         game = {
             "match_id": f"scenario:{scenario_name}:{seed}:{score.checkpoint_sha256}",
             "scenario_root": scenario_identity(scenario_name),
+            "viewer_frame_version": VIEWER_FRAME_VERSION,
             "world_binding": checkpoint_world(env.match.to_rust(), space),
             "observation_hypers": space.config.model_dump(),
             "deal_seed": seed,
@@ -133,13 +132,7 @@ def score_checkpoint(
             if revision == max_steps:
                 raise RuntimeError("scenario exceeded Command cap")
             actor = int(raw.agent.player_index)
-            frame = build_viewer_frame(
-                raw,
-                match_id=game["match_id"],
-                revision=revision,
-                content_hash=UNVERSIONED_CONTENT_HASH,
-                asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-            )
+            frame = recorded_viewer_frame(game, raw, env._engine, revision)
             if frame["projection"]["opponent"].get("hand"):
                 raise RuntimeError("viewer frame exposes hidden hand")
             pre = env._engine.state_digest()

@@ -24,7 +24,8 @@ use crate::{
     },
     flow::{
         decision::{
-            Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
+            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
+            SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
@@ -119,6 +120,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cast from library",
     "cast predicate",
     "choice",
+    "copy entry counters",
     CHOSEN_INSTRUCTION,
     "chosen object",
     "chosen to exile",
@@ -126,12 +128,18 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "contribution",
     "controller",
     "copy definition",
+    "copy overrides faces",
     "copy exceptions",
+    "spell being copied",
+    "stack object being copied",
+    "ordered copy recipients",
+    "remaining copy recipients",
     "copy front face",
     "counter on decline",
     "counter placement",
     "counter recipient",
     "counters remaining",
+    "creatures chosen to tap",
     "create tokens",
     "created",
     "current characteristics",
@@ -159,6 +167,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
+    "entry type",
     "entry choice",
     "chosen on entry",
     "event",
@@ -174,6 +183,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "grant index",
     "grantor",
     "face-up pile",
+    "first pile",
+    "second pile",
+    "revealed library cards",
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
@@ -219,6 +231,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "moved",
     "moving object",
     "named search",
+    "inherited target",
     "new target",
     "normal combat damage",
     "once each turn ability",
@@ -520,6 +533,13 @@ impl<'a> Projection<'a> {
                     .join(", ")
             )
         });
+        self.object_id_fields(name, object_ids);
+    }
+
+    fn object_id_fields(&mut self, name: &str, object_ids: &[ObjectId]) {
+        if object_ids.is_empty() {
+            return;
+        }
         self.field(name, &object_ids.len());
         for object_id in object_ids {
             self.object_id(name, *object_id);
@@ -1018,6 +1038,9 @@ impl<'a> Projection<'a> {
                 VisibleReference::definition(Some(front.0)),
             );
         }
+        if values.copy_overrides_faces {
+            self.field("copy overrides faces", &true);
+        }
         // The full definition already includes the inherited exceptions.
         let inherited = catalog_row
             .and(values.copy.as_ref())
@@ -1059,6 +1082,9 @@ impl<'a> Projection<'a> {
         if let Some(reveal) = entry.shuffle_library {
             self.field("shuffle library after move", &reveal);
         }
+        if let Some(end) = entry.library_end {
+            self.field("library end", &end);
+        }
         if let Some(zone) = entry.cast_from {
             self.field("entry cast from", &zone);
         }
@@ -1068,6 +1094,9 @@ impl<'a> Projection<'a> {
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
+        }
+        if let Some(grant) = entry.type_grant {
+            self.field("entry type", &grant.card_type);
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
             self.field("entry X", &spell.x);
@@ -1265,6 +1294,9 @@ impl<'a> Projection<'a> {
                     .collect();
                 self.field("applied replacements", &applied);
             }
+            if let Some((kind, count)) = pending.copy_counters {
+                self.field("copy entry counters", &(kind, count));
+            }
         }
         match &batch.binding {
             EventBinding::Countered { by } => {
@@ -1426,17 +1458,21 @@ pub(crate) fn receipt_matters(
         .is_some()
 }
 
-/// Project the payment in progress onto its announcement frame: how many
-/// counters a removal cost still owes (Quilled Greatwurm), a restriction
-/// on a discard cost, and what the payment has already committed.
+/// Project the outstanding cost and committed payment onto its announcement frame.
 fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
     let required = payment.owed.first();
-    if let Some(CostComponent::RemoveCounters { remaining, .. }) = required {
-        out.field("counters remaining", remaining);
-        out.summary(|| match remaining {
-            1 => "1 counter left to remove.".into(),
-            n => format!("{n} counters left to remove."),
-        });
+    match required {
+        Some(CostComponent::RemoveCounters { remaining, .. }) => {
+            out.field("counters remaining", remaining);
+            out.summary(|| match remaining {
+                1 => "1 counter left to remove.".into(),
+                n => format!("{n} counters left to remove."),
+            });
+        }
+        Some(CostComponent::TapPower { selected, .. }) => {
+            out.object_ids("creatures chosen to tap", selected);
+        }
+        _ => {}
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
         out.field("discard cost", cost);
@@ -1877,6 +1913,22 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.field("ordered prefix", next);
             out.field("library end", end);
         }
+        Decision::OrderSpellCopies {
+            spell,
+            exceptions,
+            recipients,
+            next,
+            ..
+        } => {
+            out.target("spell being copied", *spell);
+            if !exceptions.is_empty() {
+                out.field("copy exceptions", exceptions);
+            }
+            // The acting view renders the committed prefix with the live
+            // offer aliases. Keep the existing policy field and reference order.
+            out.object_id_fields("ordered copy recipients", &recipients[..*next]);
+            out.object_ids("remaining copy recipients", &recipients[*next..]);
+        }
         Decision::LookAndSelect {
             random_order,
             reveal,
@@ -1923,15 +1975,22 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             owner,
             name,
             remaining,
+            any_number,
             ..
         } => {
-            let known = default_content_pack().catalog_name(name);
+            let known = name
+                .as_deref()
+                .and_then(|name| default_content_pack().catalog_name(name));
+            let name = name.as_deref().unwrap_or("undefined name");
             out.field_tokens("named search", &(owner, known, remaining));
-            out.note(|| {
-                format!(
-                    "named search: {name} (seat {}, up to {remaining})",
-                    owner.0 + 1
-                )
+            out.note(|| match remaining {
+                Some(limit) => {
+                    format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)
+                }
+                None if *any_number => {
+                    format!("named search: {name} (seat {}, any number)", owner.0 + 1)
+                }
+                None => format!("named search: {name} (seat {}, all matches)", owner.0 + 1),
             });
         }
         Decision::SearchDistinctNames {
@@ -1949,18 +2008,37 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             looked,
             next,
             face_up,
+            public,
         } => {
-            if game.shares_information(viewer, *player) {
+            if *public {
+                out.object_ids("revealed library cards", &looked[*next..]);
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
+                );
+            } else if game.shares_information(viewer, *player) {
                 out.object_ids("inspected", looked);
                 out.object_ids("face-up pile", face_up);
                 out.field("ordered prefix", next);
             }
         }
         Decision::ChoosePile {
-            looked, face_up, ..
+            looked,
+            face_up,
+            public,
+            ..
         } => {
-            out.object_ids("face-up pile", face_up);
-            out.field("face-down pile size", &(looked.len() - face_up.len()));
+            if *public {
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(looked, face_up, 1).collect::<Vec<_>>(),
+                );
+            } else {
+                out.object_ids("face-up pile", face_up);
+                out.field("face-down pile size", &(looked.len() - face_up.len()));
+            }
         }
         Decision::OpponentSplitsRevealed {
             owner,
@@ -2029,7 +2107,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             may_keep,
             ..
         } => {
-            out.target("retargeted stack object", *object);
+            match object {
+                crate::flow::retarget::Retargeted::Stack(target) => {
+                    out.target("retargeted stack object", *target)
+                }
+                crate::flow::retarget::Retargeted::Copy(copy) => {
+                    out.target("stack object being copied", copy.original())
+                }
+            }
             out.field("retarget", &(chosen.len(), may_keep));
             for target in chosen {
                 out.target("new target", *target);
@@ -2042,6 +2127,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                         .collect();
                     format!("New targets chosen so far: {}.", labels.join(", "))
                 });
+            }
+            if let Some(target) = game.inherited_target(object, chosen.len()) {
+                out.target("inherited target", target);
             }
         }
         Decision::ExileLinked {
@@ -2841,7 +2929,7 @@ mod tests {
                 Effect::Scry { count: 1 },
                 Effect::ExileNamed {
                     name: name.into(),
-                    count: 1,
+                    count: Some(1),
                 },
             ];
             game.run_frame(EffectFrame {

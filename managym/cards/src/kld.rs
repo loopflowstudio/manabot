@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cloudblazer(),
         brazen_scourge(),
         authority_of_the_consuls(),
+        veteran_motorist(),
     ]
 }
 
@@ -253,6 +254,35 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     }],
                 ),
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn veteran_motorist() -> CardDefinition {
+    CardDefinition {
+        key: "kld.veteran_motorist",
+        scryfall_id: "3f5be9c1-cb28-42bd-b159-5548124ba8d1",
+        printed: PrintedCharacteristics {
+            name: "Veteran Motorist".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dwarf".into(), "Pilot".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::when_enters(TriggerSubject::This, vec![Effect::Scry { count: 2 }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::Crews { subject: TriggerSubject::This },
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::pump(1, 1),
+                    )],
+                },
+            ],
+            text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()
