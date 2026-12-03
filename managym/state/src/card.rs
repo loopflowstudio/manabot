@@ -884,10 +884,12 @@ impl ActivatedAbilityDefinition {
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
+        let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
+            || !is_mana_output(output)
+            || self.waterbend
             || self.loyalty_cost().is_some()
             || self.sacrifice().is_some()
-            || self.waterbend
             || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
@@ -904,9 +906,7 @@ impl ActivatedAbilityDefinition {
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
-        let (output, suffix) = self.effects.split_first()?;
-        (finite && is_mana_output(output) && suffix.iter().all(is_mana_suffix_effect))
-            .then_some((output, suffix))
+        (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
     }
 
     /// Whether this activation produces mana without using the stack.
@@ -952,12 +952,16 @@ impl ActivatedAbilityDefinition {
 
     /// Tapping this permanent is the entire cost and producing mana its only effect.
     pub fn is_simple_mana_tap(&self) -> bool {
-        self.taps_source()
-            && self.mana_cost.mana_value == 0
-            && self.mana_cost.x == 0
-            && !self.is_use_limited()
-            && !self.mana_activation_has_side_effects()
-            && self.is_mana_ability()
+        self.is_mana_ability() && self.taps_source() && !self.mana_tap_needs_decision()
+    }
+
+    /// For a mana ability with {T}, an extra cost, limited use or side
+    /// effect requires the player to choose the activation explicitly.
+    pub fn mana_tap_needs_decision(&self) -> bool {
+        self.mana_cost.mana_value != 0
+            || self.mana_cost.x != 0
+            || self.is_use_limited()
+            || self.mana_activation_has_side_effects()
     }
 
     /// The total power of other creatures this ability taps as a cost, and

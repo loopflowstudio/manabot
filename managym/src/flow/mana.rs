@@ -3535,59 +3535,61 @@ impl Game {
                     .activated_abilities
                     .iter()
                     .enumerate()
-                    .filter(|(index, ability)| {
-                        !prohibited
-                            && (!ability.taps_source() || can_tap)
-                            && self.check_activation_terms(player, ability).is_ok()
-                            && !source.activation_used(*index, ability, reuse_exhaust)
-                            && source.can_pay_counters(ability, 0)
-                    })
                     .filter_map(|(index, ability)| {
+                        if prohibited {
+                            return None;
+                        }
                         let (output, suffix) = ability.mana_parts()?;
+                        let tap_source = ability.taps_source();
+                        if (tap_source && !can_tap)
+                            || self.check_activation_terms(player, ability).is_err()
+                            || source.activation_used(index, ability, reuse_exhaust)
+                            || !source.can_pay_counters(ability, 0)
+                        {
+                            return None;
+                        }
                         let mut outputs = mana_output_choices(output)?;
-                        let mut automatic = ability.is_simple_mana_tap();
-                        if ability.taps_source() {
+                        let mut automatic = false;
+                        if tap_source {
                             let bonuses = self.tap_bonuses(&triggers, player, permanent);
-                            automatic &= bonuses.is_empty();
+                            automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
                             outputs = production_alternatives(outputs, &bonuses);
                         }
+                        let tap_cost = ability.tap_cost();
+                        let remove_counters = ability.remove_counters();
+                        let sacrifice_source = ability.sacrifices_source();
+                        let life_cost = ability.life_cost();
                         let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
                         Some(ManaActivation {
                             kind: ManaActivationKind::Activated(index),
                             automatic,
-                            tap_source: ability.taps_source(),
-                            tap_count: ability.tap_cost().map_or(0, |cost| cost.count),
-                            tap_candidates: ability.tap_cost().map_or_else(
-                                Default::default,
-                                |cost| {
-                                    self.tap_candidates(
-                                        player,
-                                        &cost.predicate,
-                                        Asker::Source(source.object),
-                                    )
-                                    .into()
-                                },
-                            ),
-                            limited: ability.is_use_limited()
-                                || ability.remove_counters().is_some(),
-                            sacrifice_source: ability.sacrifices_source(),
-                            counter_cost: ability.remove_counters().map(|(kind, amount)| {
-                                ManaCounterCost {
-                                    kind,
-                                    amount,
-                                    available: source.counter_count(kind),
-                                }
+                            tap_source,
+                            tap_count: tap_cost.map_or(0, |cost| cost.count),
+                            tap_candidates: tap_cost.map_or_else(Default::default, |cost| {
+                                self.tap_candidates(
+                                    player,
+                                    &cost.predicate,
+                                    Asker::Source(source.object),
+                                )
+                                .into()
+                            }),
+                            limited: ability.is_use_limited() || remove_counters.is_some(),
+                            sacrifice_source,
+                            counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
+                                kind,
+                                amount,
+                                available: source.counter_count(kind),
                             }),
                             cost: ability.mana_cost.clone(),
                             outputs: outputs.into(),
-                            life_cost: ability.life_cost(),
+                            life_cost,
                             life_delta: life_delta.unwrap_or(0),
                             facts: ActivationFacts {
                                 exhaust_closes_reuse: ability.restrictions.exhaust && reuse_exhaust,
-                                counters: ability.remove_counters().is_some()
+                                counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
-                                life: ability.life_cost() > 0 || !suffix.is_empty(),
-                                sacrifices: ability.sacrifices_source(),
+                                life: life_cost > 0 || !suffix.is_empty(),
+                                sacrifices: sacrifice_source,
                                 rule_source: self.supplies_payment_rules(source.object, raw),
                                 unverified_suffix: life_delta.is_none(),
                                 reads: profile::ability_reads_board(
