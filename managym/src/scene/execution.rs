@@ -1,4 +1,4 @@
-//! Public work that resumes after a mode is chosen during resolution.
+//! Public work that resumes after a choice during resolution.
 use super::{
     instructions::effect_program, program, rows::Resolution, AgentError, ArrowRole, Program,
     Projection, RowData,
@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{EffectFrame, FrameCompletion},
+        decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
     },
     state::{
@@ -39,10 +39,10 @@ impl Projection<'_> {
         (start, body.len())
     }
 
-    pub(super) fn resolving_mode(
+    pub(super) fn resolving_choice(
         &mut self,
         frame: &EffectFrame,
-        modes: &[Vec<Effect>],
+        choice: &Decision,
     ) -> Result<(), AgentError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
@@ -54,10 +54,12 @@ impl Projection<'_> {
             definition.map(crate::state::card::CardDefId),
             Vec::new(),
         );
-        // Bind a mode that moves the current target to its own offered text.
-        // A mode that affects no target supplies only its offer operand.
-        for mode in modes.iter().filter(|mode| uses_target(mode)) {
-            let span = self.instruction_span(row, effect_program(mode)?);
+        // Bind any branch using the current target to its offered instructions.
+        for (_, effects) in choice
+            .instructions()
+            .filter(|(_, effects)| uses_target(effects))
+        {
+            let span = self.instruction_span(row, effect_program(effects)?);
             for slot in frame.active_targets() {
                 let target = self.target(slot.target);
                 self.instruction_arrow(row, span, ArrowRole::Target, target, 0);
@@ -107,7 +109,9 @@ impl Projection<'_> {
         let reads = |read: ContextRead| {
             read.in_effects(&frame.queue)
                 || iteration.is_some_and(|it| read.in_effects(&it.effects))
-                || read.in_effects(modes.iter().flatten())
+                || choice
+                    .instructions()
+                    .any(|(_, effects)| read.in_effects(effects))
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
             let value = EffectValue::SourcePower;

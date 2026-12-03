@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, program, rows::Spell, Ability, Instructions, Offer,
-    OfferRole, Operand, Program, Projection, PromptKind, RowData,
+    inset_word, instructions::effect_program, program, rows::Spell, Ability, ArrowRole,
+    Instructions, Offer, OfferRole, Operand, Program, Projection, PromptKind, RowData,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -21,6 +21,7 @@ use crate::{
         card::SpellProfile,
         game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::{Color, ManaCost},
+        zone::ZoneType,
     },
 };
 use serde::Serialize;
@@ -269,8 +270,45 @@ impl Projection<'_> {
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
             match &suspended.decision {
                 Decision::Modal { modes, .. } => {
-                    self.resolving_mode(&suspended.frame, modes)?;
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.modes(actions, modes);
+                }
+                Decision::SelectCards {
+                    from: Some(from),
+                    selected,
+                    min,
+                    max,
+                    effects,
+                    if_declined,
+                    ..
+                } if from.zone == ZoneType::Library => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::SearchLibrary.word();
+                    self.prompt_program = program(&(
+                        &from.predicate,
+                        min.saturating_sub(selected.len()),
+                        max - selected.len(),
+                    ))?;
+                    let owner = self.target(Target::Player(from.owner));
+                    self.prompt_arrows.push((ArrowRole::Searches, owner));
+                    for &object in selected {
+                        let card = self.card(object)?;
+                        self.prompt_arrows.push((ArrowRole::Selected, card));
+                    }
+                    let take = effect_program(effects)?;
+                    let finish = if selected.is_empty() {
+                        OfferRole::Decline.text(effect_program(if_declined)?)
+                    } else {
+                        OfferRole::Finish.text(take.clone())
+                    };
+                    return self.offers(actions, |view, action| match action {
+                        Action::SelectCard { object, .. } => Ok((
+                            vec![OfferRole::SelectCard.text(take.clone())],
+                            vec![view.card(*object)?],
+                        )),
+                        Action::Decline { .. } => Ok((vec![finish.clone()], vec![])),
+                        _ => Err(unsupported(action)),
+                    });
                 }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);

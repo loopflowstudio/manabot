@@ -2150,6 +2150,14 @@ completion identifies the event and its player. If a remaining instruction
 uses a departed source’s power, the resolving row carries the power the
 rules will use.
 
+When Bushwhack resolves its search mode, Scene shows the chooser their
+library in printing order. Each basic land has a legal offer pointing to its
+card and carrying the instructions to reveal it, put it into hand and shuffle.
+Declining also shuffles the library. In a search for several cards, such as
+Springbloom Druid’s, the prompt marks the cards
+already chosen and gives the remaining minimum and maximum. Finishing with
+one card runs the selected branch.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the

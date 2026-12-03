@@ -41,7 +41,8 @@ words!(ArrowRole {
     Resolves,
     Blocks,
     AssignedDamage,
-    RemainderTo
+    RemainderTo,
+    Searches
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -77,7 +78,8 @@ words!(PromptKind {
     AssignCombatDamage,
     OpeningHand,
     OpeningBottom,
-    OpeningEntry
+    OpeningEntry,
+    SearchLibrary
 });
 words!(OfferRole {
     Cast,
@@ -106,7 +108,8 @@ words!(OfferRole {
     KeepHand,
     Mulligan,
     BottomCard,
-    BeginOnBattlefield
+    BeginOnBattlefield,
+    SelectCard
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
