@@ -1,0 +1,9 @@
+at: 35fb21ffa4b467842763edfa27993a5fd98d004b
+first:
+  - path: experiments/reports/tla_compile.md
+    why: Workload, comparison protocol and evidence
+  - path: experiments/tla_compile.py
+    why: One-host Etude job and retained cell measurements
+  - path: tests/training/test_tla_trophy_recipe.py
+    why: Matched settings for both target model sizes
+hide: []
