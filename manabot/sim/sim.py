@@ -229,15 +229,15 @@ def simulate_models(
 ) -> list[GameRecord]:
     """Run games in parallel threads after admitting each model to the match setup.
 
-    Games are returned in completion order. Each model's catalog is cached for
-    the lifetime of the workers.
+    Games are returned in completion order. Each player's catalog scope lasts
+    until the workers finish.
     """
     logger = getLogger("manabot.sim.sim").getChild("simulate_parallel")
 
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
     model_players = {
-        id(player.agent): player
+        id(player.catalog_owner): player
         for player in (hero_player, villain_player)
         if isinstance(player, ModelPlayer)
     }

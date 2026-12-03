@@ -50,12 +50,15 @@ class ModelPlayer:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
+        self.catalog_owner: BackendPolicy | SceneDecisionInference
         self._catalog_scope: Callable[[], AbstractContextManager[object]]
         if isinstance(agent, SceneDecisionPolicy):
             inference = agent.scene_inference()
+            self.catalog_owner = inference
             self._choose = self._scene_choice(agent.observation_space, inference)
             self._catalog_scope = lambda: closing(inference)
         else:
+            self.catalog_owner = agent
             self._choose = self._v11_choice(agent)
             self._catalog_scope = lambda: self._cached_catalog(agent)
 
