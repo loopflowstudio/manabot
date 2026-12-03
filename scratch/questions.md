@@ -167,3 +167,9 @@ Sacrifice feasibility measurement
 
 - Use the previous pass's final Steps, Search and eight-state measurements as the baseline. Only scratch notes changed between its measured engine and this pass. The two-state comparison uses its saved release probe and the same arguments in both arms.
 - Give three Blood tokens different charge counter counts for the payment test. This keeps every ordered pair individually selectable so the test can check which objects the stack receipt records.
+
+Estate discount measurement
+
+- Use the prior pass's release binary, eight-state results, Steps and Search as the baseline. The only intervening commit edits scratch notes. Count scans in a separate probe so tracing adds no instructions to the measured cast.
+- Keep discount counts with the existing per-controller battlefield totals, allocated on demand. An inline map exceeded the engine's compile-time cache size limit. Clear discounts on every revision because predicates can read tapped state and counters independently of the raw layer board.
+- Share immutable totals with search forks. Copying the populated table added 415 bytes per Estate fork at every measured size.

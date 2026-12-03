@@ -1,4 +1,4 @@
-at: 7971afd42c2162d24b4badf34227d775515f1a34
+at: 928aaefaa97d30f71914ebcc5db4741cf4cedf13
 first:
   - path: scratch/plan.md
     why: cohort audit, primitives and slice findings
@@ -14,8 +14,10 @@ first:
     why: Blood, Vampire and Insect tokens
   - path: managym/cards/src/vow.rs
     why: the 45 card definitions
+  - path: managym/src/flow/statics.rs
+    why: revision-scoped activation discounts shared across Estates
   - path: managym/src/flow/mana.rs
-    why: independent sacrifices and competing mana sources
+    why: activation pricing and competing sacrifice costs
   - path: managym/src/flow/payment.rs
     why: eligible sacrifices exclude objects already reserved
   - path: managym/src/flow/action.rs
@@ -29,11 +31,12 @@ first:
     why: projected and committed permanent construction
   - path: managym/src/flow/layers.rs
     why: entry characteristics against the battlefield at each choice
-  - path: managym/src/flow/statics.rs
   - path: managym/src/agent/ability_description.rs
     why: text for the new variants
   - path: managym/cards/tests/cards/vow.rs
-    why: card behavior and ordered Blood payment receipts
+    why: Estate prices, restricted mana and ordered Blood payments
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: source-relative discounts and changing payment costs
   - path: managym/cards/tests/cards/kld.rs
     why: Authority at the eighth Airship threshold
   - path: managym/examples/bench_states.rs

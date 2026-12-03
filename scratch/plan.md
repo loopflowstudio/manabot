@@ -115,7 +115,7 @@ Each constructed-state profile starts immediately before the named operation on 
 
 1. **DONE `db0e216fc`, `0d261e9c0` — compute prospective entry characteristics without committing a game clone.** Replacement filters see the pre-entry counts and defender selection sees the arrival. The seventh through ninth Airship cross the threshold in play, and all three Ogre batches retain their post-step digest. Measurements in §7.
 2. **DONE `7971afd42` — stop sacrifice admission once independent objects cover the count.** Competing mana sources keep exact reservation search. Payment choices keep battlefield order and exclude earlier reservations. Measurements in §8.
-3. **Share the Vampire count when finalizing several Estates on one board.** Reuse a source-independent predicate count for the same controller and immutable state across the finalized abilities. This deletes repeated full-board scans for an identical discount. Source-relative predicates must retain their asking source, and a change in any state the predicate reads must force a fresh answer. At 16 Estates, check that the 16 scans in one cast collapse to one per distinct unchanged state, that whole-cast instructions fall, and that every payment witness and action remains. Exercise a Vampire entering or leaving, control changes, the restricted mana/life payment, and Waterbending Scroll's Island discount in debug.
+3. **DONE `928aaefaa` — share activation discounts across sources.** Each controller's Estates count Vampires once per revision. Source-relative discounts keep their asking object, and forks share the immutable totals. Measurements in §9.
 4. **Capture the source of a state trigger when it fires.** For Olivia's grants, test the condition and the existing waiting-occurrence identity from the live source and effective ability. Delay construction of last known information until a new occurrence will actually be queued. This removes the measured full snapshots for false conditions while retaining the normal checks at all three opportunities. At 16 grants, verify that the 48 false checks produce zero state-trigger snapshots and that native resolution gets cheaper. Remove the last legendary Vampire in the focused card test, then verify that the waiting trigger keeps its source appearance, grant key, ability slot, program and intervening condition across stack placement, a fork and a subsequent change to the source. Keep printed and command-zone sources working and preserve existing trigger timing.
 
 **Shared engine-performance follow-ups.** Estate priority visits 80 / 224 / 704 source slots in the existing mana planner's `source_bounds`. The work grows with the number of sources and search calls even at fixed pricing. Olivia's observation constructs 8 / 16 / 32 grant payloads for 4 / 8 / 16 active grants. Both `shared_effects::project` and the per-permanent effect list build the same modification description and rules tokens. Those paths already exist on base, as does the layer dependency scan on attachments. Keep their general optimization with engine-performance. Preserve the shared effect records, member order, per-object output and vocabulary in any such work.
@@ -158,7 +158,25 @@ The focused `blood-payment` and `forebear-graveyard` runs matched all 24 work ro
 
 Default-feature release Steps retired 36,561,368,235 instructions (−0.42% from §7) and Search retired 626,421,826,220 (+0.20%). Steps matched all 117,146 steps across 512 games. Search matched action counts, simulation counts and score digests for all 120 decisions. Neither run hit its cap. Candidate wall times were 7.33 s and 353.60 s on the shared host.
 
-The next pass shares the Vampire count across Voldaren Estate discounts in `flow/statics.rs::finalize_characteristics` and `flow/mana.rs::price_activation`. Use `voldaren-estates` to verify one count per unchanged board and the same payment witnesses (§6.3).
+## 9. Voldaren Estate measurements
+
+The same `voldaren-estates` release probe measured `7971afd42` and `928aaefaa` on the §5 host. The table reports median retired instructions over three forks. The cast starts at priority and ends at the payment decision for Voldaren Epicure.
+
+| Copies of each permanent | Cast before | Cast after | Reduction | Cold characteristics before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 580,123 | 575,098 | 0.9% | 63,959 → 58,814 |
+| 8 | 1,033,417 | 1,002,776 | 3.0% | 125,679 → 95,331 |
+| 16 | 2,514,392 | 2,374,801 | 5.6% | 314,742 → 175,584 |
+
+A separate release trace counted discount queries, their state revisions and full predicate scans. At 4 / 8 / 16 Estates the cast made 4 / 8 / 16 queries on one revision. Each cast scanned once, down from 4 / 8 / 16 scans in §6. Cold characteristics also scanned once. Priority made zero queries, preserved 6 / 10 / 18 actions and used within 0.2% of its previous instructions.
+
+The nine focused work records, ordered actions, payment witness digests and post-cast states matched digest `bfe59d0d0da20279c2ee9b7b2765ac3c666cc5be1ae343d950dcc3c64a9d44a0`. The eight-state sweep matched all 435 work records and the §5 digest. An initial owned table added 415 allocated bytes per Estate fork. Sharing immutable totals restored the previous bytes allocated per fork at all three sizes.
+
+All 16 focused debug checks passed. The card tests cover a Vampire entering, changing controller and leaving, Waterbending Scroll counting Islands, and both manual and automatic restricted mana payments. Engine witnesses cover nested source-relative predicates, tapping and counter removal during payment, color totals across forks, and the layer and payment oracles. All four benchmark self-tests passed within those 16.
+
+Default-feature release Steps retired 36,550,581,255 instructions (−0.03% from §8). All 512 games finished in the same 117,146 steps with the same digest. Search retired 624,450,801,704 instructions (−0.31%) and matched simulation counts, action counts and score digests for all 120 decisions with zero cap hits. The full test suites remain with CI.
+
+The remaining pass is §6.4 in `managym/src/flow/triggers.rs::check_state_triggers`. Use `olivia-grants` and the granted-trigger tests in `managym/cards/tests/cards/vow.rs` to check that all 48 false conditions at size 16 take zero source snapshots, and that a fired occurrence keeps its source and grant identity across a fork.
 
 ## Deferred findings
 
