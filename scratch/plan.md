@@ -28,6 +28,10 @@ The scoped `verify_plan.py run --base fc8149af4644` passed in 179.924 s, with 33
 
 All 42 focused native vector and snapshot replay tests passed after compression. The terminal writer overflow oracle starts from a journaled snapshot with a forced action and compares the recovered JSON to the independently stepped scalar game. Release measurements above refer to `01de86e19`.
 
+## Publication check
+
+After syncing with GitHub `main` at `613950d14`, all 47 native vector and snapshot tests passed. The rebuilt Python extension passed 65 native capacity, vector snapshot and recording tests. Rust formatting and the public API snapshot passed. Release benchmarks were measured before this sync.
+
 ## Release controls
 
 Measured 2026-12-03 on an Apple M4 Max, 16 CPUs, Rust 1.98.1. The one-minute load average was 111 at entry. Timings below are descriptive. The Task base and pre-implementation engine are both `7b115505fe9a`. Two runs of the same optimized binaries establish repeatability before an engine change.
