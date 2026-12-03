@@ -1,21 +1,27 @@
-at: 1257d9d36ca3c6fc3ee1945c2616948622160a16
+at: 88db33dd4d1cab0782feebc2c5e29be0f4ea87be
 first:
   - path: docs/engine.md
-    why: Describes trigger events, surveil, and the Scene graph
+    why: Describes the Scene graph and retargeting
   - path: managym/src/scene/nodes.rs
     why: Declares learned nodes, edges, and offer operands
+  - path: managym/src/flow/retarget.rs
+    why: Owns the subject and atomic target assignment
   - path: managym/src/scene/mod.rs
-    why: Links stacked triggers and projects public event subjects
+    why: Shares stack projection with pending copies
+  - path: managym/src/scene/instructions.rs
+    why: Finds the consuming instruction from the effective program
   - path: managym/src/scene/offers.rs
-    why: Projects waiting triggers, surveil choices, and sacrifice prices
+    why: Binds inherited targets, earlier picks, and legal offers
   - path: managym/src/scene/execution.rs
-    why: Identifies the resolving item and completion event
+    why: Links the work that resumes after retargeting
   - path: manabot/scene/input.py
     why: Prepares nodes and edges against shared programs
   - path: manabot/backends/torch/scene_policy.py
     why: Exchanges instruction-conditioned messages in every trunk block
   - path: managym/src/flow/target_authority_tests.rs
     why: Checks event identity, visibility, and trigger renumbering
+  - path: tests/model/test_scene_retarget.py
+    why: Scores both Invoker activations and resolves pending copies
   - path: tests/model/test_scene_trigger_order.py
     why: Scores and resolves both Ashroot Animist trigger orders
   - path: tests/model/test_scene_surveil.py
@@ -27,5 +33,5 @@ first:
   - path: tests/model/test_scene_programs.py
     why: Checks batched parity and gradients along both directions
   - path: scratch/plan.md
-    why: Records verification and the next retargeting pass
+    why: Records verification and the next target division pass
 hide: []

@@ -267,3 +267,15 @@ The edge-output projections start at zero. The swap, attachment, exile, and
 gradient tests assign them deterministic nonzero weights when testing what a
 learned message can carry. For the two board acceptance tests one block's
 global attention output is disabled, isolating the specific link.
+
+## Retargeting
+
+The prompt's subject is the live occurrence or the pending copy. It uses a
+separate link for the resolving effect. I used instruction-bound edges for
+the current inherited target and earlier picks. A pending copy links back
+to its original while that exact occurrence is on the stack. The copy's
+retained face supplies its text when the original has left.
+
+The next coverage pass should carry divided shares on target edges. The
+rules keep shares by slot through copying and retargeting. Two slots of
+one clause can have different shares even when they use the same instruction.
