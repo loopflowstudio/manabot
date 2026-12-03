@@ -378,3 +378,10 @@ I reused the zone-move prompt and the existing program words for colors and
 creature types. A range offer carries its first and last type names in order.
 The same prompt handles Lost Order of Jarkeld by pointing its offer to the
 opponent's player node.
+
+## Simultaneous entry order
+
+I reused the zone-move subject projection and let each order offer point to
+its own pending entrant. The offer carries the kind when it selects an entry
+value question. The two identical Voice copies share a score, and the native
+steps preserve which copy gets each color.
