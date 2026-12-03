@@ -3,7 +3,7 @@
 ## User-visible outcome
 
 Neural local search scales from 4–16 single-threaded CPU worlds (0.9–3.5 s/decision in [`experiments/reports/search-mirror.md`](../experiments/reports/search-mirror.md)) to 64–1,000+ worlds through **one** framework-free rollout loop: parallel Rust branch stepping (`VectorEnv`) plus one batched MLX bf16 / CUDA bf16 forward per ply. Academy and the arena search call the same loop. People see:
-- **Academy Play / Watch (and MTG-373's Belief Lab):** on the M4 Max, search yields a complete 16-world answer in `<1.0 s`, then a refined 64–128-world answer in `~2–4 s`.
+- **Academy Play / Watch (and MTG-373's Belief Lab):** on the M4 Max, search computes a 16-world probe in `<1.0 s` and a refined 64–128-world answer in `~2–4 s`; Academy shows the final stage, and the probe stands if the deadline hits after it (streaming both stages is MTG-373).
 - **Paired-deal evaluation:** search seats run inside Etude's existing `play_pairings` arena, pooling every waiting search root into one forward per ply.
 - **Speed-strength frontier:** [`experiments/reports/search_sweep.md`](../experiments/reports/search_sweep.md) measures laptop latency, scores every smaller budget offline from one largest-budget pass, plays paired deals for two or three finalists on a rented GPU, recommends the Academy laptop preset and a high-budget GPU preset, and answers whether Academy needs remote GPU serving.
 
@@ -102,45 +102,35 @@ The review ([`scratch/concept-review.html`](concept-review.html)) found the orig
 
 ## Passes
 
-1. **One rollout loop.** Complete in `c979f8a22`.
-2. **Search seats in `play_pairings`.** Complete in `f7fd7d815`.
-3. **Sweep and report.** Implemented in `6691508d5`, with the report prediction and USD 5 cap frozen in `b9e6081c0`. Laptop timings and offline scoring are complete. Both planned GPU checkpoints failed admission, so CUDA throughput and paired strength go to realign and ship-review.
-
-
-### Pass 1 verification
-
-- `verify_plan.py run --base a5579b45f10d391264399b5cae4a2656ce07c321` passed in 277.193 s with 333 Rust and 525 Python tests passing. Two CUDA-dependent Python checks skipped. The two targeted Academy UI files passed 33 tests in 0.64 s. The public API snapshot check passed in 1.10 s.
-- On one turn-three TLA position with four legal actions and two above the floor, the trained w64 checkpoint on M4 Max MLX float32 completed 16 worlds at depth 12 in 0.08–0.10 s and 128 worlds in 0.43–0.48 s with eight native threads. A bounded 128-world run peaked at 803 MB RSS. This is a latency smoke for the planned sweep.
-- Thread counts 1 and 8 produced byte-identical packed observations and the same choices. CPU receipts matched exactly. Repeated MLX float32 forwards on identical packed inputs differed by up to `3.3e-7` in critic values, including two runs at the same thread count. The resulting receipt hashes varied. The sweep should measure accelerator latency and use the CPU reference for exact receipt parity.
-- World and per-offer branch RNGs have separate streams, so changing the prior floor preserves the sampled worlds and the RNGs for retained actions. Pass 2 can pool roots under the same loaded evaluator without creating a parallel arena.
-
-### Pass 2 verification
-
-- `uv run --no-sync python scripts/verify_plan.py run --base 2cfb2e717f4b46c9ea6d2154544154c4d32a7e8f` passed in 92.619 s with 333 Rust and 277 Python tests passing. The focused search, belief, loader and package boundary checks passed 15 tests in 6.10 s. The public API snapshot matched.
-- On CPU, all eight paired legs completed with identical Command choices, state digests and outcomes at one and eight concurrent slots. Native heuristic and checkpoint opponents both replayed, and the ordinary and search seats shared one checkpoint load.
-- On M4 Max MLX float32 with the trained w64 checkpoint, eight TLA legs capped at 12 Commands each used 16 worlds, depth 12 and a 0.01 prior floor. One slot took 10.973 s with 792 forwards of up to 80 rows. Eight slots took 9.576 s with 156 forwards of up to 288 rows. Both evaluated 27,552 rows and produced replay-checked results. Total forward time fell from 7.218 s to 6.558 s. This opening-game throughput smoke leaves CUDA and playing strength for the sweep.
-- To seat a finalist, set the Etude checkpoint player's `config["local_update"]` to the chosen `LocalSearchConfig` settings and set its `config["prior_floor"]` explicitly. The arena plays the completed budget with compact compatible-prior sampling. The Academy probe deadline is a separate latency measurement.
-
-### Pass 3 findings
-
-- `uv run --no-sync python scripts/verify_plan.py run --base 3603b32d82632715eb279b18c11cbdbb1214bae0` passed in 40.921 s at `03d56cf5f`, with 332 Rust and 224 Python tests passing. The focused rollout, sweep and staged-search checks passed 22 tests in 0.82 s. The public API snapshot matched. The default demo showed both stages in 0.123 s and 0.558 s, cumulative. The demo prints per-offer values and stage timing. The offline score reports paired standard errors.
-
-- The hosted w64 checkpoint ran at MLX float32. The M4 Max completed 16×12 at p95 0.247 s and 128×12 at p95 1.738 s across four searched positions, three repeats each. Eight of twelve positions skipped at the 0.01 floor. Scoring 1,008 cells from a single 512×40 recording per position supported retaining the 16-world Academy probe and 0.01 floor. The tape peaked at 6.29 GiB RSS.
-- The completed GPU declaration compares 16×12 and 64×12 to their base checkpoint across the same 12 open-deck deals, pooling eight legs and rejecting a deal from the score if any leg fails. Etude accepted all 24 match declarations and quoted an L4. No rental started.
-- **Counterexample to the GPU premise.** The `screen-ep2@40901` u400 candidate failed admission on unexplained record-token key `5219941014`. The `l4_ceiling_s2/w384l8@40902` u800 alternative failed on ambiguous learned token row `1480` for runtime row `563`. A recently trained `tla_turn_lambda/value-050@40902` u100 also failed on `5219941014`. Realign first needs an admitted aligned checkpoint or a verified compatibility repair. Then run `experiments/search_sweep.py` under the USD 5 cap using the frozen question and same deals. GPU throughput, strength, and the final GPU preset remain unverified.
+1. **One rollout loop.** Complete in `c979f8a22` (verify_plan 277 s green; 16×12 0.08–0.10 s, 128×12 0.43–0.48 s on w64 MLX f32; threads 1/8 byte-identical rows, CPU receipts exact, MLX critic varies ≤3.3e-7).
+2. **Search seats in `play_pairings`.** Complete in `f7fd7d815` (8 legs replay-identical at 1 and 8 slots; MLX 8 slots 156 forwards vs 792).
+3. **Sweep and report.** Complete in `6691508d5`/`03d56cf5f`, prediction and USD 5 cap frozen in `b9e6081c0`. Laptop: 16×12 p95 0.247 s, 128×12 p95 1.738 s (w64 MLX f32); 1,008 prefix cells from one 512×40 tape per position (6.29 GiB RSS, above the 2 GiB estimate). GPU run blocked: `screen-ep2@40901` and `tla_turn_lambda/value-050@40902` fail admission on record-token key `5219941014`; `l4_ceiling_s2/w384l8@40902` on ambiguous learned row `1480` → runtime `563`. Etude accepted the 24-match declaration and quoted an L4; no rental started.
+4. **Front door matches the measurement (next, ~45 min).** From concept review 2 (`scratch/concept-review.html`, 03:26), all `Fix here`, headless defaults per its recommendations (questions 1a–5a):
+   - **F1 rescore + presets.** Add β 0.01, 0.02 to `BETA_GRID` and α 0.002 to `ALPHA_GRID` in `experiments/search_sweep.py`; rescore from the published `laptop-prefixes.npz` (no new rollouts). Replace `SearchControl.svelte` presets (Quick 4×20 / Standard 8×20 / Strong 16×20 @ β 0.01) with measured ones (e.g. Quick 16×12, Thorough 128×12) at the α, β the rescored table supports; update its test and cite `search_sweep.md`. The report's result paragraph names the α, β its recommendation holds for. If β 0.01 flips the mode between 16 and 512 worlds, that is the laptop finding and the preset gets more worlds or larger β.
+   - **F2 laptop device.** Add MLX to the `play-runtime` group under the darwin-arm64 marker the `mlx` extra uses (locked sync check); Academy's provider falls back to CPU, never MPS, when MLX is missing. Rerun the demo through the play environment for the report's latency row; fix `docs/academy.md`'s device sentence to name what runs.
+   - **F3 one settings shape, one world source.** `prior_floor` becomes a `LocalSearchConfig` field (default 0, omitted from stored form at 0 so digests hold); delete the sibling `config["prior_floor"]` key and its three key-presence checks (pooling is where the seat runs). Arena seat draws open-deck worlds from `physical_search_worlds`; delete `SearchSeat.hands`, its own preparation and the `0x345678` stream. Drop `Root.seed` fallback if `Root` is touched.
+   - **F4 analysis through the contract.** `offer_estimates` encodes each offer's next-chooser observation into one `ObservationBatch` and calls `evaluate(batch)` once; `read(view)` stays private to `BaselineSession.choose`, keeping its action-capacity widening there.
+   - **Report:** first paragraph says strength and CUDA throughput are pending behind the admission Task (`2fb07f`); correct the plan/doc sentence that people see two stages in Academy (only the demo shows them until MTG-373 streams stages).
+   Teaches: whether the shipped β survives 16-world noise, and the play-environment latency.
+5. **Strength (after `2fb07f` lands, not in this Task's loop).** `lf sync` onto it, then run `experiments/search_sweep.py` GPU declaration unchanged under `--max-usd 5`; publish CUDA throughput, finalists' strength and the GPU preset. If admission is still broken at ship time, the PR publishes with strength pending (question 5a).
 
 ## Review targets
 
-What the next concept-review must find true:
-1. Exactly one Python function steps search branches for compact evidence (`rollout_values`); `rg "def regularized_update"` returns one hit; no `BatchedSearchPool`, `BatchedSearchConfig`, `WorldSampler`, `arena.py` or `on_progress` exists.
-2. `search_decision` yields a probe decision then a refined one; a deadline injected after the probe returns the probe's decision, before it raises `mirror_deadline_exceeded`.
-3. A test passes `hypothesized_worlds` worlds and weights into `rollout_values` and checks pooled values equal `weights @ values`.
-4. A `BaselineSession` loaded on MLX bf16 records an identity naming MLX and bf16; a search receipt distinguishes a pruned action from a zero-prior one.
-5. The same seed gives identical packed rows at threads=1 and threads=8, with exact receipt parity on CPU. On MLX, compare choices and record float variation. `SearchConfig(worlds=1024)` is accepted in Python and TS.
+What the next concept-review must find true (pass-3 targets 1–5 were all met at `d04f3f6b1` and stay as regressions):
+1. `BETA_GRID` includes 0.01 and 0.02 and `ALPHA_GRID` 0.002; the report's rescored table covers them and its result paragraph names the α, β of its recommendation.
+2. Academy's Search presets equal settings the report measured (worlds×depth and α, β), and the control test pins them.
+3. `./scripts/play`'s environment on Apple Silicon has MLX; with MLX absent Academy selects CPU, not MPS (test on the selection function).
+4. `rg prior_floor manabot/eval manabot/sim` shows it only as a `LocalSearchConfig` field and its readers; a stored `LocalSearchConfig` with floor 0 keeps its prior digest; the arena seat calls `physical_search_worlds` and `SearchSeat.hands` is gone.
+5. Offer analysis calls `evaluate(ObservationBatch)` once per decision; no `getattr(..., "read")` in Academy.
+6. The report's opening paragraph states strength/CUDA pending on the admission Task.
 
 ## Deferred findings
 
-None yet; all six concept-review findings (F1–F6) are scheduled above.
+- **File Task — checkpoint admission** (review F5): recently trained checkpoints fail on orphaned record-token key `5219941014` / ambiguous row `1480`→`563`; filed as `2fb07f` (pending Linear sync). Blocks Done-when 6's CUDA throughput, strength and GPU preset; this Task's frozen declaration runs unchanged after it.
+- **Drop — arena seat keeps no search evidence:** replay-verified Commands suffice for a strength number.
+- **Drop — `:auto` precision in hosted descriptors:** deliberate (questions 9); `SearchSummary.evaluator` records the loaded one.
+- **Drop — MLX receipts not bit-reproducible:** no verifier ships; any future receipt check runs on CPU.
+- **File Task if a preset passes 128 worlds — tape memory:** 512×40 peaked at 6.29 GiB vs 2 GiB estimate; `FORWARD_ROWS=1024`, `threads=8` are constants. Untraced.
 
 ## Docs written ahead of implementation
 

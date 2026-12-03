@@ -13,3 +13,11 @@ Taken from the concept review (2026-12-03); each uses the recommended answer and
 9. **Academy offer analysis uses `read(view)`.** Preserve its viewer-safe raw estimates while search moves to the batch contract. Hosted policy identity pins the artifact and automatic device policy before download. Search evidence records the actual loaded evaluator and precision.
 10. **Paired search uses compact physical-prior worlds.** The vector arena shares the teacher's world preparation and uses the NumPy physical draw already used by the MLX teacher on every device. It evaluates the declared budget in one pass, so paired strength measures the completed configuration. Probe deadlines remain part of the Academy experience.
 11. **Use the hosted w64 checkpoint for the laptop recommendation.** Its measured workload supports retaining the 16-world probe and 0.01 floor. Compare 16×12 and 64×12 on the same 12 held-out open-deck deals once an aligned checkpoint passes admission. The two planned aligned pins failed before launch. See the report for their identities and errors.
+
+From concept review 2 (2026-12-03 03:26), headless defaults taken for pass 4:
+
+12. **Academy presets replaced now** from laptop latency plus the rescored agreement table (incl. β 0.01/0.02, α 0.002), citing `search_sweep.md`. Alternative: hold until paired strength exists; passed over because the current presets are unmeasured at this engine's budgets.
+13. **Revises 10:** arena finalists draw open-deck worlds from Academy's `physical_search_worlds`, so strength measures the search Academy runs. Nothing has been played under the teacher's sampler.
+14. **`prior_floor` is a `LocalSearchConfig` field** (default 0, omitted when 0). Becomes hard to change once a rental records registrations — confirm at ship-review.
+15. **Apple Silicon without MLX uses CPU, not MPS;** MLX joins `play-runtime` under the darwin-arm64 marker.
+16. **Publish with strength pending** behind admission Task `2fb07f` if it has not landed by ship time.
