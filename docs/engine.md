@@ -2122,6 +2122,16 @@ life would change. Each lifelink gain names its own damage source and amount
 after prevention. The damage and all the gains commit once the last player
 has chosen a replacement order.
 
+A mode chosen during resolution carries the instructions that choosing it will
+execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
+the Ogre’s owner chooses the top or bottom of their library. Scene links the
+resolving Voyage to that Ogre and shows the caster’s remaining surveil
+instruction. A resolving effect can also point to a selected object or to
+the next subjects of a repeated instruction. A pending scry or surveil
+completion identifies the event and its player. If a remaining instruction
+uses a departed source’s power, the resolving row carries the power the
+rules will use.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the

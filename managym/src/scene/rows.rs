@@ -7,6 +7,7 @@ use crate::{
     flow::turn::{PhaseKind, StepKind},
     state::zone::ZoneType,
 };
+#[cfg(feature = "python")]
 use pyo3::prelude::*;
 
 macro_rules! words {
@@ -32,7 +33,12 @@ words!(ArrowRole {
     DiscardController,
     EntersUnder,
     Attacks,
-    AttachedTo
+    AttachedTo,
+    Selected,
+    RemainingTarget,
+    ActsFor,
+    CompletesFor,
+    Resolves
 });
 words!(EventWord {
     DiesOrIsExiled,
@@ -90,11 +96,11 @@ words!(OfferRole {
     CreatedBy
 });
 
-#[pyclass(frozen, get_all)]
+#[cfg_attr(feature = "python", pyclass(frozen, get_all))]
 #[derive(Clone)]
 pub(super) struct Operand {
-    role: Word,
-    program: Program,
+    pub(super) role: Word,
+    pub(super) program: Program,
 }
 
 impl OfferRole {
@@ -174,6 +180,9 @@ columns!(Ability {
 columns!(Watcher {
     viewer_controls: FLAG
 });
+columns!(Resolution {
+    viewer_controls: FLAG
+});
 columns!(Prompt {
     turn: COUNT,
     phase: PHASE,
@@ -188,8 +197,8 @@ macro_rules! row_types {
         #[derive(Clone)]
         pub(super) enum RowData { $($kind($fields)),+ }
         impl RowData {
-            fn kind(&self) -> RowKind { match self { $(Self::$kind(_) => RowKind::$kind),+ } }
-            fn values(&self) -> Vec<i32> { match self { $(Self::$kind(row) => row.values()),+ } }
+            pub(super) fn kind(&self) -> RowKind { match self { $(Self::$kind(_) => RowKind::$kind),+ } }
+            pub(super) fn values(&self) -> Vec<i32> { match self { $(Self::$kind(row) => row.values()),+ } }
         }
         impl RowKind {
             pub(super) fn columns(self) -> Vec<Column> { match self { $(Self::$kind => $fields::columns()),+ } }
@@ -203,21 +212,30 @@ row_types!(
     Spell(Spell),
     Ability(Ability),
     DelayedTrigger(Watcher),
+    Resolving(Resolution),
     Prompt(Prompt)
 );
 
-#[pyclass(frozen)]
+#[cfg_attr(feature = "python", pyclass(frozen))]
 #[derive(Clone)]
 pub(super) struct Row {
     pub(super) data: RowData,
-    #[pyo3(get)]
     pub(super) programs: Vec<Program>,
-    #[pyo3(get)]
     pub(super) definition: Option<u32>,
 }
 
+#[cfg(feature = "python")]
 #[pymethods]
 impl Row {
+    #[getter]
+    fn programs(&self) -> Vec<Program> {
+        self.programs.clone()
+    }
+    #[getter]
+    fn definition(&self) -> Option<u32> {
+        self.definition
+    }
+
     #[getter]
     fn kind(&self) -> Word {
         self.data.kind().word()
@@ -226,4 +244,22 @@ impl Row {
     fn values(&self) -> Vec<i32> {
         self.data.values()
     }
+}
+
+pub(super) fn words() -> Vec<Word> {
+    RowKind::ALL
+        .iter()
+        .map(|r| r.word())
+        .chain(ArrowRole::ALL.iter().map(|r| r.word()))
+        .chain(EventWord::ALL.iter().map(|r| r.word()))
+        .chain(PromptKind::ALL.iter().map(|r| r.word()))
+        .chain(OfferRole::ALL.iter().map(|r| r.word()))
+        .collect()
+}
+
+pub(super) fn columns() -> Vec<(Word, Vec<Column>)> {
+    RowKind::ALL
+        .iter()
+        .map(|kind| (kind.word(), kind.columns()))
+        .collect()
 }

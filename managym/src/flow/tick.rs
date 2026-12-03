@@ -186,7 +186,7 @@ impl Game {
     }
 
     /// The step the players enter if everyone passes on an empty stack.
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn step_after_passes(&self) -> StepKind {
         let turn = &self.state.turn;
         if turn.cleanup_priority {

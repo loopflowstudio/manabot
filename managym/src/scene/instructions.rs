@@ -1,8 +1,27 @@
 //! The source spans of the effective spell or ability. A requirement index
 //! addresses the flattened selected text; the policy sees its original bullet.
 use super::{program, AgentError, Program};
+use crate::cards::tokens::TokenKind;
 use crate::state::{ability::Effect, card::PrintedCharacteristics};
 use std::ops::Range;
+
+/// A mode borrowing abilities binds the exiled printing by catalog reference.
+pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, AgentError> {
+    if let [Effect::HaveAbilitiesOf { definition }] = effects {
+        return Ok(vec![
+            (
+                TokenKind::Variant as u16,
+                crate::cards::tokens::name_value("Effect::HaveAbilitiesOf"),
+            ),
+            definition
+                .catalog_id()
+                .map_or((TokenKind::Null as u16, 0), |id| {
+                    (TokenKind::DefinitionRef as u16, id.0 as i32)
+                }),
+        ]);
+    }
+    program(&effects)
+}
 
 pub(super) struct Instructions<'a> {
     spans: Vec<&'a [Effect]>,

@@ -25,7 +25,7 @@ pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
 pub mod possible_worlds;
-#[cfg(feature = "python")]
+#[cfg(any(feature = "python", test))]
 mod scene;
 pub mod search_state;
 pub mod state;

@@ -1,14 +1,17 @@
 //! Scalar policy view at the published chooser's decision. Row and action
 //! coordinates are gathers only. Every learned word describes public content.
 mod delayed;
+mod execution;
 mod instructions;
 mod offers;
 mod replacements;
 mod rows;
+#[cfg(test)]
+pub(crate) mod tests;
 
 use rows::{
     Ability, ArrowRole, Card, EventWord, OfferRole, Operand, Permanent, Player, Prompt, PromptKind,
-    Row, RowData, RowKind,
+    Row, RowData,
 };
 
 use self::instructions::Instructions;
@@ -28,6 +31,7 @@ use crate::{
     },
     Game,
 };
+#[cfg(feature = "python")]
 use pyo3::prelude::*;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -35,7 +39,7 @@ use std::collections::{HashMap, HashSet};
 type Word = (u16, i32);
 type Program = Vec<Word>;
 
-#[pyclass(frozen, get_all)]
+#[cfg_attr(feature = "python", pyclass(frozen, get_all))]
 #[derive(Clone)]
 struct Arrow {
     role: Word,
@@ -45,7 +49,7 @@ struct Arrow {
     operand: usize,
 }
 
-#[pyclass(frozen, get_all)]
+#[cfg_attr(feature = "python", pyclass(frozen, get_all))]
 #[derive(Clone)]
 struct Offer {
     action: usize,
@@ -53,7 +57,7 @@ struct Offer {
     focus: Vec<usize>,
 }
 
-#[pyclass(frozen, get_all, name = "_Scene")]
+#[cfg_attr(feature = "python", pyclass(frozen, get_all, name = "_Scene"))]
 pub struct Scene {
     rows: Vec<Row>,
     prompt_kind: Word,
@@ -62,26 +66,17 @@ pub struct Scene {
     offers: Vec<Offer>,
 }
 
+#[cfg(feature = "python")]
 #[pymethods]
 impl Scene {
     #[staticmethod]
     fn words() -> Vec<Word> {
-        RowKind::ALL
-            .iter()
-            .map(|r| r.word())
-            .chain(ArrowRole::ALL.iter().map(|r| r.word()))
-            .chain(EventWord::ALL.iter().map(|r| r.word()))
-            .chain(PromptKind::ALL.iter().map(|r| r.word()))
-            .chain(OfferRole::ALL.iter().map(|r| r.word()))
-            .collect()
+        rows::words()
     }
 
     #[staticmethod]
     fn columns() -> Vec<(Word, Vec<rows::Column>)> {
-        RowKind::ALL
-            .iter()
-            .map(|kind| (kind.word(), kind.columns()))
-            .collect()
+        rows::columns()
     }
 }
 
@@ -335,15 +330,36 @@ impl Projection<'_> {
         )
     }
 
+    fn arrow(&mut self, source: usize, target: usize, role: ArrowRole) {
+        self.scene.arrows.push(Arrow {
+            role: role.word(),
+            source,
+            target,
+            span: None,
+            operand: 0,
+        });
+    }
+
+    fn instruction_arrow(
+        &mut self,
+        row: usize,
+        span: (usize, usize),
+        role: ArrowRole,
+        target: usize,
+        operand: usize,
+    ) {
+        self.scene.arrows.push(Arrow {
+            source: row,
+            target,
+            role: role.word(),
+            span: Some(span),
+            operand,
+        });
+    }
+
     fn object_arrow(&mut self, source: usize, object: ObjectId, role: ArrowRole) {
         if let Some(&target) = self.cards.get(&object) {
-            self.scene.arrows.push(Arrow {
-                role: role.word(),
-                source,
-                target,
-                span: None,
-                operand: 0,
-            });
+            self.arrow(source, target, role);
         }
     }
 
@@ -359,13 +375,13 @@ impl Projection<'_> {
             let (span, operand) =
                 text.binding(requirement, &self.scene.rows[source].programs[0])?;
             let target = self.target(*target);
-            self.scene.arrows.push(Arrow {
-                role: ArrowRole::Target.word(),
+            self.instruction_arrow(
                 source,
+                (span.start, span.end),
+                ArrowRole::Target,
                 target,
-                span: Some((span.start, span.end)),
                 operand,
-            });
+            );
         }
         Ok(())
     }
@@ -413,14 +429,8 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
     };
     let program = std::mem::take(&mut view.prompt_program);
     let source = view.row(RowData::Prompt(prompt), None, program);
-    for (role, target) in view.prompt_arrows {
-        view.scene.arrows.push(Arrow {
-            role: role.word(),
-            source,
-            target,
-            span: None,
-            operand: 0,
-        });
+    for (role, target) in std::mem::take(&mut view.prompt_arrows) {
+        view.arrow(source, target, role);
     }
     Ok(view.scene)
 }

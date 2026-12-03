@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, program, rows::Spell, Ability, Instructions, Offer, OfferRole, Operand, Program,
-    Projection, PromptKind, RowData,
+    inset_word, instructions::effect_program, program, rows::Spell, Ability, Instructions, Offer,
+    OfferRole, Operand, Program, Projection, PromptKind, RowData,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
@@ -13,7 +13,7 @@ use crate::{
         payment::Operation,
     },
     state::{
-        ability::{Effect, Modes},
+        ability::Effect,
         card::SpellProfile,
         game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -185,13 +185,13 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn modes(&mut self, actions: &[Action], modes: &Modes) -> Result<(), AgentError> {
+    fn modes(&mut self, actions: &[Action], modes: &[Vec<Effect>]) -> Result<(), AgentError> {
         self.scene.prompt_kind = PromptKind::Modes.word();
         self.offers(actions, |_, action| {
             Ok((
                 vec![match action {
                     Action::ChooseMode { mode, .. } => {
-                        OfferRole::Bullet.text(program(&modes.modes[*mode])?)
+                        OfferRole::Bullet.text(effect_program(&modes[*mode])?)
                     }
                     Action::Decline { .. } => OfferRole::Finish.bare(),
                     _ => return Err(unsupported(action)),
@@ -228,6 +228,10 @@ impl Projection<'_> {
         let game = self.game;
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
             match &suspended.decision {
+                Decision::Modal { modes, .. } => {
+                    self.resolving_mode(&suspended.frame, modes)?;
+                    return self.modes(actions, modes);
+                }
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
@@ -385,7 +389,7 @@ impl Projection<'_> {
             ) => {
                 let face = cast.spell(&game.state[*object]);
                 self.announce(*object, *player, *cast, chosen_modes)?;
-                self.modes(actions, face.spell_modes().expect("announced modes"))
+                self.modes(actions, &face.spell_modes().expect("announced modes").modes)
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let face = t.cast.spell(&game.state[t.object]);
@@ -407,8 +411,10 @@ impl Projection<'_> {
                 if kind == ActionSpaceKind::Modal {
                     return self.modes(
                         actions,
-                        rule.modes()
-                            .ok_or_else(|| AgentError("missing Scene trigger modes".into()))?,
+                        &rule
+                            .modes()
+                            .ok_or_else(|| AgentError("missing Scene trigger modes".into()))?
+                            .modes,
                     );
                 }
                 let text = Instructions::new(rule.effects, &t.chosen_modes);

@@ -708,6 +708,8 @@ impl CompareOp {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ContextRead {
     SourcePower,
+    /// Exact objects chosen by the enclosing selection.
+    Selected,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
     TriggeringObject,
@@ -2532,6 +2534,7 @@ impl ObjectSelector {
         match self {
             Self::Triggering => read == ContextRead::TriggeringObject,
             Self::Remembered => read == ContextRead::Remembered,
+            Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } => of.reads(read),
             Self::LibraryTop(count) => count.reads(read),

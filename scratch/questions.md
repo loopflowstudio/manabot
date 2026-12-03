@@ -125,3 +125,11 @@ Use the visible moving card as the subject of a zone move and the affected playe
 Pool long programs and instruction spans by their mean contextual state. Add sinusoidal token positions to the transformer and use pre-normalized trunk blocks with a final normalization. Both GRU arms use the same mean pooling so their comparison isolates the source of span context. Numeric fixtures and learning runs use FP32. The selection rule was frozen in `5d53ce58c`.
 
 Use eight real Epiphany priority positions at width 384, six heads and eight trunk blocks for the local optimization check. Keep the learning comparison at its planned width 160. Printed characteristics and printed abilities accompany the card identity wherever a native row names its printing.
+
+## Pass 2b effect execution
+
+Use the live six-pair fixture as the authority for row and arrow identity.
+The two Gray Ogres in it have the same printing and characteristics. Swapping
+which Ogre an instruction taps must change its join, even when scoring the
+two equivalent boards gives the same result. Use Uncharted Voyage for the
+separate Torch check, where its target’s owner has two different legal moves.

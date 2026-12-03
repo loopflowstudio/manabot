@@ -4998,6 +4998,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 },
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            crate::scene::tests::check_execution_choice(&game, case, choice, first, second);
             let obs = Observation::for_player(&game, player);
             let input = InputRows::read(&obs, &config).unwrap();
             let relations: Vec<_> = input

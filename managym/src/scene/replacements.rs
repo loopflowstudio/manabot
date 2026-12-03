@@ -110,14 +110,9 @@ impl Projection<'_> {
         Ok(())
     }
 
-    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
-    /// Only published actions are offers: a payment can exclude some candidates.
-    pub(super) fn replacement_order(
-        &mut self,
-        frame: &EffectFrame,
-        candidates: &[ReplacementCandidate],
-        actions: &[Action],
-    ) -> Result<(), AgentError> {
+    /// The proposed event under the cursor supplies the prompt's public terms
+    /// both during a replacement order and while choosing a resolving mode.
+    pub(super) fn event_prompt(&mut self, frame: &EffectFrame) -> Result<(), AgentError> {
         let batch = frame
             .batch
             .as_ref()
@@ -253,13 +248,25 @@ impl Projection<'_> {
                 return Err(AgentError("unnormalized Scene replacement event".into()));
             }
         };
-        self.scene.prompt_kind = PromptKind::OrderReplacement.word();
         self.scene.about = recipient;
         self.prompt_program.push(event.word());
         self.prompt_program.extend(terms);
         if let Some(row) = source.and_then(|object| self.replacement_object(object)) {
             self.prompt_arrows.push((ArrowRole::Source, row));
         }
+        Ok(())
+    }
+
+    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
+    /// Only published actions are offers: a payment can exclude some candidates.
+    pub(super) fn replacement_order(
+        &mut self,
+        frame: &EffectFrame,
+        candidates: &[ReplacementCandidate],
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        self.event_prompt(frame)?;
+        self.scene.prompt_kind = PromptKind::OrderReplacement.word();
         self.offers(actions, |view, action| {
             let Action::ChooseMode { mode, .. } = action else {
                 return Err(unsupported(action));
