@@ -22,16 +22,17 @@ Current-world (w17) corpora with executable consumers:
 The `cast-order` receipts use match-state hash version 41 and record casting
 in the Comprehensive Rules order: the spell moves to the stack when it is
 announced (CR 601.2a), so its zone-move event and stack object belong to the
-cast Command rather than to the completed payment. Their Commands, action
-spaces and event totals equal the `fra-rules-examples-vow` receipts', which
-bind the FRA rules examples and VOW day/night cards together and retain their
-original evidence. The hash binds day or night and the completed turn's active
-seat, casts and player histories. The separate `fra-rules-examples` and
-`vow-day-night` receipts also retain their original evidence. The earlier `cr-effects-fra-history` receipts retain
-version 40, the
-`cr-effects-cast-counts` and `cr-effects-turn-history` receipts version 39,
-the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
-version 38 and the `cr-effects-announcement` receipts version 37. The
+cast Command rather than to the completed payment. They bind the catalog with
+Emperor Crocodile and the engine that captures state triggers at committed
+event boundaries; their Commands, action spaces and event totals equal the
+`state-triggers` receipts'. The hash covers day or night and the completed
+turn's active seat, casts and player histories. The `state-triggers`,
+`fra-rules-examples-vow-combined`, `fra-rules-examples-vow`, `vow-day-night`
+and `fra-rules-examples` receipts retain their original evidence. The earlier
+`cr-effects-fra-history` receipts retain version 40. The
+`cr-effects-cast-counts` and `cr-effects-turn-history` receipts retain version
+39, the `cr-effects-token-names` and `cr-effects-pending-copies` receipts
+version 38, and the `cr-effects-announcement` receipts version 37. The
 authored trace takes two explicit keep Commands, then follows the seeded
 priority line.
 Generate its authority with `uv run --extra dev python -m scripts.generate_authored_match_receipt`
