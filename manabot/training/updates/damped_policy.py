@@ -53,6 +53,7 @@ from manabot.training.updates.health import (
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
+    cast_timing_diagnostics,
     selection_diagnostics,
     value_scale,
 )
@@ -256,13 +257,17 @@ def update_damped_iteration(
         residuals = to_host(targets.residuals)
         if batch.assignments is not None:
             batch.target_residuals = residuals
+        action_types = batch.selected_action_types(ACTION_TYPE_DIM)
         diagnostics["selection_groups"] = selection_diagnostics(
             advantage_rows,
             residuals,
             actor_rows,
             batch.dones,
-            batch.selected_action_types(ACTION_TYPE_DIM),
+            action_types,
             batch.segment_ends(),
+        )
+        diagnostics["cast_timing"] = cast_timing_diagnostics(
+            batch, advantage_rows, actor_rows, action_types
         )
         diagnostics["value_scale"] = value_scale(
             batch.values,

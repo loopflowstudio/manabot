@@ -366,6 +366,54 @@ One Elemental CPU probe took 4.4 seconds for 256 attack and 237 block
 decisions. In the three-seed L4 run, 80 probes per seed took 0.28–0.31%
 of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.md#three-seed-training-run)
 
+## Cast-timing telemetry
+
+Every damped-policy update slices sampled priority passes
+(`PRIORITY_PASS_PRIORITY`) on rows where at least one spell cast
+(`PRIORITY_CAST_SPELL`) was also legal, and logs per-bucket diagnostics under
+`cast_timing/<bucket>/*`. Read them directly from Etude update rows:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+for update, row in list(updates.items())[:2]:
+    print(
+        update,
+        row.get("cast_timing/main1/rows"),
+        row.get("cast_timing/main1/retention_rate"),
+        row.get("cast_timing/main1/advantage_mean"),
+    )
+```
+
+Rows are classified into three buckets by the same `cast_timing` rule
+`manabot.eval.behaviour.Play` uses in evaluation: `main1` (active seat in
+Precombat Main), `main2` (active seat in Postcombat Main), and `opponent_turn`
+(non-active seat in any phase). Active-seat passes in Beginning, Combat, or
+Ending are outside these three buckets.
+
+Each bucket logs:
+
+- `cast_timing/<bucket>/rows` — sampled pass rows in that bucket where a spell
+  was castable.
+- `cast_timing/<bucket>/retained` — how many of those rows survived the actor
+  filter.
+- `cast_timing/<bucket>/retention_rate` — `retained / rows`.
+- `cast_timing/<bucket>/advantage_mean` — mean signed policy advantage over all
+  qualifying pass rows in the bucket.
+- `cast_timing/<bucket>/retained_advantage_mean` — mean signed policy advantage
+  over the retained qualifying pass rows in the bucket.
+
+An empty bucket records only the two counts. When the bucket contains passes
+and the actor filter retains none, the retention rate is zero and the update
+omits the retained advantage mean.
+
+The `ML` overview panels (`manabot.training.panels`) plot **Main-1 pass with
+castable spell** (`cast_timing/main1/advantage_mean` and
+`cast_timing/main1/retention_rate`) immediately after **Retained rows** and
+ahead of the per-module norm charts.
+
 ## Checkpoint behaviour against the heuristic
 
 Read the eleven curves beside **Score against the heuristic** in the Elemental,

@@ -451,6 +451,8 @@ change already touches it; do not rewrite a module only for style. Rust in
   uses it with 64 policy slots and aggregate replay-linked diagnostics
   (Jack Heart, 2026-11-04). Native legality and Academy retain all choices,
   and an omitted overflow policy means error.
+  Native priority orders every spell cast before pass, so a sampled pass
+  guarantees its retained action prefix still contains every cast offer.
 - The model reads each numeric input column by a reading. A fresh model
   derives it from the column's native kind (`ValueLayout` in
   `agent/observation_layout.rs`): unscaled counts get the log squash, a
