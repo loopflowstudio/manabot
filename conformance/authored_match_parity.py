@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-vow-training-exploit.json"
 )
-AUTHORITY_SHA256 = "1127884303c1ad7b5922f10abf6c1adba0b3e4f4d2fa84617eedb5504ae5a92d"
-TERMINAL_STATE = "7292f227681160e30a3dcde396bbcf1f065e0c88f0ea414fa92ac70a8e148dff"
+AUTHORITY_SHA256 = "b372a4856ff1af94d54ed372df98e648c14b4bd4e81c0a995787d06838b4cd13"
+TERMINAL_STATE = "019ec1b4472e888a684da748d15f52ce0d27ffed505fa2937386e38d8bbb774a"
 
 COMMAND_COUNT = 174
 
