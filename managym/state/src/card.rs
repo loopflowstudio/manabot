@@ -888,8 +888,8 @@ impl ActivatedAbilityDefinition {
             || self.loyalty_cost().is_some()
             || self.sacrifice().is_some()
             || self.waterbend
-            || self.pays_with(ObjectSelector::This, How::Exiled)
-            || self.pays_with(ObjectSelector::This, How::Returned)
+            || self.pays_with(&ObjectSelector::This, How::Exiled)
+            || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
             || self.has_grantor_cost()
@@ -1065,10 +1065,10 @@ impl ActivatedAbilityDefinition {
     }
 
     /// Whether a cost does `how` to the object `what` names.
-    pub fn pays_with(&self, what: ObjectSelector, how: How) -> bool {
+    pub fn pays_with(&self, what: &ObjectSelector, how: How) -> bool {
         self.costs.iter().any(|cost| {
             matches!(cost, PaymentCost::Object { what: paid, how: done }
-                if *paid == what && *done == how)
+                if *done == how && paid == what)
         })
     }
 
@@ -1076,7 +1076,7 @@ impl ActivatedAbilityDefinition {
     /// under its controller's control since their most recent turn began
     /// if it is a creature (CR 302.6).
     pub fn taps_source(&self) -> bool {
-        self.pays_with(ObjectSelector::This, How::Tapped)
+        self.pays_with(&ObjectSelector::This, How::Tapped)
     }
 
     /// A loyalty symbol in the activation cost (CR 606.2).
@@ -1089,23 +1089,23 @@ impl ActivatedAbilityDefinition {
 
     /// "Sacrifice this": the activation consumes its source.
     pub fn sacrifices_source(&self) -> bool {
-        self.pays_with(ObjectSelector::This, How::Sacrificed)
+        self.pays_with(&ObjectSelector::This, How::Sacrificed)
     }
 
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(ObjectSelector::Grantor, How::Exiled)
+        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
     }
 
     /// "Tap [the permanent granting this ability]" (Fishing Pole); the
     /// grantor must be untapped.
     pub fn taps_grantor(&self) -> bool {
-        self.pays_with(ObjectSelector::Grantor, How::Tapped)
+        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
     }
 
     /// Discard this card (cycling, CR 702.29); only hand abilities do.
     pub fn discards_source(&self) -> bool {
-        self.pays_with(ObjectSelector::This, How::Discarded)
+        self.pays_with(&ObjectSelector::This, How::Discarded)
     }
 
     /// "Discard a card": a chosen card from hand.
