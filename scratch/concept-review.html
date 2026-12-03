@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review 3 — pro-game corpus after four admitted games (MTG-539)</title>
+<title>Concept review 4 — pro-game corpus after nine admitted games (MTG-539)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,22 +848,28 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review 3 — pro-game corpus after four admitted games (MTG-539)</h1>
+<h1>Concept review 4 — pro-game corpus after nine admitted games (MTG-539)</h1>
 
-<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>c4c367335</code> against MTG-535: catalog, card table, the reviewed track and the committed transcript, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, and what a person sees when the log opens in Academy. I took the chain rather than Passes 4–6 alone because those passes were the first time the record was used four times, on three kinds of broadcast, and that is what tests a record.</p>
+<p><strong>Area reviewed:</strong> the whole chain this branch adds, as it stands at <code>deaf5ee61</code>: catalog, card table, registered lists, the committed transcript, <code>look</code> / <code>admit</code> / <code>validate</code> / <code>compile</code>, the shared <code>managym.arena_log</code> writer, and what a person sees in Academy. I took the chain rather than Passes 7–8 alone because Pass 7 changed the record and Pass 8 was the first time someone wrote five games in it; how those five were written is the evidence.</p>
 
-<p><strong>Verdict:</strong> all seven findings of review 2 were built and hold: <code>look</code> and <code>admit</code> replaced the draft, the validator reads the two states, seats are in the transcript, the writer owns zone ids and step names, the Markdown is checked. Four games in, one concept is still doubled: the game a reviewer writes and the game the repository keeps are two files, and only the derived one is committed. Three smaller things follow from the same four games. None of it blocks the watch criterion, which is met; all of it is cheap at four games and costly at forty.</p>
+<p><strong>Verdict:</strong> review 3's four record fixes were built and hold: names are committed, lists are stored once, the <code>turn</code> play is gone, the ending is its own record. The watch criterion is met for nine games covering all ten players. Two things are wrong in the record itself. One is a plain defect: <code>turn</code> means two different numbers across the nine games. The other is the same mismatch as last time, one level up: the five newest games were written as short programs that move cards, and the committed "observed" positions are those programs' output.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Suppose a reader of <code>readable/worlds-2026/qf/huschenbeth-sajgalik/g1.md</code> finds one play narrated out of order and wants to fix it.</p>
+<p>A reader of <code>readable/pt-karlov-2024/final/manfield-nielsen/g4.md</code> sees that Nielsen's turn-3 draw is narrated as Favored Hoplite and the frame shows a different card.</p>
 
 <ol>
-  <li><strong>Normal path, on the machine that reviewed it.</strong> Open <code>.runs/pro-games/cache/review/EbJLZGhmmNQ.track.json</code>, move the play, run <code>admit worlds-2026/qf/huschenbeth-sajgalik/g1 …track.json</code>. The transcript, the Markdown and the index are rewritten together. This works.</li>
-  <li><strong>The same fix anywhere else.</strong> The track is under <code>.runs/</code>, which is ignored. A fresh checkout, CI, or the same checkout after a cache clear has only <code>transcripts/…/g1.json</code>, where every card is an integer such as <code>"card": 75745</code>. <code>admit</code> takes a track of names and will not take that file. The reader edits integers by hand, then must regenerate the Markdown, which only <code>admit</code> writes; <code>test_committed_markdown_matches_transcripts</code> fails until they call <code>play_by_play</code> from a Python prompt.</li>
-  <li><strong>Finding the track at all.</strong> The four tracks are named <code>EbJLZGhmmNQ</code>, <code>MqZT1s-tyuQ</code>, <code>y-qJV5NtaUc</code> and <code>duke-steuer-g5</code>: three by video, one by players, none by game id. Game 2 of a match in the same video would collide with Game 1's.</li>
-  <li><strong>A failure that passes.</strong> A fifth game has an Illusion token from another card. The reviewer writes <code>"Illusion"</code>. <code>resolve_cards</code> finds the name in the table and returns <code>-5</code>, the 1/1 from Jace. Validation passes; the log shows the wrong token. Pass 5 already met the mirror of this (Scryfall's exact-name answer was a 3/3 artifact Illusion) and fixed it by editing <code>cards.json</code>, which only works while one game uses the name.</li>
-  <li><strong>Recovery today.</strong> For 2: there is none in the repository. For 4: nobody is told.</li>
+  <li><strong>How the game was written.</strong> <code>.runs/pro-games/pass8/games/karlov_final_g4.py</code>, 158 lines over a 60-line helper, both ignored by git. It holds each player's hand, battlefield, graveyard and exile as lists; every play is one call that narrates and moves a card; <code>snap()</code> dumps all four zones of both players.
+<pre>draw(4298,N,VIRT)
+from_hand(4299,N,'land',VANTAGE,b,'Nielsen plays Inspiring Vantage.')
+from_hand(4302,N,'cast',VIRT,b,'Nielsen casts Illuminator Virtuoso.')
+snap(4316,2,M)</pre>
+  In that file the fix is one word.</li>
+  <li><strong>The same fix in the repository.</strong> The committed transcript is 2,315 lines. The drawn card is in the <code>draw</code> play and in Nielsen's hand in every later state until it is played, then on the battlefield or in the graveyard in every state after that. Each must be edited by hand, in step.</li>
+  <li><strong>A failure that passes.</strong> Miss one state and <code>admit</code> may reject it as an unexplained change, which is the check working. Change them all consistently but wrongly and it passes: nothing in the record says which positions a person read off a frame and which were carried forward by arithmetic.</li>
+  <li><strong>Adding a look.</strong> The reader wants one more position mid-turn. Every later play's <code>after_state</code> index must be raised by one by hand; the Neon Dynasty game has 137 plays.</li>
+  <li><strong>What the reader was told.</strong> The play sits under the heading <em>To turn 3 · Seth Manfield active</em>. It is Nielsen's draw on his own turn. And "turn 3" is each player's third turn here; in the four older games the same field is the game's turn number.</li>
+  <li><strong>Recovery.</strong> On the reviewing laptop, edit the builder and re-admit. Anywhere else, steps 2–4.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -871,156 +877,141 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <table>
   <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
   <tbody>
-    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> from <code>Catalog.games()</code></td><td>yes</td><td></td></tr>
-    <tr><td>Where to watch it</td><td><code>CatalogGame.sources</code>, <code>CatalogMatch.videos</code></td><td>yes</td><td>No game has a second source; <code>look</code> and <code>admit</code> take the first. Fine until one does.</td></tr>
+    <tr><td>A game: event, round, two players, number</td><td><code>GameId</code> from <code>Catalog.games()</code>; the transcript's path</td><td>yes</td><td></td></tr>
+    <tr><td>Where to watch it</td><td><code>CatalogGame.sources</code>, and a byte-equal copy in <code>GameTranscript.video</code></td><td>partly</td><td>The range has two owners, and the copy that knows better must match the one that guessed. Finding 4.</td></tr>
     <tr><td>Why a game was picked</td><td><code>Chatter</code>, <code>Selection.reason</code></td><td>yes</td><td></td></tr>
-    <tr><td>Every on-camera game of the ten</td><td>61 matches from a targeted search</td><td>no</td><td>Unchanged from review 2 and already a deferred outcome in the plan: no record of what was searched.</td></tr>
-    <tr><td>The game as the reviewer wrote it</td><td><code>GameTrack[str]</code> in the ignored cache</td><td rowspan="2"><strong>no</strong></td><td rowspan="2">One game, two records; the edited one is not kept. Finding 1.</td></tr>
-    <tr><td>The game in the corpus</td><td><code>GameTranscript</code> = <code>GameTrack[int]</code> + id, video, decks</td></tr>
-    <tr><td>A card on camera</td><td>a name in the track; an id in <code>cards.json</code></td><td><strong>no</strong></td><td>A name stands for one printing per corpus, for ever. Finding 2.</td></tr>
-    <tr><td>A player's registered deck</td><td>a URL on each match's player; the 75 copied into each transcript</td><td>partly</td><td>One fact with two owners and a copy per game. Finding 1.</td></tr>
-    <tr><td>Whose turn it is</td><td><code>Observation.turn</code>, <code>active_seat</code>, and a required <code>turn</code> play</td><td>no</td><td>One fact under two names; 45 of 282 plays. Finding 3.</td></tr>
-    <tr><td>How the game ended</td><td>a <code>concede</code> play hung on a repeated last state; <code>WinningReason: null</code> in the log</td><td>no</td><td>Finding 4.</td></tr>
-    <tr><td>What the board looked like; what happened between looks</td><td><code>Observation</code>, <code>Play</code>, <code>unexplained_changes</code></td><td>yes</td><td>The check now reads the states. It held on four games, including a camera cut and a hidden hand.</td></tr>
-    <tr><td>Which player is which seat</td><td><code>GameTrack.players</code> in seat order</td><td>yes</td><td></td></tr>
-    <tr><td>An Arena log</td><td><code>managym.arena_log</code></td><td>yes</td><td>Byte-identical pilot log across the rewrite.</td></tr>
-    <tr><td>Watching the game</td><td>the log plus <code>cards.json</code>, chosen as two files in Academy's History</td><td>partly</td><td>The viewer shows 77 positions; the 282 plays are in the Markdown. Finding 5, and a question.</td></tr>
+    <tr><td>The game as the reviewer wrote it</td><td>a Python builder under ignored <code>.runs/</code> (five games); hand-written JSON (four)</td><td rowspan="2"><strong>no</strong></td><td rowspan="2">The writer works in card moves; the record is full positions. Finding 1.</td></tr>
+    <tr><td>The game in the corpus</td><td><code>GameTranscript.states</code> + <code>plays</code> joined by <code>after_state</code></td></tr>
+    <tr><td>A position someone saw on screen</td><td><code>Observation</code></td><td><strong>no</strong></td><td>One name for two ideas: read from a frame, or computed from the plays. Finding 1.</td></tr>
+    <tr><td>Which turn it is</td><td><code>Observation.turn</code></td><td><strong>no</strong></td><td>One name for two ideas: game turn in four games, each player's own turn count in five. Finding 2.</td></tr>
+    <tr><td>What happened on a turn</td><td>plays grouped under the position they lead to</td><td>no</td><td>Plays are headed by the next turn and the other player. Findings 1 and 2.</td></tr>
+    <tr><td>A card on camera</td><td>a name or <code>set/number</code>; <code>cards.json</code> by Arena or negative id</td><td>yes</td><td>The ambiguity error works (<code>tneo/8</code>, <code>ttrk/26</code> are in use).</td></tr>
+    <tr><td>A card Arena has and Scryfall does not</td><td>a hand-typed <code>cards.json</code> row with no source</td><td>partly</td><td>Why 81195 is trusted is written only in <code>scratch/</code>. Finding 3.</td></tr>
+    <tr><td>A player's registered deck</td><td><code>decks.json</code> by the catalog's link</td><td>yes</td><td></td></tr>
+    <tr><td>How the game ended</td><td><code>Ending</code>; <code>how</code> goes to the log as its reason</td><td>yes</td><td>The log says <code>"WinningReason": "concession"</code>, the corpus's word, not Arena's. Finding 5.</td></tr>
+    <tr><td>An Arena log; watching the game</td><td><code>managym.arena_log</code>; Academy History with the log and <code>cards.json</code></td><td>yes</td><td>Nine games open and step. Plays between positions stay in the Markdown (deferred to MTG-666, unchanged).</td></tr>
+    <tr><td>About five games for each of ten players</td><td>nine games, one or two each; 30 selections queued</td><td>no</td><td>Scope, not a concept. The plan leaves it to ship-review; question 3.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: the reviewed game is not the committed game</h2>
+<h2>Biggest mismatch: the positions are called observed, and five games' worth were computed</h2>
 
-<p><code>admit</code> reads one record and writes another. The second differs from the first in three ways: names became integers, the catalog's first source was copied in, and two 75-card lists were fetched and copied in.</p>
+<p>Review 1 made positions the record because a position is what a frame shows, and made plays the narration between them. The validator then checks that the narration accounts for every difference. That holds when a person writes each position from a frame. Nobody did for long. From the first Pass 8 game the reviewer wrote the helper below and described each game as an opening position plus card moves:</p>
 
-<div class="lf-codeblock" data-path="manabot/pro_games/schema.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/schema.py:242-264</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>class GameTrack[CardId](Record):</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>    players: tuple[PlayerSlug, PlayerSlug]</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    starting_seat: ArenaSeat</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    winner_seat: ArenaSeat | None = None</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    result: ArenaResult</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>    states: tuple[Observation[CardId], ...] = Field(min_length=1)</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>    plays: tuple[Play[CardId], ...] = ()</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td></td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td></td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>class DeckEntry(Record):</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>    card: int</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>    count: int = Field(gt=0)</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td></td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td></td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>class Deck(Record):</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>    main: tuple[DeckEntry, ...]</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>    sideboard: tuple[DeckEntry, ...]</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td></td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td></td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>class GameTranscript(GameTrack[int]):</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>    game_id: GameId</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    video: VideoSource</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    decks: tuple[Deck | None, Deck | None]</td></tr>
+<pre>.runs/pro-games/pass8/build.py   (ignored)
+"""Shared builder for reviewed transcripts: states are full zone snapshots."""
+    def move(self, seat, kind, add=(), remove=(), unknown=0): ...
+    def p(self, at, seat, kind, text, card=None, targets=(), target_seat=None, ev="frame"):
+        row = dict(after_state=len(self.r["states"]), at_s=at, ...)
+    def state(self, at, turn=None, active=None, note=None, gap=None, ...):
+        row["zones"] = deepcopy(list(self.z.values()))</pre>
+
+<p>So for five of nine games the plays are the source and the positions are derived, the reverse of what the schema says, and the transition check compares one script's output with itself. The reviewer was right to work that way: restating eight zones per position for 29 positions is 6,568 lines for one game against a 314-line builder. The record should be the thing they wrote.</p>
+
+<div class="lf-codeblock" data-path="manabot/pro_games/schema.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/schema.py:199-239</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>class Observation(Record):</td></tr>
+<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>    at_s: Seconds</td></tr>
+<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    turn: int = Field(ge=1)</td></tr>
+<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    active_seat: ArenaSeat</td></tr>
+<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    phase: ArenaPhase | None = None</td></tr>
+<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    step: ArenaStep | None = None</td></tr>
+<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    life: dict[Annotated[int, Field(ge=1, le=2)], int] = Field(default_factory=dict)</td></tr>
+<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>    zones: tuple[ObservedZone, ...] = ()</td></tr>
+<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    gap_before: str | None = None</td></tr>
+<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    note: str | None = None</td></tr>
+<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td></td></tr>
+<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>    @model_validator(mode=&quot;after&quot;)</td></tr>
+<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>    def unique_zones(self) -&gt; Self:</td></tr>
+<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>        if len({(zone.seat, zone.kind) for zone in self.zones}) != len(self.zones):</td></tr>
+<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>            raise ValueError(&quot;duplicate observed zone&quot;)</td></tr>
+<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>        return self</td></tr>
+<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td></td></tr>
+<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td></td></tr>
+<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>class Play(Record):</td></tr>
+<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>    after_state: int = Field(ge=0)</td></tr>
+<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>    at_s: Seconds</td></tr>
+<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    kind: Literal[</td></tr>
+<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>        &quot;mulligan&quot;,</td></tr>
+<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>        &quot;keep&quot;,</td></tr>
+<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>        &quot;draw&quot;,</td></tr>
+<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>        &quot;discard&quot;,</td></tr>
+<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>        &quot;land&quot;,</td></tr>
+<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>        &quot;cast&quot;,</td></tr>
+<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>        &quot;resolve&quot;,</td></tr>
+<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>        &quot;activate&quot;,</td></tr>
+<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>        &quot;trigger&quot;,</td></tr>
+<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>        &quot;attack&quot;,</td></tr>
+<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td>        &quot;block&quot;,</td></tr>
+<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>        &quot;damage&quot;,</td></tr>
+<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>    ]</td></tr>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>    seat: ArenaSeat | None = None</td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    target_seat: ArenaSeat | None = None</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    card: CardReference | None = None</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    targets: tuple[CardReference, ...] = ()</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    text: str = Field(min_length=1)</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    evidence: Evidence</td></tr>
 </tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="manabot/pro_games/admit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/admit.py:51-87</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    ids = resolve_cards(names, cards, cache)</td></tr>
-<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>    states = []</td></tr>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>    for state in track.states:</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>        zones = []</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>        for zone in state.zones:</td></tr>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>            zone_cards = [</td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>                    **card.model_dump(),</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>                    &quot;card&quot;: ids[card.card],</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>                    &quot;copy_of&quot;: ids[card.copy_of] if card.copy_of else None,</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>                for card in zone.cards</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>            ]</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>            zones.append({**zone.model_dump(exclude={&quot;cards&quot;}), &quot;cards&quot;: zone_cards})</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>        states.append({**state.model_dump(exclude={&quot;zones&quot;}), &quot;zones&quot;: zones})</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>    plays = [</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>            **play.model_dump(),</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>            &quot;card&quot;: ids[play.card] if play.card else None,</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>            &quot;targets&quot;: [ids[target] for target in play.targets],</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>        for play in track.plays</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>    ]</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>    return GameTranscript.model_validate(</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>            &quot;game_id&quot;: game_id,</td></tr>
-<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>            &quot;video&quot;: source.game.sources[0],</td></tr>
-<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>            &quot;decks&quot;: tuple(</td></tr>
-<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>                deck_from_names(deck, ids) if deck else None for deck in decks</td></tr>
-<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>            ),</td></tr>
-<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>            **track.model_dump(exclude={&quot;states&quot;, &quot;plays&quot;}),</td></tr>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>            &quot;states&quot;: states,</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>            &quot;plays&quot;: plays,</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td></td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td></td></tr>
-</tbody></table></div></div>
-
-<p>Nothing in that step is the reviewer's judgement, and nothing in it can be undone from the result without the table. So the file a person can read and edit is build input kept in a cache, and the file in git is build output:</p>
-
-<pre>track (cache, ignored)                transcript (committed)
-{"kind": "cast", "seat": 1,           {"kind": "cast", "seat": 1,
- "card": "Abrade",                     "card": 75745,
- "targets": ["Longtusk Cub"], …}       "targets": [75784], …}</pre>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
     <p><strong>Built</strong></p>
-    <pre>.runs/…/cache/review/&lt;video&gt;.track.json   GameTrack[str]   edited, ignored
-content/…/transcripts/&lt;game&gt;.json         GameTranscript   derived, committed
-  + game_id, video, decks[2] × 75 cards
-content/…/readable/&lt;game&gt;.md              derived, committed
-
-admit &lt;game&gt; track.json    names → ids, fetch decks, write three files
-fix a play                 needs the cache file</pre>
+    <pre>states[]   full zones at each look, all called observed
+plays[]    text + card names, tied to a state by index
+validate   every difference between neighbours is
+           named by a play
+written    by a builder in .runs/ that moves cards
+           and dumps zones
+fix a card edit it in every later state
+add a look renumber every later after_state</pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
     <p><strong>Proposed</strong></p>
-    <pre>content/…/transcripts/&lt;game&gt;.json   the reviewed game, card names as written
-content/…/decks/…                    each registered list once, by its link
-content/…/readable/&lt;game&gt;.md         derived, committed, checked
-
-admit &lt;game&gt; [file]   validate; add new names to cards.json;
-                      write the transcript (if given a file),
-                      the Markdown and the index
-fix a play            edit the committed file, admit &lt;game&gt;
-compile               names → ids through cards.json, as it
-                      already joins ids → printings</pre>
+    <pre>timeline[] one ordered list, each entry a play or a look
+  play     text, evidence, and its card moves:
+           card, from zone, to zone (a card with no
+           name moves a count)
+  look     at_s, turn, active seat, and only what the
+           frame showed: life, a hand overlay, a board,
+           a count. After a camera cut, a look is a
+           full position and starts over.
+validate   apply the moves; every look must agree
+           with the position they produce
+compile    writes the derived position at each look
+fix a card edit one play
+add a look insert one entry</pre>
   
   </div>
 </div>
 
 
-<p><strong>What survives.</strong> Every field the reviewer writes, the validator, object identity, the writer, the log bytes (ids are still looked up, one step later), the card table and its negative ids, the Markdown test.</p>
+<p><strong>What survives.</strong> Card names, evidence per play, hidden cards as counts, gaps, notes, the ending, object identity (it gets easier: a move says which copy went where, so most "ambiguous copy join" reports go), the writer, <code>cards.json</code>, <code>decks.json</code>, the Markdown and its test. The nine logs should come out byte-identical apart from the turn numbers in finding 2; that is the test nothing was lost.</p>
 
-<p><strong>What goes.</strong> The <code>[CardId]</code> type parameter on five records, the id-rewriting half of <code>transcript_from_track</code>, <code>GameTranscript.game_id</code> (the path already is the id, and <code>load_transcripts</code> checks they agree), and the deck copy in each transcript. About 15 KB of 264 KB today; the selection draws 39 games from 28 matches, so the same lists would be stored up to three times each.</p>
+<p><strong>What goes.</strong> <code>Play.after_state</code>, the full zone restatement, <code>unexplained_changes</code> and its seat and target bookkeeping, the builder. A move needs no card rules: "Duress, hand to graveyard" is what the reviewer already types.</p>
 
-<p><strong>What changes on purpose.</strong> A transcript diff reads <code>"Abrade"</code>, not <code>75745</code>. The chosen source stays in the transcript, because the reviewer chose it and every <code>at_s</code> is an offset in it.</p>
+<p><strong>What changes on purpose.</strong> A look records what was seen, so the check becomes independent again: the hand overlay at 4,320s either matches the hand the moves produce or admission fails. A play lives in the turn of the look before it, so headings read <em>Turn 5 · Nielsen</em>.</p>
 
-<p><strong>Tested.</strong> Normal: write a file, <code>admit</code>, three outputs. Failure: an unexplained change is rejected and nothing is written; the file is still where the reviewer left it. Recovery on any machine: edit the committed transcript, <code>admit &lt;game&gt;</code>. Counterexample 1: a card is renamed upstream. The name in the transcript is what was on camera; <code>cards.json</code> keeps the id it was given. Counterexample 2: MTG-665 or MTG-666 already read transcripts by integer. They do not: both read logs and <code>cards.json</code>. Counterexample 3: two tokens share a name. That breaks names as built too, and is finding 2.</p>
+<p><strong>Tested.</strong> Normal: opening hands from the overlay, moves, a look per turn with life and hand; logs as today. Failure: a draw narrated as the wrong card disagrees with the next hand overlay and is rejected with the look's time. Recovery: edit one play in the committed file, <code>admit &lt;game&gt;</code>. Counterexample 1, a camera cut: the next look is a full position and replaces the derived one; nothing is invented between. Counterexample 2, the 2017 final with hidden hands and unnamed lands: moves of unnamed cards change counts, as <code>unknown_lands</code> does in the builder today. Counterexample 3, a wrong move with no later look that shows the card: it passes, as it does today; the difference is that today every position claims to have been seen. Counterexample 4, the four hand-written games: their positions were written from frames, so each becomes a look and the moves between are read off the existing play names; where a play names no card the difference becomes an explicit move.</p>
 
-<p><strong>Passed over.</strong> (a) Commit the tracks beside the transcripts: two committed records of one game and a test to keep them equal. (b) Keep integers and add an <code>export</code> that turns a transcript back into a track: a round trip to maintain so that people can edit a file that is not the record. (c) Leave it: the four tracks exist on one laptop today, and thirty-five more are about to be written the same way.</p>
+<p><strong>Passed over.</strong> (a) Commit the builders beside the transcripts: two records of each game and code under <code>content/</code>; review 3 rejected the same shape for tracks. (b) Keep full positions and add <code>evidence</code> to each one: honest about which were computed, but the edit in step 2 stays a hand edit across twenty positions. (c) Leave it: defensible only if no more games are written.</p>
 
-<p>This can be changed later, but each admitted game makes it a larger rewrite of committed JSON. Four games is the cheap moment.</p>
+<p>This reverses concept decision 1, the one the plan marked most expensive to reverse. Review 1 passed over "events with checkpoints" because it meant two representations and an unnamed rules replay. Nine games show the replay is card moves with no rules in it, and that the two representations exist anyway, one of them uncommitted. Nothing downstream reads transcripts: MTG-665 and MTG-666 read logs and <code>cards.json</code>, which do not change. The cost is this package (about 400 of its 1,640 lines) and nine files, five of which convert from their builders.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Commit the game the reviewer wrote; derive ids and decks from it</span>
+    <span class="lf-decision-title">1. Commit what the reviewer writes: plays that move cards, and looks that say what was seen</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>As above. This Task, before the remaining queue: one record per game with card names, decks stored once per decklist link under the corpus, <code>admit &lt;game&gt;</code> re-checks a committed game in place. Re-admit the four games from their tracks while the tracks still exist; the four logs must come out byte-identical, which is the test that nothing was lost.</p>
+  <p>As above. This Task if any of the 30 queued games are transcribed in it, and before they are; otherwise it is the first step of whichever Task transcribes them. Convert the five Pass 8 games from their builders while the builders still exist on this machine, and commit nothing from <code>.runs/</code>.</p>
 </div>
-  <div data-choice="f1" data-label="1. Commit the game the reviewer wrote; derive ids and decks from it">
+  <div data-choice="f1" data-label="1. Commit what the reviewer writes: plays that move cards, and looks that say what was seen">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1030,40 +1021,25 @@ compile               names → ids through cards.json, as it
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. A card name can mean only one printing in the whole corpus</span>
+    <span class="lf-decision-title">2. turn is the game&#39;s turn number in four games and each player&#39;s own count in five</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <div class="lf-codeblock" data-path="manabot/pro_games/cards.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/cards.py:117-140</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>def resolve_cards(</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>    names: Iterable[str], table: CardTable, cache: Path</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>) -&gt; dict[str, int]:</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    &quot;&quot;&quot;Extend the table in place, preserving previously assigned identities.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>    by_name = {</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>        alias.casefold(): identity</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>        for identity, card in table.items()</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>        for alias in (card.name, card.name.split(&quot; // &quot;)[0])</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    ids: dict[str, int] = {}</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>    for name in sorted(set(names), key=str.casefold):</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>        identity = by_name.get(name.casefold())</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        if identity is None:</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>            arena_id, card = scryfall_card(name, cache)</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>            identity = by_name.get(card.name.casefold())</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>            if identity is None:</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>                identity = arena_id or min(0, min(table, default=0)) - 1</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>                if identity in table and table[identity].name != card.name:</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>                    raise ValueError(f&quot;duplicate printing identity {identity}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                table[identity] = card</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                by_name[card.name.casefold()] = identity</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>            by_name[name.casefold()] = identity</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        ids[name] = identity</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>    return ids</td></tr>
+  <p>Positions in order, as turn and active seat (<code>a</code> is seat 1):</p>
+  <pre>worlds-2017 final g2        1a 2b 3a 4b 5a 5a 6b 7a 8b 8b 9a 9a 10b 11a
+kaldheim-2021 upper final   1a 1a 2b 3a 3a 4b 5a 6b 7a 8b 9a 10b 10b 11a 12b 13a 14b
+pt-karlov-2024 final g4     1b 1a 2b 2a 3b 3a 4b 4a 5b 5a 6b 6a 7b
+neon-dynasty-2022 qf g1     1a 1b 2a 2b 3a 3b … 13a 13b 14a 14b 14b
+pt-final-fantasy-2025 g1    2a 2b 3a 3b 4a 4b 4b</pre>
+  <p>The docs say "an extra turn has a new turn number with the same active seat", which is the first meaning, and it is what Arena's <code>turnNumber</code> means. The five Pass 8 logs therefore say turn 14 for a game of 28 turns, and <code>scratch/broadcast-review.md</code> records that Academy "matched the transcript turns", which it did. The validator cannot see it:</p>
+  <div class="lf-codeblock" data-path="manabot/pro_games/validate.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/validate.py:166-168</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>        before = states[i - 1]</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>        if state.at_s &lt;= before.at_s or state.turn &lt; before.turn:</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>            raise ValueError(f&quot;{game_id}: observations out of order at state {i}&quot;)</td></tr>
 </tbody></table></div></div>
-  <p><code>by_name</code> maps a name to the first identity that ever took it. A name already in the table is never looked up again, so the second token called Illusion, Spirit, Shark or Soldier silently becomes the first. The docs ask the reviewer to "check the token printing against the effect that created it", but a track has no way to say which one, and the only fix so far was to hand-edit the shared table.</p>
-  <p>Recommended: a card reference is a name, or a Scryfall <code>set/number</code> such as <code>tfra/4</code> when the name is not enough. <code>cards.json</code> allows two entries with one name, and a bare name that matches two entries is an admission error that lists both. Cards are unaffected; only tokens share names in practice. Passed over: a per-game alias map (a second place to look), and leaving it until it bites (it then bites as a wrong board that validates).</p>
+  <p>Fix: <code>turn</code> is the game turn. The rule that makes the mistake impossible is small: when the active seat changes the turn must rise, and within one turn the active seat cannot change. Renumber the five games and recompile. Independent of finding 1; do it first. Passed over: accepting both and labelling which (two meanings to carry into every reader).</p>
 </div>
-  <div data-choice="f2" data-label="2. A card name can mean only one printing in the whole corpus">
+  <div data-choice="f2" data-label="2. turn is the game&#39;s turn number in four games and each player&#39;s own count in five">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1073,25 +1049,21 @@ compile               names → ids through cards.json, as it
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. The turn is recorded twice and the validator insists on both</span>
+    <span class="lf-decision-title">3. A card Arena has and Scryfall lacks enters the table by hand, with its proof in scratch</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <div class="lf-codeblock" data-path="manabot/pro_games/validate.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/validate.py:166-167</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>        if state.turn != before.turn and not any(play.kind == &quot;turn&quot; for play in plays):</td></tr>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>            raise ValueError(f&quot;{game_id}: unmarked turn change at state {i}&quot;)</td></tr>
+  <p>Three rows (<code>81189</code>, <code>81195</code>, <code>81196</code>, the January 2022 Alchemy rebalances) were typed into <code>cards.json</code>. Scryfall returns nothing for them, so they have no <code>scryfall_id</code>; the table then treats the name as the printing:</p>
+  <div class="lf-codeblock" data-path="manabot/pro_games/cards.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/cards.py:32-36</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>def printing_key(card: Card) -&gt; str:</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>    if card.scryfall_uri is None:</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>        return card.name</td></tr>
+<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    _, _, card_path = urlsplit(card.scryfall_uri).path.partition(&quot;/card/&quot;)</td></tr>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    return unquote(&quot;/&quot;.join(card_path.split(&quot;/&quot;)[:2])).casefold()</td></tr>
 </tbody></table></div></div>
-  <p>Every state has <code>turn</code> and <code>active_seat</code>. The validator also requires a <code>turn</code> play wherever the number changes: 45 of the corpus's 282 plays are "Domínguez begins turn 5", printed directly under a heading the renderer made from the state:</p>
-  <div class="lf-codeblock" data-path="content/pro_games/readable/worlds-2017/final/dominguez-jensen/g2.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">content/pro_games/readable/worlds-2017/final/dominguez-jensen/g2.md:54-58</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>## Turn 5 · Javier Domínguez</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td></td></tr>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>- [0:58](https://www.youtube.com/watch?v=y-qJV5NtaUc&amp;t=58s) Domínguez begins turn 5. *(frame)*</td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>- [0:58](https://www.youtube.com/watch?v=y-qJV5NtaUc&amp;t=58s) Domínguez draws an unidentified card. *(frame)*</td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>- [0:59](https://www.youtube.com/watch?v=y-qJV5NtaUc&amp;t=59s) Domínguez plays his third Mountain. *(frame)*</td></tr>
-</tbody></table></div></div>
-  <p>It is the same bookkeeping review 2 removed from <code>Play.zones</code>: the writer restates what the states say and the check confirms the restatement. Delete the kind and the check. A reviewer who wants to remark on a turn has <code>Observation.note</code>. Counterexample: an extra turn. The state's <code>active_seat</code> already shows the same player twice.</p>
+  <p>The evidence that 81195 is A-Triumphant Adventurer (two local Arena database snapshots, <code>RebalancedCardGrpId</code> pointing at 77342, AFR 237, the announcement) is a paragraph in <code>scratch/broadcast-review.md</code>, which is deleted before landing. Fix: a <code>Card</code> without Scryfall data must say where it came from: the printing (<code>afr/237</code>), the id it rebalances (<code>77342</code>) and the source link. <code>read_cards</code> rejects a positive id that has neither a Scryfall id nor that record. Small, and the only place this corpus asserts an Arena id on its own authority.</p>
 </div>
-  <div data-choice="f3" data-label="3. The turn is recorded twice and the validator insists on both">
+  <div data-choice="f3" data-label="3. A card Arena has and Scryfall lacks enters the table by hand, with its proof in scratch">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1101,25 +1073,18 @@ compile               names → ids through cards.json, as it
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. The end of the game has no place of its own</span>
+    <span class="lf-decision-title">4. The reviewed game must copy the catalog&#39;s video range byte for byte</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>A play leads to a state, so a concession with no board change needs a state made for it. The 2017 final ends with two states two seconds apart that differ only in time and a note; the log carries both and Academy merges them. Meanwhile the writer has a field for exactly this and the compiler never sets it:</p>
-  <div class="lf-codeblock" data-path="manabot/pro_games/compile.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/compile.py:89-97</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>        transcript.game_id,</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>        (players[0], players[1]),</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>        SEATS,</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        transcript.starting_seat,</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>        transcript.winner_seat,</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        transcript.result,</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>        tuple(states),</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>        game_number=source.game.number,</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>    )</td></tr>
+  <div class="lf-codeblock" data-path="manabot/pro_games/validate.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/validate.py:128-130</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    source = catalog.get(game_id)</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    if source is None or transcript.video not in source.game.sources:</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        raise ValueError(f&quot;{game_id}: transcript source is missing from catalog&quot;)</td></tr>
 </tbody></table></div></div>
-  <p>All four logs say <code>"WinningReason": null</code> though all four transcripts know the game ended by concession. Recommended: the transcript states its ending once (<code>at_s</code>, how, text, evidence) next to <code>result</code> and <code>winner_seat</code>; the compiler passes the reason; the repeated state goes. Counterexample: lethal damage on camera is a real state change and stays an ordinary <code>damage</code> play; the ending then names it as the reason.</p>
+  <p>The catalog's range is a chapter guess; the transcript knows the game. Pro Tour Final Fantasy G1 is cataloged 179–616s and ends at 443s, with the shuffle and Game 2's mulligans inside the range. The reviewer cannot correct it without editing two files to the same bytes, so the loose range stayed. Fix: the transcript names the <code>video</code> id only; the catalog owns the range; <code>report</code> prints the first look and the ending beside each cataloged range so a wrong one is visible. Passed over: the transcript owning the range (the catalog needs one for the 127 games nobody has reviewed).</p>
 </div>
-  <div data-choice="f4" data-label="4. The end of the game has no place of its own">
+  <div data-choice="f4" data-label="4. The reviewed game must copy the catalog&#39;s video range byte for byte">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1129,14 +1094,26 @@ compile               names → ids through cards.json, as it
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Watching shows the positions; the plays are somewhere else</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">5. The log&#39;s result reason is the corpus&#39;s word</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The success criterion is "watch those games in academy", and it is met: four logs open and step. What a person steps through is one position for every 3.7 plays, and up to 11 plays between two stops (Kaldheim G1: 17 positions, 14 turns, 90 plays). The narration, the gaps, the uncertainty notes and the VOD links are in the Markdown, which Academy does not show. Opening a game also takes two file choices, the log and <code>cards.json</code>.</p>
-  <p>Not this Task: a log cannot carry narration without inventing Arena messages (decided in review 1 and still right), and the reader is MTG-666's. The separate outcome, stated plainly: <em>Academy shows a pro game's plays between its positions and opens it from one choice.</em> It would take <code>compile</code> writing, beside each log, the game's own cards and its plays keyed by state number, and the MTG-666 reader showing that file when it is present. Whether it is wanted is question 2.</p>
+  <div class="lf-codeblock" data-path="manabot/pro_games/compile.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/pro_games/compile.py:92-102</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>    return ArenaGame(</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>        game_id,</td></tr>
+<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        (players[0], players[1]),</td></tr>
+<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>        SEATS,</td></tr>
+<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>        transcript.starting_seat,</td></tr>
+<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>        transcript.winner_seat,</td></tr>
+<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        transcript.result,</td></tr>
+<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>        tuple(states),</td></tr>
+<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td>        reason=transcript.ending.how,</td></tr>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>        game_number=source.game.number,</td></tr>
+<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>    )</td></tr>
+</tbody></table></div></div>
+  <p><code>Ending.how</code> is any lowercase word (<code>concession</code> eight times, <code>lethal_damage</code> once) and goes to the log unchanged, where <code>managym/export_arena.py</code> passes the engine's own reason through the same field. A reader of these logs meets three vocabularies in one key. Fix in the shared writer, since it owns the format: <code>ArenaGame.reason</code> becomes a small set of named reasons the writer spells as Arena does, and both callers map onto it. I have not checked Arena's exact spellings against a real log; MTG-665's 17Lands logs are the place to read them.</p>
 </div>
-  <div data-choice="f5" data-label="5. Watching shows the positions; the plays are somewhere else">
+  <div data-choice="f5" data-label="5. The log&#39;s result reason is the corpus&#39;s word">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1146,13 +1123,13 @@ compile               names → ids through cards.json, as it
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Exhaustive appearance index</span>
+    <span class="lf-decision-title">6. Carried: plays inside Academy; the appearance index</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Carried from review 2 and already in the plan's deferred list. "All the premiere games they've played on camera" still rests on a search described in a docs paragraph. Nothing built since changes it.</p>
+  <p>Both are in the plan's deferred list and nothing since changes them. Finding 1 makes the first cheaper: a timeline of plays and looks is the file Academy would show beside a log.</p>
 </div>
-  <div data-choice="f6" data-label="6. Exhaustive appearance index">
+  <div data-choice="f6" data-label="6. Carried: plays inside Academy; the appearance index">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1162,27 +1139,27 @@ compile               names → ids through cards.json, as it
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. The committed record of a game">
-  <p>1. Which file is the game?</p>
-  <button data-value="a">a. The reviewer's file with card names, committed; ids and decks derived (recommended; findings 1–4 land together and the four games are re-admitted)</button>
-  <button data-value="b">b. Keep integer transcripts; add a command that exports an editable track</button>
-  <button data-value="c">c. Leave as built and commit the four tracks beside them</button>
+<div data-choice="q1" data-label="1. The transcript record">
+  <p>1. Five of nine games were written as card moves and committed as computed positions. What is the record?</p>
+  <button data-value="a">a. One timeline of plays that move cards and looks that say what was seen; positions derived (recommended; reverses decision 1; nine games converted)</button>
+  <button data-value="b">b. Keep full positions; mark each as seen or computed</button>
+  <button data-value="c">c. Leave as built; no more games are written in this Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. What watching a pro game means">
-  <p>2. In Academy a pro game is about one position per turn, with the plays in a separate Markdown file. Is that the watch you wanted?</p>
-  <button data-value="a">a. Yes for this Task; file the outcome in finding 5 under MTG-666 (recommended)</button>
-  <button data-value="b">b. Yes, and no further Task; the Markdown is enough</button>
-  <button data-value="c">c. No: a reviewer should record a position after every play, at roughly three to four times the review time per game</button>
+<div data-choice="q2" data-label="2. Order of work">
+  <p>2. Findings 2–5 are small and independent of question 1.</p>
+  <button data-value="a">a. Fix 2–5 now, on the nine games (recommended)</button>
+  <button data-value="b">b. Fix only the turn numbers (finding 2); the rest with the record change</button>
 </div>
 
-<div data-choice="q3" data-label="3. Order of work">
-  <p>3. Thirty-five selected games are waiting, at a measured 5–13 minutes each.</p>
-  <button data-value="a">a. Fix the record first (findings 1–4), then review the five games covering the six players at zero (recommended)</button>
-  <button data-value="b">b. Review the five now in the current format and convert nine games afterwards</button>
+<div data-choice="q3" data-label="3. The remaining 30 games">
+  <p>3. The direction was about five games each; the corpus has one or two each and the pipeline is shown to work end to end.</p>
+  <button data-value="a">a. Land this Task at nine games with the record fixed; the queue becomes its own Task (recommended: "prove out the pipeline … before we try to craft it into a full eval")</button>
+  <button data-value="b">b. Transcribe the queue here, after the record change</button>
+  <button data-value="c">c. Transcribe the queue here in the current format</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"338a84b70f60cbdfb69e49dade571dce10a2bdba","head":"c4c367335","path":"scratch/concept-review.html","build_id":"2c7c9701d4f9b11d","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-539"},"directory":"/Users/jack/src/manabot.mtg-539-prototype-pro-game","base":"63c230f406b466505149ee58a14da1ac13b65507","head":"deaf5ee61","path":"scratch/concept-review.html","build_id":"6d497a6897c46d5f","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
