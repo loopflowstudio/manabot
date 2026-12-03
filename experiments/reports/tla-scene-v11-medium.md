@@ -36,7 +36,8 @@ worker revision `2dea9c7fc`, seeds, and prediction are unchanged.
 Etude submission `bc449ca637d9` assigned all four runs to separate RunPod
 L4 rentals. The availability check quoted USD 0.69/hour. At the first
 status check all four machines were starting, with windows ending at
-18:58 UTC. Training endpoints and final charges are pending.
+18:58 UTC. Etude subsequently reported all four jobs running. Training
+endpoints and final charges are pending.
 
 ## Host preparation before the rental
 
