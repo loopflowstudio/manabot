@@ -217,10 +217,6 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
                 kinds | condition_event_kinds(alternative)
             }),
         TriggerCondition::Sacrificed { .. } => EventKinds::of(EventKind::PermanentSacrificed),
-        // `check_state_triggers` asks these, never an event.
-        TriggerCondition::NoCounters { .. } | TriggerCondition::State(_) => {
-            EventKinds::STATE_TRIGGER
-        }
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
@@ -285,6 +281,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        condition if condition.is_state() => EventKinds::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
 }
@@ -2255,6 +2252,9 @@ impl Game {
             let object = Some(source.object);
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered { condition, .. } = ability;
+                if !condition.is_state() {
+                    continue;
+                }
                 let holds = match condition {
                     TriggerCondition::NoCounters { kind } => {
                         counters.is_none_or(|counters| counters.get(*kind) == 0)
@@ -2262,7 +2262,7 @@ impl Game {
                     TriggerCondition::State(condition) => {
                         self.condition_holds(condition, controller, None, object, None)
                     }
-                    _ => continue,
+                    _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
                     fired.push((source.snapshot(self), origin));
@@ -2914,14 +2914,6 @@ impl Game {
             (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
                 *object == source_object && *player == source_controller
             }
-            // `check_state_triggers` and `cast_triggers` own these; a
-            // battlefield source never fires them from an event.
-            (
-                TriggerCondition::NoCounters { .. }
-                | TriggerCondition::State(_)
-                | TriggerCondition::YouCastThis,
-                _,
-            ) => false,
             (
                 TriggerCondition::SpellTargetsOnlyThis { predicate },
                 GameEvent::SpellCast {

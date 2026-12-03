@@ -2062,8 +2062,43 @@ fn olivia_blink_captures_the_exile_trigger_before_she_returns() {
         olivia
     );
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+
+    // Olivia's return also makes Ascension trigger for a quest counter.
+    // Put that trigger on top and resolve it before checking the Ogre's.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    let ogre_object = now(&s, ogre);
+    let exile_id = s
+        .game()
+        .state
+        .trigger_placement
+        .as_ref()
+        .unwrap()
+        .remaining
+        .iter()
+        .find(|trigger| trigger.source_ref() == Some(ogre_object))
+        .expect("Ogre's granted trigger")
+        .id;
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTrigger { trigger_id, .. } if *trigger_id == exile_id),
+    );
+    resolve_top(&mut s);
+    assert!(matches!(
+        &s.game().state.stack_objects[..],
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_ref() == Some(ogre_object)
+    ));
+    assert!(s.game().state.pending_triggers.is_empty());
+
+    // If Olivia leaves again in response, the condition holds at the start
+    // of the granted trigger's own resolution.
+    let mut olivia_leaves = s.clone();
+    move_card(&mut olivia_leaves, olivia_card, ZoneType::Graveyard);
+    for line in [&mut s, &mut olivia_leaves] {
+        resolve_top(line);
+        assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
+        assert!(line.game().state.stack_objects.is_empty());
+        assert!(line.game().state.pending_triggers.is_empty());
+    }
 }
 
 #[test]

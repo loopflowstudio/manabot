@@ -925,11 +925,10 @@ impl Game {
             .effects_for_modes(Some(&triggered.chosen_modes))
             .into_owned();
         let intervening_if = rule.intervening_if.cloned();
-        let resolving_state_trigger = matches!(
-            rule.event,
-            Some(TriggerCondition::NoCounters { .. } | TriggerCondition::State(_))
-        )
-        .then(|| Box::new(triggered.clone()));
+        let resolving_state_trigger = rule
+            .event
+            .is_some_and(TriggerCondition::is_state)
+            .then(|| Box::new(triggered.clone()));
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability = triggered
             .inline_effects
