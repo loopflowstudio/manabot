@@ -1,0 +1,13 @@
+at: 618b6a914b27a3b812320e791857cc9194496e08
+first:
+  - path: docs/training.md
+    why: Configure warmup and understand resume behavior
+  - path: docs/learning.md
+    why: See how warmup scales the clamped rate
+  - path: manabot/training/learning.py
+    why: Apply warmup on the absolute update clock
+  - path: manabot/training/loops/self_play.py
+    why: Admit older records that omit the warmup setting
+  - path: tests/training/test_warm_fork.py
+    why: Check the ramp, Adam moments, and Etude resume
+hide: []
