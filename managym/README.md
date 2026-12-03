@@ -289,9 +289,17 @@ absence from game zones. They are not part of the library or a new game zone.
 Viewer observations carry remaining owner copies in `agent_sideboard`, using
 private `candidate_id` values that join Learn action focus. These are outside-game
 descriptors, not `CardData` with a fabricated zone or in-game `ObjectId`.
-Both players expose definition-only initial and remaining sideboard counts;
-only the owner gets copy candidates. Python observation JSON and validation
-use the native Rust implementations so new visibility fields cannot drift.
+Decklists visible to the viewer expose initial and remaining sideboard counts
+by definition. Copy candidates are private to the owner. Python observation
+JSON and validation use the native Rust implementations so new visibility
+fields cannot drift.
+
+In the experimental Scene input, Learn offers identify the card to discard for
+a draw or the Lesson to reveal and put into hand. A Lesson appears as an
+outside-game card only when the native decision offers that retrieval to its
+owner. If another player controls the learner, Scene shows the hand choices
+and the option to decline. After retrieval, both viewers see the minimum known
+count of the revealed Lesson in hand without identifying a hand slot.
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail

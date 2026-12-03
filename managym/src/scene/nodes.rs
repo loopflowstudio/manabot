@@ -76,7 +76,10 @@ words!(EventWord {
     EntersTransformed,
     EntersBackFace
 });
-words!(PlayerFact { KnownLibrary });
+words!(PlayerFact {
+    KnownLibrary,
+    KnownHand
+});
 words!(PromptKind {
     Priority,
     Modes,
@@ -111,7 +114,8 @@ words!(PromptKind {
     Retarget,
     DivideTargets,
     DistributeCounters,
-    Scry
+    Scry,
+    Learn
 });
 words!(OfferRole {
     Cast,
@@ -154,7 +158,9 @@ words!(OfferRole {
     Sacrifice,
     KeepTarget,
     AssignShare,
-    PlaceCounter
+    PlaceCounter,
+    LearnDiscard,
+    LearnTakeLesson
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

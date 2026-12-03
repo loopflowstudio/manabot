@@ -1,7 +1,7 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, instructions::effect_program, nodes::Spell, number, program, Ability, EdgeRole,
-    Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
+    inset_word, instructions::effect_program, nodes::Spell, number, program, Ability, Card,
+    EdgeRole, Instructions, NodeData, Offer, OfferRole, Operand, Program, Projection, PromptKind,
     TargetAmounts,
 };
 use crate::{
@@ -577,6 +577,39 @@ impl<'game> Projection<'game> {
         })
     }
 
+    fn learn(&mut self, actions: &[Action], player: PlayerId) -> Result<(), AgentError> {
+        self.scene.prompt_kind = PromptKind::Learn.word();
+        let learner = self.target(Target::Player(player));
+        self.prompt_edges.push((EdgeRole::SelectsFrom, learner));
+        let draw = effect_program(&[Effect::DrawCards { count: 1.into() }])?;
+        let hand = program(&ZoneType::Hand)?;
+        self.offers(actions, |view, action| {
+            let (operand, focus) = match action {
+                Action::LearnDiscard { object, .. } => (
+                    OfferRole::LearnDiscard.text(draw.clone()),
+                    vec![view.card(*object)?],
+                ),
+                // Only a published retrieval for the owner grants this outside-game join.
+                Action::LearnTakeLesson { object, player } if *player == view.viewer => {
+                    let state = &view.game.state;
+                    let card = state.card_id(*object).ok_or_else(|| unsupported(action))?;
+                    let node = view.node(
+                        NodeData::Card(Card {
+                            zone: 0,
+                            viewer_owns: 1,
+                        }),
+                        Some(state.cards[card].definition),
+                        vec![],
+                    );
+                    (OfferRole::LearnTakeLesson.text(hand.clone()), vec![node])
+                }
+                Action::Decline { .. } => (OfferRole::Decline.bare(), vec![]),
+                _ => return Err(unsupported(action)),
+            };
+            Ok((vec![operand], focus))
+        })
+    }
+
     fn inspected_cards(&mut self, node: usize, looked: &[ObjectId]) -> Result<(), AgentError> {
         for (rank, &object) in looked.iter().enumerate() {
             let card = self.card(object)?;
@@ -881,6 +914,10 @@ impl<'game> Projection<'game> {
                         self.prompt_edges.push((EdgeRole::Selected, card));
                     }
                     return self.select_cards(actions, OfferRole::SelectCard.bare(), None);
+                }
+                Decision::Learn { player } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    return self.learn(actions, *player);
                 }
                 Decision::DistributeCounters {
                     kind, remaining, ..

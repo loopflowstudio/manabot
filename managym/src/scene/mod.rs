@@ -275,6 +275,16 @@ impl Projection<'_> {
                     ]);
                 }
             }
+            // Public hand knowledge names a printing and a minimum count, not a slot.
+            for (&definition, &count) in &player.known_hand {
+                if let Some(card) = definition.catalog_id() {
+                    self.scene.nodes[node].programs.push(vec![
+                        nodes::PlayerFact::KnownHand.word(),
+                        (TokenKind::Integer as u16, count as i32),
+                        (TokenKind::DefinitionRef as u16, card.0 as i32),
+                    ]);
+                }
+            }
             self.targets.insert(Target::Player(seat), node);
         }
         let combat = game.state.combat.as_ref();
