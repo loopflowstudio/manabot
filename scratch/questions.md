@@ -32,3 +32,10 @@ Draft or older events.
 The bounded extraction benchmark reused the pilot's available keyframes and
 stopped shortly after its reviewed finish. The production workflow still
 needs source-range review for other games.
+
+Concept review 2 (`095a34009`), answered headless with the recommended option:
+
+6. Remaining games: review three more, one per broadcast style, measure cost, then propose the rest (not all 39 now; not stop at the pilot).
+7. Minimum for a game to count: every visible change narrated, cuts as gaps, hidden hands counted.
+8. One-shot model draft: deleted; `look` + reviewed `admit` replace `transcribe`.
+9. Token appearances: name the token as a play target unless the pilot shows the source-naming rule is needed.

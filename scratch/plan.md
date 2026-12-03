@@ -56,24 +56,26 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ### Pass 2 — Complete: initial 61-match catalog, 136 game ranges, 49 discussion items and 39 selections across all ten players in `077d58afb`.
 
-### Pass 3 — Benchmark complete. Transcription scale-up needs realignment.
-- [Bounded extraction missed required plays and the visible concession](extraction-benchmark.md).
-  The pilot remains the only reviewed transcript. Both automatic approaches
-  need substantial source review even on the pilot; the catalog selection
-  remains a review queue. Decide what can be transcribed and reviewed before
-  running the selection. Keep the reviewed `--observations` intake.
-- Check the VOD opening and finish before drafting each selected game. Some
-  chaptered uploads join play in progress. The catalog marks confirmed cuts,
-  and 22 additional matches still have only unsegmented recordings. The
-  initial roster search does not establish exhaustive appearance coverage,
-  particularly inside day feeds. The 43 MTGTop8 exports used by the selection
-  each returned 60+15 cards. Three other decklist references need manual
-  intake if their contents are required in transcripts.
-- After realignment, run the agreed transcription workflow over the selected
-  ranges, resolve all cards, and record any gaps.
+### Pass 3 — Extraction benchmark complete `7c2166cd1`: bounded and one-shot model drafts both fail the gate ([evidence](extraction-benchmark.md)); no candidate rows entered the corpus.
 
-### Pass 4 — Compile, report, QA
-- Compile every transcript; `validate` zero errors; `report` shows per-player counts; all logs pass the pinned parser; cross-check with MTG-666 that each opens in Academy; docs.
+### Pass 4 — Corpus concepts as built (from the fresh `scratch/concept-review.html` at `095a34009`; next)
+One batch, all recommended "fix here":
+1. **Split `transcribe` into `look` and `admit`.** `look <game> [--from s --to s --every n]` caches frames + captions for a range and prints paths (no model, no corpus write). `admit <game> track.json` is `transcript_from_track` on a reviewed `GameTrack`. Delete `extract`, its prompt, `--selected` and the budget flag (~65 lines). `content/pro_games/transcripts/` holds reviewed games only; no `reviewed` field. Today `transcribe --selected` would overwrite the pilot (`__main__.py:40-57`, `transcribe.py:153-165`). Move `bounded_probe.py`/`refine_probe.py` ideas nowhere: a model draft is the reviewer's own cache file. Rewrite `docs/pro-games.md`, which still presents the model draft as the way to transcribe.
+2. **Validator reads the game, not the play's own bookkeeping.** Delete `Play.zones`, `Play.life`, `ZoneChange`. Compute each interval's difference from the two states; every card that entered or left a visible zone must be some play's `card` or a `targets` entry in that interval; a count or life change for a seat needs a play by or against that seat; tap-only changes need none. Unseen draws are covered by a draw play for the seat. Tokens (pilot's Shark, Treasures): name the token as a target, or relax to "a play in the interval names its source" — let the pilot decide; re-admit the pilot track under the new schema.
+3. **Seat order on the transcript.** `GameTranscript.players: [slug, slug]` in seat order, checked against the match; `compile.py:45-47` reads it instead of catalog order.
+4. **Arena format owns zone ids and GRE vocabulary.** `ArenaZone` holds its objects and `managym.arena_log.write_log` assigns zone ids (drop `seat*10+n` in `compile.py` and `(seat−1)*10+n` in `export_arena.py`); move the `Phase_*`/`Step_*` literals from `manabot.pro_games.schema` into `managym.arena_log`. Tell MTG-665 (about to be the third caller).
+5. **Card path duplicates.** Drop `Card.arena_id` (the table key is the id) and its sync loop in `load_corpus`; parse Scryfall `type_line` once into `Card`; remove `Play.kind == "observe"` (notes live on `Observation.note`).
+6. **Unused `CatalogEvent.searched_without_vod`:** delete it and its `report` line; search coverage stays the docs paragraph (exhaustive index deferred below).
+7. **Readable Markdown stays current.** `admit` writes `readable/<game>.md` and `INDEX.md` with the transcript; a test compares committed Markdown with what each transcript renders. `compile` writes logs only (drop `--logs-only`).
+
+Checks: corpus tests, existing `export_arena` cases, pinned-parser pass on the recompiled pilot (byte size vs. 105,636), Torch-free import, `scripts/public_api.py check`. Teaches: whether the stricter validator still admits the pilot and how tokens are best named.
+
+### Pass 5 — Measure review on three broadcast styles, then decide the rest
+Concept question 1 answered headless with **(a)**: review three more selected games, one each of Arena client, tabletop with overlays, classic tabletop (hidden hands, side-camera cuts), with `look` + reviewer session + `admit`. Record per game the reviewer's model spend and wall time, states/plays, gaps. Check the VOD opening and finish first (some chapters join in progress; 22 matches still unsegmented). *Passed over:* (b) commit to all 39 now — cost unmeasured; (c) stop at the pilot — Jack asked for ~5 per player. Then write the measured per-game cost and a proposal for the remaining games in the plan and `scratch/questions.md`; scaling to ~50 is a decision for Jack if it exceeds the USD 25 no-ask bound.
+Question 2 answered **(a)**: a game counts when every visible change is narrated, cuts are marked gaps, hidden hands counted never named — what the validator enforces. *Passed over:* turn-end positions only.
+
+### Pass 6 — Compile, report, QA
+Compile every transcript; `validate` zero errors; `report` shows per-player counts; all logs pass the pinned parser; open each in Academy via MTG-666; docs.
 
 ## Done when
 
@@ -83,10 +85,14 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ## Deferred findings
 
+- **Exhaustive appearance index for the ten players** (concept-review finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
+
 - **Academy reader for real Arena logs** (state diffs, one viewer, hidden opponent hand): MTG-666's work. Build it against a real 17Lands log first so the reader is not shaped by this corpus's full-state, both-hands dialect.
 - **Transcription accuracy across broadcast styles**: a hand-checked set beyond Pass 1's one game. A Task once the corpus is used for evaluation.
 
 ## Open choices for ship-review
+
+Concept-review 2 (`095a34009`) questions taken headless: Q1 (a) three-style measurement before scaling; Q2 (a) every visible change narrated; Q3 (a) delete the one-shot model draft — *passed over* keeping it as a cache-only `draft` command, since its only measured output was rejected and a reviewer can use any model on `look` output.
 
 Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: transcription via `claude -p` is this Task's real cost — Pass 1 states the per-game figure; it is not "$0".
 
