@@ -1,55 +1,57 @@
-at: 65bb842f55c273e105b56181430903639877aaee
+at: ed6c6a4923023892a27960ff529b8cbf26786328
 first:
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork hypotheses, controls and evaluation schedule
   - path: docs/learning.md
-    why: Clock semantics and how to measure advantage scale
+    why: Clock semantics and retained-row scale calibration
   - path: docs/experiment-metrics.md
-    why: Cast timing and scaled advantage metrics
-  - path: scripts/credit_assignment_probe.py
-    why: Checkpoint admission, local commands and JSON summaries
-  - path: manabot/eval/credit_assignment_probe.py
-    why: Paired credit estimates and scale on retained rows
+    why: Reading cast timing and scaled actor advantage
   - path: experiments/credit_assignment_forks.py
-    why: Warm starts, trace scales and matched evaluations
-  - path: manabot/backends/torch/runtime.py
-    why: Fresh Adam starts from the admitted policy's weights
-  - path: manabot/training/decks.py
-    why: Independent sampling gives each training population equal probability
-  - path: manabot/policy/cast_timing.py
-    why: Shared timing rule and packed observation projection
-  - path: manabot/eval/behaviour.py
-    why: Replay counts use the shared classifier
+    why: Nine arms, their warm starts and matched evaluations
+  - path: manabot/recipes/tla_trophy.py
+    why: Stabilized w384l8 shared with the fork
+  - path: manabot/policy/credit_clock.py
+    why: Trace names and counters for lambda returns
   - path: managym/src/flow/turn.rs
     why: Phase boundaries, extra turns and cleanup
   - path: manabot/training/rollout/collection.py
-    why: Clock readings stay aligned with retained decision rows
-  - path: manabot/policy/credit_clock.py
-    why: Trace names and counters for lambda returns
+    why: Clock readings follow retained decision rows
+  - path: manabot/policy/cast_timing.py
+    why: Packed cast opportunities shared across all timing measurements
+  - path: manabot/eval/behaviour.py
+    why: Replay counts use the same timing buckets
+  - path: scripts/credit_assignment_probe.py
+    why: Run both offline measurements on a frozen checkpoint
+  - path: manabot/eval/credit_assignment_probe.py
+    why: Paired estimates, filter replay and retained-row scale
   - path: manabot/eval/policy_games.py
-    why: Batched self-play and isolated snapshot continuations
+    why: Batched policy decisions and isolated snapshot continuations
   - path: manabot/eval/timing_drift.py
-    why: Etude callback scores forks on fixed timing rows
+    why: Fork divergence on fixed parent decisions
   - path: manabot/training/updates/targets.py
-    why: Independent traces and their shared leave-one-out root targets
+    why: Policy, value and selection traces share rollout boundaries
   - path: manabot/training/updates/selection.py
-    why: Stratified filtering and sampled pass metrics
-  - path: manabot/training/updates/damped_policy.py
-    why: Scaled advantage magnitude on the actor's retained rows
-  - path: manabot/training/panels.py
-    why: Main-1 pass timing and actor advantage in Etude
+    why: Stratified filtering and sampled pass diagnostics
   - path: manabot/training/updates/objective.py
-    why: Surrogate scaling leaves regularizer gradients intact
+    why: Scale applies to the actor surrogate
+  - path: manabot/training/updates/damped_policy.py
+    why: Read back the scaled advantage on retained rows
+  - path: manabot/training/panels.py
+    why: Cast timing and actor advantage in Etude
+  - path: manabot/backends/torch/runtime.py
+    why: Fresh Adam uses the admitted policy weights
+  - path: manabot/training/decks.py
+    why: Each training seat samples its population independently
   - path: manabot/training/loops/self_play.py
     why: Resume validates the saved learning model
   - path: tests/training/test_credit_assignment.py
     why: Replay agreement and hand-calculated training outcomes
   - path: tests/eval/test_credit_assignment_probe.py
-    why: CPU commands, retained-row scale and timing callback
+    why: CPU commands, scale calibration and fixed timing rows
   - path: tests/eval/test_experiment_files.py
     why: Declared waves, paired deals and continuation milestones
 hide:
   - path: tests/public_api.json
-    why: Generated contract snapshot for review alongside the sources
+    why: Generated API snapshot
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review
