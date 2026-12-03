@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use super::{
     decision::{Decision, EffectFrame},
-    statics::Asker,
+    layers::{EnteringPermanent, EntryMoment},
+    statics::{Asker, Characteristics},
 };
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
@@ -870,25 +871,20 @@ pub(crate) enum BatchProgress {
     },
 }
 
-/// An object about to enter the battlefield, seen as it will exist there
-/// (CR 614.12): the face and controller its entry chose, its own static
-/// abilities and the continuous effects already in play. Every entry
-/// question (its own replacements, other permanents' replacement filters, the
-/// defender of an attacking entry) reads this one view, built once per round
-/// of entry questions. The entry commits on a clone the first time a question
-/// needs it, so an entry nothing filters costs no clone; the view is the
-/// permanent `install_permanent` makes once the object enters.
-pub(crate) struct ProspectiveEntry<'a> {
+/// One proposed entry for this replacement round. Its terms may change on the
+/// next round. Build its layer inputs only when a question reads them.
+struct ProspectiveEntry<'a> {
     game: &'a Game,
     object: ObjectId,
     from: Option<ZoneType>,
     entry: &'a ZoneEntry,
-    entered: std::cell::OnceCell<Option<(Box<Game>, PermanentId)>>,
+    projected: std::cell::OnceCell<Option<Box<EnteringPermanent>>>,
+    replacement_view: std::cell::OnceCell<Arc<Characteristics>>,
 }
 
 impl<'a> ProspectiveEntry<'a> {
     /// The view of a proposed battlefield entry, if `event` is one.
-    pub(crate) fn of(game: &'a Game, event: &'a ProposedEvent) -> Option<Self> {
+    fn of(game: &'a Game, event: &'a ProposedEvent) -> Option<Self> {
         match event {
             ProposedEvent::ZoneMove {
                 object_id,
@@ -900,53 +896,38 @@ impl<'a> ProspectiveEntry<'a> {
                 object: *object_id,
                 from: *from,
                 entry,
-                entered: std::cell::OnceCell::new(),
+                projected: Default::default(),
+                replacement_view: Default::default(),
             }),
             _ => None,
         }
     }
 
-    /// The clone with the entry committed, or `None` for an object with no
-    /// permanent face (it cannot enter).
-    fn entered(&self) -> Option<(&Game, PermanentId)> {
-        self.entered
+    fn permanent(&self) -> Option<&EnteringPermanent> {
+        self.projected
             .get_or_init(|| {
-                self.game.battlefield_entry_face(self.object, self.entry)?;
-                let mut world = Box::new(self.game.clone());
-                let mut entry = self.entry.for_zone(ZoneType::Battlefield);
-                entry.attack_target = None;
-                let entered = world
-                    .commit_zone_move(
-                        self.object,
-                        self.from,
-                        ZoneType::Battlefield,
-                        entry,
-                        None,
-                        &mut Vec::new(),
-                    )
-                    .arrivals()
-                    .next()
-                    .expect("the entry commits");
-                let permanent = world
-                    .state
-                    .permanent_of(entered)
-                    .expect("entered permanent");
-                Some((world, permanent))
+                EnteringPermanent::new(self.game, self.object, self.from, self.entry).map(Box::new)
             })
-            .as_ref()
-            .map(|(world, permanent)| (&**world, *permanent))
+            .as_deref()
     }
 
-    pub(crate) fn characteristics(&self) -> Option<Arc<crate::flow::statics::Characteristics>> {
-        self.entered()
-            .map(|(world, permanent)| world.characteristics(permanent))
+    fn replacement_view(&self, permanent: &EnteringPermanent) -> &Characteristics {
+        self.replacement_view.get_or_init(|| {
+            self.game
+                .entering_characteristics(permanent, EntryMoment::Replacement)
+        })
     }
 
-    /// Whether the entering permanent matches `predicate` as asked by an
-    /// ability of `source`, which answers source-relative questions.
-    pub(crate) fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
-        self.entered().is_some_and(|(world, permanent)| {
-            world.permanent_matches_predicate(permanent, predicate, Asker::Source(source))
+    fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
+        self.permanent()
+            .is_some_and(|p| p.matches(self.game, predicate, source, self.replacement_view(p)))
+    }
+
+    fn arrives_as_creature(&self) -> bool {
+        self.permanent().is_some_and(|permanent| {
+            self.game
+                .entering_characteristics(permanent, EntryMoment::Arrival)
+                .is_creature()
         })
     }
 }
@@ -1702,10 +1683,7 @@ impl Game {
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
         // is never asked what it attacks.
-        if !entering
-            .characteristics()
-            .is_some_and(|view| view.types.is_creature())
-        {
+        if !entering.arrives_as_creature() {
             return None;
         }
         let player = self.entry_controller(entering.object, entering.entry);
@@ -1871,10 +1849,10 @@ impl Game {
             return &[];
         };
         if !face.replacement_effects.is_empty()
-            && self.layer_board().removes_abilities
+            && (self.layer_board().removes_abilities || !face.statics.is_empty())
             && entering
-                .characteristics()
-                .is_some_and(|view| view.abilities_lost)
+                .permanent()
+                .is_some_and(|p| entering.replacement_view(p).abilities_lost)
         {
             return &[];
         }

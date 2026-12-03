@@ -2500,6 +2500,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn authority_taps_every_ogre_returned_together() {
+        for size in [4, 8, 16] {
+            let root = build(&recipe("authority-entry", size));
+            let resolving = before_resolution(follow(&root, &[("cast", 0)]), false);
+            let mut after = follow(&resolving, &[("resolve", 0)]);
+            let game = after.fixture_game_mut();
+            let returned: Vec<_> = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| p.controller == PlayerId(0) && game.state[p.object].name == "Gray Ogre")
+                .collect();
+            assert_eq!(returned.len(), size);
+            assert!(returned.iter().all(|p| p.tapped));
+            assert_eq!(
+                after.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(actions(&mut after).len(), size);
+        }
+    }
+
+    #[test]
     fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
         for (name, size) in [
             ("kuruk-waterbend", 18),

@@ -428,6 +428,31 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
     let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
     crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 4);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    // The Ogre can attack only once it has left the graveyard. Checking its
+    // arrival while counting the old card would suppress the defender choice.
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+    s.game_mut().state[ogre]
+        .statics
+        .push(StaticAbility::Continuous(StaticContinuous {
+            scope: StaticScope::This,
+            condition: Some(Condition::GraveyardAtLeast {
+                count: 1,
+                predicate: CardPredicate {
+                    named: Some("Gray Ogre".into()),
+                    ..Default::default()
+                },
+            }),
+            modifications: vec![Modification::SetTypes {
+                types: vec![CardType::Artifact],
+                subtypes: Vec::new(),
+            }],
+            characteristic_defining: false,
+        }));
     clear_summoning_sickness(&mut s, olivia);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     choose(

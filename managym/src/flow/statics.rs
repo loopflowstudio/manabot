@@ -5,7 +5,9 @@ use crate::{
     flow::{
         decision::EffectFrame,
         game::{Game, Revisions},
-        layers::{evaluate_board, matches_view, SourceSeed, StateReads},
+        layers::{
+            evaluate_board, matches_view, EnteringPermanent, EntryMoment, SourceSeed, StateReads,
+        },
         mana::BoardArithmeticProfile,
         triggers::TriggerIndex,
         turn::RecordedCast,
@@ -20,7 +22,7 @@ use crate::{
             StaticScope, ToughnessUse,
         },
         effect::Modification,
-        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        game_object::{CardId, ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
         permanent::{CounterKind, EntryChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
@@ -481,6 +483,7 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    has_layer_effects: bool,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -632,9 +635,37 @@ impl DerivedCache {
     }
 }
 impl Game {
+    pub(super) fn entering_characteristics(
+        &self,
+        entry: &EnteringPermanent,
+        moment: EntryMoment,
+    ) -> Arc<Characteristics> {
+        let evaluate = |sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>| {
+            evaluate_board(self, sources, Some((entry, moment)), |mut board| {
+                board
+                    .take_slot(board.len() - 1)
+                    .expect("proposed permanent")
+                    .view
+            })
+        };
+        let unmodified = (!self.layer_board().has_layer_effects)
+            .then(|| entry.unmodified_view())
+            .flatten();
+        let view = unmodified.unwrap_or_else(|| {
+            let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
+            let view = evaluate(Some(&mut sources));
+            // Only the existing permanents have reusable source plans.
+            sources.pop();
+            self.derived.borrow_mut().sources = sources;
+            view
+        });
+        debug_assert_eq!(view, evaluate(None), "stale prospective layer view");
+        view
+    }
+
     fn compute_board(&self, sources: Option<&mut Vec<Option<Arc<SourceSeed>>>>) -> LayerBoard {
         let use_seed_summaries = sources.is_some();
-        evaluate_board(self, sources, |mut evaluated| {
+        evaluate_board(self, sources, None, |mut evaluated| {
             let mut objects = Vec::with_capacity(evaluated.len());
             let mut restrictions = Vec::new();
             let mut control_changes = Vec::new();
@@ -816,6 +847,7 @@ impl Game {
                 restrictions,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                has_layer_effects: evaluated.has_layer_effects,
                 objects,
                 play_rules,
             }
@@ -1705,10 +1737,11 @@ impl Game {
         )
     }
 
-    pub(super) fn graveyard_card_types(&self) -> i32 {
+    pub(super) fn graveyard_card_types_except(&self, excluded: impl Fn(CardId) -> bool) -> i32 {
         (0..self.state.players.len())
             .map(PlayerId)
             .flat_map(|player| self.state.zone_cards(ZoneType::Graveyard, player))
+            .filter(|&card| !excluded(card))
             .flat_map(|card| self.state[self.state.object_of(card)].types.types.iter())
             .collect::<BTreeSet<_>>()
             .len() as i32
@@ -1730,7 +1763,9 @@ impl Game {
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value),
             ),
-            LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
+            LayerValue::GraveyardCardTypes { offset } => {
+                self.graveyard_card_types_except(|_| false) + offset
+            }
             LayerValue::Count(count) => match count.as_ref() {
                 LayerCount::ChosenPlayerControls { base, .. } => *base,
                 LayerCount::CardsInHand => self.hand_size(controller),

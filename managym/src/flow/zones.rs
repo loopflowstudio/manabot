@@ -49,6 +49,75 @@ pub(crate) enum FormTransition {
     TurnFaceUp,
 }
 
+impl ZoneEntry {
+    pub(super) fn permanent(
+        self,
+        id: PublicId,
+        object_id: ObjectId,
+        object: &Object,
+        controller: PlayerId,
+        entry_turn: u32,
+        summoning_sick: bool,
+    ) -> Permanent {
+        let mut permanent = Permanent::new(id, object_id, object);
+        permanent.chosen = self.chosen.map(std::sync::Arc::new);
+        permanent.manifested = self.face == EntryFace::Manifested;
+        permanent.controller = controller;
+        permanent.entry_turn = entry_turn;
+        permanent.summoning_sick = summoning_sick;
+        permanent.spell_entry = self.spell;
+        permanent.tapped = self.tapped;
+        permanent.counters = self.counters;
+        permanent.attached_to = self.attached_to;
+        permanent
+    }
+
+    fn show_battlefield_face(&self, object: &mut Object) {
+        match self.face {
+            EntryFace::ModalBack | EntryFace::Transformed if !object.is_transformed() => {
+                show_back_face(object);
+            }
+            EntryFace::Manifested => object.turn_face_down(MANIFESTED.clone()),
+            EntryFace::Melded { result, .. } if !self.entry_copy => {
+                let row = default_content_pack()
+                    .definition(result)
+                    .expect("meld result");
+                object.show_melded(result, row.printed.clone());
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn prospective_object(
+        &self,
+        game: &Game,
+        id: ObjectId,
+        from: Option<ZoneType>,
+    ) -> Option<Object> {
+        game.battlefield_entry_face(id, self)?;
+        let mut object = game.state.entry_object(id).clone();
+        object.mint_appearance(from, ZoneType::Battlefield, self.entry_copy);
+        self.show_profile(&mut object);
+        self.show_battlefield_face(&mut object);
+        (!object.types.is_instant_or_sorcery()).then_some(object)
+    }
+
+    fn show_profile(&self, object: &mut Object) {
+        match self.profile {
+            crate::state::card::SpellProfile::BackFace => show_back_face(object),
+            profile => object.show_inset(profile),
+        }
+    }
+}
+
+fn show_back_face(object: &mut Object) {
+    let faces = default_content_pack()
+        .transforming_faces(object)
+        .expect("offered back face");
+    debug_assert!(!faces.back_up);
+    object.show_transforming_face(faces.turned_over());
+}
+
 impl Game {
     pub(crate) fn set_known_hand_count(
         &mut self,
@@ -1037,25 +1106,21 @@ impl Game {
         summoning_sick: bool,
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
-        let mut permanent = Permanent::new(
-            self.state.id_gen_mut().next_id(),
+        let target = entry.attack_target;
+        let timestamp = self.state.id_gen_mut().next_id();
+        let permanent = entry.permanent(
+            timestamp,
             object,
             &self.state[object],
+            controller,
+            entry_turn,
+            summoning_sick,
         );
-        permanent.chosen = entry.chosen.map(std::sync::Arc::new);
-        permanent.manifested = entry.face == EntryFace::Manifested;
-        permanent.controller = controller;
-        permanent.entry_turn = entry_turn;
-        permanent.summoning_sick = summoning_sick;
-        permanent.spell_entry = entry.spell;
-        permanent.tapped = entry.tapped;
-        permanent.counters = entry.counters;
-        permanent.attached_to = entry.attached_to;
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
-        if let Some(target) = entry.attack_target {
+        if let Some(target) = target {
             if self.state.combat.is_some() && self.characteristics(id).types.is_creature() {
                 let combat = self.state.combat.as_mut().expect("combat");
                 combat.attack_targets.push((id, Some(target)));
@@ -1152,10 +1217,7 @@ impl Game {
         let object_id = self
             .state
             .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
-        match entry.profile {
-            crate::state::card::SpellProfile::BackFace => self.show_back_face(object_id),
-            profile => self.state[object_id].show_inset(profile),
-        }
+        entry.show_profile(&mut self.state[object_id]);
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
                 self.state
@@ -1199,28 +1261,11 @@ impl Game {
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
-            match entry.face {
-                EntryFace::Front => {}
-                EntryFace::ModalBack | EntryFace::Transformed => {
-                    // A resolving spell copy already holds its selected face.
-                    if !self.state[object_id].is_transformed() {
-                        self.show_back_face(object_id);
-                    }
-                }
-                EntryFace::Manifested => {
-                    self.state[object_id].turn_face_down(MANIFESTED.clone());
-                }
-                EntryFace::Melded { partner, result } => {
-                    let partner_slot = self.state.zones.join_melded_card(object_id, partner);
-                    self.capture_object_move(partner_slot, old_zone, Some(to_zone), holder);
-                    if !entry.entry_copy {
-                        let row = default_content_pack()
-                            .definition(result)
-                            .expect("meld result");
-                        self.state[object_id].show_melded(result, row.printed.clone());
-                    }
-                }
+            if let EntryFace::Melded { partner, .. } = entry.face {
+                let partner_slot = self.state.zones.join_melded_card(object_id, partner);
+                self.capture_object_move(partner_slot, old_zone, Some(to_zone), holder);
             }
+            entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let type_grant = entry.type_grant;
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
@@ -1331,16 +1376,6 @@ impl Game {
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
         self.state.turn_history_mut(player).bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
-    }
-
-    /// Show the back face chosen for cast or play. Its eligibility was
-    /// checked by the casting authority.
-    fn show_back_face(&mut self, object: ObjectId) {
-        let faces = default_content_pack()
-            .transforming_faces(&self.state[object])
-            .expect("offered back face");
-        debug_assert!(!faces.back_up);
-        self.state[object].show_transforming_face(faces.turned_over());
     }
 
     /// Transform a double-faced permanent (CR 701.27a): it turns over and

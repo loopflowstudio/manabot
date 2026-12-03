@@ -706,12 +706,10 @@ fn crew_reserves_each_same_named_contributor_by_exact_object() {
     assert_ne!(phrases[0], phrases[1]);
 }
 
-/// Authority judges the entering permanent as it will exist (CR 614.12):
-/// beside seven others, an eighth Phoenix Fleet Airship enters as an
-/// artifact creature and so enters tapped; the seventh is a noncreature
-/// Vehicle and enters untapped.
+/// The eighth Airship is absent from the count for Authority's replacement
+/// (CR 614.12), then present for its triggered ability (CR 603.6a).
 #[test]
-fn authority_taps_an_airship_its_own_static_ability_animates() {
+fn authority_checks_airship_type_before_entry_for_tap_and_after_entry_for_life() {
     use crate::support::{
         game::{deck, Scenario},
         inspect::permanent_of,
@@ -719,7 +717,8 @@ fn authority_taps_an_airship_its_own_static_ability_animates() {
     };
     use managym::{flow::turn::StepKind, state::game_object::PlayerId};
 
-    for (others, creature) in [(7, true), (6, false)] {
+    for (others, enters_tapped, creature) in [(6, false, false), (7, false, true), (8, true, true)]
+    {
         let deck = deck(&[
             ("Swamp", 40),
             ("Authority of the Consuls", 1),
@@ -733,9 +732,11 @@ fn authority_taps_an_airship_its_own_static_ability_animates() {
         for _ in 0..others {
             s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
         }
+        let life = s.life(1);
         let entered = enter_and_settle(&mut s, "Phoenix Fleet Airship");
         let id = permanent_of(&s, entered).expect("the Airship entered");
         assert_eq!(s.game().characteristics(id).types.is_creature(), creature);
-        assert_eq!(tapped(&s, id), creature);
+        assert_eq!(tapped(&s, id), enters_tapped);
+        assert_eq!(s.life(1), life + i32::from(creature));
     }
 }
