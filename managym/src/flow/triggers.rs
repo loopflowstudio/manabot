@@ -76,6 +76,21 @@ enum TriggerAbility<'a> {
     Granted(&'a EffectiveTrigger),
 }
 
+fn trigger_abilities<'face, 'grant: 'face>(
+    printed: &'face [Ability],
+    granted: &'grant [EffectiveTrigger],
+) -> impl Iterator<Item = (TriggerAbility<'grant>, &'face Ability)> {
+    printed
+        .iter()
+        .enumerate()
+        .map(|(index, ability)| (TriggerAbility::Printed(index), ability))
+        .chain(
+            granted
+                .iter()
+                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability)),
+        )
+}
+
 /// One state trigger's occurrence (CR 603.8), built once it fires.
 struct StateTrigger {
     ability_index: usize,
@@ -360,7 +375,31 @@ fn turn_step(step: StepKind) -> Option<TurnStep> {
 struct TriggerSourceEntry {
     object: ObjectId,
     kinds: EventKinds,
-    command_controller: Option<PlayerId>,
+    location: TriggerLocation,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TriggerLocation {
+    Battlefield(PermanentId),
+    Command(PlayerId),
+}
+
+impl TriggerSourceEntry {
+    fn snapshot(&self, game: &Game) -> TriggerSourceSnapshot {
+        match self.location {
+            TriggerLocation::Battlefield(_) => game
+                .snapshot_current_permanent(self.object)
+                .expect("indexed permanent")
+                .into(),
+            TriggerLocation::Command(controller) => TriggerSourceSnapshot {
+                object: self.object,
+                controller,
+                definition: game.state[self.object].definition_id,
+                lki: None,
+                discarded: false,
+            },
+        }
+    }
 }
 
 /// Battlefield and command-zone sources in exact object order. Layered grants
@@ -368,6 +407,14 @@ struct TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
+}
+
+impl TriggerIndex {
+    fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
+        self.sources
+            .iter()
+            .filter(move |entry| entry.kinds.intersects(kinds))
+    }
 }
 
 impl Game {
@@ -1275,18 +1322,14 @@ impl Game {
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
-            let printed = face
-                .abilities
-                .iter()
-                .enumerate()
-                .filter(|_| !source.lki.as_ref().is_some_and(|lki| lki.abilities_lost))
-                .map(|(index, ability)| (TriggerAbility::Printed(index), ability));
-            let granted = source
-                .lki
-                .iter()
-                .flat_map(|lki| &lki.granted_abilities)
-                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
-            for (origin, ability) in printed.chain(granted) {
+            let lki = source.lki.as_ref();
+            let printed = if lki.is_some_and(|lki| lki.abilities_lost) {
+                &[]
+            } else {
+                face.abilities.as_slice()
+            };
+            let granted = lki.map_or(&[][..], |lki| lki.granted_abilities.as_ref());
+            for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered { condition, .. } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
@@ -2115,41 +2158,50 @@ impl Game {
             .expect("enqueued trigger")
     }
 
-    /// State triggers (CR 603.8) of battlefield sources whose state holds,
-    /// printed or granted, unless that exact source's occurrence of that
-    /// ability is still waiting or on the stack.
+    /// CR 603.8: test live abilities, then capture their sources before any
+    /// occurrence is enqueued. A waiting or stacked occurrence still owns
+    /// the snapshot from the check that fired it.
     fn check_state_triggers(&mut self) {
         let mut fired = Vec::new();
-        for source in self.indexed_sources(EventKinds::STATE_TRIGGER) {
-            let face = self
-                .source_face(source.object, source.definition)
-                .expect("source face");
+        for source in self.trigger_index().sources(EventKinds::STATE_TRIGGER) {
+            let face = &self.state[source.object];
+            let view;
+            let (controller, counters, printed, granted) = match source.location {
+                TriggerLocation::Battlefield(id) => {
+                    let permanent = self.state.permanents[id]
+                        .as_ref()
+                        .expect("indexed permanent");
+                    view = self.layer_view(id);
+                    let printed = if view.abilities_lost {
+                        &[]
+                    } else {
+                        face.abilities.as_slice()
+                    };
+                    (
+                        permanent.controller,
+                        Some(&permanent.counters),
+                        printed,
+                        view.granted_triggers(face),
+                    )
+                }
+                TriggerLocation::Command(controller) => {
+                    (controller, None, face.abilities.as_slice(), &[][..])
+                }
+            };
             let object = Some(source.object);
-            let printed = face
-                .abilities
-                .iter()
-                .enumerate()
-                .filter(|_| !source.lki.as_ref().is_some_and(|lki| lki.abilities_lost))
-                .map(|(index, ability)| (TriggerAbility::Printed(index), ability));
-            let granted = source
-                .lki
-                .iter()
-                .flat_map(|lki| &lki.granted_abilities)
-                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
-            for (origin, ability) in printed.chain(granted) {
+            for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered { condition, .. } = ability;
                 let holds = match condition {
-                    TriggerCondition::NoCounters { kind } => source
-                        .lki
-                        .as_ref()
-                        .is_none_or(|lki| lki.counters.get(*kind) == 0),
+                    TriggerCondition::NoCounters { kind } => {
+                        counters.is_none_or(|counters| counters.get(*kind) == 0)
+                    }
                     TriggerCondition::State(condition) => {
-                        self.condition_holds(condition, source.controller, None, object, None)
+                        self.condition_holds(condition, controller, None, object, None)
                     }
                     _ => continue,
                 };
                 if holds && !self.state_trigger_waiting(object, origin) {
-                    fired.push((source.clone(), StateTrigger::of(origin)));
+                    fired.push((source.snapshot(self), StateTrigger::of(origin)));
                 }
             }
         }
@@ -2415,24 +2467,9 @@ impl Game {
     /// Current snapshots of the indexed objects with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
-        let index = self.trigger_index();
-        index
-            .sources
-            .iter()
-            .filter(|entry| entry.kinds.intersects(kinds))
-            .map(|entry| match entry.command_controller {
-                Some(controller) => TriggerSourceSnapshot {
-                    object: entry.object,
-                    controller,
-                    definition: self.state[entry.object].definition_id,
-                    lki: None,
-                    discarded: false,
-                },
-                None => self
-                    .snapshot_current_permanent(entry.object)
-                    .expect("indexed permanent")
-                    .into(),
-            })
+        self.trigger_index()
+            .sources(kinds)
+            .map(|entry| entry.snapshot(self))
             .collect()
     }
 
@@ -2469,7 +2506,7 @@ impl Game {
                     let object = permanent.object;
                     Some(TriggerSourceEntry {
                         object,
-                        command_controller: None,
+                        location: TriggerLocation::Battlefield(id),
                         kinds: view.triggered_abilities.iter().fold(
                             EventKinds::NONE,
                             |kinds, grant| {
@@ -2502,7 +2539,7 @@ impl Game {
                     TriggerSourceEntry {
                         object,
                         kinds,
-                        command_controller: Some(controller),
+                        location: TriggerLocation::Command(controller),
                     }
                 }),
         );

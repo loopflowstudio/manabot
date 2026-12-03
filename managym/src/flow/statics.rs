@@ -15,7 +15,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Condition, EffectValue, HistoryTurn, LinkedAbilitySource, PaymentCost,
+            AbilityOrigin, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, PaymentCost,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
@@ -237,6 +238,16 @@ impl Characteristics {
                 || ability.cost_reduction_per.is_some()
                 || ability.has_dynamic_mana_output()
         })
+    }
+
+    /// Layer 6 appends grants after the surviving printed abilities.
+    pub(super) fn granted_triggers(&self, face: &PrintedCharacteristics) -> &[EffectiveTrigger] {
+        let printed = if self.abilities_lost {
+            0
+        } else {
+            face.abilities.len()
+        };
+        self.triggered_abilities.get(printed..).unwrap_or_default()
     }
 
     pub(crate) fn final_chapter(&self) -> Option<u8> {

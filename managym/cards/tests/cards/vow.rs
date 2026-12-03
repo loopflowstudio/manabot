@@ -348,7 +348,7 @@ fn attack_target(s: &Scenario, permanent: PermanentId) -> Option<AttackTarget> {
 
 #[test]
 fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_legendary_vampire() {
-    let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "High-Society Hunter"]);
     let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     attack_and_settle(&mut s, &[olivia], None);
@@ -369,23 +369,62 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     settle(&mut s);
     assert!(permanent_of(&s, ogre).is_some());
 
-    // Olivia leaves: one occurrence triggers and waits (CR 603.8).
+    // The Hunter also sees Olivia die, so the player orders the two triggers.
+    s.force_permanent_on_battlefield(0, "High-Society Hunter");
+    let ogre_now = object(&s, returned);
+    let view = s.game().characteristics(returned);
+    let [grant] = view.triggered_abilities.as_slice() else {
+        panic!("Olivia's grant")
+    };
+    assert!(grant.acquired.is_some() && grant.program);
+    let rule = grant.ability.trigger_rule();
     let olivia = object(&s, olivia);
     move_card(&mut s, olivia, ZoneType::Graveyard);
-    // Triggers are put on the stack when a player next receives priority.
     s.pass_priority();
-    let ogre_now = now(&s, ogre);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     let waiting = s
         .game()
         .state
-        .stack_objects
+        .trigger_placement
+        .as_ref()
+        .unwrap()
+        .remaining
         .iter()
-        .filter(|item| match item {
-            StackObject::TriggeredAbility(trigger) => trigger.source_ref() == Some(ogre_now),
-            _ => false,
-        })
-        .count();
-    assert_eq!(waiting, 1, "a state trigger waits once on the stack");
+        .find(|t| t.source_ref() == Some(ogre_now))
+        .unwrap()
+        .clone();
+    let lki = waiting.source_lki.as_ref().unwrap();
+    assert_eq!(lki.object, ogre_now);
+    assert_eq!(lki.granted_abilities.as_ref(), std::slice::from_ref(grant));
+    assert_eq!(waiting.acquired, grant.acquired);
+    assert_eq!(waiting.ability_index, grant.ability_index);
+    assert_eq!(waiting.program, grant.program);
+    assert_eq!(waiting.inline_effects.as_deref(), Some(rule.effects));
+    assert_eq!(waiting.intervening_if.as_deref(), rule.intervening_if);
+
+    let mut bounced = s.clone();
+    for line in [&mut s, &mut bounced] {
+        choose(
+            line,
+            |a| matches!(a, Action::ChooseTrigger { trigger_id, .. } if *trigger_id == waiting.id),
+        );
+        let [StackObject::TriggeredAbility(exile), StackObject::TriggeredAbility(_)] =
+            &line.game().state.stack_objects[..]
+        else {
+            panic!("both occurrences on the stack")
+        };
+        assert_eq!(exile.source_identity, waiting.source_identity);
+        assert_eq!(exile.source_lki, waiting.source_lki);
+        assert_eq!(exile.acquired, waiting.acquired);
+        assert_eq!(exile.ability_index, waiting.ability_index);
+        assert_eq!(exile.program, waiting.program);
+        assert_eq!(exile.inline_effects, waiting.inline_effects);
+        assert_eq!(exile.intervening_if, waiting.intervening_if);
+    }
+    // Only the original appearance can be exiled (CR 400.7).
+    move_card(&mut bounced, ogre_now, ZoneType::Hand);
+    settle(&mut bounced);
+    assert_eq!(zone_of(&bounced, ogre), Some(ZoneType::Hand));
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
@@ -408,7 +447,7 @@ fn olivia_exile_on_the_stack() -> (Scenario, ObjectId) {
 
 #[test]
 fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
-    let (s, _) = olivia_exile_on_the_stack();
+    let (s, ogre) = olivia_exile_on_the_stack();
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let text = observation.stack_objects[0].description.as_deref().unwrap();
     assert!(
@@ -418,14 +457,14 @@ fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
     assert!(!text.contains("delayed"), "{text}");
 
     // The Ogre dies in response: the trigger no longer finds it.
-    let (mut died, ogre) = olivia_exile_on_the_stack();
+    let mut died = s.clone();
     let ogre_now = now(&died, ogre);
     move_card(&mut died, ogre_now, ZoneType::Graveyard);
     settle(&mut died);
     assert_eq!(zone_of(&died, ogre), Some(ZoneType::Graveyard));
 
     // Countered while its condition still holds, it triggers again (CR 603.8).
-    let (mut countered, ogre) = olivia_exile_on_the_stack();
+    let mut countered = s;
     countered.game_mut().state.stack_objects.clear();
     countered.pass_priority();
     assert_eq!(countered.game().state.stack_objects.len(), 1);
