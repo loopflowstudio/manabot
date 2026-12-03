@@ -5917,18 +5917,21 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
                 Modification::ProtectionFromEverything,
                 EffectDuration::EndOfTurn,
             ),
-            Case::LifeLossOnly => inject_ability(
-                &mut s,
-                card_of(&s, ogre),
-                Ability::Triggered {
-                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                    intervening_if: None,
-                    effects: vec![Effect::LoseLife {
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(4),
-                    }],
-                },
-            ),
+            Case::LifeLossOnly => {
+                let ogre = card_of(&s, ogre);
+                inject_ability(
+                    &mut s,
+                    ogre,
+                    Ability::Triggered {
+                        condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                        intervening_if: None,
+                        effects: vec![Effect::LoseLife {
+                            player: PlayerSelector::EachOpponent,
+                            amount: EffectValue::Fixed(4),
+                        }],
+                    },
+                )
+            }
             Case::StrikeAndOgre | Case::StrikeOnly => {}
         }
         s.game_mut().scenario_refresh_priority().unwrap();
