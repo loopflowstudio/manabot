@@ -246,7 +246,7 @@ def branch_credit(
         for i in range(len(seeds))
         if not (settled[2 * i].failure or settled[2 * i + 1].failure)
     ]
-    failures["pairs"] = len(seeds) - len(pairs)
+    failures["dropped_pairs"] = len(seeds) - len(pairs)
     if not pairs:
         return None, failures
     valid = [slot for pair in pairs for slot in (2 * pair, 2 * pair + 1)]

@@ -93,7 +93,7 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
         [18, 21, 52],
         [3, 5, 8],
     )
-    assert failures == {"capacity": 1, "pairs": 1}
+    assert failures == {"capacity": 1, "dropped_pairs": 1}
     assert paired is not None
     np.testing.assert_array_equal(paired.outcomes, [[1, -1], [0, 1]])
     for advantages in paired.advantages.values():

@@ -49,30 +49,54 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     verbs = parser.add_subparsers(dest="verb", required=True)
     replay = verbs.add_parser(
-        "filter-replay", help="replay filters on one collected batch"
+        "filter-replay",
+        help="replay filters on one collected batch",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     branch = verbs.add_parser(
-        "branch-probe", help="score paired cast and pass continuations"
+        "branch-probe",
+        help="score paired cast and pass continuations",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     for sub in (replay, branch):
-        sub.add_argument("--checkpoint", required=True, type=Path)
-        sub.add_argument("--out-dir", required=True, type=Path)
+        sub.add_argument(
+            "--checkpoint", required=True, type=Path, help="policy safetensors file"
+        )
+        sub.add_argument(
+            "--out-dir", required=True, type=Path, help="where summary.json is written"
+        )
         sub.add_argument(
             "--population",
             choices=("tla-fdn", "tla", "fdn", "elemental"),
             default="tla-fdn",
+            help="held-out decks; must match the checkpoint's training decks",
         )
-        sub.add_argument("--backend", choices=("torch", "mlx"), default="torch")
-        sub.add_argument("--device", choices=("cpu", "mps"))
-        sub.add_argument("--precision", choices=("float32", "bf16"), default="float32")
-        sub.add_argument("--seed", type=int, default=67901)
-        sub.add_argument("--streams", type=int, default=4)
+        sub.add_argument(
+            "--backend", choices=("torch", "mlx"), default="torch", help="framework"
+        )
+        sub.add_argument(
+            "--device", choices=("cpu", "mps"), help="cpu for torch, mps for mlx"
+        )
+        sub.add_argument(
+            "--precision",
+            choices=("float32", "bf16"),
+            default="float32",
+            help="bf16 requires mps",
+        )
+        sub.add_argument("--seed", type=int, default=67901, help="deal and play seed")
+        sub.add_argument("--streams", type=int, default=4, help="parallel games")
     replay.add_argument(
         "--transitions", type=int, default=64, help="target rows per stream"
     )
-    branch.add_argument("--roots", type=int, default=12)
-    branch.add_argument("--rollouts", type=int, default=16)
+    branch.add_argument(
+        "--roots", type=int, default=12, help="cast-or-pass positions to branch"
+    )
+    branch.add_argument(
+        "--rollouts", type=int, default=16, help="continuations per action, at least 2"
+    )
     args = parser.parse_args(argv)
+    if not args.checkpoint.is_file():
+        parser.error(f"--checkpoint {args.checkpoint} is not a file")
     if args.streams < 1 or args.seed < 0:
         parser.error("--streams must be positive and --seed must be nonnegative")
     if args.verb == "filter-replay" and args.transitions < 1:
@@ -280,7 +304,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         sampling="uniform-independent-v1",
         decklists="closed",
     )
-    validate_agent_decks(agent, source.players())
+    try:
+        validate_agent_decks(agent, source.players())
+    except ValueError as error:
+        raise SystemExit(
+            f"--population {args.population}: {error}; "
+            "choose the population the checkpoint was trained on"
+        ) from error
     metadata: dict[str, object] = {
         "probe": args.verb,
         "checkpoint_sha256": file_sha256(args.checkpoint),
