@@ -1,17 +1,19 @@
-at: 79cacb6f947c66510ccf65d0f8a7f98a55e70332
+at: 4c0b4c1416d7a7a3b2e5de074e5cc273d733f66b
 first:
-  - path: docs/engine.md
-    why: Describes what the actor and critic read
-  - path: manabot/scene/input.py
-    why: Binds contextual spans and native slots to one table
+  - path: docs/engine-python.md
+    why: Shows what each viewer knows about hidden zones
+  - path: managym/src/flow/decision_view/objects.rs
+    why: Projects known cards and the remaining disclosed pool
+  - path: managym/src/scene/mod.rs
+    why: Stacks interchangeable appearances and keeps offer joins intact
+  - path: managym/src/scene/packed.rs
+    why: Carries native counts and certainties across the boundary
   - path: manabot/backends/torch/scene_policy.py
-    why: Shares bindings across bidirectional messages and scoring
+    why: Weights attention and messages by multiplicity
   - path: manabot/scene/checkpoint.py
-    why: Binds training and checkpoints to the offered-edge architecture
-  - path: experiments/scene_mode_binding.py
-    why: Permutes offered edge rows with their native action mapping
-  - path: tests/model/test_scene_programs.py
-    why: Checks contextual gradients, wide offers, and critic dependence
-  - path: tests/model/test_scene_modes.py
-    why: Verifies modal swaps, priority controls, and hidden piles
+    why: Records the multiplicity architecture for admission
+  - path: tests/model/test_scene_multiplicity.py
+    why: Compares compressed and expanded logits, value and gradients
+  - path: tests/semantic/test_manifest_two_roots.py
+    why: Checks identical packed bytes across hidden printings
 hide: []

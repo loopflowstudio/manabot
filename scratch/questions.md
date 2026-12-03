@@ -603,3 +603,41 @@ native row, with warm printed text and gradients disabled.
 R4 can reuse the current sender weights. Test stacked equivalence through
 both directions of an edge and through attention before measuring the
 longer sequences from deck pools.
+
+## Scene R4 stacks and disclosed pools
+
+Keep exact endpoints for current offers and committed edges. For unbound
+physical cards, require both native rules interchangeability and equal Scene
+data and text. A folded native offer still needs its own representative.
+Stack equivalence is checked at fixed weights with identity dropout disabled
+by evaluation mode. In training, a stack receives one identity dropout draw.
+
+Reuse the native visibility and decklist authorities. A closed game gives the
+viewer their own pool and facts learned about the opponent. Take exact shown
+cards and remembered ranks out of the pool once. Subtract only the part of a
+remembered hand minimum that the shown hand does not already cover. A concealed
+manifest's public row names its occurrence while its printing stays in the
+pool. The paired determinization test caught this distinction.
+
+Certainty reaches the node projection as a scalar. Count changes attention
+logits and the mass of incoming messages. The actor and critic still select
+their individual endpoints. The augmented head is a multiple of eight for
+the existing jagged SDPA call. Earlier private checkpoints use their writing
+revision because they lack the saved multiplicity architecture and columns.
+
+Verification at `4c0b4c141` passed 26 native interchangeability tests and
+198 focused Python checks across the initial run and the repaired fixtures.
+The unavailable MLX test skipped. The native stack expansion agrees in logits,
+value and attention/message gradients. The public API snapshot, pinned v11
+pilot and changed-file lint passed. CUDA cost and head-to-head are R5 work.
+
+The local Etude run `mtg-609-r4-cpu/scene-small@40902` used commit
+`4c0b4c141`, the declared `scene-small` job from `tla_frontier.training_jobs`
+with `scene_smoke=True`, and overrides `device=cpu`, `workers=2`, `streams=2`,
+`updates=10`. The temporary tracking directory kept the run local. The
+production recipe used w64, float32, its default identity dropout, one Torch
+thread and 16 learner execution rows. In 51.65 seconds wall and 577 MiB peak
+RSS, it completed 20 games, 3,893 learner decisions and 781 Adam steps. The
+raw and EMA checkpoints reached update 10. A fresh process loaded the raw
+checkpoint, scored both native offers on a 47-node TLA opening position with
+13 multiplicity rows, and stepped the selected offer. USD 0 in rentals.
