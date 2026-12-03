@@ -73,6 +73,7 @@ from managym.search import (
     regularized_update,
     restrict_prior,
     rollout_values,
+    sample_search_target,
     search_decision_stages,
     search_source_identity,
 )
@@ -293,40 +294,6 @@ def ataraxos_budget(legal_offers: int) -> Budget:
     return Budget(ceil(ATARAXOS_ROLLOUTS / legal_offers), 40, 0, alpha=0.002, beta=0.02)
 
 
-def ataraxos(
-    descriptor: PolicyDescriptor, session: TimedSession, *, repeats: int
-) -> Iterator[dict[str, object]]:
-    """Time one full-budget Academy stage per decision after warming each shape."""
-    source = search_source_identity()
-    revision = source_commit([__file__])
-    for position in positions((42,), TURNS):
-        offers = len(position.obs.action_space.actions)
-        budget = ataraxos_budget(offers)
-        for repeat in range(repeats + 1):
-            (row,) = demo(
-                position,
-                descriptor,
-                session,
-                budget,
-                probe_worlds=budget.worlds,
-                threads=8,
-                source=source,
-            )
-            if row["rollouts"] != budget.worlds * offers:
-                raise ValueError(
-                    "Ataraxos budget requires rollouts for every native offer."
-                )
-            if repeat:
-                yield {
-                    **row,
-                    "revision": revision,
-                    "source": source,
-                    "policy": descriptor.id,
-                    "legal_offers": offers,
-                    "repeat": repeat,
-                }
-
-
 def record_position(
     position: Position, session: TimedSession, *, worlds: int, depth: int, threads: int
 ) -> Recording:
@@ -466,6 +433,41 @@ def score_prefix(record: Recording, budget: Budget) -> Prefix:
         paired = samples[:, top] - samples[:, runner_up]
         se = float(paired.std(ddof=1) / np.sqrt(budget.worlds))
     return Prefix(target, se, len(actions))
+
+
+def ataraxos(
+    descriptor: PolicyDescriptor, session: TimedSession, *, repeats: int
+) -> Iterator[dict[str, object]]:
+    """Time a full decision with each native offer searched and no play deadline."""
+    source = search_source_identity()
+    revision = source_commit([__file__])
+    for position in positions((42,), TURNS):
+        offers = len(position.obs.action_space.actions)
+        budget = ataraxos_budget(offers)
+        for repeat in range(repeats + 1):
+            started = perf_counter()
+            record = record_position(
+                position, session, worlds=budget.worlds, depth=budget.depth, threads=8
+            )
+            prefix = score_prefix(record, budget)
+            action = sample_search_target(prefix.target, seed=position.seed)
+            seconds = perf_counter() - started
+            if repeat:
+                yield {
+                    **record.position.model_dump(mode="json"),
+                    **asdict(budget),
+                    "revision": revision,
+                    "source": source,
+                    "policy": descriptor.id,
+                    "evaluator": session.runner_identity,
+                    "legal_offers": offers,
+                    "rollouts": budget.worlds * offers,
+                    "action": action,
+                    "target": prefix.target.tolist(),
+                    "seconds": seconds,
+                    "peak_rss_bytes": peak_rss_bytes(),
+                    "repeat": repeat,
+                }
 
 
 def score_grid(records: Sequence[Recording]) -> Iterator[dict[str, object]]:
