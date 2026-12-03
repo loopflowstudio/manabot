@@ -1249,9 +1249,9 @@ fn lightning_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1436,6 +1436,106 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 - `CardPredicate::matches` checks the whole predicate, including
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
+
+### Targets
+
+A targeting clause is one [`TargetSpec`](../managym/state/src/ability.rs) struct
+over a [`ZoneSet`](../managym/state/src/zone.rs), an optional player selector,
+clause-level `controlled_by` and `owned_by` [`Actor`](../managym/state/src/ability.rs)
+filters, stack-object flags, and a `CardPredicate`. Any single-zone or
+cross-zone clause composes from those fields without adding a new enum variant.
+
+```rust
+// Divide by Zero: "target spell or permanent with mana value 1 or greater"
+// Offers matching spells on the stack (newest first), then matching permanents.
+let spell_or_perm = TargetSpec::spell_or_permanent(CardPredicate {
+    min_mana_value: Some(1),
+    ..Default::default()
+});
+
+// Cross-zone clause with ownership: offers creature cards in your graveyard,
+// then creatures you own on the battlefield (even if an opponent controls them).
+let owned_creature = TargetSpec {
+    zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
+    owned_by: Actor::You,
+    predicate: CardPredicate::creature(),
+    ..Default::default()
+};
+
+// Alternatives whose zone, predicate, or control rules differ:
+// "target creature you control or creature card in your graveyard"
+// Split via `any_of` because graveyard cards have no controller (CR 109.4).
+let controlled_or_graveyard = TargetSpec::any_of(vec![
+    TargetSpec::creature_you_control(),
+    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+]);
+```
+
+Dynamic clause bounds, counts, and cross-clause relations live on
+`TargetRequirement` rather than inside `TargetSpec`. For example, a power-capped
+reanimation trigger combines `graveyard_card_you_own` with `max_mana_value`:
+
+```rust
+// Alesha, Who Laughs at Fate: "target creature card with mana value less than
+// or equal to Alesha's power from your graveyard"
+// Checked at announcement and rechecked on resolution (CR 608.2b).
+let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+let clause = Effect::TargetClause {
+    requirement: TargetRequirement {
+        max_mana_value: Some(Box::new(EffectValue::SourcePower)),
+        ..TargetRequirement::one(spec.clone())
+    },
+    effects: vec![Effect::put_onto_battlefield(
+        ObjectSelector::Target(spec),
+        false,
+    )],
+};
+```
+
+Common constructors cover standard clauses concisely:
+
+- **General:** `objects(zones, predicate)`
+- **Battlefield:** `permanent(p)`, `permanent_you_control(p)`,
+  `permanent_opponent_controls(p)`, `permanent_you_own(p)`, `creature()`,
+  `creature_you_control()`, `creature_opponent_controls()`, `land_you_control()`
+- **Graveyard:** `graveyard_card(p)`, `graveyard_card_you_own(p)`,
+  `graveyard_card_opponent_owns(p)`
+- **Players:** `player()`, `opponent()`, `any_target()`,
+  `player_or_planeswalker()`, `opponent_or_planeswalker()`
+- **Stack and cross-zone:** `spell()`, `spell_matching(p)`, `ability()`,
+  `spell_or_ability()`, `spell_or_ability_with_single_target()`,
+  `spell_or_permanent(p)`, `permanent_or_graveyard_card(p)`,
+  `creature_or_spell()`, `any_of(branches)`
+
+Rules and constraints:
+
+- **Zones and stack objects:** `ZoneSet` is a 1-byte `Copy` bitset over
+  `ZoneType` (`EMPTY`, `single`, `of`, `union`, `contains`, `iter`) that
+  serializes as canonical `ZoneType::*` tokens in declaration order.
+  `ZoneType::Stack` matches spells only; set `abilities: true` to match
+  activated or triggered abilities on the stack. `single_target: true` accepts
+  only stack objects with a single target and never matches off-stack objects.
+  `TargetSpec::default()` matches nothing. `ZoneSet` accepts any `ZoneType`;
+  candidate enumeration currently walks players, graveyards, the stack, and the
+  battlefield.
+- **Controller vs. owner:** `controlled_by` and `owned_by` default to
+  `Actor::AnyPlayer` and live on `TargetSpec` rather than `CardPredicate`.
+  Under CR 109.4, only permanents and spells have a controller, so a
+  non-`AnyPlayer` `controlled_by` never matches a graveyard card; use `owned_by`
+  for graveyards (and for permanents or spells by owner), or split mixed
+  control/ownership clauses with `any_of`.
+- **Flat alternatives:** `TargetSpec::any_of(branches)` combines branches whose
+  conditions differ by kind (such as `creature_or_spell()`). Branches must be
+  flat; passing a branch that itself has `any_of` panics in the constructor.
+- **Offer order and bounds:** Legal offers appear in canonical order with each
+  domain walked at most once across `any_of` branches: players by seat,
+  graveyards by seat (scoped to the chooser's or opponent's graveyard when
+  `owned_by` is set), one newest-first stack walk interleaving spells and
+  abilities, then the battlefield. Setting `TargetRequirement.min == 0`
+  ("up to") offers a decline choice beside legal targets. When
+  `TargetRequirement.max_mana_value` is `EffectValue::SourcePower`, legality
+  reads the source's live effective power, its last known battlefield power if
+  it departed, or its printed power for a pending spell.
 
 ### Loyalty abilities
 
