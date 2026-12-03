@@ -34,6 +34,7 @@ The other failure occurred when a writer learned both a token and its eventual s
 - `776022e7d` passed the acceptance check below on all four checkpoints, the pinned pilot and binding suite (21 tests), the Rust ledger suite (5 tests), and the public API check.
 - At `3d3960dad`, reverting the fold rule reproduced the champion's row 633 → 577 collision. Removing key 5219941014 reproduced the unexplained-key error. Restoring both passed the binding and pinned-pilot suite.
 - At `f3615be00`, the champion guard dropped the exact totals of retired and renamed keys because a correct ledger addition can change them. The ten focused champion, rename and retirement cases passed. The full card matrix is left to CI.
+- The publish check verified the diff against GitHub's `main`, reran the acceptance check on all four original checkpoints, and passed the 21 checkpoint binding and pinned-pilot tests and the public API check.
 
 ## Acceptance check (demo)
 
