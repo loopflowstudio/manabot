@@ -35,11 +35,42 @@ Spend so far: ≈USD 0.07 of the USD 50 cap.
 - Learning probe status (`experiments/reports/scene_mode_binding.md`, `e8cabc41a`): targets 40/40 on every seed; priority clears all cells only on 609/611; 612/613 miss held-out printings; 614 stays at chance on Azula priority. No encoder variant earned a default. The learning comparison now belongs to the self-play experiment (Pass R7).
 - `CreateTokenCopy` over a departed target reads last known form (CR 608.2h).
 
-## Concept review 2026-12-03
+## Concept review 2026-12-03 (second, at `6953c71a5`; page `scratch/concept-review.html`)
 
-The ownership, vocabulary and failure-path findings from `77801e825` are
-addressed by R6. Academy's decision-surface migration, Scene history and
-uniform answer storage remain deferred. Q5 (the pairing table) needs a person.
+The node, edge, ask, offer and committed-answer concepts match the code; R6's
+ownership and vocabulary findings are closed. Open findings, by substance:
+
+- **F1 An unreadable decision ends the run.** Engine step failures settle one
+  game (`GameAttempt(outcome="engine_error")`, bound 0.25); capacity overflow
+  recovers; a policy read failure (unadmitted word, any of the 34 `AgentError`
+  sites in `managym/src/scene/`) retains evidence (R6) and aborts the update.
+  Both v11 MEDIUM controls died this way (u37, u53). Taken (headless, Q1a/Q2a):
+  settle it as one game under a new `GameOutcome` value `"unreadable"` with its
+  own `GameErrorPolicy` bound — zero in SMALL, ~1% of the window otherwise —
+  and count receipts by word or projection site. Passed over: an unknown-word
+  embedding row (silent, changes old checkpoints, no help for projection errors).
+  **For review:** `GameOutcome`/`GameErrorPolicy` are published; the new literal
+  and bound are additive but the outcome name is permanent once receipts carry it.
+  v11's preparation boundary gets the same treatment in a separate change.
+- **F2 `HybridAnnouncement` missing from `register_runtime_tokens` (bug on main,
+  `ac7e2ee22`; still at origin/main `88a57c219`).** Any v11 TLA run stops when a
+  hybrid side is announced. Taken (Q4b, headless): fix here with the rerun —
+  register the word and its closing token, make the registration test build
+  `CastChoices` with every optional field set, and add one seeded TLA game
+  through the v11 encoder to the debug suite. **For review:** alternative 4a,
+  a separate bug Task so main is fixed before MTG-609 lands; if this branch does
+  not land soon, split the fix out as its own PR.
+- **F3 Scene has no curve of its own.** Its only measure needs the v11 arm alive;
+  the one matched point (3/64 at u50, seed 40902) cannot separate slow learning,
+  no learning, or a play/train path mismatch. Seed 40902 made 307 learner rows
+  per game vs 146 for 40901 (pointer, not a finding). Taken (Q3a): score existing
+  Scene checkpoints on local CPU against the heuristic, v11 u50@40902, and Scene
+  u50 vs u400 on the same deals before renting; declare those anchors in the rerun.
+- **F4 Small.** `replay_config` writes a default v11 `ObservationConfig` for an
+  all-Scene game. Write only the decision settings (reader accepts both shapes)
+  before the rerun writes more receipts.
+- Unchanged and still deferred: Academy decision-surface sharing, Scene history,
+  the `SceneSpace`/`ObservationSpace` half-protocol. Q5 (pairing table) needs a person.
 
 ## Outcome
 
@@ -320,11 +351,22 @@ item without private operands.
 
 ## Next passes
 
-- **Realign the MEDIUM comparison.** The frozen v11 controls reached no
-  matched u400 checkpoints. A fresh two-seed comparison needs a v11
-  vocabulary repair and a decision on the remaining learning question.
-
-- **Remaining done-when checks folded into R6/R7 where cheap:** done-when 3 over five seeds, 4–6 viewer/coverage/text identity on the current view (existing fixtures cover most; list gaps rather than add a pass). Full Rust debug suite and Engine Budget run in CI.
+- **R8 (next): runs survive unreadable decisions; v11 reads hybrid payments.**
+  F1 (per-slot native Scene read result, `"unreadable"` outcome and bound,
+  receipt counts, collector settles and replaces the slot), F2 (registration,
+  full-field test, seeded v11 debug game), F4. Done when a fixture slot with an
+  unadmitted word settles as one `unreadable` game and the update continues
+  under the bound and stops naming the word past it; a hybrid-paying TLA game
+  encodes through v11. Teaches whether the rerun can finish.
+- **R9: Scene's own curve (local CPU, no rental).** F3 scoring with
+  `.runs/mtg-609-r7/evaluate-medium.py` scoped to the experiment; decide the
+  MEDIUM rerun (fresh seeds, both arms with fixed anchors) from it. The rerun
+  itself, under the USD 50 cap (≈USD 18 reserved per four-L4 MEDIUM), follows
+  only if Scene improves against its own u50.
+- Remaining done-when checks folded in where cheap: done-when 3 over five
+  seeds, 4–6 on the current view (40 focused tests pass; the six-case execution
+  matrix and five-seed held-out criterion have no new result). Full Rust debug
+  suite and Engine Budget run in CI.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

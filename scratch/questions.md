@@ -839,3 +839,14 @@ later Scene checkpoints could add only completion and timing evidence under
 the frozen declarations. `etude wait` confirmed all four rentals ended.
 Etude reads RunPod bills for closed UTC hours, so it still estimated part
 of the final lease when cleanup finished at 15:30 UTC.
+
+## Realign after concept review 2 (2026-12-03, headless)
+
+Taken as recommended, for review: Q1a (settle an unreadable game, own bound),
+Q2a (zero in SMALL, ~1% otherwise), Q3a (score existing Scene checkpoints
+locally before renting). Q4: chose 4b (fix `HybridAnnouncement` registration
+here with the rerun) over 4a (separate bug Task) because the rerun needs it
+and the fix is a few lines; split it into its own PR if this branch will not
+land soon, since v11 TLA runs on main stop on it.
+**Permanent once shipped:** the `GameOutcome` literal name `"unreadable"` on a
+published type. Q5 (pairing table) still needs a person.
