@@ -201,7 +201,7 @@ impl Game {
             return false;
         }
         let help = permissions.help.for_remaining_cost(cost);
-        let mut model = self.payment_model_with_help(player, None, help);
+        let mut model = self.payment_model_with_help(player, None, help, None);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
@@ -288,7 +288,7 @@ impl Game {
         // the cost as it stands is the rest once that card pays {1}.
         let rest = cost.clone();
         let help = permissions.help.for_remaining_cost(&rest);
-        let mut model = self.payment_model_with_help(player, None, help);
+        let mut model = self.payment_model_with_help(player, None, help, None);
         for &permanent in &sacrificed {
             model.reserve(SourceReservation::tap(permanent));
         }
@@ -359,7 +359,7 @@ impl Game {
         let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
         let model_for = |tapped: Option<PermanentId>| {
-            let mut model = self.payment_model_with_help(player, None, help);
+            let mut model = self.payment_model_with_help(player, None, help, None);
             for permanent in permissions.reserved_tap.into_iter().chain(tapped) {
                 model.reserve(SourceReservation::tap(permanent));
             }

@@ -1,7 +1,7 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
-use crate::flow::payment::TapPayment;
+use crate::flow::payment::{GraveyardExile, TapPayment};
 use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
@@ -14,6 +14,9 @@ pub(super) struct CoupledPayment<'a> {
     ordered_taps: bool,
     pub(super) reservations: Vec<SourceReservation>,
     help: Help,
+    /// Graveyard cards the cost exiles after its mana that the mana
+    /// abilities must put there first (CR 601.2g-h).
+    graveyard: Option<GraveyardExile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -93,7 +96,8 @@ impl PaymentModel<'_> {
     /// The synchronous prefix uses only simple taps. It is safe when
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
-        if self.coupled.as_ref()?.ordered_taps {
+        let coupled = self.coupled.as_ref()?;
+        if coupled.ordered_taps || coupled.graveyard.is_some() {
             return None;
         }
         Some(Self {
@@ -133,9 +137,11 @@ fn coupling(
     profile: BoardArithmeticProfile,
     help: Help,
     loses_rules: bool,
+    reads_graveyard: bool,
     ability: &ManaActivation,
 ) -> PaymentCoupling {
     if profile.reads.mana
+        || reads_graveyard && ability.facts.sacrifices
         || profile.stateful_tap() && (ability.tap_source || ability.tap_count > 0)
         || profile.activation_mutates(ability.facts, help)
     {
@@ -157,7 +163,8 @@ impl<'a> CoupledPayment<'a> {
     /// tap, but no mana ability may read it.
     pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
         let game = self.game;
-        if game.state.suspended_decision.is_some()
+        if self.graveyard.is_some()
+            || game.state.suspended_decision.is_some()
             || !game.state.effects.is_empty()
             || game.functioning_command_objects(None).next().is_some()
         {
@@ -192,6 +199,7 @@ impl<'a> CoupledPayment<'a> {
         profile: BoardArithmeticProfile,
         help: Help,
         sources: &[ManaSource],
+        graveyard: Option<GraveyardExile>,
     ) -> Option<Self> {
         // The resource filters can remove sources after this check. Keeping a
         // coupled classification is safe even when a reservation does so.
@@ -207,6 +215,7 @@ impl<'a> CoupledPayment<'a> {
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
         (ordered_taps
+            || graveyard.is_some()
             || help.delve.is_some() && profile.stateful_delve()
             || sources
                 .iter()
@@ -218,6 +227,7 @@ impl<'a> CoupledPayment<'a> {
             ordered_taps,
             reservations: Vec::new(),
             help,
+            graveyard,
         })
     }
 
@@ -485,6 +495,14 @@ struct CoupledSearch<'a, 'game> {
 }
 
 impl CoupledSearch<'_, '_> {
+    /// Whether the cost's graveyard exiles, paid after its mana, can be.
+    fn graveyard_holds(&self, game: &Game) -> bool {
+        self.payment
+            .graveyard
+            .as_ref()
+            .is_none_or(|need| game.graveyard_holds(self.payment.player, need))
+    }
+
     fn after(
         &mut self,
         mut game: Game,
@@ -707,7 +725,7 @@ impl CoupledSearch<'_, '_> {
         }
         let funding = !fee_purpose.is_empty();
         if !funding && obligations.is_empty() {
-            return Some(Vec::new());
+            return self.graveyard_holds(&game).then(Vec::new);
         }
         let loses_rules = model
             .sources
@@ -721,7 +739,15 @@ impl CoupledSearch<'_, '_> {
                 let abilities: Vec<_> = source
                     .abilities
                     .iter()
-                    .map(|a| coupling(profile, self.payment.help, loses_rules, a))
+                    .map(|a| {
+                        coupling(
+                            profile,
+                            self.payment.help,
+                            loses_rules,
+                            self.payment.graveyard.is_some(),
+                            a,
+                        )
+                    })
                     .collect();
                 let fixed = if profile.stateful_tap() {
                     PaymentCoupling::Mutator
@@ -872,6 +898,10 @@ impl CoupledSearch<'_, '_> {
         pool: Mana,
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
+        // The sources left to the pure model put no card into a graveyard.
+        if !self.graveyard_holds(game) {
+            return None;
+        }
         let mut concrete = Vec::new();
         for obligation in obligations {
             if let Obligation::Helped(helped) = obligation {

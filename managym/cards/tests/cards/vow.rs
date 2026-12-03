@@ -546,9 +546,9 @@ fn volatile_arsonist_deals_its_damage_as_one_batch() {
 }
 
 /// Kessig Wolfrider's ability needs three cards in its controller's
-/// graveyard. The three are chosen one at a time, interchangeable copies
-/// folded into one offer, reserved while the mana is paid, then exiled
-/// together; it makes a 3/2 red Wolf.
+/// graveyard. Once the mana is paid, the three are chosen one at a time,
+/// interchangeable copies folded into one offer, then exiled together; it
+/// makes a 3/2 red Wolf.
 #[test]
 fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre", "Hill Giant"]);
@@ -574,6 +574,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, wolfrider));
     activate(&mut s, wolfrider, 0);
+    spend_colorless(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     assert_eq!(offered_cards(&s).len(), 2, "the two Gray Ogres fold");
     assert_eq!(offered_cards_with_aliases(&s).len(), 3);
@@ -586,8 +587,6 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
         let card = offered_cards(&s)[0];
         select_card(&mut s, card);
     }
-    s.assert_zone_size(0, ZoneType::Graveyard, 3);
-    spend_colorless(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 3);
     settle(&mut s);
@@ -601,6 +600,75 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
             .unwrap()
             .tapped
     );
+}
+
+/// Mana abilities come before the graveyard exile (CR 601.2g-h): a Clone
+/// copying a Sculpture Treasure is a card, so sacrificing it for the {R}
+/// puts the third card into the graveyard. Priority offers the ability on
+/// two lands, the Clone and two graveyard cards, and the Clone pays twice.
+#[test]
+fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
+    let mut s = five_color_setup(&["Kessig Wolfrider", "Clone", "Gray Ogre"]);
+    let wolfrider = s.force_permanent_on_battlefield(0, "Kessig Wolfrider");
+    clear_summoning_sickness(&mut s, wolfrider);
+    let sculpture = s
+        .game_mut()
+        .create_token("token.sculpture_treasure", PlayerId(1))
+        .unwrap();
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(sculpture)));
+    settle(&mut s);
+    let clone = permanent_of(&s, clone).unwrap();
+    clear_summoning_sickness(&mut s, clone);
+    s.set_player_mana_pool(0, "");
+    force_lands(&mut s, 0, "Swamp", 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, wolfrider),
+        "the Clone's mana ability supplies the third card"
+    );
+
+    activate(&mut s, wolfrider, 0);
+    let clone_card = s.game().state.card_of(card_of(&s, clone)).unwrap();
+    let action = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == clone)
+        })
+        .expect("the Clone's mana ability is offered");
+    s.step_action(action);
+    while s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 3);
+    }
+    while s.action_space().kind != ActionSpaceKind::LookAndSelect {
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PayCost { .. }))
+            .unwrap_or_else(|| panic!("pay the rest: {:?}", s.action_space()));
+        s.step_action(pay);
+    }
+    let clone_object = s.game().state.object_of(clone_card);
+    assert_eq!(
+        s.game().state.zones.zone_of(clone_object),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(offered_cards_with_aliases(&s).contains(&clone_object));
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    settle(&mut s);
+    only(&s, 0, "Wolf Token");
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and

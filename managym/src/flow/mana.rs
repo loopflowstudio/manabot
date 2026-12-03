@@ -32,7 +32,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
-        payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
+        payment::{CostComponent, CostPermissionContext, GraveyardExile, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::{Asker, Characteristics},
         turn::StepKind,
@@ -3375,12 +3375,16 @@ impl Game {
             Some(PendingChoice::Pay { payment, .. }) => Some(payment.as_ref()),
             _ => None,
         };
+        let graveyard = payment
+            .filter(|payment| payment.paying_mana())
+            .and_then(|payment| self.graveyard_shortfall(player, &payment.operation));
         self.payment_model_with_help(
             player,
             sacrifice,
             payment.map_or_else(Help::default, |payment| {
                 payment.help().for_remaining_cost(payment.mana().0)
             }),
+            graveyard,
         )
     }
 
@@ -3389,11 +3393,12 @@ impl Game {
         player: PlayerId,
         sacrifice: Option<PermanentId>,
         help: Help,
+        graveyard: Option<GraveyardExile>,
     ) -> PaymentModel<'_> {
         let _scan = self.board_scan();
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
-        model.coupled = CoupledPayment::new(self, player, profile, help, &model.sources);
+        model.coupled = CoupledPayment::new(self, player, profile, help, &model.sources, graveyard);
         if let Some(source) = sacrifice {
             model.reserve(SourceReservation::owed(source, false, true));
         }
@@ -3653,7 +3658,14 @@ impl Game {
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
         help: Help,
     ) -> Option<(PaymentModel<'_>, u32)> {
-        let mut model = self.payment_model_with_help(player, None, help);
+        let graveyard = match self.paying() {
+            Some((_, payment, _)) => payment
+                .paying_mana()
+                .then(|| self.graveyard_shortfall(player, &payment.operation))
+                .flatten(),
+            None => self.graveyard_shortfall(player, operation),
+        };
+        let mut model = self.payment_model_with_help(player, None, help, graveyard);
         if let Some((_, payment, _)) = self.paying() {
             return Some((model, payment.life()));
         }
