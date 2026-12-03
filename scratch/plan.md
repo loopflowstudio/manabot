@@ -202,6 +202,13 @@ The next concept review passes when:
    `w160l8-journal-diagnostics@0` and `w384l8-qk@0` jobs into
    `experiments/reports/offline_hand_belief.md` and score the two heuristic
    controls at a larger sample size. Keep all rental charges under USD 10.
+   Status 2026-12-02 17:45 PST: both jobs still queued behind
+   `w160l8-diagnostics@0`, stuck `stopping` on `mtg213-vast5090-097-99f14d00043f`
+   (worker loops "work delivery: pending after StorageUnavailable"; `etude
+   terminate` refuses while the run is on it). Next: if still stuck, cancel
+   again or fix the Etude stop path, then `etude wait`. Larger controls not yet
+   scored: rerun `bash /tmp/mtg659-control-96-32/run.sh` (96/32 games, 300
+   steps, `--hand-sensitivity`, heuristic then planted, ~400 MB RSS).
 5. **Boards.** If diagnostics support a game-specific public-history gain,
    add `BoardSource` and its `ObjectEncoder` hook and score the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
