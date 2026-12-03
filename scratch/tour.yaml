@@ -1,7 +1,11 @@
-at: 8b829c98eba17d99906dbf7518706420a5b8035b
+at: d2c8830a7cb0e58bbe46132af92be7fd8f5b515b
 first:
   - path: experiments/reports/instant_removal_timing.md
-    why: Frozen prediction, paired results, replay evidence, and reproduction
+    why: Frozen prediction, paired results, limits, and reproduction
+  - path: docs/engine.md
+    why: Result linked from the native-v4 guide
+  - path: experiments/README.md
+    why: Experiment index entry with result and cost
   - path: scratch/plan.md
-    why: Native-v4 restoration and verification receipts
+    why: Verification receipts and ship-review decisions
 hide: []
