@@ -24,14 +24,17 @@ from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.input import (
     PreparedScene,
+    Program,
+    ProgramRanges,
     ProgramTable,
     SceneInput,
     SceneNodes,
     prepare,
     prepare_batch,
+    prepare_card_batch,
     program_vocabulary,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.scene.rows import SceneRow, SceneRows, SceneSpace
 from managym._managym import _Scene
 
 
@@ -169,6 +172,9 @@ class ScenePolicy(nn.Module):
             nn.Linear(3 * width, width), nn.Tanh(), nn.Linear(width, 1)
         )
         self.value = nn.Linear(width, 1)
+        self._bank_signature: tuple[object, ...] = ()
+        self._bank_tokens: dict[Program, Tensor] = {}
+        self._bank_cards: dict[int, Tensor] = {}
 
     @property
     def device_type(self) -> str:
@@ -187,7 +193,9 @@ class ScenePolicy(nn.Module):
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
             self.check_observation(scene)
-            return self.prepare_admitted(scene)
+            return self.prepare_rows(
+                scene, prepare_cards=not inference and torch.is_grad_enabled()
+            )
         return self.prepare_many([scene])[0]
 
     def check_observation(self, rows: SceneRows) -> None:
@@ -200,22 +208,31 @@ class ScenePolicy(nn.Module):
     def prepare_admitted(
         self, rows: SceneRows, *, needs: np.ndarray | None = None
     ) -> PreparedScene[np.ndarray]:
+        return self.prepare_rows(rows, prepare_cards=True)
+
+    def prepare_rows(
+        self, rows: SceneRows, *, prepare_cards: bool
+    ) -> PreparedScene[np.ndarray]:
         nodes, programs = prepare_batch(
             rows.scenes,
             self.vocabulary,
             np.asarray,
             separate_spans=self.config.encoder == "separate-gru",
+            prepare_cards=prepare_cards,
         )
         legal = np.arange(rows.action_capacity) < rows.action_counts[:, None]
         return PreparedScene(len(rows), legal, nodes, programs)
 
-    def prepare_many(self, scenes: Sequence[_Scene]) -> list[SceneInput[Tensor]]:
+    def prepare_many(
+        self, scenes: Sequence[_Scene | SceneRow]
+    ) -> list[SceneInput[Tensor]]:
         device = self.words.weight.device
         return prepare(
             scenes,
             self.vocabulary,
             lambda array: from_numpy(array, device),
             separate_spans=self.config.encoder == "separate-gru",
+            prepare_cards=torch.is_grad_enabled(),
         )
 
     def card_identity(self, indices: Tensor) -> Tensor:
@@ -223,6 +240,13 @@ class ScenePolicy(nn.Module):
         return cards * self.identity_dropout(torch.ones_like(cards[..., :1]))
 
     def encode_programs(self, table: ProgramTable[Tensor]) -> Tensor:
+        pooled = self.pool_programs(table, self.encode_program_tokens(table))
+        if table.card_definitions:
+            cards = self.encode_card_bank(table)
+            pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
+        return pooled
+
+    def encode_program_tokens(self, table: ProgramTable[Tensor]) -> Tensor:
         tokens = (
             self.words(table.words)
             + self.number(table.numbers.unsqueeze(-1))
@@ -250,11 +274,87 @@ class ScenePolicy(nn.Module):
                 states = states.index_copy(
                     0, bucket.destination, hidden.flatten(0, 1)[bucket.live]
                 )
-        pooled = tokens.new_zeros((len(table.divisor), tokens.shape[-1]))
+        return states
+
+    @staticmethod
+    def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
+        pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
         return (
             pooled.index_add(0, table.pool_rows, states[table.pool_tokens])
             / table.divisor[:, None]
         )
+
+    def encode_card_bank(self, table: ProgramTable[Tensor]) -> Tensor:
+        # Only printed programs without an identity draw use the cache. The
+        # differentiated path rebuilds those states once per live catalog slice.
+        device = self.words.weight.device
+        definitions = table.card_definitions
+        if torch.is_grad_enabled():
+            printed = table.card_batch
+            if printed is None:
+                printed = prepare_card_batch(
+                    definitions, self.vocabulary, lambda a: from_numpy(a, device)
+                )
+            programs = self.encode_programs(printed.programs)
+            cards = programs.new_zeros((len(definitions), self.config.width))
+            return cards.index_add(0, printed.card, programs[printed.text])
+        parameters = (
+            self.words.weight,
+            self.number.weight,
+            self.cards.weight,
+            self.frequencies,
+            *self.transformer.parameters(),
+            *(self.gru.parameters() if self.gru is not None else ()),
+        )
+        cache = not any(p.is_inference() for p in parameters)
+        if cache:
+            signature = (
+                device,
+                self.words.weight.dtype,
+                self.training,
+                torch.is_autocast_enabled(device.type),
+                torch.get_autocast_dtype(device.type),
+                tuple((id(p), p._version) for p in parameters),
+            )
+            if signature != self._bank_signature:
+                self._bank_signature = signature
+                self._bank_tokens.clear()
+                self._bank_cards.clear()
+        tokens = self._bank_tokens if cache else {}
+        cards = self._bank_cards if cache else {}
+        missing = [definition for definition in definitions if definition not in cards]
+        if missing:
+            bank = self.vocabulary.card_bank
+            ranges = ProgramRanges(separate_spans=False)
+            for definition in missing:
+                for text in bank[definition]:
+                    if text and text not in tokens:
+                        ranges.reference(text)
+            if ranges.programs:
+                table = ranges.table(self.vocabulary, lambda a: from_numpy(a, device))
+                states = self.encode_program_tokens(table)
+                tokens.update(
+                    zip(
+                        ranges.programs,
+                        states.split(tuple(map(len, ranges.programs))),
+                        strict=True,
+                    )
+                )
+            zero = self.words.weight.new_zeros(self.config.width)
+            # Pool each distinct program once, even when multiple printings
+            # use it. A card can reference the same program more than once.
+            embeddings: dict[Program, Tensor] = {(): zero}
+            for definition in missing:
+                for text in bank[definition]:
+                    if text not in embeddings:
+                        states = tokens[text]
+                        embeddings[text] = (
+                            states.sum(0) if len(text) <= 2 else states.mean(0)
+                        )
+                cards[definition] = torch.stack(
+                    [embeddings[text] for text in bank[definition]]
+                ).sum(0)
+        return torch.stack([cards[definition] for definition in definitions])
 
     def encode_nodes(self, scene: SceneNodes[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind) + self.card_identity(scene.node_cards)

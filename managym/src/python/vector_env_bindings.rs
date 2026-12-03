@@ -479,21 +479,26 @@ impl PyVectorEnv {
         Ok(())
     }
 
-    fn _scene_rows(
+    fn _scene_rows<'py>(
         &mut self,
-        py: Python<'_>,
+        py: Python<'py>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
-    ) -> PyResult<Vec<Option<crate::Scene>>> {
+    ) -> PyResult<Bound<'py, PyDict>> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
                 "Scene action capacity must be positive",
             ));
         }
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
-        py.allow_threads(|| self.inner.scene_rows(&active, capacity, overflow))
-            .map_err(map_write_error)
+        let batch = py
+            .allow_threads(|| {
+                let scenes = self.inner.scene_rows(&active, capacity, overflow)?;
+                Ok(crate::PackedScenes::from_scenes(scenes.iter().flatten()))
+            })
+            .map_err(map_write_error)?;
+        batch.tables(py)
     }
 
     fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {

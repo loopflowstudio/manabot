@@ -36,6 +36,13 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         scalars = [managym.Env(seed=seed) for seed in env.current_game_seeds()]
         for scalar in scalars:
             scalar.reset(setup)
+        reversed_rows = env.scene_rows(np.array([1, 0, 1]), config)
+        assert reversed_rows[0].batch is reversed_rows[1].batch
+        assert reversed_rows[0].bounds == reversed_rows[2].bounds
+        assert (
+            reversed_rows[0].bounds["node_start"]
+            > reversed_rows[1].bounds["node_start"]
+        )
         for mask in ([True, True], [False, True], [True, False]):
             slots = np.flatnonzero(mask)
             scenes = env.scene_rows(slots, config)
@@ -57,10 +64,10 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
                 native = scalar.observation_for_player(
                     scene.viewer
                 ).action_space.actions
-                assert [a.action_type for a in scene.offers] == [
+                assert scene.offers["metadata"][:, 0].tolist() == [
                     int(a.action_type) for a in native
                 ]
-                action = scene.offers[int(logits.argmax())].action
+                action = int(scene.offers[int(logits.argmax())]["action"])
                 actions[slot] = action
                 scalar.step(action)
             env.step_isolated_into_buffers(actions, mask)
@@ -98,5 +105,5 @@ def test_scene_vector_capacity_retains_the_exact_opening(tmp_path: Path) -> None
 
         prefix = strict.model_copy(update={"action_overflow": "first-legal"})
         (scene,) = env.scene_rows(slots, prefix)
-        assert [offer.action for offer in scene.offers] == [0]
+        assert scene.offers["action"].tolist() == [0]
         assert env.current_action_summaries()[1][0] == 2

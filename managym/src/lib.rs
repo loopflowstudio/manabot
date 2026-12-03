@@ -36,6 +36,9 @@ pub use agent::env::Env;
 pub use flow::game::Game;
 #[cfg(feature = "python")]
 #[doc(hidden)]
+pub use scene::packed::PackedScenes;
+#[cfg(feature = "python")]
+#[doc(hidden)]
 pub use scene::Scene;
 pub use state::hash::MATCH_STATE_HASH_VERSION;
 pub use state::player::PlayerConfig;

@@ -17,7 +17,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
 
@@ -32,7 +32,10 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     env.reset(players)
     space = SceneSpace(ObservationConfig(max_actions=64, action_overflow="first-legal"))
     policy = ScenePolicy(16, 2, depth=1, space=space).eval()
-    rows = SceneRows((_scene(env),), space.config.max_actions)
+    rows = SceneRows(
+        (PackedScenes.from_scenes([_scene(env)]).row(0),), space.config.max_actions
+    )
+
     def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
         return agent.forward_distribution(on_device(agent.prepare(rows), "cpu"))
 

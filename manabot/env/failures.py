@@ -19,13 +19,13 @@ from pydantic import BaseModel
 
 from manabot.infra.log import getLogger
 from manabot.infra.run_settings import RunSettings
+from manabot.scene.rows import PackedScenes, SceneRow
 import managym
 from managym import recording
 from managym.diagnostics import Diagnostics, Operation
 
 if TYPE_CHECKING:
     from manabot.infra.config import ObservationConfig
-    from managym._managym import _Scene
 
 
 class ActionCutoffCounts(BaseModel):
@@ -266,7 +266,7 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
 
     def scene_rows(
         self, slots: np.ndarray, config: "ObservationConfig"
-    ) -> tuple["_Scene", ...]:
+    ) -> tuple[SceneRow, ...]:
         """Read only the chosen slots and retain their current replay on failure."""
         active = np.zeros(len(self.games), dtype=bool)
         active[slots] = True
@@ -281,13 +281,14 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
             return self._evidence_for(games, "step")
 
         with self._guard(evidence):
-            rows = self.native._scene_rows(
-                mask, config.max_actions, config.action_overflow
+            batch = PackedScenes.from_tables(
+                self.native._scene_rows(
+                    mask, config.max_actions, config.action_overflow
+                )
             )
-            selected = tuple(rows[slot] for slot in slots)
-            if any(row is None for row in selected):
-                raise ValueError("missing Scene for a selected slot")
-            return selected
+            return tuple(
+                batch.row(i) for i in np.searchsorted(np.flatnonzero(active), slots)
+            )
 
 
 class CapturedSearch(_TrainingCapture, recording.CapturedSearch):

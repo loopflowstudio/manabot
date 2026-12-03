@@ -2229,6 +2229,13 @@ using these relations as the output weights learn.
 
 In vector self-play, the collector reads Scene for each active chooser and
 retains those rows with the sampled actions and their behavior probabilities.
+Native batches store the live nodes, edges, offers and program words in flat
+tables. Offsets locate each decision and each variable-length field. The policy
+reuses contextual printed text across decisions at the same weights, device and
+precision. Programs with definition lookups use the runtime encoder so they
+share its identity dropout. Learner minibatches encode each distinct printed
+program with gradients.
+
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
 action-type-uniform learning reference. Step outcomes and replay records use

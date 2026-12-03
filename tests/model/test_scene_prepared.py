@@ -28,9 +28,11 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         (*creatures, "Counterspell"),
         ("Codie, Ravenous Codex", "Forest") + ("Mountain",) * 6 + ("Island",) * 2,
     )
-    for creature in creatures:
-        choose(env, f"({creature})")
-        resolve(env)
+    choose(env, f"({creatures[0]})")
+    choose(env, "Choose {R} for {R/G}")
+    resolve(env)
+    choose(env, f"({creatures[1]})")
+    resolve(env)
 
     scene = observe(env)
     labels = choices(env)

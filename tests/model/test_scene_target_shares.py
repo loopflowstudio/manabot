@@ -70,6 +70,7 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
     actor = env.decision_observation().agent.player_index
     names = definition_names(env)
     choose(env, "(Teach by Example)")
+    choose(env, "Choose {U} for {U/R}")
     resolve(env)
     choose(env, "(Biogenic Upgrade)")
     choose(env, "(Gray Ogre)")

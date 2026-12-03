@@ -364,10 +364,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     _, printed = policy.vocabulary.printed[clue]
     assert tuple(activate.operands[0].program) == printed
     position = policy.prepare(scene)
-    assert (
-        position.offer_text[activate.action]
-        in position.node_text[position.text_node == source]
-    )
+    assert clue in position.programs.card_definitions
     logits, value = policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
 
@@ -437,10 +434,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     policy = ScenePolicy(32, 4).eval()
     assert tuple(activate.operands[0].program) in policy.vocabulary.printed[definition]
     position = policy.prepare(scene)
-    assert (
-        position.offer_text[activate.action]
-        in position.node_text[position.text_node == source]
-    )
+    assert definition in position.programs.card_definitions
     logits, value = policy(position)
     assert (
         logits.shape == (env.action_count(),)

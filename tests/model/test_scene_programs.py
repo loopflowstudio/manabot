@@ -1,6 +1,7 @@
 """What a target can read from the program containing its instruction."""
 
 from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -57,6 +58,38 @@ def test_identity_dropout_removes_whole_lookups_only_while_training() -> None:
     removed = (masked == 0).all(1)
     assert kept.any() and removed.any() and (kept | removed).all()
     torch.testing.assert_close(model.eval().card_identity(indices), full)
+
+
+def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() -> None:
+    env = priority_root(("Unsummon", "Opt"), ("Island", "Hill Giant"))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=1).eval()
+    scene = model.prepare(observe(env))
+
+    with (
+        torch.no_grad(),
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode,
+    ):
+        cold = model(scene)
+        assert encode.call_count == 2
+        torch.testing.assert_close(model(scene), cold)
+        assert encode.call_count == 3
+        model.transformer[0].linear2.bias[0].add_(2)
+        updated = model(scene)
+        assert encode.call_count == 5
+    assert not torch.allclose(updated[0], cold[0])
+
+    # A gradient-bearing forward must rebuild the bank from the current
+    # weights even when inference already populated it.
+    differentiated = model(scene)
+    torch.testing.assert_close(differentiated, updated, atol=2e-6, rtol=1e-5)
+    (gradient,) = torch.autograd.grad(
+        differentiated[1], model.transformer[0].linear1.weight
+    )
+    assert gradient.count_nonzero()
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])

@@ -146,6 +146,8 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     actor = env.decision_observation().agent.player_index
     names = definition_names(env)
     choose(env, "(Teach by Example)")
+    choose(env, "Choose {U} for {U/R}")
+    choose(env, "Choose {R} for {U/R}")
     resolve(env)
     choose(env, "(Arc Trail)")
     choose(env, "(Gray Ogre)")
@@ -221,7 +223,7 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     env.scenario_force_card_in_hand(1 - actor, "Counterspell")
     env.scenario_refresh()
     choose(env, "(Teach by Example)")
-    choose(env, "Tap Island for {U}")
+    choose(env, "Choose {U} for {U/R}")
     resolve(env)
     choose(env, "(Lightning Bolt)")
     choose(env, "Target Opponent")

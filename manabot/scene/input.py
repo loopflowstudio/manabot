@@ -1,11 +1,15 @@
-"""Bind one native Scene to shared program and definition rows.
+"""Bind packed Scene rows to shared runtime programs and printed card text.
 
-A minibatch interns visible printed and runtime text together. Node, offer and
-edge references select ranges in this table. Zero always denotes absent text.
+Node, offer and edge references select rows in one embedding table. The
+printed card bank supplies one row per visible definition. Runtime text and
+printed programs with identity dropout share contextual encoding and spans.
 """
 
-from collections.abc import Callable, Sequence
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
@@ -19,6 +23,7 @@ from manabot.policy.readings import (
     read_numeric,
     signed_log,
 )
+from manabot.scene.rows import PackedScenes, SceneRow
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import _Scene
@@ -38,6 +43,24 @@ class Vocabulary:
     printed: tuple[tuple[Program, ...], ...]
     column_kinds: dict[Word, tuple[ColumnKind, ...]]
     columns: dict[Word, tuple[ColumnReading, ...]]
+
+    @cached_property
+    def card_bank(self) -> tuple[tuple[Program, ...], ...]:
+        return tuple(
+            tuple(text for text in texts if not uses_identity(text))
+            for texts in self.printed
+        )
+
+    @cached_property
+    def identity_programs(self) -> tuple[tuple[Program, ...], ...]:
+        return tuple(
+            tuple(text for text in texts if uses_identity(text))
+            for texts in self.printed
+        )
+
+
+def uses_identity(text: Program) -> bool:
+    return any(kind == _DEFINITION for kind, _ in text)
 
 
 def program_vocabulary() -> Vocabulary:
@@ -105,6 +128,15 @@ class ProgramTable[A](NamedTuple):
     pool_tokens: A
     pool_rows: A
     divisor: A
+    card_definitions: tuple[int, ...]
+    card_rows: A
+    card_batch: CardBatch[A] | None
+
+
+class CardBatch[A](NamedTuple):
+    programs: ProgramTable[A]
+    text: A
+    card: A
 
 
 class ProgramRanges:
@@ -114,6 +146,33 @@ class ProgramRanges:
         self.separate_spans = separate_spans
         self.programs: dict[Program, int] = {}
         self.ranges: dict[tuple[int, int, int], int] = {}
+        self.cards: dict[int, int] = {}
+        self.printing_refs: dict[int, tuple[int, ...]] = {}
+        self.native_programs: dict[tuple[int, int], Program] = {}
+
+    def native_reference(
+        self, batch: PackedScenes, index: int, span: tuple[int, int] | None = None
+    ) -> int:
+        key = (id(batch), index)
+        if key not in self.native_programs:
+            self.native_programs[key] = batch.program(index)
+        return self.reference(self.native_programs[key], span)
+
+    def printing(self, definition: int, vocabulary: Vocabulary) -> tuple[int, ...]:
+        if definition < 0:
+            return ()
+        if definition not in self.printing_refs:
+            runtime = tuple(
+                self.reference(text)
+                for text in vocabulary.identity_programs[definition]
+            )
+            static = ()
+            if vocabulary.card_bank[definition]:
+                row = 1 + len(self.ranges) + len(self.cards)
+                self.cards[definition] = row
+                static = (row,)
+            self.printing_refs[definition] = (*runtime, *static)
+        return self.printing_refs[definition]
 
     def reference(self, text: Program, span: tuple[int, int] | None = None) -> int:
         start, end = span if span is not None else (0, len(text))
@@ -125,10 +184,15 @@ class ProgramRanges:
             text = text[start:end]
             start, end = 0, len(text)
         program = self.programs.setdefault(text, len(self.programs))
-        return self.ranges.setdefault((program, start, end), len(self.ranges) + 1)
+        row = 1 + len(self.ranges) + len(self.cards)
+        return self.ranges.setdefault((program, start, end), row)
 
     def table[A](
-        self, vocabulary: Vocabulary, array: Callable[[np.ndarray], A]
+        self,
+        vocabulary: Vocabulary,
+        array: Callable[[np.ndarray], A],
+        *,
+        prepare_cards: bool = False,
     ) -> ProgramTable[A]:
         words, numbers, cards = [], [], []
         offsets = [0]
@@ -168,15 +232,14 @@ class ProgramRanges:
             )
         schedule = pack(lengths)
         pool_tokens, pool_rows = [], []
-        divisor = [1]
+        divisor = [1] * (1 + len(self.ranges) + len(self.cards))
         for (program, start, end), row in self.ranges.items():
             pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
             pool_rows.extend([row] * (end - start))
             # Short programs use the embedding sum; long programs and their
             # instruction spans use the mean of contextual token states.
-            divisor.append(
-                1 if offsets[program + 1] - offsets[program] <= 2 else end - start
-            )
+            if offsets[program + 1] - offsets[program] > 2:
+                divisor[row] = end - start
         return ProgramTable(
             array(np.asarray(words, np.int64)),
             array(signed_log(np.asarray(numbers))),
@@ -187,7 +250,32 @@ class ProgramRanges:
             array(np.asarray(pool_tokens, np.int64)),
             array(np.asarray(pool_rows, np.int64)),
             array(np.asarray(divisor, np.float32)),
+            tuple(self.cards),
+            array(
+                np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
+            ),
+            prepare_card_batch(tuple(self.cards), vocabulary, array)
+            if prepare_cards and self.cards
+            else None,
         )
+
+
+def prepare_card_batch[A](
+    definitions: tuple[int, ...],
+    vocabulary: Vocabulary,
+    array: Callable[[np.ndarray], A],
+) -> CardBatch[A]:
+    ranges = ProgramRanges(separate_spans=False)
+    text, card = [], []
+    for row, definition in enumerate(definitions):
+        for program in vocabulary.card_bank[definition]:
+            text.append(ranges.reference(program))
+            card.append(row)
+    return CardBatch(
+        ranges.table(vocabulary, array),
+        array(np.asarray(text, dtype=np.int64)),
+        array(np.asarray(card, dtype=np.int64)),
+    )
 
 
 @dataclass(frozen=True)
@@ -232,59 +320,70 @@ class PreparedScene[A](Prepared[A]):
 
 
 def prepare_nodes[A](
-    scene: _Scene,
+    scene: SceneRow,
     vocabulary: Vocabulary,
     ranges: ProgramRanges,
     array: Callable[[np.ndarray], A],
 ) -> SceneNodes[A]:
-    def indices(values: list[int]) -> A:
-        return array(np.asarray(values, dtype=np.int64))
+    def indices(values: list[int] | np.ndarray) -> A:
+        return array(np.array(values, dtype=np.int64))
 
+    batch = scene.batch
     nodes, edges, offers = scene.nodes, scene.edges, scene.offers
-    node_text, text_node = [], []
-    for i, node in enumerate(nodes):
-        texts = [tuple(text) for text in node.programs]
-        if node.definition is not None:
-            texts.extend(vocabulary.printed[node.definition])
-        for text in texts:
-            node_text.append(ranges.reference(text))
-            text_node.append(i)
-    node_kinds = [node.kind for node in nodes]
+    node_kinds = list(zip(nodes["kind"].tolist(), nodes["value"].tolist(), strict=True))
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
-    for i, kind in enumerate(node_kinds):
+    node_text, text_node, node_cards = [], [], []
+    for i, (kind, node) in enumerate(zip(node_kinds, nodes.tolist(), strict=True)):
+        _, _, definition, start, end, _, _ = node
+        refs = [
+            ranges.native_reference(batch, p) for p in batch.node_programs[start:end]
+        ]
+        refs.extend(ranges.printing(definition, vocabulary))
+        node_text.extend(refs)
+        text_node.extend([i] * len(refs))
         by_kind[kind].append(i)
-    edge_text = []
-    edge_amount = []
-    for edge in edges:
-        if edge.span is not None:
-            text = tuple(nodes[edge.source].programs[0])
-            edge_text.append(ranges.reference(text, edge.span))
-        else:
-            edge_text.append(0)
-        edge_amount.append(
-            0
-            if edge.amount is None
-            else ranges.reference(((TOKEN_KINDS["integer"], edge.amount),))
+        node_cards.append(0 if definition < 0 else vocabulary.cards[definition])
+
+    edge_text, edge_amount, edge_role = [], [], []
+    for _, _, kind, value, _, has_amount, amount, program, start, end in edges.tolist():
+        edge_role.append(vocabulary.words[kind, value])
+        edge_text.append(
+            0 if program < 0 else ranges.native_reference(batch, program, (start, end))
         )
-    offer_text: list[int] = []
-    operand_role: list[int] = []
-    operand_offer: list[int] = []
-    focus_node: list[int] = []
-    focus_offer: list[int] = []
-    for i, offer in enumerate(offers):
-        for operand in offer.operands:
-            offer_text.append(ranges.reference(tuple(operand.program)))
-            operand_role.append(vocabulary.words[operand.role])
+        edge_amount.append(
+            ranges.reference(((TOKEN_KINDS["integer"], amount),)) if has_amount else 0
+        )
+    offer_text, operand_role, operand_offer, focus_node, focus_offer = (
+        [],
+        [],
+        [],
+        [],
+        [],
+    )
+    for i, (_, _, operand_start, operand_end, focus_start, focus_end) in enumerate(
+        offers.tolist()
+    ):
+        for kind, value, program in batch.operands[operand_start:operand_end].tolist():
+            offer_text.append(ranges.native_reference(batch, program))
+            operand_role.append(vocabulary.words[kind, value])
             operand_offer.append(i)
-        for node in offer.focus:
-            focus_node.append(node)
-            focus_offer.append(i)
+        focus_node.extend(batch.focus[focus_start:focus_end])
+        focus_offer.extend([i] * (focus_end - focus_start))
 
     values = []
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
         if selected:
-            raw = np.asarray([nodes[i].values for i in selected], dtype=np.float32)
+            bounds = nodes[selected]
+            raw = np.asarray(
+                [
+                    batch.values[start:end]
+                    for start, end in zip(
+                        bounds["value_start"], bounds["value_end"], strict=True
+                    )
+                ],
+                dtype=np.float32,
+            )
             features = read_numeric(raw, readings)
         else:
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
@@ -296,51 +395,56 @@ def prepare_nodes[A](
         prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
         # Each native node currently denotes one occurrence.
         node_count=array(np.ones(len(nodes), dtype=np.float32)),
-        node_cards=indices(
-            [
-                0 if node.definition is None else vocabulary.cards[node.definition]
-                for node in nodes
-            ]
-        ),
+        node_cards=indices(node_cards),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
         node_values=tuple(values),
-        edge_source=indices([a.source for a in edges]),
-        edge_target=indices([a.target for a in edges]),
+        edge_source=indices(edges["source"]),
+        edge_target=indices(edges["target"]),
         edge_text=indices(edge_text),
         edge_amount=indices(edge_amount),
-        edge_role=indices([vocabulary.words[a.role] for a in edges]),
-        edge_operand=array(
-            np.asarray([a.operand for a in edges], dtype=np.float32) / 128
-        ),
+        edge_role=indices(edge_role),
+        edge_operand=array(edges["operand"].astype(np.float32) / 128),
         offer_text=indices(offer_text),
         operand_role=indices(operand_role),
         operand_offer=indices(operand_offer),
         focus_node=indices(focus_node),
         focus_offer=indices(focus_offer),
-        actions=tuple(offer.action for offer in offers),
+        actions=tuple(offers["action"].tolist()),
     )
 
 
 def prepare[A](
-    scenes: Sequence[_Scene],
+    scenes: Sequence[_Scene | SceneRow],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
     separate_spans: bool,
+    prepare_cards: bool,
 ) -> list[SceneInput[A]]:
+    native = [scene for scene in scenes if isinstance(scene, _Scene)]
+    packed: Iterator[SceneRow] = iter(())
+    if native:
+        batch = PackedScenes.from_scenes(native)
+        packed = (batch.row(i) for i in range(len(native)))
+    rows = [scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes]
     nodes, table = prepare_batch(
-        scenes, vocabulary, array, separate_spans=separate_spans
+        rows,
+        vocabulary,
+        array,
+        separate_spans=separate_spans,
+        prepare_cards=prepare_cards,
     )
     return [SceneInput(**vars(node), programs=table) for node in nodes]
 
 
 def prepare_batch[A](
-    scenes: Sequence[_Scene],
+    scenes: Sequence[SceneRow],
     vocabulary: Vocabulary,
     array: Callable[[np.ndarray], A],
     *,
     separate_spans: bool,
+    prepare_cards: bool,
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
     ranges = ProgramRanges(separate_spans)
     nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
-    return nodes, ranges.table(vocabulary, array)
+    return nodes, ranges.table(vocabulary, array, prepare_cards=prepare_cards)

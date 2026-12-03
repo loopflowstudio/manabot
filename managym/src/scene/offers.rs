@@ -1230,7 +1230,20 @@ impl<'game> Projection<'game> {
                     self.scene.prompt_kind = PromptKind::OrderLibrary.word();
                     self.prompt_program = program(end)?;
                     for (rank, &object) in object_ids[..*next].iter().enumerate() {
-                        let card = self.card(object)?;
+                        // Bottom-order offers omit cards already placed in the
+                        // draft. The chooser inspected those same exact cards.
+                        let card = if let Some(&card) = self.cards.get(&object) {
+                            card
+                        } else {
+                            let record = &self.game.state[object];
+                            let card = self.zone_card(
+                                ZoneType::Library,
+                                record.owner,
+                                Some(record.definition_id),
+                            );
+                            self.cards.insert(object, card);
+                            card
+                        };
                         self.edge(node, card, EdgeRole::Ordered).operand = rank;
                     }
                     return self.select_cards(actions, OfferRole::OrderCard.bare(), None);

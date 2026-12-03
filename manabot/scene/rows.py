@@ -1,6 +1,6 @@
 """Retained Scene decisions keep their native offer slots through an update."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from manabot.env.observation import ACTION_TYPE_DIM
+from managym._managym import _Scene
 
 if TYPE_CHECKING:
     from manabot.infra.config import ObservationConfig
-    from managym._managym import _Scene
 
 
 @dataclass(frozen=True)
@@ -21,9 +21,105 @@ class SceneSpace:
     config: "ObservationConfig"
 
 
+def scene_table(data: bytes, fields: str) -> np.ndarray:
+    return np.frombuffer(
+        data, dtype=np.dtype([(name, "=i4") for name in fields.split()])
+    )
+
+
+@dataclass(frozen=True)
+class PackedScenes:
+    """Immutable native tables, shared by the decisions that reference them."""
+
+    scenes: np.ndarray
+    nodes: np.ndarray
+    values: np.ndarray
+    node_programs: np.ndarray
+    edges: np.ndarray
+    offers: np.ndarray
+    operands: np.ndarray
+    focus: np.ndarray
+    program_offsets: np.ndarray
+    tokens: np.ndarray
+
+    @classmethod
+    def from_scenes(cls, scenes: Sequence[_Scene]) -> "PackedScenes":
+        return cls.from_tables(_Scene.pack(scenes))
+
+    @classmethod
+    def from_tables(cls, tables: Mapping[str, bytes]) -> "PackedScenes":
+        return cls(
+            scene_table(
+                tables["scenes"],
+                "node_start node_end edge_start edge_end offer_start offer_end "
+                "prompt_kind prompt_value viewer",
+            ),
+            scene_table(
+                tables["nodes"],
+                "kind value definition program_start program_end value_start value_end",
+            ),
+            np.frombuffer(tables["values"], dtype=np.int32),
+            np.frombuffer(tables["node_programs"], dtype=np.int32),
+            scene_table(
+                tables["edges"],
+                "source target kind value operand has_amount amount program start end",
+            ),
+            np.frombuffer(
+                tables["offers"],
+                dtype=np.dtype(
+                    [
+                        ("action", "=i4"),
+                        ("metadata", "=i4", (2,)),
+                        ("operand_start", "=i4"),
+                        ("operand_end", "=i4"),
+                        ("focus_start", "=i4"),
+                        ("focus_end", "=i4"),
+                    ]
+                ),
+            ),
+            scene_table(tables["operands"], "kind value program"),
+            np.frombuffer(tables["focus"], dtype=np.int32),
+            np.frombuffer(tables["program_offsets"], dtype=np.int32),
+            np.frombuffer(tables["tokens"], dtype=np.int32).reshape(-1, 2),
+        )
+
+    def row(self, index: int) -> "SceneRow":
+        return SceneRow(self, self.scenes[index])
+
+    def program(self, index: int) -> tuple[tuple[int, int], ...]:
+        start, end = self.program_offsets[index : index + 2]
+        return tuple(map(tuple, self.tokens[start:end].tolist()))
+
+
+@dataclass(frozen=True)
+class SceneRow:
+    batch: PackedScenes
+    bounds: np.void
+
+    @property
+    def viewer(self) -> int:
+        return int(self.bounds["viewer"])
+
+    @property
+    def prompt_kind(self) -> tuple[int, int]:
+        return int(self.bounds["prompt_kind"]), int(self.bounds["prompt_value"])
+
+    @property
+    def nodes(self) -> np.ndarray:
+        return self.batch.nodes[self.bounds["node_start"] : self.bounds["node_end"]]
+
+    @property
+    def edges(self) -> np.ndarray:
+        return self.batch.edges[self.bounds["edge_start"] : self.bounds["edge_end"]]
+
+    @property
+    def offers(self) -> np.ndarray:
+        return self.batch.offers[self.bounds["offer_start"] : self.bounds["offer_end"]]
+
+
 @dataclass(frozen=True)
 class SceneRows:
-    scenes: tuple["_Scene", ...]
+    scenes: tuple[SceneRow, ...]
     action_capacity: int
 
     def __len__(self) -> int:
@@ -33,13 +129,7 @@ class SceneRows:
     def action_metadata(self) -> tuple[np.ndarray, ...]:
         # Retain these independently of model preparation. The learning reference
         # and combat statistics use the same native action kinds as v11.
-        return tuple(
-            np.asarray(
-                [(offer.action_type, offer.declared) for offer in scene.offers],
-                dtype=np.int32,
-            ).reshape(-1, 2)
-            for scene in self.scenes
-        )
+        return tuple(scene.offers["metadata"] for scene in self.scenes)
 
     @cached_property
     def action_counts(self) -> np.ndarray:
@@ -91,7 +181,7 @@ class RecordedScenes:
 
     def __init__(self, space: SceneSpace) -> None:
         self.action_capacity = space.config.max_actions
-        self.scenes: list["_Scene"] = []
+        self.scenes: list[SceneRow] = []
 
     def append(self, rows: SceneRows) -> int:
         start = len(self.scenes)

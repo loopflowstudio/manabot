@@ -6,6 +6,8 @@ mod execution;
 mod instructions;
 mod nodes;
 mod offers;
+#[cfg(feature = "python")]
+pub(crate) mod packed;
 mod replacements;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -87,6 +89,14 @@ pub struct Scene {
 #[cfg(feature = "python")]
 #[pymethods]
 impl Scene {
+    #[staticmethod]
+    fn pack<'py>(
+        py: Python<'py>,
+        scenes: Vec<PyRef<'py, Self>>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).tables(py)
+    }
+
     #[staticmethod]
     fn words() -> Vec<Word> {
         let mut words = nodes::words();
